@@ -279,6 +279,24 @@ export type HttpCompressionOptions = {
 /**
  * @interface
  *
+ * Security headers set on every HTTP response, including the Medusa Admin.
+ */
+export type HttpSecurityHeadersOptions = {
+  /**
+   * Whether the security headers are set. By default, it's `true`.
+   */
+  enabled?: boolean
+  /**
+   * The sources allowed to embed the Medusa application in an iframe, set in the
+   * `Content-Security-Policy: frame-ancestors` header. By default, it's `["'self'"]`.
+   * When set, the `X-Frame-Options` header isn't sent, since it can't allow other origins.
+   */
+  frameAncestors?: string[]
+}
+
+/**
+ * @interface
+ *
  * Medusa Cloud configurations.
  */
 export type MedusaCloudOptions = {
@@ -846,6 +864,28 @@ export type ProjectConfigOptions = {
      */
     compression?: HttpCompressionOptions
     /**
+     * Configure the security headers set on every response, including the Medusa Admin:
+     * `X-Content-Type-Options`, `X-Frame-Options`, and `Content-Security-Policy: frame-ancestors`.
+     *
+     * For example, allow a dashboard on another domain to embed the Medusa Admin in an iframe.
+     *
+     * @example
+     * ```js title="medusa-config.ts"
+     * module.exports = defineConfig({
+     *   projectConfig: {
+     *     http: {
+     *       securityHeaders: {
+     *         frameAncestors: ["'self'", "https://dashboard.example.com"],
+     *       }
+     *     }
+     *     // ...
+     *   },
+     *   // ...
+     * })
+     * ```
+     */
+    securityHeaders?: HttpSecurityHeadersOptions
+    /**
      * The Medusa application's API Routes are protected by Cross-Origin Resource Sharing (CORS). So, only allowed URLs or URLs matching a specified pattern can send requests to the backend’s API Routes.
      *
      * `store_cors` is a string used to specify the accepted URLs or patterns for store API Routes. It can either be one accepted origin, or a comma-separated list of accepted origins.
@@ -1350,9 +1390,7 @@ type GenericModuleConfig = ModuleConfigForResolve<string & {}>
  * Automatically infers options type for known modules registered in ModuleOptions.
  */
 export type InputConfigModules = (
-  | KnownModuleConfigs
-  | GenericModuleConfig
-  | ExternalModuleDeclarationOverride
+  KnownModuleConfigs | GenericModuleConfig | ExternalModuleDeclarationOverride
 )[]
 
 /**
@@ -1383,8 +1421,7 @@ export type InputConfigWithObjectModules = InputConfigBase & {
  * The configuration accepted by the "defineConfig" helper
  */
 export type InputConfig =
-  | InputConfigWithArrayModules
-  | InputConfigWithObjectModules
+  InputConfigWithArrayModules | InputConfigWithObjectModules
 
 type PluginAdminDetails = {
   type: "local" | "package"
