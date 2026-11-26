@@ -242,6 +242,10 @@ export interface AuthContext {
   purpose?: string
   jti?: string
   /**
+   * When the token was issued, in seconds since the epoch.
+   */
+  iat?: number
+  /**
    * Whether the auth identity had an enabled MFA factor when the token was issued.
    */
   mfa_enabled?: boolean
