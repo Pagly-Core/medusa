@@ -135,7 +135,14 @@
     "mustBeInt": "El valor debe ser un número entero.",
     "mustBePositive": "El valor debe ser un número positivo.",
     "required": "Obligatorio",
-    "invalidEmail": "Email inválido"
+    "invalidEmail": "Email inválido",
+    "invalid": "Ese valor no es válido.",
+    "atLeast": "Ingresá {{min}} o más.",
+    "above": "Ingresá un valor mayor que {{min}}.",
+    "atMost": "Ingresá {{max}} o menos.",
+    "below": "Ingresá un valor menor que {{max}}.",
+    "minLength": "Ingresá al menos {{min}} caracteres.",
+    "maxLength": "Usá {{max}} caracteres como máximo."
   },
   "auth": {
     "login": {
@@ -756,10 +763,10 @@
         "hint": "Las variantes sin marcar no se van a crear. Este orden define cómo se ordenan las variantes en tu tienda."
       },
       "mid_code": {
-        "label": "Código medio"
+        "label": "Código MID"
       },
       "hs_code": {
-        "label": "Código arancelario"
+        "label": "Código HS"
       },
       "shipping_profile": {
         "label": "Perfil de envío",
@@ -1204,7 +1211,7 @@
     },
     "adjustInventory": {
       "errors": {
-        "stockedQuantity": "La cantidad en stock no puede actualizarse a menos que la cantidad reservada de {{quantity}}."
+        "stockedQuantity": "La cantidad en stock no puede ser menor que la reservada ({{quantity}})."
       }
     },
     "stock": {
@@ -1214,7 +1221,7 @@
       "placeholder": "No habilitado",
       "disablePrompt_one": "Estás a punto de deshabilitar {{count}} nivel de ubicación. Esta acción no puede deshacerse.",
       "disablePrompt_other": "Estás a punto de deshabilitar {{count}} niveles de ubicación. Esta acción no puede deshacerse.",
-      "disabledToggleTooltip": "No se puede deshabilitar: limpia la cantidad entrante y/o reservada antes de deshabilitar.",
+      "disabledToggleTooltip": "No se puede deshabilitar: primero vaciá la cantidad entrante y la reservada.",
       "successToast": "Niveles de inventario actualizados correctamente."
     },
     "reservation": {
@@ -1577,6 +1584,8 @@
       "refundAmount": "Reembolso {{ amount }}",
       "paymentLink": "Copiar enlace de pago para {{ amount }}",
       "selectPaymentToRefund": "Seleccioná el pago a reembolsar",
+      "selectPaymentRequired": "Elegí el pago a reembolsar.",
+      "refundAmountRequired": "Ingresá un monto mayor que 0.",
       "totalStoreCreditRefunds": "Total devuelto como saldo",
       "manualProvider": "Pago manual"
     },
@@ -2086,11 +2095,11 @@
       "header": "Configuración de envío",
       "shippingProfiles": {
         "label": "Perfiles de envío",
-        "description": "Agrupa productos por requisitos de envío"
+        "description": "Agrupá productos por requisitos de envío"
       },
       "shippingOptionTypes": {
         "label": "Tipos de opciones de envío",
-        "description": "Agrupa opciones de envío por tipos"
+        "description": "Agrupá opciones de envío por tipos"
       }
     },
     "salesChannels": {
@@ -2250,7 +2259,7 @@
   },
   "shippingProfile": {
     "domain": "Perfiles de envío",
-    "subtitle": "Agrupa productos con requisitos similares de envío en perfiles.",
+    "subtitle": "Agrupá en perfiles los productos con requisitos de envío similares.",
     "create": {
       "header": "Crear perfil de envío",
       "hint": "Creá un perfil de envío para agrupar productos con requisitos de envío similares.",
@@ -2604,7 +2613,8 @@
     },
     "errors": {
       "requiredField": "Campo obligatorio",
-      "promotionTabError": "Corregí los errores en la pestaña Promoción antes de continuar"
+      "promotionTabError": "Corregí los errores en la pestaña Promoción antes de continuar",
+      "percentageUpTo100": "Ingresá un porcentaje mayor que 0 y de hasta 100."
     },
     "toasts": {
       "promotionCreateSuccess": "La promoción ({{code}}) fue creada correctamente."
@@ -2776,7 +2786,10 @@
     "conditions": {
       "add": "Agregar condición",
       "list": {
-        "noRecordsMessage": "Agregá una condición para restringir los artículos a los que se aplica la promoción."
+        "noRecordsMessage": "Agregá una condición para restringir los artículos a los que se aplica la promoción.",
+        "noRecordsRulesMessage": "Agregá una condición para elegir quién puede usar la promoción. Sin ninguna, la puede usar cualquier cliente.",
+        "noRecordsShippingMessage": "Agregá una condición para restringir los métodos de envío a los que se aplica la promoción.",
+        "noRecordsBuyMessage": "Agregá una condición para indicar qué tiene que tener el carrito para activar la promoción."
       }
     }
   },
@@ -2926,7 +2939,8 @@
       },
       "edit": {
         "header": "Editar presupuesto de la campaña"
-      }
+      },
+      "noLimit": "Sin límite"
     },
     "promotions": {
       "remove": {
@@ -3386,6 +3400,11 @@
     "automaticTaxesHint": "Cuando está habilitado, los impuestos solo se calcularán en el proceso de pago según la dirección de envío.",
     "taxInclusiveHint": "Cuando está habilitado, los precios en la región incluirán los impuestos.",
     "providersHint": "Agregá los proveedores de pago disponibles en esta región.",
+    "validation": {
+      "name": "Ingresá un nombre para la región",
+      "currency": "Elegí una moneda",
+      "paymentProviders": "Elegí al menos un proveedor de pago"
+    },
     "shippingOptions": "Opciones de envío",
     "deleteShippingOptionWarning": "Estás a punto de eliminar la opción de envío {{name}}. Esta acción no puede deshacerse.",
     "return": "Devolución",
@@ -4207,8 +4226,8 @@
       "action": "Crear perfil"
     },
     "shippingOptionTypes": {
-      "title": "Nombrá tus formas de envío",
-      "description": "Los tipos, como estándar o exprés, ayudan a tus clientes a elegir cómo recibir.",
+      "title": "Todavía no hay tipos de envío",
+      "description": "Los tipos, como estándar o exprés, van a aparecer acá cuando estén disponibles.",
       "action": "Crear tipo"
     },
     "regions": {
@@ -4249,6 +4268,7 @@
   "defaultNames": {
     "shippingProfile": "Perfil general",
     "salesChannel": "Canal de venta predeterminado",
+    "salesChannelDescription": "Tu tienda online",
     "shippingOptionType": {
       "label": "Estándar",
       "description": "Envío o retiro con precio fijo"

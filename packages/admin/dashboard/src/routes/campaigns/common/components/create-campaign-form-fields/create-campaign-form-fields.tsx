@@ -21,6 +21,7 @@ import {
 } from "../../../../../lib/data/currencies"
 import { Combobox } from "../../../../../components/inputs/combobox"
 import { endOfDayPlaceholder } from "../../utils/end-of-day"
+import { currencyName } from "../../../../../lib/currency-name"
 
 export const CreateCampaignFormFields = ({
   form,
@@ -29,7 +30,7 @@ export const CreateCampaignFormFields = ({
   form: any
   fieldScope?: string
 }) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { store } = useStore()
   const direction = useDocumentDirection()
   // Pagly: see endOfDayPlaceholder (Pagly-Core/pagly-app#261).
@@ -155,11 +156,10 @@ export const CreateCampaignFormFields = ({
                 </Form.Label>
 
                 <Form.Control>
-                  <DatePicker
-                    granularity="minute"
-                    shouldCloseOnSelect={false}
-                    {...field}
-                  />
+                  {/* Pagly: closing on select commits a day picked with no time
+                      (at 00:00); held open, it waited for a time and the form
+                      got null (Pagly-Core/pagly-app#261). */}
+                  <DatePicker granularity="minute" {...field} />
                 </Form.Control>
 
                 <Form.ErrorMessage />
@@ -179,11 +179,12 @@ export const CreateCampaignFormFields = ({
                 </Form.Label>
 
                 <Form.Control>
+                  {/* Pagly: closing on select commits a day picked with no
+                      time, and its time is the placeholder's: an end date
+                      ends at 23:59 (Pagly-Core/pagly-app#261). */}
                   <DatePicker
                     granularity="minute"
-                    // Pagly: a day with no time ends at 23:59 (Pagly-Core/pagly-app#261).
                     placeholderValue={endOfDay}
-                    shouldCloseOnSelect={false}
                     {...field}
                   />
                 </Form.Control>
@@ -290,7 +291,8 @@ export const CreateCampaignFormFields = ({
                               value={currency.code.toLowerCase()}
                               key={currency.code}
                             >
-                              {currency.name}
+                              {/* Pagly: in the admin's language (Pagly-Core/pagly-app#267). */}
+                              {currencyName(currency.code, currency.name, i18n.language)}
                             </Select.Item>
                           ))}
                       </Select.Content>
