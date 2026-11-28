@@ -1,6 +1,8 @@
 import { HttpTypes } from "@medusajs/types"
 import type { SearchEntityDefinition } from "./search-entities"
-import { i18n } from "../../components/utilities/i18n"
+// Pagly: the i18next instance itself, not the components' I18n module, which
+// pulls the component tree into lib's public types (TS4023 in the dts build).
+import i18n from "i18next"
 import { orderNumber } from "../order-number"
 import { seededName } from "../seeded-names"
 
