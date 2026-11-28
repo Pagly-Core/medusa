@@ -113,7 +113,14 @@
     "mustBeInt": "The value must be a whole number.",
     "mustBePositive": "The value must be a positive number.",
     "required": "Required",
-    "invalidEmail": "Invalid email"
+    "invalidEmail": "Invalid email",
+    "invalid": "That value isn't valid.",
+    "atLeast": "Enter {{min}} or more.",
+    "above": "Enter a value above {{min}}.",
+    "atMost": "Enter {{max}} or less.",
+    "below": "Enter a value below {{max}}.",
+    "minLength": "Enter at least {{min}} characters.",
+    "maxLength": "Use {{max}} characters or fewer."
   },
   "actions": {
     "save": "Save",
@@ -1512,6 +1519,8 @@
       "refundAmount": "Refund {{ amount }}",
       "paymentLink": "Copy payment link for {{ amount }}",
       "selectPaymentToRefund": "Select payment to refund",
+      "selectPaymentRequired": "Choose the payment to refund.",
+      "refundAmountRequired": "Enter an amount above 0.",
       "manualProvider": "Manual payment"
     },
     "edits": {
@@ -2546,7 +2555,8 @@
     },
     "errors": {
       "requiredField": "Required field",
-      "promotionTabError": "Fix errors in Promotion Tab before proceeding"
+      "promotionTabError": "Fix errors in Promotion Tab before proceeding",
+      "percentageUpTo100": "Enter a percentage above 0 and up to 100."
     },
     "toasts": {
       "promotionCreateSuccess": "Promotion ({{code}}) was successfully created."
@@ -2718,7 +2728,10 @@
     "conditions": {
       "add": "Add condition",
       "list": {
-        "noRecordsMessage": "Add a condition to restrict what items the promotion applies to."
+        "noRecordsMessage": "Add a condition to restrict what items the promotion applies to.",
+        "noRecordsRulesMessage": "Add a condition to choose who can use the promotion. Without one, every customer can.",
+        "noRecordsShippingMessage": "Add a condition to restrict what shipping methods the promotion applies to.",
+        "noRecordsBuyMessage": "Add a condition to say what the cart needs to unlock the promotion."
       }
     }
   },
@@ -2817,7 +2830,8 @@
       },
       "edit": {
         "header": "Edit Campaign Budget"
-      }
+      },
+      "noLimit": "No limit"
     },
     "promotions": {
       "remove": {
@@ -3275,6 +3289,11 @@
     "automaticTaxesHint": "When enabled, taxes will only be calculated at checkout based on the shipping address.",
     "taxInclusiveHint": "When enabled, prices in the region will be tax inclusive.",
     "providersHint": "Add which payment providers are available in this region.",
+    "validation": {
+      "name": "Enter a name for the region",
+      "currency": "Choose a currency",
+      "paymentProviders": "Choose at least one payment provider"
+    },
     "shippingOptions": "Shipping Options",
     "deleteShippingOptionWarning": "You are about to delete the shipping option {{name}}. This action cannot be undone.",
     "return": "Return",
@@ -4232,6 +4251,7 @@
   "defaultNames": {
     "shippingProfile": "General profile",
     "salesChannel": "Default sales channel",
+    "salesChannelDescription": "Your online store",
     "shippingOptionType": {
       "label": "Standard",
       "description": "Standard delivery"
