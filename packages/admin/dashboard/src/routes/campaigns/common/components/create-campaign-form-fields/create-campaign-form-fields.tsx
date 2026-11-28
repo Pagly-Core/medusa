@@ -8,7 +8,7 @@ import {
   Text,
   Textarea,
 } from "@medusajs/ui"
-import { useEffect } from "react"
+import { useEffect, useMemo } from "react"
 import { useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 
@@ -20,6 +20,7 @@ import {
   getCurrencySymbol,
 } from "../../../../../lib/data/currencies"
 import { Combobox } from "../../../../../components/inputs/combobox"
+import { endOfDayPlaceholder } from "../../utils/end-of-day"
 import { currencyName } from "../../../../../lib/currency-name"
 
 export const CreateCampaignFormFields = ({
@@ -32,6 +33,8 @@ export const CreateCampaignFormFields = ({
   const { t, i18n } = useTranslation()
   const { store } = useStore()
   const direction = useDocumentDirection()
+  // Pagly: see endOfDayPlaceholder (Pagly-Core/pagly-app#261).
+  const endOfDay = useMemo(endOfDayPlaceholder, [])
   const watchValueType = useWatch({
     control: form.control,
     name: `${fieldScope}budget.type`,
@@ -176,10 +179,14 @@ export const CreateCampaignFormFields = ({
                 </Form.Label>
 
                 <Form.Control>
-                  {/* Pagly: closing on select commits a day picked with no time
-                      (at 00:00); held open, it waited for a time and the form
-                      got null (Pagly-Core/pagly-app#261). */}
-                  <DatePicker granularity="minute" {...field} />
+                  {/* Pagly: closing on select commits a day picked with no
+                      time, and its time is the placeholder's: an end date
+                      ends at 23:59 (Pagly-Core/pagly-app#261). */}
+                  <DatePicker
+                    granularity="minute"
+                    placeholderValue={endOfDay}
+                    {...field}
+                  />
                 </Form.Control>
 
                 <Form.ErrorMessage />
