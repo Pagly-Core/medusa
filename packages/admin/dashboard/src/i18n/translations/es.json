@@ -4207,8 +4207,8 @@
       "action": "Crear perfil"
     },
     "shippingOptionTypes": {
-      "title": "Nombrá tus formas de envío",
-      "description": "Los tipos, como estándar o exprés, ayudan a tus clientes a elegir cómo recibir.",
+      "title": "Todavía no hay tipos de envío",
+      "description": "Los tipos, como estándar o exprés, van a aparecer acá cuando estén disponibles.",
       "action": "Crear tipo"
     },
     "regions": {

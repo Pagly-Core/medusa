@@ -4190,8 +4190,8 @@
       "action": "Create profile"
     },
     "shippingOptionTypes": {
-      "title": "Name your shipping methods",
-      "description": "Types like standard or express help customers choose how to receive their order.",
+      "title": "No shipping option types yet",
+      "description": "Types like standard or express show up here once they're available.",
       "action": "Create type"
     },
     "regions": {
