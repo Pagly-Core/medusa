@@ -1,3 +1,5 @@
+import type { Resource } from "i18next"
+
 import bg from "./bg.json"
 import de from "./de.json"
 import el from "./el.json"
@@ -34,7 +36,9 @@ import id from "./id.json"
 import zhTW from "./zhTW.json"
 import sv from "./sv.json"
 
-export default {
+// Pagly: typed as i18next's Resource. Inferred, the catalogs' type outgrew what
+// the compiler writes into a declaration (TS7056), and the dts build failed.
+const translations: Resource = {
   bs: {
     translation: bs,
   },
@@ -141,3 +145,5 @@ export default {
     translation: sv,
   },
 }
+
+export default translations
