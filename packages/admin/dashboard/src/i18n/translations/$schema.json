@@ -493,9 +493,42 @@
         },
         "invalidEmail": {
           "type": "string"
+        },
+        "invalid": {
+          "type": "string"
+        },
+        "atLeast": {
+          "type": "string"
+        },
+        "above": {
+          "type": "string"
+        },
+        "atMost": {
+          "type": "string"
+        },
+        "below": {
+          "type": "string"
+        },
+        "minLength": {
+          "type": "string"
+        },
+        "maxLength": {
+          "type": "string"
         }
       },
-      "required": ["mustBeInt", "mustBePositive", "required", "invalidEmail"],
+      "required": [
+        "mustBeInt",
+        "mustBePositive",
+        "required",
+        "invalidEmail",
+        "invalid",
+        "atLeast",
+        "above",
+        "atMost",
+        "below",
+        "minLength",
+        "maxLength"
+      ],
       "additionalProperties": false
     },
     "actions": {
@@ -5908,6 +5941,12 @@
             "selectPaymentToRefund": {
               "type": "string"
             },
+            "selectPaymentRequired": {
+              "type": "string"
+            },
+            "refundAmountRequired": {
+              "type": "string"
+            },
             "manualProvider": {
               "type": "string"
             }
@@ -5940,6 +5979,8 @@
             "refundAmount",
             "paymentLink",
             "selectPaymentToRefund",
+            "selectPaymentRequired",
+            "refundAmountRequired",
             "manualProvider"
           ],
           "additionalProperties": false
@@ -9891,9 +9932,16 @@
             },
             "promotionTabError": {
               "type": "string"
+            },
+            "percentageUpTo100": {
+              "type": "string"
             }
           },
-          "required": ["requiredField", "promotionTabError"],
+          "required": [
+            "requiredField",
+            "promotionTabError",
+            "percentageUpTo100"
+          ],
           "additionalProperties": false
         },
         "toasts": {
@@ -10479,9 +10527,23 @@
               "properties": {
                 "noRecordsMessage": {
                   "type": "string"
+                },
+                "noRecordsRulesMessage": {
+                  "type": "string"
+                },
+                "noRecordsShippingMessage": {
+                  "type": "string"
+                },
+                "noRecordsBuyMessage": {
+                  "type": "string"
                 }
               },
-              "required": ["noRecordsMessage"],
+              "required": [
+                "noRecordsMessage",
+                "noRecordsRulesMessage",
+                "noRecordsShippingMessage",
+                "noRecordsBuyMessage"
+              ],
               "additionalProperties": false
             }
           },
@@ -10850,6 +10912,9 @@
               },
               "required": ["header"],
               "additionalProperties": false
+            },
+            "noLimit": {
+              "type": "string"
             }
           },
           "required": [
@@ -10858,7 +10923,8 @@
             "details",
             "fields",
             "type",
-            "edit"
+            "edit",
+            "noLimit"
           ],
           "additionalProperties": false
         },
@@ -16317,6 +16383,9 @@
         "salesChannel": {
           "type": "string"
         },
+        "salesChannelDescription": {
+          "type": "string"
+        },
         "shippingOptionType": {
           "type": "object",
           "properties": {
@@ -16331,7 +16400,12 @@
           "additionalProperties": false
         }
       },
-      "required": ["shippingProfile", "salesChannel", "shippingOptionType"],
+      "required": [
+        "shippingProfile",
+        "salesChannel",
+        "salesChannelDescription",
+        "shippingOptionType"
+      ],
       "additionalProperties": false
     }
   },
