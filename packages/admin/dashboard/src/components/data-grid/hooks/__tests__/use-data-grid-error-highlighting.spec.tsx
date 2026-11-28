@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { renderHook } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { act, renderHook } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 
 import { useDataGridErrorHighlighting } from "../use-data-grid-error-highlighting"
 
@@ -60,5 +60,20 @@ describe("the data grid's error count, one row without an accessor", () => {
       renderHook(() => useDataGridErrorHighlighting(pricesMatrix, pricesGrid, errors as any))
         .result.current.errorCount
     ).toBe(1)
+  })
+
+  it("keeps its row shown when its errors are highlighted", () => {
+    const errors = {
+      currency_prices: { uyu: { type: "custom", message: "Ingresá un precio" } },
+    }
+    const { result } = renderHook(() =>
+      useDataGridErrorHighlighting(pricesMatrix, pricesGrid, errors as any)
+    )
+    const setRows = vi.fn()
+    const setColumns = vi.fn()
+
+    act(() => result.current.toggleErrorHighlighting({}, {}, setRows, setColumns))
+
+    expect(setRows).toHaveBeenCalledWith({})
   })
 })
