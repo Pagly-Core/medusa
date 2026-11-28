@@ -756,10 +756,10 @@
         "hint": "Las variantes sin marcar no se van a crear. Este orden define cómo se ordenan las variantes en tu tienda."
       },
       "mid_code": {
-        "label": "Código medio"
+        "label": "Código MID"
       },
       "hs_code": {
-        "label": "Código arancelario"
+        "label": "Código HS"
       },
       "shipping_profile": {
         "label": "Perfil de envío",
@@ -1577,6 +1577,8 @@
       "refundAmount": "Reembolso {{ amount }}",
       "paymentLink": "Copiar enlace de pago para {{ amount }}",
       "selectPaymentToRefund": "Seleccioná el pago a reembolsar",
+      "selectPaymentRequired": "Elegí el pago a reembolsar.",
+      "refundAmountRequired": "Ingresá un monto mayor que 0.",
       "totalStoreCreditRefunds": "Total devuelto como saldo",
       "manualProvider": "Pago manual"
     },
@@ -2604,7 +2606,8 @@
     },
     "errors": {
       "requiredField": "Campo obligatorio",
-      "promotionTabError": "Corregí los errores en la pestaña Promoción antes de continuar"
+      "promotionTabError": "Corregí los errores en la pestaña Promoción antes de continuar",
+      "percentageUpTo100": "Ingresá un porcentaje mayor que 0 y de hasta 100."
     },
     "toasts": {
       "promotionCreateSuccess": "La promoción ({{code}}) fue creada correctamente."
@@ -2926,7 +2929,8 @@
       },
       "edit": {
         "header": "Editar presupuesto de la campaña"
-      }
+      },
+      "noLimit": "Sin límite"
     },
     "promotions": {
       "remove": {
