@@ -20,7 +20,20 @@ export const useDataGridErrorHighlighting = <
   const { flatRows } = grid.getRowModel()
   const flatColumns = grid.getAllFlatColumns()
 
-  const errorPaths = findErrorPaths(errors)
+  // Pagly: only the errors of the grid's cells or rows. The form's other
+  // fields (an inventory item's Title) were counted too, and highlighting them
+  // hid every row (Pagly-Core/pagly-app#356). A row whose cells share no
+  // prefix has no accessor, so its cells' fields are matched too.
+  const rowPaths = matrix.rowAccessors.map((accessor, row) =>
+    [accessor, ...matrix.getFieldsInRow(row)].filter(
+      (path): path is string => !!path
+    )
+  )
+  const isUnder = (errorPath: string, path: string) =>
+    errorPath === path || errorPath.startsWith(`${path}.`)
+  const errorPaths = findErrorPaths(errors).filter((errorPath) =>
+    rowPaths.some((paths) => paths.some((path) => isUnder(errorPath, path)))
+  )
   const errorCount = errorPaths.length
 
   const { rowsWithErrors, columnsWithErrors } = useMemo(() => {
@@ -28,10 +41,10 @@ export const useDataGridErrorHighlighting = <
     const columnsWithErrors = new Set<number>()
 
     errorPaths.forEach((errorPath) => {
-      const rowIndex = matrix.rowAccessors.findIndex(
-        (accessor) =>
-          accessor &&
-          (errorPath === accessor || errorPath.startsWith(`${accessor}.`))
+      // Pagly: a row without an accessor is found by its cells' fields, or
+      // highlighting its errors hid it.
+      const rowIndex = rowPaths.findIndex((paths) =>
+        paths.some((path) => isUnder(errorPath, path))
       )
       if (rowIndex !== -1) {
         rowsWithErrors.add(rowIndex)
@@ -48,7 +61,7 @@ export const useDataGridErrorHighlighting = <
     })
 
     return { rowsWithErrors, columnsWithErrors }
-  }, [errorPaths, matrix.rowAccessors, matrix.columnAccessors])
+  }, [errorPaths, rowPaths, matrix.columnAccessors])
 
   const toggleErrorHighlighting = useCallback(
     (
