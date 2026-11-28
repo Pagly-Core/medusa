@@ -1512,6 +1512,8 @@
       "refundAmount": "Refund {{ amount }}",
       "paymentLink": "Copy payment link for {{ amount }}",
       "selectPaymentToRefund": "Select payment to refund",
+      "selectPaymentRequired": "Choose the payment to refund.",
+      "refundAmountRequired": "Enter an amount above 0.",
       "manualProvider": "Manual payment"
     },
     "edits": {
@@ -2546,7 +2548,8 @@
     },
     "errors": {
       "requiredField": "Required field",
-      "promotionTabError": "Fix errors in Promotion Tab before proceeding"
+      "promotionTabError": "Fix errors in Promotion Tab before proceeding",
+      "percentageUpTo100": "Enter a percentage above 0 and up to 100."
     },
     "toasts": {
       "promotionCreateSuccess": "Promotion ({{code}}) was successfully created."
@@ -2817,7 +2820,8 @@
       },
       "edit": {
         "header": "Edit Campaign Budget"
-      }
+      },
+      "noLimit": "No limit"
     },
     "promotions": {
       "remove": {
@@ -4232,6 +4236,7 @@
   "defaultNames": {
     "shippingProfile": "General profile",
     "salesChannel": "Default sales channel",
+    "salesChannelDescription": "Your online store",
     "shippingOptionType": {
       "label": "Standard",
       "description": "Standard delivery"
