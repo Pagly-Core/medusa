@@ -2,13 +2,10 @@ import { FetchError } from "@medusajs/js-sdk"
 import { HttpTypes } from "@medusajs/types"
 import {
   QueryKey,
-  useMutation,
-  UseMutationOptions,
   useQuery,
   UseQueryOptions,
 } from "@tanstack/react-query"
 import { sdk } from "../../lib/client"
-import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
@@ -70,72 +67,4 @@ export const useShippingOptionTypes = (
   )
 
   return { ...data, shipping_option_types, ...rest }
-}
-
-export const useCreateShippingOptionType = (
-  options?: UseMutationOptions<
-    HttpTypes.AdminShippingOptionTypeResponse,
-    FetchError,
-    HttpTypes.AdminCreateShippingOptionType
-  >
-) => {
-  return useMutation({
-    mutationFn: (payload) => sdk.admin.shippingOptionType.create(payload),
-    onSuccess: (data, variables, context) => {
-      queryClient.invalidateQueries({
-        queryKey: shippingOptionTypesQueryKeys.lists(),
-      })
-
-      options?.onSuccess?.(data, variables, context)
-    },
-    ...options,
-  })
-}
-
-export const useUpdateShippingOptionType = (
-  id: string,
-  options?: UseMutationOptions<
-    HttpTypes.AdminShippingOptionTypeResponse,
-    FetchError,
-    HttpTypes.AdminUpdateShippingOptionType
-  >
-) => {
-  return useMutation({
-    mutationFn: (payload) => sdk.admin.shippingOptionType.update(id, payload),
-    onSuccess: (data, variables, context) => {
-      queryClient.invalidateQueries({
-        queryKey: shippingOptionTypesQueryKeys.detail(id),
-      })
-      queryClient.invalidateQueries({
-        queryKey: shippingOptionTypesQueryKeys.lists(),
-      })
-
-      options?.onSuccess?.(data, variables, context)
-    },
-    ...options,
-  })
-}
-
-export const useDeleteShippingOptionType = (
-  id: string,
-  options?: UseMutationOptions<
-    HttpTypes.AdminShippingOptionTypeDeleteResponse,
-    FetchError,
-    void
-  >
-) => {
-  return useMutation({
-    mutationFn: () => sdk.admin.shippingOptionType.delete(id),
-    onSuccess: (data, variables, context) => {
-      queryClient.invalidateQueries({
-        queryKey: shippingOptionTypesQueryKeys.detail(id),
-      })
-      queryClient.invalidateQueries({
-        queryKey: shippingOptionTypesQueryKeys.lists(),
-      })
-
-      options?.onSuccess?.(data, variables, context)
-    },
-    ...options,
-  })
 }
