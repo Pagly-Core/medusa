@@ -68,3 +68,6 @@ export const useShippingOptionTypes = (
 
   return { ...data, shipping_option_types, ...rest }
 }
+
+// Pagly: no create, update or delete hooks; a store only reads the platform's
+// shipping option types (Pagly-Core/pagly-app#252).
