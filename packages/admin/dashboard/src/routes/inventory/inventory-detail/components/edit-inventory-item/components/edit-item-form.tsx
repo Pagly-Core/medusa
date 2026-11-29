@@ -80,8 +80,9 @@ export const EditInventoryItemForm = ({ item }: EditInventoryItemFormProps) => {
               return (
                 <Form.Item>
                   <Form.Label>{t("fields.sku")}</Form.Label>
+                  {/* Pagly: the SKU may be null; the input shows it as empty */}
                   <Form.Control>
-                    <Input {...field} />
+                    <Input {...field} value={field.value ?? ""} />
                   </Form.Control>
                   <Form.ErrorMessage />
                 </Form.Item>
