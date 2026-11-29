@@ -25,6 +25,17 @@ const server = setupServer(
       statusText: "Internal Server Error",
     })
   }),
+  // Pagly: an error body with a `code`, as Pagly's backend sends for a password that breaks its rule
+  http.get(`${baseUrl}/throw-with-code`, () => {
+    return HttpResponse.json(
+      {
+        code: "password_too_weak",
+        type: "invalid_data",
+        message: "La contraseña tiene que incluir números.",
+      },
+      { status: 400, statusText: "Bad Request" }
+    )
+  }),
   http.get(`${baseUrl}/header`, ({ request }) => {
     if (
       request.headers.get("X-custom-header") === "test" &&
@@ -239,6 +250,21 @@ describe("Client", () => {
       const err: FetchError = await client.fetch<any>("throw").catch((e) => e)
       expect(err.status).toEqual(500)
       expect(err.message).toEqual("Internal Server Error")
+    })
+
+    // Pagly: the exception keeps the error body's `code`, so a client can tell one 400 from another
+    it("should keep the error body's code on the exception", async () => {
+      const err: FetchError = await client
+        .fetch<any>("throw-with-code")
+        .catch((e) => e)
+      expect(err.status).toEqual(400)
+      expect(err.message).toEqual("La contraseña tiene que incluir números.")
+      expect(err.code).toEqual("password_too_weak")
+    })
+
+    it("should leave the code undefined when the error body has none", async () => {
+      const err: FetchError = await client.fetch<any>("throw").catch((e) => e)
+      expect(err.code).toBeUndefined()
     })
   })
 
