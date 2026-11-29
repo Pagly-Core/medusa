@@ -3634,6 +3634,7 @@
     "invalidTokenTitle": "Your invite token is invalid",
     "invalidTokenHint": "Try requesting a new invite link.",
     "passwordMismatch": "Passwords do not match",
+    "passwordRule": "Use at least 10 characters, with letters and numbers.",
     "toast": {
       "accepted": "Invite successfully accepted"
     }
@@ -3658,6 +3659,7 @@
     "successfulResetTitle": "Password reset successful",
     "successfulReset": "Please login in on the login page.",
     "passwordMismatch": "Passwords do no match",
+    "passwordRule": "Use at least 10 characters, with letters and numbers.",
     "invalidLinkTitle": "Your reset link is invalid",
     "invalidLinkHint": "Try resetting your password again."
   },

@@ -97,11 +97,14 @@ const normalizeResponse = async (resp: Response, reqHeaders: Headers) => {
   if (resp.status >= 300) {
     const jsonError = (await resp.json().catch(() => ({}))) as {
       message?: string
+      code?: string
     }
     throw new FetchError(
       jsonError.message ?? resp.statusText,
       resp.statusText,
-      resp.status
+      resp.status,
+      // Pagly: keep the body's code, so a client can tell one 400 from another (password_too_weak)
+      typeof jsonError.code === "string" ? jsonError.code : undefined
     )
   }
 
@@ -116,11 +119,19 @@ const normalizeResponse = async (resp: Response, reqHeaders: Headers) => {
 export class FetchError extends Error {
   status: number | undefined
   statusText: string | undefined
+  // Pagly: the error body's `code`, when it has one (e.g. "password_too_weak")
+  code: string | undefined
 
-  constructor(message: string, statusText?: string, status?: number) {
+  constructor(
+    message: string,
+    statusText?: string,
+    status?: number,
+    code?: string
+  ) {
     super(message)
     this.statusText = statusText
     this.status = status
+    this.code = code
   }
 }
 
