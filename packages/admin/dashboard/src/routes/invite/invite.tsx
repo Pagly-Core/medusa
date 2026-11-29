@@ -16,6 +16,7 @@ import {
 } from "../../hooks/api/auth"
 import { useAcceptInvite } from "../../hooks/api/invites"
 import { isFetchError } from "../../lib/is-fetch-error"
+import { passwordTooWeakMessage } from "../../lib/password-too-weak"
 import { AuthLoginResponse } from "@medusajs/js-sdk"
 
 const CreateAccountSchema = z
@@ -262,6 +263,13 @@ const CreateView = ({
 
       onSuccess()
     } catch (error) {
+      // Pagly: a password the backend's rule rejects is a field error, not an invalid invite
+      const weakPassword = passwordTooWeakMessage(error)
+      if (weakPassword) {
+        form.setError("password", { type: "manual", message: weakPassword })
+        return
+      }
+
       if (isFetchError(error) && error.status === 400) {
         form.setError("root", {
           type: "manual",
@@ -366,6 +374,8 @@ const CreateView = ({
                         placeholder={t("fields.password")}
                       />
                     </Form.Control>
+                    {/* Pagly: the password rule, before anything is sent */}
+                    <Form.Hint>{t("invite.passwordRule")}</Form.Hint>
                   </Form.Item>
                 )
               }}

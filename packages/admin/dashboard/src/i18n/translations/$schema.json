@@ -14008,6 +14008,9 @@
         "passwordMismatch": {
           "type": "string"
         },
+        "passwordRule": {
+          "type": "string"
+        },
         "toast": {
           "type": "object",
           "properties": {
@@ -14033,6 +14036,7 @@
         "invalidTokenTitle",
         "invalidTokenHint",
         "passwordMismatch",
+        "passwordRule",
         "toast"
       ],
       "additionalProperties": false
@@ -14097,6 +14101,9 @@
         "passwordMismatch": {
           "type": "string"
         },
+        "passwordRule": {
+          "type": "string"
+        },
         "invalidLinkTitle": {
           "type": "string"
         },
@@ -14124,6 +14131,7 @@
         "successfulResetTitle",
         "successfulReset",
         "passwordMismatch",
+        "passwordRule",
         "invalidLinkTitle",
         "invalidLinkHint"
       ],

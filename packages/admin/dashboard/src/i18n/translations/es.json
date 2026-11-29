@@ -3745,6 +3745,7 @@
     "invalidTokenTitle": "Tu token de invitación es inválido",
     "invalidTokenHint": "Probá solicitar un nuevo enlace de invitación.",
     "passwordMismatch": "Las contraseñas no coinciden",
+    "passwordRule": "Usá al menos 10 caracteres, con letras y números.",
     "toast": {
       "accepted": "Invitación aceptada exitosamente"
     }
@@ -3769,6 +3770,7 @@
     "successfulResetTitle": "Restablecimiento de contraseña exitoso",
     "successfulReset": "Por favor, iniciá sesión en la página de inicio de sesión.",
     "passwordMismatch": "Las contraseñas no coinciden",
+    "passwordRule": "Usá al menos 10 caracteres, con letras y números.",
     "invalidLinkTitle": "Tu enlace de restablecimiento es inválido",
     "invalidLinkHint": "Probá restablecer tu contraseña nuevamente."
   },

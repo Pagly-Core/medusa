@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+import { FetchError } from "@medusajs/js-sdk"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
+import { MemoryRouter } from "react-router-dom"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+/**
+ * Pagly: accepting an invite shows the password rule before sending, and a
+ * password the backend rejects (400 `password_too_weak`) is a field error
+ * that leaves the invite usable, not "the invite is invalid".
+ */
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
+
+vi.mock("react-jwt", () => ({
+  decodeToken: () => ({
+    id: "invite_1",
+    jti: "jti_1",
+    exp: 4102444800,
+    iat: 1764000000,
+    email: "ana@pagly.test",
+  }),
+}))
+
+vi.mock("../../../components/common/logo-box/avatar-box", () => ({
+  default: () => null,
+}))
+
+const signUp = vi.fn()
+const signIn = vi.fn()
+const acceptInvite = vi.fn()
+
+vi.mock("../../../hooks/api/auth", () => ({
+  useSignUpWithEmailPass: () => ({ mutateAsync: signUp, isPending: false }),
+  useSignInWithEmailPass: () => ({ mutateAsync: signIn, isPending: false }),
+}))
+
+vi.mock("../../../hooks/api/invites", () => ({
+  useAcceptInvite: () => ({ mutateAsync: acceptInvite, isPending: false }),
+}))
+
+import { Invite } from "../invite"
+
+const WEAK =
+  "La contraseña tiene que tener al menos 10 caracteres e incluir números."
+
+const renderInvite = () =>
+  render(
+    <MemoryRouter initialEntries={["/invite?token=invite-token"]}>
+      <Invite />
+    </MemoryRouter>
+  )
+
+const fillAndSend = (password: string) => {
+  fireEvent.change(screen.getByPlaceholderText("fields.firstName"), {
+    target: { value: "Ana" },
+  })
+  fireEvent.change(screen.getByPlaceholderText("fields.lastName"), {
+    target: { value: "Pérez" },
+  })
+  fireEvent.change(screen.getByPlaceholderText("fields.password"), {
+    target: { value: password },
+  })
+  fireEvent.change(screen.getByPlaceholderText("fields.repeatPassword"), {
+    target: { value: password },
+  })
+  fireEvent.click(screen.getByRole("button", { name: "invite.createAccount" }))
+}
+
+beforeEach(() => {
+  signUp.mockReset()
+  signIn.mockReset()
+  acceptInvite.mockReset()
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+describe("accepting an invite with Pagly's password rule", () => {
+  it("shows the rule under the password before anything is sent", () => {
+    renderInvite()
+
+    expect(screen.getByText("invite.passwordRule")).toBeTruthy()
+  })
+
+  it("shows the backend's words for a weak password and keeps the invite usable", async () => {
+    signUp.mockRejectedValue(
+      new FetchError(WEAK, "Bad Request", 400, "password_too_weak")
+    )
+    renderInvite()
+
+    fillAndSend("corta1")
+
+    expect(await screen.findByText(WEAK)).toBeTruthy()
+    expect(screen.queryByText("invite.invalidInvite")).toBeNull()
+    expect(acceptInvite).not.toHaveBeenCalled()
+    const send = screen.getByRole("button", {
+      name: "invite.createAccount",
+    }) as HTMLButtonElement
+    expect(send.disabled).toBe(false)
+  })
+
+  it("lets the person send again with a better password", async () => {
+    signUp
+      .mockRejectedValueOnce(
+        new FetchError(WEAK, "Bad Request", 400, "password_too_weak")
+      )
+      .mockResolvedValueOnce("auth-token")
+    acceptInvite.mockResolvedValue({})
+    renderInvite()
+
+    fillAndSend("corta1")
+    await screen.findByText(WEAK)
+
+    fillAndSend("una-clave-larga-2026")
+
+    await waitFor(() =>
+      expect(acceptInvite).toHaveBeenCalledWith({
+        email: "ana@pagly.test",
+        first_name: "Ana",
+        last_name: "Pérez",
+        auth_token: "auth-token",
+      })
+    )
+  })
+
+  it("still calls an invite the backend refuses invalid", async () => {
+    signUp.mockResolvedValue("auth-token")
+    acceptInvite.mockRejectedValue(
+      new FetchError("Invalid invite", "Bad Request", 400)
+    )
+    renderInvite()
+
+    fillAndSend("una-clave-larga-2026")
+
+    expect(await screen.findByText("invite.invalidInvite")).toBeTruthy()
+    const send = screen.getByRole("button", {
+      name: "invite.createAccount",
+    }) as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+  })
+})

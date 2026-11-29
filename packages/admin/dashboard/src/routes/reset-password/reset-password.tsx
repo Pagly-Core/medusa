@@ -14,6 +14,7 @@ import {
   useResetPasswordForEmailPass,
   useUpdateProviderForEmailPass,
 } from "../../hooks/api/auth"
+import { passwordTooWeakMessage } from "../../lib/password-too-weak"
 
 const ResetPasswordInstructionsSchema = z.object({
   email: z.string().email(),
@@ -132,6 +133,13 @@ const ChooseNewPassword = ({ token }: { token: string }) => {
           setShowAlert(true)
         },
         onError: (error) => {
+          // Pagly: a password the backend's rule rejects shows its words under the field
+          const weakPassword = passwordTooWeakMessage(error)
+          if (weakPassword) {
+            form.setError("password", { type: "manual", message: weakPassword })
+            return
+          }
+
           toast.error(error.message)
         },
       }
@@ -174,6 +182,8 @@ const ChooseNewPassword = ({ token }: { token: string }) => {
                             placeholder={t("resetPassword.newPassword")}
                           />
                         </Form.Control>
+                        {/* Pagly: the password rule, before anything is sent */}
+                        <Form.Hint>{t("resetPassword.passwordRule")}</Form.Hint>
                         <Form.ErrorMessage />
                       </Form.Item>
                     )
