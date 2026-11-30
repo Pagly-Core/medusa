@@ -26,10 +26,12 @@ import {
   shippingOptionsContextResult,
 } from "../utils/schemas"
 import { getTranslatedShippingOptionsStep } from "../../common/steps/get-translated-shipping-option"
+import { getCartShippingProfileIds } from "../utils/filter-items-by-shipping-profile"
 
 const cartFields = [
   ...cartFieldsForPricingContext,
   "items.*",
+  "items.variant.product.shipping_profile.id",
   "items.variant.manage_inventory",
   "items.variant.allow_backorder",
   "items.variant.inventory_items.inventory_item_id",
@@ -245,6 +247,8 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
         setPricingContextResult,
         setShippingOptionsContextResult,
       }) => {
+        const shippingProfileIds = getCartShippingProfileIds(cart.items)
+
         return {
           id: input.option_ids,
 
@@ -262,6 +266,11 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
 
           filters: {
             fulfillment_set_id: fulfillmentSetIds,
+
+            // Only the options of the profiles the cart's items ship with.
+            ...(shippingProfileIds.length
+              ? { shipping_profile_id: shippingProfileIds }
+              : {}),
 
             address: {
               country_code: cart.shipping_address?.country_code,
