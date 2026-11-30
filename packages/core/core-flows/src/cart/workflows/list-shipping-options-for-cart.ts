@@ -287,9 +287,10 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
           calculated_price: {
             context: {
               ...filterObjectByKeys(cart, cartFieldsForPricingContext),
-              // Pagly: an `item_total` price rule (free over an amount) counts only the lines that ship.
-              item_total: getShippableItemTotal(cart.items),
               ...(setPricingContextResult ? setPricingContextResult : {}),
+              // Pagly: an `item_total` price rule (free over an amount) counts only the lines that ship.
+              // Set over the hook's, as adding a method (which has no such hook) prices with it.
+              item_total: getShippableItemTotal(cart.items),
               currency_code: cart.currency_code,
               region_id: cart.region_id,
               region: cart.region,

@@ -24,6 +24,7 @@ import { pricingContextResult } from "../utils/schemas"
 import { getVariantsAndItemsWithPrices } from "./get-variants-and-items-with-prices"
 import { refreshCartShippingMethodsWorkflow } from "./refresh-cart-shipping-methods"
 import { refreshPaymentCollectionForCartWorkflow } from "./refresh-payment-collection"
+import { repriceCartShippingAfterPromotionsWorkflow } from "./reprice-cart-shipping-after-promotions"
 import { updateCartPromotionsWorkflow } from "./update-cart-promotions"
 import { updateTaxLinesWorkflow } from "./update-tax-lines"
 import { upsertTaxLinesWorkflow } from "./upsert-tax-lines"
@@ -284,6 +285,17 @@ export const refreshCartItemsWorkflow = createWorkflow(
         cartHoldsPromotions || !!automaticPromotions?.length
     ).then(() => {
       updateCartPromotionsWorkflow.runAsStep({
+        input: {
+          cart_id: input.cart_id,
+          promo_codes: cartPromoCodes,
+          action: PromotionActions.REPLACE,
+          force_refresh_payment_collection: false,
+        },
+      })
+
+      // Pagly: shipping was priced above with the lines' old discounts; a
+      // free-over price reads the items total after the new ones.
+      repriceCartShippingAfterPromotionsWorkflow.runAsStep({
         input: {
           cart_id: input.cart_id,
           promo_codes: cartPromoCodes,
