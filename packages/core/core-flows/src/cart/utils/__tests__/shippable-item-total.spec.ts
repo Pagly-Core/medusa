@@ -44,6 +44,29 @@ describe("getShippableItemTotal", () => {
     expect(total).toBe(1300)
   })
 
+  it("refuses a line that ships without its total, rather than count it as 0", () => {
+    // A cart read without its totals would otherwise turn free shipping off
+    // without a word.
+    const lamp = { id: "item_lamp", requires_shipping: true }
+
+    expect(() =>
+      getShippableItemTotal([lamp, { requires_shipping: false }])
+    ).toThrow(/item_lamp has no total/)
+
+    expect(() =>
+      getShippableItemTotal([{ requires_shipping: true, total: null }])
+    ).toThrow(/has no total/)
+  })
+
+  it("doesn't need the total of a line that doesn't ship", () => {
+    expect(
+      getShippableItemTotal([
+        { requires_shipping: false },
+        { requires_shipping: true, total: 10 },
+      ])
+    ).toBe(10)
+  })
+
   it("adds fractional line totals without float drift", () => {
     // 0.1 + 0.2 is 0.30000000000000004 in plain floats.
     expect(
