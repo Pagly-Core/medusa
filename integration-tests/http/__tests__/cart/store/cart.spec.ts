@@ -4102,7 +4102,7 @@ medusaIntegrationTestRunner({
             )
           })
 
-          it("should fail to complete the cart if the shipping profile of a product is not supported by the shipping method", async () => {
+          it("should refuse a shipping method whose profile the cart's products don't use, and not complete the cart", async () => {
             const stockLocation = (
               await api.post(
                 `/admin/stock-locations`,
@@ -4232,11 +4232,16 @@ medusaIntegrationTestRunner({
               )
             ).data.cart
 
-            await api.post(
-              `/store/carts/${cart.id}/shipping-methods`,
-              { option_id: shippingOption.id },
-              storeHeaders
-            )
+            const shippingMethodResponse = await api
+              .post(
+                `/store/carts/${cart.id}/shipping-methods`,
+                { option_id: shippingOption.id },
+                storeHeaders
+              )
+              .catch((e) => e.response)
+
+            // The option is for another shipping profile, so it isn't offered to the cart
+            expect(shippingMethodResponse.status).toEqual(400)
 
             const paymentCollection = (
               await api.post(
@@ -4258,7 +4263,7 @@ medusaIntegrationTestRunner({
 
             expect(response.response.status).toEqual(400)
             expect(response.response.data.message).toEqual(
-              "The cart items require shipping profiles that are not satisfied by the current shipping methods"
+              "No shipping method selected but the cart contains items that require shipping."
             )
           })
 
