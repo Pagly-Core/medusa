@@ -27,6 +27,7 @@ import {
   filterCartItemsByShippingProfile,
   getCartShippingProfileIds,
 } from "../utils/filter-items-by-shipping-profile"
+import { getShippableItemTotal } from "../utils/shippable-item-total"
 import {
   shippingOptionsContextResult,
   calculatedShippingPricingContextResult,
@@ -357,7 +358,13 @@ export const listShippingOptionsForCartWithPricingWorkflow = createWorkflow(
           flatRateOptionsQuery: {
             ...commonOptions,
             id: flatRateShippingOptionIds,
-            calculated_price: { context: cart },
+            calculated_price: {
+              context: {
+                ...cart,
+                // Pagly: an `item_total` price rule (free over an amount) counts only the lines that ship.
+                item_total: getShippableItemTotal(cart.items),
+              },
+            },
           },
           calculatedShippingOptionsQuery: {
             ...commonOptions,
@@ -415,6 +422,8 @@ export const listShippingOptionsForCartWithPricingWorkflow = createWorkflow(
               context: {
                 ...setCalculatedShippingPricingContextResult,
                 ...cart,
+                // Pagly: a carrier's free-over threshold counts only the lines that ship.
+                item_total: getShippableItemTotal(cart.items),
                 items: filterCartItemsByShippingProfile(
                   cart.items,
                   so.shipping_profile_id
