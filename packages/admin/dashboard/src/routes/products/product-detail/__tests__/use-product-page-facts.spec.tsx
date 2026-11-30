@@ -123,4 +123,54 @@ describe("useProductPageFacts", () => {
       type: "sale",
     })
   })
+
+  it("leaves out a running offer that only prices another product's variants", () => {
+    state.store = STORE
+    state.lists = [
+      {
+        id: "plist_1",
+        title: "Black Week",
+        type: "sale",
+        status: "active",
+        ends_at: null,
+        rules: {},
+      },
+      {
+        id: "plist_2",
+        title: "Liquidación",
+        type: "sale",
+        status: "active",
+        ends_at: null,
+        rules: {},
+      },
+    ]
+    state.listPrices = {
+      plist_1: [
+        {
+          amount: 990,
+          currency_code: "uyu",
+          price_set: { variant: { id: "v1" } },
+        },
+        {
+          amount: 100,
+          currency_code: "uyu",
+          price_set: { variant: { id: "v_other" } },
+        },
+      ],
+      plist_2: [
+        {
+          amount: 50,
+          currency_code: "uyu",
+          price_set: { variant: { id: "v_other" } },
+        },
+      ],
+    }
+    const { result } = renderHook(() =>
+      useProductPageFacts({ id: "prod_1" } as any, null)
+    )
+    expect([...result.current.sales.keys()]).toEqual(["v1"])
+    expect(
+      [...result.current.sales.values()].map((sale) => sale.offer)
+    ).toEqual(["Black Week"])
+  })
 })
