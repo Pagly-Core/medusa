@@ -34,7 +34,7 @@ vi.mock("../../../../hooks/api/products", () => ({
 afterEach(cleanup)
 
 const wrap = (node: ReactNode) => (
-  <I18nextProvider i18n={i18n}>
+  <I18nextProvider i18n={i18n as never}>
     <MemoryRouter>
       <TooltipProvider>{node}</TooltipProvider>
     </MemoryRouter>
