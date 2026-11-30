@@ -394,6 +394,125 @@ medusaIntegrationTestRunner({
         expect(await optionAmount(cart.id, flatOption.id)).toEqual(FLAT_PRICE)
       })
 
+      const createPromotion = (
+        code: string,
+        targetType: "items" | "shipping_methods",
+        value: number
+      ) =>
+        api.post(
+          `/admin/promotions`,
+          {
+            code,
+            type: PromotionType.STANDARD,
+            status: PromotionStatus.ACTIVE,
+            is_automatic: false,
+            application_method: {
+              type: "percentage",
+              target_type: targetType,
+              allocation: "each",
+              value,
+              max_quantity: 10,
+              currency_code: "uyu",
+              target_rules: [],
+            },
+          },
+          adminHeaders
+        )
+
+      const cartOf = async (cartId: string) =>
+        (
+          await api.get(
+            `/store/carts/${cartId}?fields=+shipping_total,*shipping_methods`,
+            storeHeaders
+          )
+        ).data.cart
+
+      it("charges shipping again when a code brings what ships under the threshold, and frees it when the code goes", async () => {
+        await createPromotion("TREINTA", "items", 30)
+
+        // 2 lamps: 4.000 that ship, so the method is free.
+        const cart = await createCart([lampItem(2), giftCardItem()])
+        expect(await addMethod(cart.id, flatOption.id)).toEqual([
+          expect.objectContaining({ amount: 0 }),
+        ])
+
+        // 30% off: 2.800 of lamps ship, under 4.000.
+        await api.post(
+          `/store/carts/${cart.id}/promotions`,
+          { promo_codes: ["TREINTA"] },
+          storeHeaders
+        )
+        let charged = await cartOf(cart.id)
+        expect(charged.item_total).toEqual(4900)
+        expect(charged.shipping_methods).toEqual([
+          expect.objectContaining({ amount: FLAT_PRICE }),
+        ])
+        expect(charged.shipping_total).toEqual(FLAT_PRICE)
+
+        await api.delete(`/store/carts/${cart.id}/promotions`, {
+          ...storeHeaders,
+          data: { promo_codes: ["TREINTA"] },
+        })
+        charged = await cartOf(cart.id)
+        expect(charged.shipping_methods).toEqual([
+          expect.objectContaining({ amount: 0 }),
+        ])
+      })
+
+      it("takes a free-shipping code off the shipping it charges again", async () => {
+        await createPromotion("TREINTA", "items", 30)
+        await createPromotion("ENVIO", "shipping_methods", 100)
+
+        const cart = await createCart([lampItem(2), giftCardItem()])
+        await addMethod(cart.id, flatOption.id)
+
+        await api.post(
+          `/store/carts/${cart.id}/promotions`,
+          { promo_codes: ["TREINTA", "ENVIO"] },
+          storeHeaders
+        )
+
+        // Shipping is charged again (2.800 ship), and the shipping code takes
+        // all of it off, not 100% of the 0 it was.
+        const charged = await cartOf(cart.id)
+        expect(charged.shipping_methods).toEqual([
+          expect.objectContaining({ amount: FLAT_PRICE }),
+        ])
+        expect(charged.shipping_total).toEqual(0)
+      })
+
+      it("prices shipping on a quantity change with the line's new discount, not the one it had", async () => {
+        await createPromotion("TREINTA", "items", 30)
+
+        // 4 lamps at 30% off: 5.600 that ship, free.
+        let cart = await createCart([lampItem(4), giftCardItem()])
+        await api.post(
+          `/store/carts/${cart.id}/promotions`,
+          { promo_codes: ["TREINTA"] },
+          storeHeaders
+        )
+        await addMethod(cart.id, flatOption.id)
+        expect((await cartOf(cart.id)).shipping_methods).toEqual([
+          expect.objectContaining({ amount: 0 }),
+        ])
+
+        // 3 lamps at 30% off: 4.200, still free. Priced with the 4 lamps'
+        // discount (2.400 off 6.000) it would be 3.600 and charged.
+        cart = await cartOf(cart.id)
+        await setQuantity(cart, lamp, 3)
+        const after = await cartOf(cart.id)
+        expect(after.item_total).toEqual(6300)
+        expect(after.shipping_methods).toEqual([
+          expect.objectContaining({ amount: 0 }),
+        ])
+
+        // 2 lamps at 30% off: 2.800, charged.
+        await setQuantity(after, lamp, 2)
+        expect((await cartOf(cart.id)).shipping_methods).toEqual([
+          expect.objectContaining({ amount: FLAT_PRICE }),
+        ])
+      })
+
       it("counts nothing toward the threshold when nothing in the cart ships", async () => {
         const cart = await createCart([giftCardItem(2)])
 

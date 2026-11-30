@@ -1,24 +1,40 @@
-import { BigNumber } from "@medusajs/framework/utils"
+import { BigNumber, MedusaError } from "@medusajs/framework/utils"
+import { getCartShippingProfileIds } from "../filter-items-by-shipping-profile"
 import { getShippableItemTotal } from "../shippable-item-total"
+
+/** A cart line as the shipping workflows read it. */
+const lineOf = (
+  total: unknown,
+  requiresShipping: boolean | null = true,
+  profileId: string | null = "sp_default",
+  id?: string
+) => ({
+  ...(id ? { id } : {}),
+  requires_shipping: requiresShipping,
+  total,
+  variant: {
+    product: { shipping_profile: profileId ? { id: profileId } : null },
+  },
+})
 
 describe("getShippableItemTotal", () => {
   it("sums the totals of the lines that require shipping", () => {
     expect(
       getShippableItemTotal([
-        { requires_shipping: true, total: 2000 },
-        { requires_shipping: true, total: 1500 },
-        { requires_shipping: false, total: 3000 },
-      ])
+        lineOf(2000),
+        lineOf(1500, true, "sp_furniture"),
+        lineOf(3000, false, null),
+      ] as any)
     ).toBe(3500)
   })
 
   it("leaves out lines whose shipping is unset", () => {
     expect(
       getShippableItemTotal([
-        { requires_shipping: null, total: 3000 },
-        { total: 3000 },
-        { requires_shipping: true, total: 100 },
-      ])
+        lineOf(3000, null),
+        { ...lineOf(3000), requires_shipping: undefined },
+        lineOf(100),
+      ] as any)
     ).toBe(100)
   })
 
@@ -27,53 +43,64 @@ describe("getShippableItemTotal", () => {
     expect(getShippableItemTotal(null)).toBe(0)
     expect(getShippableItemTotal([])).toBe(0)
     expect(getShippableItemTotal([null, undefined])).toBe(0)
-    expect(
-      getShippableItemTotal([{ requires_shipping: false, total: 6000 }])
-    ).toBe(0)
+    expect(getShippableItemTotal([lineOf(6000, false, null)] as any)).toBe(0)
   })
 
   it("returns a plain number from BigNumber, raw and string totals", () => {
     const total = getShippableItemTotal([
-      { requires_shipping: true, total: new BigNumber(1000) },
-      { requires_shipping: true, total: { value: "250.5", precision: 20 } },
-      { requires_shipping: true, total: "49.5" },
-    ])
+      lineOf(new BigNumber(1000)),
+      lineOf({ value: "250.5", precision: 20 }),
+      lineOf("49.5"),
+    ] as any)
 
     // The pricing module only matches a number against gt/gte/lt/lte rules.
     expect(typeof total).toBe("number")
     expect(total).toBe(1300)
   })
 
-  it("refuses a line that ships without its total, rather than count it as 0", () => {
+  it("refuses a line that ships without its total, as a server error, rather than count it as 0", () => {
     // A cart read without its totals would otherwise turn free shipping off
     // without a word.
-    const lamp = { id: "item_lamp", requires_shipping: true }
+    let error: any
+    try {
+      getShippableItemTotal([
+        lineOf(undefined, true, "sp_default", "item_lamp"),
+        lineOf(undefined, false, null),
+      ] as any)
+    } catch (e) {
+      error = e
+    }
 
-    expect(() =>
-      getShippableItemTotal([lamp, { requires_shipping: false }])
-    ).toThrow(/item_lamp has no total/)
+    expect(error?.message).toMatch(/item_lamp has no total/)
+    expect(error?.type).toBe(MedusaError.Types.UNEXPECTED_STATE)
 
-    expect(() =>
-      getShippableItemTotal([{ requires_shipping: true, total: null }])
-    ).toThrow(/has no total/)
+    expect(() => getShippableItemTotal([lineOf(null)] as any)).toThrow(
+      /has no total/
+    )
   })
 
   it("doesn't need the total of a line that doesn't ship", () => {
     expect(
-      getShippableItemTotal([
-        { requires_shipping: false },
-        { requires_shipping: true, total: 10 },
-      ])
+      getShippableItemTotal([lineOf(undefined, false, null), lineOf(10)] as any)
     ).toBe(10)
   })
 
   it("adds fractional line totals without float drift", () => {
     // 0.1 + 0.2 is 0.30000000000000004 in plain floats.
-    expect(
-      getShippableItemTotal([
-        { requires_shipping: true, total: 0.1 },
-        { requires_shipping: true, total: 0.2 },
-      ])
-    ).toBe(0.3)
+    expect(getShippableItemTotal([lineOf(0.1), lineOf(0.2)] as any)).toBe(0.3)
+  })
+
+  it("counts a line the way the shipping options are chosen: one that ships with no profile counts for neither", () => {
+    // No option can ship a line without a profile (the options are those of
+    // the cart's profiles, and a carrier is given its profile's lines), so it
+    // adds nothing toward an option's free-over threshold either.
+    const unprofiled = lineOf(5000, true, null)
+    const lamp = lineOf(2000)
+
+    expect(getCartShippingProfileIds([unprofiled, lamp] as any)).toEqual([
+      "sp_default",
+    ])
+    expect(getShippableItemTotal([unprofiled, lamp] as any)).toBe(2000)
+    expect(getShippableItemTotal([unprofiled] as any)).toBe(0)
   })
 })
