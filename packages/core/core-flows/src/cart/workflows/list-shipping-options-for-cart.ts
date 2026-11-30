@@ -247,7 +247,10 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
         setPricingContextResult,
         setShippingOptionsContextResult,
       }) => {
-        const shippingProfileIds = getCartShippingProfileIds(cart.items)
+        // Outbound options only: return options aren't chosen per profile.
+        const shippingProfileIds = input.is_return
+          ? []
+          : getCartShippingProfileIds(cart.items)
 
         return {
           id: input.option_ids,
