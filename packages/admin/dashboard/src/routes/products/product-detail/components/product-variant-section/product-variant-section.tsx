@@ -62,13 +62,15 @@ const ROW =
  */
 export const ProductVariantSection = ({ product, facts }: Props) => {
   const { t } = useTranslation()
+  // Before the early return: the hooks must run on every render, whatever
+  // the variant count is.
+  const [query, setQuery] = useState("")
   const options = realOptions(product)
 
   if (!options.length && facts.variants.length <= 1) {
     return <OneVersion product={product} facts={facts} />
   }
 
-  const [query, setQuery] = useState("")
   const searchable = facts.variants.length > SEARCH_FROM
   const needle = query.trim().toLowerCase()
   const shown = needle
@@ -79,9 +81,16 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
       )
     : facts.variants
   const groups = groupVariants(product, shown)
+  // Only the offers that change what the shopper pays for one of these
+  // variants, each named once.
   const offers = [
     ...new Map(
-      [...facts.sales.values()].map((sale) => [sale.offer, sale])
+      facts.variants.flatMap((variant) => {
+        const sale = facts.sales.get(variant.id)
+        return sale && shopperPrice(variant, facts.currency, facts.sales)?.offer
+          ? [[sale.offer, sale] as const]
+          : []
+      })
     ).values(),
   ]
 

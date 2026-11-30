@@ -275,6 +275,36 @@ describe("review fixes", () => {
     expect(note).toContain("Socios")
   })
 
+  it("names no offer when none changes what the shopper pays", () => {
+    const sales = new Map([
+      // A sale above the variant's own price: the shopper pays 1290.
+      [
+        "variant_x_M",
+        {
+          amount: 1500,
+          offer: "Black Week",
+          ends_at: null,
+          type: "sale" as const,
+        },
+      ],
+      // Not one of this product's variants.
+      [
+        "variant_other",
+        { amount: 100, offer: "Socios", ends_at: null, type: "sale" as const },
+      ],
+    ])
+    renderIn(
+      <ProductVariantSection
+        product={makeProduct({ options: [SIZE] })}
+        facts={makeFacts({
+          variants: [makeVariant(null, "M"), makeVariant(null, "XL")],
+          sales,
+        })}
+      />
+    )
+    expect(screen.queryByText(/products\.page\.variants\.sale/)).toBeNull()
+  })
+
   it("shows an override's higher price as the price, with nothing struck", () => {
     const sales = new Map([
       [

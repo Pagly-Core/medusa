@@ -99,7 +99,10 @@ export const useProductPageFacts = (
 
   const offerData = offerPrices.map((query) => query.data)
 
-  // Cheap to rebuild: a few lists' prices for this product's variants.
+  const productVariants = (variants ?? []) as FactVariant[]
+
+  // Cheap to rebuild: a few lists' prices, kept for this product's variants
+  // only (a list's prices cover every product it discounts).
   const sales = salePrices(
     running.map((list, index) => ({
       title: list.title,
@@ -114,15 +117,14 @@ export const useProductPageFacts = (
         variant_id: price.price_set?.variant?.id ?? null,
       })),
     })),
-    currency
+    currency,
+    productVariants.map((variant) => variant.id)
   )
 
-  const list = (variants ?? []) as FactVariant[]
-
   return {
-    variants: list,
+    variants: productVariants,
     currency,
-    places: stockPlaces(list),
+    places: stockPlaces(productVariants),
     sales,
     cover,
     isPending: variantsPending || storePending,

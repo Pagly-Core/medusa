@@ -307,7 +307,11 @@ export const getSummary = ({
   }
 }
 
-/** Each variant's lowest price in a running offer, in the store's currency. */
+/**
+ * Each of this product's variants' lowest price in a running offer, in the
+ * store's currency. A list's prices cover every product it discounts, so
+ * only `variantIds` (this product's) are kept.
+ */
 export const salePrices = (
   lists: {
     title: string
@@ -317,14 +321,17 @@ export const salePrices = (
       | { variant_id?: string | null; amount: number; currency_code: string }[]
       | null
   }[],
-  currency: string
+  currency: string,
+  variantIds: Iterable<string>
 ): Map<string, SalePrice> => {
   const sales = new Map<string, SalePrice>()
+  const own = new Set(variantIds)
 
   for (const list of lists) {
     for (const price of list.prices ?? []) {
       if (
         !price.variant_id ||
+        !own.has(price.variant_id) ||
         price.currency_code?.toLowerCase() !== currency.toLowerCase()
       ) {
         continue

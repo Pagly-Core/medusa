@@ -397,7 +397,8 @@ describe("offer prices", () => {
           ],
         },
       ],
-      "uyu"
+      "uyu",
+      ["v1", "v2"]
     )
     expect(sales.get("v1")).toEqual({
       amount: 990,
@@ -411,6 +412,50 @@ describe("offer prices", () => {
       ends_at: null,
       type: "sale",
     })
+  })
+
+  it("keeps only this product's variants, so another product's offer never shows here", () => {
+    const sales = salePrices(
+      [
+        {
+          title: "Black Week",
+          type: "sale",
+          ends_at: null,
+          prices: [
+            { variant_id: "v1", amount: 990, currency_code: "uyu" },
+            { variant_id: "v_other", amount: 100, currency_code: "uyu" },
+          ],
+        },
+        {
+          title: "Liquidación",
+          type: "sale",
+          ends_at: null,
+          prices: [{ variant_id: "v_other", amount: 50, currency_code: "uyu" }],
+        },
+      ],
+      "uyu",
+      ["v1"]
+    )
+    expect([...sales.keys()]).toEqual(["v1"])
+    expect([...sales.values()].map((sale) => sale.offer)).toEqual([
+      "Black Week",
+    ])
+  })
+
+  it("has no offer while this product's variants are unknown", () => {
+    const sales = salePrices(
+      [
+        {
+          title: "Black Week",
+          type: "sale",
+          ends_at: null,
+          prices: [{ variant_id: "v1", amount: 990, currency_code: "uyu" }],
+        },
+      ],
+      "uyu",
+      []
+    )
+    expect(sales.size).toBe(0)
   })
 })
 
