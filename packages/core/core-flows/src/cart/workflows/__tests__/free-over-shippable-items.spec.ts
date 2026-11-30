@@ -207,6 +207,45 @@ describe("free shipping over an amount counts only the items that ship", () => {
     })
   })
 
+  describe("a cart with items of several shipping profiles", () => {
+    // Decision 12 counts every item that ships: a furniture sofa counts toward
+    // the threshold of the default profile's options too, while a carrier is
+    // still given only the items it ships.
+    const sofa = line("sofa", 60000, true, "sp_furniture")
+    const candle = line("candle", 1000, true)
+
+    it("counts the items that ship of every profile, and gives a carrier only its own", async () => {
+      const { container, captured } = buildContainer([sofa, candle, giftCard])
+
+      await listShippingOptionsForCartWithPricingWorkflow(container).run({
+        input: { cart_id: "cart_1" },
+      })
+
+      expect(captured.pricingContexts[0].item_total).toEqual(61000)
+      expect(captured.providerContexts[0].item_total).toEqual(61000)
+      expect(
+        captured.providerContexts[0].items.map((item) => item.id)
+      ).toEqual(["candle"])
+    })
+
+    it("counts them the same in the options list and before a pick", async () => {
+      const list = buildContainer([sofa, candle, giftCard])
+      await listShippingOptionsForCartWorkflow(list.container).run({
+        input: { cart_id: "cart_1" },
+      })
+      expect(list.captured.pricingContexts[0].item_total).toEqual(61000)
+
+      const pick = buildContainer([sofa, candle, giftCard])
+      await calculateShippingOptionsPricesWorkflow(pick.container).run({
+        input: {
+          cart_id: "cart_1",
+          shipping_options: [{ id: "so_carrier", data: {} }],
+        },
+      })
+      expect(pick.captured.providerContexts[0].item_total).toEqual(61000)
+    })
+  })
+
   describe("calculateShippingOptionsPricesWorkflow", () => {
     it("asks the carrier with the items total of the lines that ship", async () => {
       const { container, captured } = buildContainer([lamp, giftCard])
