@@ -430,9 +430,7 @@ describe("offer prices", () => {
           title: "Liquidación",
           type: "sale",
           ends_at: null,
-          prices: [
-            { variant_id: "v_other", amount: 50, currency_code: "uyu" },
-          ],
+          prices: [{ variant_id: "v_other", amount: 50, currency_code: "uyu" }],
         },
       ],
       "uyu",
