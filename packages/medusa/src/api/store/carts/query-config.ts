@@ -174,6 +174,9 @@ export const allowedStoreCartExtraFields = [
   "items.tax_lines.tax_rate_id",
   "items.tax_lines.created_at",
   "items.tax_lines.updated_at",
+  // Pagly: the storefront groups a mixed cart's shipping by each line's
+  // product shipping profile.
+  "items.product.shipping_profile.id",
   "items.adjustments",
   "items.adjustments.cart_id",
   "items.adjustments.item_id",
