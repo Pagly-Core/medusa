@@ -28,3 +28,31 @@ export const filterCartItemsByShippingProfile = <
     (item) => item.variant?.product?.shipping_profile?.id === shippingProfileId
   )
 }
+
+/**
+ * Returns the distinct shipping profile ids of the cart items that require
+ * shipping. A cart can only use the shipping options of these profiles, so
+ * the shipping option queries filter by them.
+ *
+ * Items that don't require shipping, and items whose product has no linked
+ * shipping profile, are skipped. An empty result means there is no profile to
+ * filter by, and callers leave the shipping options unfiltered.
+ */
+export const getCartShippingProfileIds = (
+  items:
+    | (ItemWithShippingProfile & { requires_shipping?: boolean | null })[]
+    | undefined
+    | null
+): string[] => {
+  const profileIds = new Set<string>()
+
+  for (const item of items ?? []) {
+    const profileId = item.variant?.product?.shipping_profile?.id
+
+    if (item.requires_shipping && profileId) {
+      profileIds.add(profileId)
+    }
+  }
+
+  return Array.from(profileIds)
+}

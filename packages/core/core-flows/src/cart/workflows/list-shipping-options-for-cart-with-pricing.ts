@@ -23,7 +23,10 @@ import { useRemoteQueryStep } from "../../common/steps/use-remote-query"
 import { calculateShippingOptionsPricesStep } from "../../fulfillment"
 import { salesChannelStockLocationCacheTags } from "../../common/utils/fields"
 import { cartFieldsForCalculateShippingOptionsPrices } from "../utils/fields"
-import { filterCartItemsByShippingProfile } from "../utils/filter-items-by-shipping-profile"
+import {
+  filterCartItemsByShippingProfile,
+  getCartShippingProfileIds,
+} from "../utils/filter-items-by-shipping-profile"
 import {
   shippingOptionsContextResult,
   calculatedShippingPricingContextResult,
@@ -274,31 +277,44 @@ export const listShippingOptionsForCartWithPricingWorkflow = createWorkflow(
         fulfillmentSetIds,
         optionIds,
         setShippingOptionsContextResult,
-      }) => ({
-        context: QueryContext({
-          ...(setShippingOptionsContextResult
-            ? setShippingOptionsContextResult
-            : {}),
-          is_return: input.is_return ? "true" : "false",
-          enabled_in_store: !isDefined(input.enabled_in_store)
-            ? "true"
-            : input.enabled_in_store
-            ? "true"
-            : "false",
-        }),
+      }) => {
+        // Outbound options only: return options aren't chosen per profile.
+        const shippingProfileIds = input.is_return
+          ? []
+          : getCartShippingProfileIds(cart.items)
 
-        filters: {
-          id: optionIds.length ? optionIds : undefined,
-          fulfillment_set_id: fulfillmentSetIds,
+        return {
+          context: QueryContext({
+            ...(setShippingOptionsContextResult
+              ? setShippingOptionsContextResult
+              : {}),
+            is_return: input.is_return ? "true" : "false",
+            enabled_in_store: !isDefined(input.enabled_in_store)
+              ? "true"
+              : input.enabled_in_store
+              ? "true"
+              : "false",
+          }),
 
-          address: {
-            country_code: cart.shipping_address?.country_code,
-            province_code: cart.shipping_address?.province,
-            city: cart.shipping_address?.city,
-            postal_expression: cart.shipping_address?.postal_code,
+          filters: {
+            id: optionIds.length ? optionIds : undefined,
+            fulfillment_set_id: fulfillmentSetIds,
+
+            // Only the options of the profiles the cart's items ship with, so a
+            // shipping method can't be added with another profile's option.
+            ...(shippingProfileIds.length
+              ? { shipping_profile_id: shippingProfileIds }
+              : {}),
+
+            address: {
+              country_code: cart.shipping_address?.country_code,
+              province_code: cart.shipping_address?.province,
+              city: cart.shipping_address?.city,
+              postal_expression: cart.shipping_address?.postal_code,
+            },
           },
-        },
-      })
+        }
+      }
     )
 
     /**

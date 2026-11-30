@@ -729,5 +729,268 @@ medusaIntegrationTestRunner({
         )
       })
     })
+
+    describe("with two shipping profiles in the same zone", () => {
+      let salesChannel
+      let region
+      let blanket
+      let sofa
+      let homeDelivery
+      let furnitureDelivery
+      let storeHeaders
+
+      const createProduct = (title: string, shippingProfileId: string) =>
+        api
+          .post(
+            "/admin/products",
+            {
+              title,
+              status: ProductStatus.PUBLISHED,
+              options: [{ title: "size", values: ["one"] }],
+              shipping_profile_id: shippingProfileId,
+              variants: [
+                {
+                  title: `${title} variant`,
+                  manage_inventory: false,
+                  prices: [{ currency_code: "usd", amount: 5000 }],
+                  options: { size: "one" },
+                },
+              ],
+            },
+            adminHeaders
+          )
+          .then((res) => res.data.product)
+
+      const createCart = (variantIds: string[]) =>
+        api
+          .post(
+            `/store/carts`,
+            {
+              region_id: region.id,
+              sales_channel_id: salesChannel.id,
+              currency_code: "usd",
+              email: "shopper@example.com",
+              items: variantIds.map((variant_id) => ({
+                variant_id,
+                quantity: 1,
+              })),
+            },
+            storeHeaders
+          )
+          .then((res) => res.data.cart)
+
+      const listOptionIds = (cartId: string) =>
+        api
+          .get(`/store/shipping-options?cart_id=${cartId}`, storeHeaders)
+          .then((res) =>
+            res.data.shipping_options.map((option) => option.id).sort()
+          )
+
+      beforeAll(async () => {
+        await dbUtils.restore({ templateName: adminTemplateName })
+        const appContainer = getContainer()
+
+        const publishableKey = await generatePublishableKey(appContainer)
+        storeHeaders = generateStoreHeaders({ publishableKey })
+
+        region = (
+          await api.post(
+            "/admin/regions",
+            { name: "US", currency_code: "usd", countries: ["us"] },
+            adminHeaders
+          )
+        ).data.region
+
+        // Both profiles are of type "default", as on the store that found it.
+        const defaultProfile = (
+          await api.post(
+            `/admin/shipping-profiles`,
+            { name: "Default", type: "default" },
+            adminHeaders
+          )
+        ).data.shipping_profile
+
+        const furnitureProfile = (
+          await api.post(
+            `/admin/shipping-profiles`,
+            { name: "Furniture", type: "default" },
+            adminHeaders
+          )
+        ).data.shipping_profile
+
+        salesChannel = (
+          await api.post(
+            "/admin/sales-channels",
+            { name: "first channel", description: "channel" },
+            adminHeaders
+          )
+        ).data.sales_channel
+
+        const stockLocation = (
+          await api.post(
+            `/admin/stock-locations`,
+            { name: "warehouse" },
+            adminHeaders
+          )
+        ).data.stock_location
+
+        await api.post(
+          `/admin/stock-locations/${stockLocation.id}/sales-channels`,
+          { add: [salesChannel.id] },
+          adminHeaders
+        )
+
+        const fulfillmentSets = (
+          await api.post(
+            `/admin/stock-locations/${stockLocation.id}/fulfillment-sets?fields=*fulfillment_sets`,
+            { name: "Shipping", type: "test-type" },
+            adminHeaders
+          )
+        ).data.stock_location.fulfillment_sets
+
+        const fulfillmentSet = (
+          await api.post(
+            `/admin/fulfillment-sets/${fulfillmentSets[0].id}/service-zones`,
+            {
+              name: "US",
+              geo_zones: [{ type: "country", country_code: "us" }],
+            },
+            adminHeaders
+          )
+        ).data.fulfillment_set
+
+        await api.post(
+          `/admin/stock-locations/${stockLocation.id}/fulfillment-providers`,
+          { add: ["manual_test-provider"] },
+          adminHeaders
+        )
+
+        const createOption = (
+          name: string,
+          shippingProfileId: string,
+          amount: number
+        ) =>
+          api
+            .post(
+              `/admin/shipping-options`,
+              {
+                name,
+                service_zone_id: fulfillmentSet.service_zones[0].id,
+                shipping_profile_id: shippingProfileId,
+                provider_id: "manual_test-provider",
+                price_type: "flat",
+                type: {
+                  label: name,
+                  description: name,
+                  code: name.toLowerCase().replace(/ /g, "-"),
+                },
+                prices: [{ currency_code: "usd", amount }],
+                rules: [],
+              },
+              adminHeaders
+            )
+            .then((res) => res.data.shipping_option)
+
+        homeDelivery = await createOption("Home delivery", defaultProfile.id, 0)
+        furnitureDelivery = await createOption(
+          "Furniture delivery",
+          furnitureProfile.id,
+          1900
+        )
+
+        blanket = await createProduct("Blanket", defaultProfile.id)
+        sofa = await createProduct("Sofa", furnitureProfile.id)
+
+        await dbUtils.snapshot()
+      })
+
+      it("offers a cart only the options of its items' shipping profile", async () => {
+        const blanketCart = await createCart([blanket.variants[0].id])
+        const sofaCart = await createCart([sofa.variants[0].id])
+
+        expect(await listOptionIds(blanketCart.id)).toEqual([homeDelivery.id])
+        expect(await listOptionIds(sofaCart.id)).toEqual([furnitureDelivery.id])
+      })
+
+      it("offers a mixed cart the options of every profile in it", async () => {
+        const cart = await createCart([
+          blanket.variants[0].id,
+          sofa.variants[0].id,
+        ])
+
+        expect(await listOptionIds(cart.id)).toEqual(
+          [homeDelivery.id, furnitureDelivery.id].sort()
+        )
+      })
+
+      it("refuses a shipping method whose option is for another profile", async () => {
+        const cart = await createCart([sofa.variants[0].id])
+
+        const response = await api
+          .post(
+            `/store/carts/${cart.id}/shipping-methods`,
+            { option_id: homeDelivery.id },
+            storeHeaders
+          )
+          .catch((e) => e.response)
+
+        expect(response.status).toEqual(400)
+
+        const updated = (await api.get(`/store/carts/${cart.id}`, storeHeaders))
+          .data.cart
+        expect(updated.shipping_methods).toEqual([])
+      })
+
+      it("drops the shipping method when its profile leaves the cart", async () => {
+        const cart = await createCart([blanket.variants[0].id])
+
+        await api.post(
+          `/store/carts/${cart.id}/shipping-methods`,
+          { option_id: homeDelivery.id },
+          storeHeaders
+        )
+
+        await api.post(
+          `/store/carts/${cart.id}/line-items`,
+          { variant_id: sofa.variants[0].id, quantity: 1 },
+          storeHeaders
+        )
+
+        const blanketLine = (
+          await api.get(`/store/carts/${cart.id}`, storeHeaders)
+        ).data.cart.items.find(
+          (line) => line.variant_id === blanket.variants[0].id
+        )
+
+        const updated = (
+          await api.delete(
+            `/store/carts/${cart.id}/line-items/${blanketLine.id}`,
+            storeHeaders
+          )
+        ).data.parent
+
+        // Home delivery was the only method, but no item ships with its
+        // profile any more, so the sofa cart doesn't keep free delivery.
+        expect(updated.shipping_methods).toEqual([])
+      })
+
+      it("accepts a shipping method whose option is for the cart's profile", async () => {
+        const cart = await createCart([sofa.variants[0].id])
+
+        const response = await api.post(
+          `/store/carts/${cart.id}/shipping-methods`,
+          { option_id: furnitureDelivery.id },
+          storeHeaders
+        )
+
+        expect(response.status).toEqual(200)
+        expect(response.data.cart.shipping_methods).toEqual([
+          expect.objectContaining({
+            shipping_option_id: furnitureDelivery.id,
+            amount: 1900,
+          }),
+        ])
+      })
+    })
   },
 })
