@@ -756,14 +756,6 @@ medusaIntegrationTestRunner({
             adminHeaders
           )
 
-          const shippingProfile = (
-            await api.post(
-              `/admin/shipping-profiles`,
-              { name: `test-${stockLocation.id}`, type: "default" },
-              adminHeaders
-            )
-          ).data.shipping_profile
-
           const fulfillmentSets = (
             await api.post(
               `/admin/stock-locations/${stockLocation.id}/fulfillment-sets?fields=*fulfillment_sets`,
@@ -5628,14 +5620,6 @@ medusaIntegrationTestRunner({
             adminHeaders
           )
 
-          const shippingProfile = (
-            await api.post(
-              `/admin/shipping-profiles`,
-              { name: `test-${stockLocation.id}`, type: "default" },
-              adminHeaders
-            )
-          ).data.shipping_profile
-
           const fulfillmentSets = (
             await api.post(
               `/admin/stock-locations/${stockLocation.id}/fulfillment-sets?fields=*fulfillment_sets`,
@@ -5760,14 +5744,6 @@ medusaIntegrationTestRunner({
             { add: [salesChannel.id] },
             adminHeaders
           )
-
-          const shippingProfile = (
-            await api.post(
-              `/admin/shipping-profiles`,
-              { name: `test-${stockLocation.id}`, type: "default" },
-              adminHeaders
-            )
-          ).data.shipping_profile
 
           const fulfillmentSets = (
             await api.post(
@@ -7972,14 +7948,6 @@ medusaIntegrationTestRunner({
             { add: [salesChannel.id] },
             adminHeaders
           )
-
-          const shippingProfile = (
-            await api.post(
-              `/admin/shipping-profiles`,
-              { name: `test-${stockLocation.id}`, type: "default" },
-              adminHeaders
-            )
-          ).data.shipping_profile
 
           const fulfillmentSets = (
             await api.post(
