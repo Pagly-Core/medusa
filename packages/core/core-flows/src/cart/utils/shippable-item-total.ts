@@ -1,7 +1,8 @@
 import { BigNumberInput } from "@medusajs/framework/types"
-import { MathBN } from "@medusajs/framework/utils"
+import { MathBN, MedusaError } from "@medusajs/framework/utils"
 
 export type ItemWithShippingTotal = {
+  id?: string
   requires_shipping?: boolean | null
   total?: BigNumberInput | null
 }
@@ -19,7 +20,8 @@ export type ItemWithShippingTotal = {
  * The pricing module only compares a number against a rule's `gt`, `gte`,
  * `lt` and `lte`, so this never returns a BigNumber. The lines must come
  * with their totals: read the cart with `item_total` (or another total) so
- * the cart module computes them.
+ * the cart module computes them. A line that ships without one throws, since
+ * counting it as 0 would turn free shipping off without a word.
  */
 export const getShippableItemTotal = (
   items: (ItemWithShippingTotal | null | undefined)[] | null | undefined
@@ -27,9 +29,20 @@ export const getShippableItemTotal = (
   let total = MathBN.convert(0)
 
   for (const item of items ?? []) {
-    if (item?.requires_shipping) {
-      total = MathBN.add(total, item.total ?? 0)
+    if (!item?.requires_shipping) {
+      continue
     }
+
+    if (item.total === undefined || item.total === null) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Line item${
+          item.id ? ` ${item.id}` : ""
+        } has no total to count toward the shipping price: read the cart with its item_total`
+      )
+    }
+
+    total = MathBN.add(total, item.total)
   }
 
   return total.toNumber()
