@@ -941,6 +941,39 @@ medusaIntegrationTestRunner({
         expect(updated.shipping_methods).toEqual([])
       })
 
+      it("drops the shipping method when its profile leaves the cart", async () => {
+        const cart = await createCart([blanket.variants[0].id])
+
+        await api.post(
+          `/store/carts/${cart.id}/shipping-methods`,
+          { option_id: homeDelivery.id },
+          storeHeaders
+        )
+
+        await api.post(
+          `/store/carts/${cart.id}/line-items`,
+          { variant_id: sofa.variants[0].id, quantity: 1 },
+          storeHeaders
+        )
+
+        const blanketLine = (
+          await api.get(`/store/carts/${cart.id}`, storeHeaders)
+        ).data.cart.items.find(
+          (line) => line.variant_id === blanket.variants[0].id
+        )
+
+        const updated = (
+          await api.delete(
+            `/store/carts/${cart.id}/line-items/${blanketLine.id}`,
+            storeHeaders
+          )
+        ).data.parent
+
+        // Home delivery was the only method, but no item ships with its
+        // profile any more, so the sofa cart doesn't keep free delivery.
+        expect(updated.shipping_methods).toEqual([])
+      })
+
       it("accepts a shipping method whose option is for the cart's profile", async () => {
         const cart = await createCart([sofa.variants[0].id])
 

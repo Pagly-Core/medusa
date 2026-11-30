@@ -4257,6 +4257,68 @@ medusaIntegrationTestRunner({
             expect(response.response.data.message).toEqual(
               "No shipping method selected but the cart contains items that require shipping."
             )
+
+            // With an item of the option's profile the option is offered, but
+            // a method for one profile doesn't ship the other profile's item.
+            const productOfOptionProfile = (
+              await api.post(
+                `/admin/products`,
+                {
+                  title: "product of the option's profile",
+                  status: ProductStatus.PUBLISHED,
+                  options: [{ title: "Size", values: ["S"] }],
+                  variants: [
+                    {
+                      title: "S",
+                      options: { Size: "S" },
+                      manage_inventory: false,
+                      prices: [{ amount: 1500, currency_code: "usd" }],
+                    },
+                  ],
+                  shipping_profile_id: shippingProfile.id,
+                },
+                adminHeaders
+              )
+            ).data.product
+
+            await api.post(
+              `/store/carts/${cart.id}/line-items`,
+              {
+                variant_id: productOfOptionProfile.variants[0].id,
+                quantity: 1,
+              },
+              storeHeaders
+            )
+
+            const mixedShippingMethodResponse = await api.post(
+              `/store/carts/${cart.id}/shipping-methods`,
+              { option_id: shippingOption.id },
+              storeHeaders
+            )
+            expect(mixedShippingMethodResponse.status).toEqual(200)
+
+            const mixedPaymentCollection = (
+              await api.post(
+                `/store/payment-collections`,
+                { cart_id: cart.id },
+                storeHeaders
+              )
+            ).data.payment_collection
+
+            await api.post(
+              `/store/payment-collections/${mixedPaymentCollection.id}/payment-sessions`,
+              { provider_id: "pp_system_default" },
+              storeHeaders
+            )
+
+            const mixedResponse = await api
+              .post(`/store/carts/${cart.id}/complete`, {}, storeHeaders)
+              .catch((e) => e)
+
+            expect(mixedResponse.response.status).toEqual(400)
+            expect(mixedResponse.response.data.message).toEqual(
+              "The cart items require shipping profiles that are not satisfied by the current shipping methods"
+            )
           })
 
           it("should complete a cart that spans two shipping profiles when each profile has a shipping method", async () => {

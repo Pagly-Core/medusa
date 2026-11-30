@@ -87,10 +87,13 @@ const blanket = item("blanket", "sp_default")
 const candle = item("candle", "sp_default")
 const sofa = item("sofa", "sp_furniture")
 
+let cartFieldsRequested: string[] = []
+
 const buildContainer = (items: any[]) => {
-  const graph = jest.fn(async ({ entity, filters }) => {
+  const graph = jest.fn(async ({ entity, filters, fields }) => {
     switch (entity) {
       case "cart":
+        cartFieldsRequested = fields
         return {
           data: [
             {
@@ -133,19 +136,40 @@ const optionIds = (result: any[]) => result.map((option) => option.id).sort()
 describe.each([
   [
     "listShippingOptionsForCartWorkflow",
-    (container: MedusaContainer) =>
+    (container: MedusaContainer, isReturn = false) =>
       listShippingOptionsForCartWorkflow(container).run({
-        input: { cart_id: "cart_1" },
+        input: { cart_id: "cart_1", is_return: isReturn },
       }),
   ],
   [
     "listShippingOptionsForCartWithPricingWorkflow",
-    (container: MedusaContainer) =>
+    (container: MedusaContainer, isReturn = false) =>
       listShippingOptionsForCartWithPricingWorkflow(container).run({
-        input: { cart_id: "cart_1" },
+        input: { cart_id: "cart_1", is_return: isReturn },
       }),
   ],
 ])("%s: shipping options by the cart's shipping profiles", (_, run) => {
+  it("reads the fields the profile filter needs from the cart", async () => {
+    await run(buildContainer([sofa]))
+
+    // Without these the items come back with no profile and the filter
+    // silently turns off.
+    expect(cartFieldsRequested).toEqual(
+      expect.arrayContaining(["items.variant.product.shipping_profile.id"])
+    )
+    expect(
+      cartFieldsRequested.some(
+        (field) => field === "items.*" || field === "items.requires_shipping"
+      )
+    ).toBe(true)
+  })
+
+  it("doesn't filter return options by the cart's shipping profiles", async () => {
+    const { result } = await run(buildContainer([sofa]), true)
+
+    expect(optionIds(result)).toEqual(["so_furniture", "so_home"])
+  })
+
   it("offers only the default profile's options to a cart of default-profile items", async () => {
     const { result } = await run(buildContainer([blanket, candle]))
 
