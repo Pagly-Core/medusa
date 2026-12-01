@@ -15,14 +15,10 @@ import { useStore } from "../../../../../hooks/api/store"
 import { useProductTableFilters } from "../../../../../hooks/table/filters/use-product-table-filters"
 import { useProductTableQuery } from "../../../../../hooks/table/query/use-product-table-query"
 import { useDataTable } from "../../../../../hooks/use-data-table"
-import { productCollectionFields } from "../../../../../lib/product-collections"
+import { listFields } from "../../list-fields"
 import { useProductListColumns } from "./product-list-columns"
 
 const PAGE_SIZE = 20
-
-/** The list's own fields: what the photo, price and type columns read. */
-const listFields = () =>
-  `id,title,handle,status,thumbnail,${productCollectionFields()},*sales_channels,type.value,options.title,variants.id,variants.prices.amount,variants.prices.currency_code,variants.prices.rules,variants.prices.price_rules.attribute,variants.prices.price_rules.value,-tags,-images`
 
 /** The status tabs, in the Figma's order. Each count is one light read. */
 const TABS = ["all", "published", "draft"] as const
@@ -46,7 +42,7 @@ export const ProductListTable = () => {
       fields: listFields(),
       is_giftcard: false,
     },
-    // No loader data: it has no prices or types, and would stand in as fresh.
+    // The loader prefetched this same query (list-fields.ts).
     { placeholderData: keepPreviousData }
   )
 
