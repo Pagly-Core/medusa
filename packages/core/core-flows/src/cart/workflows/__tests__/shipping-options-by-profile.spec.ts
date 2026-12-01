@@ -70,6 +70,8 @@ const item = (
 ) => ({
   id,
   quantity: 1,
+  // The cart is read with its totals, so each line comes with its own.
+  total: 1000,
   requires_shipping: requiresShipping,
   variant: {
     id: `variant_${id}`,

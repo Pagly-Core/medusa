@@ -11,6 +11,7 @@ import { calculateShippingOptionsPricesStep } from "../steps"
 import { useQueryGraphStep } from "../../common"
 import { cartFieldsForCalculateShippingOptionsPrices } from "../../cart/utils/fields"
 import { filterCartItemsByShippingProfile } from "../../cart/utils/filter-items-by-shipping-profile"
+import { getShippableItemTotal } from "../../cart/utils/shippable-item-total"
 import { calculatedShippingPricingContextResult } from "../../cart/utils/schemas"
 
 export const calculateShippingOptionsPricesWorkflowId =
@@ -122,7 +123,8 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
     const cartQuery = useQueryGraphStep({
       entity: "cart",
       filters: { id: input.cart_id },
-      fields: cartFieldsForCalculateShippingOptionsPrices,
+      // Pagly: `item_total` has the cart module compute each line's total, which the shippable items total sums.
+      fields: [...cartFieldsForCalculateShippingOptionsPrices, "item_total"],
     }).config({ name: "cart-query" })
 
     const fulfillmentSetId = transform(
@@ -201,6 +203,8 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
           context: {
             ...setCalculatedShippingPricingContextResult,
             ...cart,
+            // Pagly: a carrier's free-over threshold counts only the lines that ship.
+            item_total: getShippableItemTotal(cart.items),
             items: filterCartItemsByShippingProfile(
               cart.items,
               shippingOption.shipping_profile_id

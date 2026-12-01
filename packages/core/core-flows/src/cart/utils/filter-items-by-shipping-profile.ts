@@ -29,6 +29,22 @@ export const filterCartItemsByShippingProfile = <
   )
 }
 
+export type ShippableItem = ItemWithShippingProfile & {
+  requires_shipping?: boolean | null
+}
+
+/**
+ * Whether a cart/order line ships: it requires shipping and its product has a
+ * shipping profile. A line with no profile can't be shipped by any option (a
+ * cart is offered its profiles' options, and a carrier is given its
+ * profile's lines), so it neither picks the options nor counts toward their
+ * free-over thresholds.
+ */
+export const isShippableLine = (
+  item: ShippableItem | null | undefined
+): boolean =>
+  !!item?.requires_shipping && !!item.variant?.product?.shipping_profile?.id
+
 /**
  * Returns the distinct shipping profile ids of the cart items that require
  * shipping. A cart can only use the shipping options of these profiles, so
@@ -39,18 +55,13 @@ export const filterCartItemsByShippingProfile = <
  * filter by, and callers leave the shipping options unfiltered.
  */
 export const getCartShippingProfileIds = (
-  items:
-    | (ItemWithShippingProfile & { requires_shipping?: boolean | null })[]
-    | undefined
-    | null
+  items: ShippableItem[] | undefined | null
 ): string[] => {
   const profileIds = new Set<string>()
 
   for (const item of items ?? []) {
-    const profileId = item.variant?.product?.shipping_profile?.id
-
-    if (item.requires_shipping && profileId) {
-      profileIds.add(profileId)
+    if (isShippableLine(item)) {
+      profileIds.add(item.variant!.product!.shipping_profile!.id!)
     }
   }
 

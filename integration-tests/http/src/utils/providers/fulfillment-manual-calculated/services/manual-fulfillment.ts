@@ -31,6 +31,18 @@ export class ManualFulfillmentService extends AbstractFulfillmentProviderService
     // into `context`, so tests can assert the additional context reaches the provider
     const multiplier = context.price_multiplier ?? 1
 
+    // a carrier's "free over an amount" threshold in the option's data, read
+    // against the context's items total as Pagly's carriers read it
+    if (
+      optionData?.free_over !== undefined &&
+      Number(context.item_total) >= Number(optionData.free_over)
+    ) {
+      return {
+        calculated_amount: 0,
+        is_calculated_price_tax_inclusive: false,
+      }
+    }
+
     return {
       calculated_amount:
         context.items.reduce((acc, i) => acc + i.quantity, 0) *

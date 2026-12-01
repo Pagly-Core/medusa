@@ -1,0 +1,151 @@
+import {
+  createWorkflow,
+  transform,
+  when,
+  WorkflowData,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk"
+import { useQueryGraphStep } from "../../common"
+import { acquireLockStep, releaseLockStep } from "../../locking"
+import { refreshCartShippingMethodsWorkflow } from "./refresh-cart-shipping-methods"
+import { refreshPaymentCollectionForCartWorkflow } from "./refresh-payment-collection"
+import {
+  updateCartPromotionsWorkflow,
+  UpdateCartPromotionsWorkflowInput,
+} from "./update-cart-promotions"
+
+/**
+ * The promotion update that just ran on the cart, run again when the cart's
+ * shipping prices move.
+ */
+export type RepriceCartShippingAfterPromotionsWorkflowInput = Omit<
+  UpdateCartPromotionsWorkflowInput,
+  "cart"
+> & {
+  /**
+   * The cart's ID.
+   */
+  cart_id: string
+}
+
+export const repriceCartShippingAfterPromotionsWorkflowId =
+  "reprice-cart-shipping-after-promotions"
+/**
+ * Pagly: reprices a cart's shipping methods after its discounts changed, since
+ * a free-over shipping price (`item_total gte X`) reads the items total after
+ * discounts. When a price moved, the promotion update is run once more with
+ * the same input, so a shipping discount takes off the new price (a shipping
+ * code applied while the method was free gave nothing, and was left off).
+ * That second pass leaves the line discounts as they were, so the shipping
+ * prices hold still.
+ *
+ * Run it right after `updateCartPromotionsWorkflow`, with that workflow's
+ * input. It refreshes the payment collection last when
+ * `force_refresh_payment_collection` is set, so the payment carries the
+ * repriced total.
+ */
+export const repriceCartShippingAfterPromotionsWorkflow = createWorkflow(
+  {
+    name: repriceCartShippingAfterPromotionsWorkflowId,
+    idempotent: false,
+  },
+  (input: WorkflowData<RepriceCartShippingAfterPromotionsWorkflowInput>) => {
+    acquireLockStep({
+      key: input.cart_id,
+      timeout: 2,
+      ttl: 10,
+    })
+
+    const { data: cart } = useQueryGraphStep({
+      entity: "cart",
+      fields: ["id", "shipping_methods.id"],
+      filters: { id: input.cart_id },
+      options: { isList: false, throwIfKeyNotFound: true },
+    }).config({ name: "get-cart-shipping-methods" })
+
+    const repriced = when(
+      "cart-has-shipping-methods",
+      { cart },
+      ({ cart }) => !!cart.shipping_methods?.length
+    ).then(() =>
+      refreshCartShippingMethodsWorkflow.runAsStep({
+        input: { cart_id: input.cart_id },
+      })
+    )
+
+    const changed = transform(
+      { repriced },
+      ({ repriced }) => !!repriced?.changed
+    )
+
+    when("shipping-price-moved", { changed }, ({ changed }) => changed).then(
+      () => {
+        updateCartPromotionsWorkflow.runAsStep({
+          input: {
+            cart_id: input.cart_id,
+            promo_codes: input.promo_codes,
+            action: input.action,
+            force_refresh_payment_collection: false,
+          },
+        })
+      }
+    )
+
+    when(
+      "should-refresh-payment-collection",
+      { input },
+      ({ input }) => input.force_refresh_payment_collection === true
+    ).then(() => {
+      refreshPaymentCollectionForCartWorkflow.runAsStep({
+        input: { cart_id: input.cart_id },
+      })
+    })
+
+    releaseLockStep({
+      key: input.cart_id,
+    })
+
+    return new WorkflowResponse({ changed })
+  }
+)
+
+export const updateCartPromotionsAndShippingWorkflowId =
+  "update-cart-promotions-and-shipping"
+/**
+ * Pagly: the store promotions routes' update. It runs
+ * `updateCartPromotionsWorkflow` and then
+ * `repriceCartShippingAfterPromotionsWorkflow` as one workflow, under one
+ * lock, so a failure while repricing rolls the promotion update back, and
+ * the payment collection is refreshed once, after the shipping, when
+ * `force_refresh_payment_collection` is set.
+ */
+export const updateCartPromotionsAndShippingWorkflow = createWorkflow(
+  {
+    name: updateCartPromotionsAndShippingWorkflowId,
+    idempotent: false,
+  },
+  (input: WorkflowData<RepriceCartShippingAfterPromotionsWorkflowInput>) => {
+    acquireLockStep({
+      key: input.cart_id,
+      timeout: 2,
+      ttl: 10,
+    })
+
+    const promotionsInput = transform({ input }, ({ input }) => ({
+      ...input,
+      force_refresh_payment_collection: false,
+    }))
+
+    const { skipped_promo_codes } = updateCartPromotionsWorkflow.runAsStep({
+      input: promotionsInput,
+    })
+
+    repriceCartShippingAfterPromotionsWorkflow.runAsStep({ input })
+
+    releaseLockStep({
+      key: input.cart_id,
+    })
+
+    return new WorkflowResponse({ skipped_promo_codes })
+  }
+)

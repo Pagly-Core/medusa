@@ -27,6 +27,7 @@ import {
 } from "../utils/schemas"
 import { getTranslatedShippingOptionsStep } from "../../common/steps/get-translated-shipping-option"
 import { getCartShippingProfileIds } from "../utils/filter-items-by-shipping-profile"
+import { getShippableItemTotal } from "../utils/shippable-item-total"
 
 const cartFields = [
   ...cartFieldsForPricingContext,
@@ -287,6 +288,9 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
             context: {
               ...filterObjectByKeys(cart, cartFieldsForPricingContext),
               ...(setPricingContextResult ? setPricingContextResult : {}),
+              // Pagly: an `item_total` price rule (free over an amount) counts only the lines that ship.
+              // Set over the hook's, as adding a method (which has no such hook) prices with it.
+              item_total: getShippableItemTotal(cart.items),
               currency_code: cart.currency_code,
               region_id: cart.region_id,
               region: cart.region,

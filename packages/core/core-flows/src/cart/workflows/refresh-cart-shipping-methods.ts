@@ -1,4 +1,4 @@
-import { isDefined, isPresent } from "@medusajs/framework/utils"
+import { isDefined, isPresent, MathBN } from "@medusajs/framework/utils"
 import {
   createHook,
   createWorkflow,
@@ -156,7 +156,7 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
       cart,
     })
 
-    when(
+    const prepared = when(
       "should-prepare-shipping-methods",
       { listShippingOptionsInput },
       ({ listShippingOptionsInput }) => {
@@ -254,9 +254,26 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
             }
           )
 
+          // Pagly: whether a method went or its price moved, so a caller that
+          // priced discounts on the old amounts (a shipping code) can redo them.
+          const changed =
+            invalidShippingMethodIds.length > 0 ||
+            shippingMethodsToUpdate.some((update) => {
+              const before = shippingMethods.find(
+                (sm) => sm.id === update.id
+              )?.amount
+
+              return (
+                !isDefined(before) ||
+                before === null ||
+                !MathBN.eq(before, update.amount)
+              )
+            })
+
           return {
             shippingMethodsToRemove: invalidShippingMethodIds,
             shippingMethodsToUpdate,
+            changed,
           }
         }
       )
@@ -271,9 +288,16 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
       releaseLockStep({
         key: cart.id,
       })
+
+      return shippingMethodsData
     })
 
-    return new WorkflowResponse(void 0, {
+    // Pagly: `changed` says whether a shipping method was removed or repriced.
+    const result = transform({ prepared }, ({ prepared }) => ({
+      changed: !!prepared?.changed,
+    }))
+
+    return new WorkflowResponse(result, {
       hooks: [validate],
     })
   }
