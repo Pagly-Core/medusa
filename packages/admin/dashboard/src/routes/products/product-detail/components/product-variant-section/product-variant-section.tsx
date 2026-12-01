@@ -212,7 +212,7 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
           onAll={(on) => toggle(allIds, on)}
         />
       ) : (
-        <div className={clx(ROW, "text-ui-fg-subtle hidden bg-[#f9f9f9] md:grid")}>
+        <div className={clx(ROW, "text-ui-fg-subtle dark:bg-ui-bg-component hidden bg-[#f9f9f9] md:grid")}>
           <Cell area="check">
             <Checkbox
               aria-label={t("products.page.variants.selectAll")}

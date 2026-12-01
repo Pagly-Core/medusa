@@ -101,7 +101,7 @@ export const ReadyChecklist = ({
   return (
     <div
       data-part="ready-checklist"
-      className="flex flex-col gap-y-5 rounded-[10px] border border-[#e4e4e4] bg-[#f5f6fe] p-5"
+      className="dark:border-ui-border-base dark:bg-ui-bg-component flex flex-col gap-y-5 rounded-[10px] border border-[#e4e4e4] bg-[#f5f6fe] p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-y-1.5">
@@ -160,7 +160,7 @@ export const ReadyChecklist = ({
             >
               {item.done && <Check className="size-3.5" />}
             </span>
-            <span className="txt-small text-[rgba(48,48,48,0.9)]">
+            <span className="txt-small text-ui-fg-base">
               {t(`products.page.ready.items.${item.id}`)}
             </span>
             {!item.done && (

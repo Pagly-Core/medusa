@@ -5,6 +5,7 @@ import { Link, Outlet, useLocation, useSearchParams } from "react-router-dom"
 
 import {
   PaglyListPage,
+  pageOfIds,
   SegmentedTabs,
   StatCards,
 } from "../../../../../components/layout/pagly-page"
@@ -39,17 +40,18 @@ export const OrderListTable = () => {
   // The API has no payment or fulfillment filter: a tab narrows to its orders.
   const bucketIds = stats && bucket !== "all" ? stats.ids[bucket] : undefined
 
-  const { orders, count, isError, error, isLoading } = useOrders(
+  const { orders, count: listed, isError, error, isLoading } = useOrders(
     {
       fields: `${DEFAULT_FIELDS},customer_id`,
       ...searchParams,
-      ...(bucketIds ? { id: bucketIds.length ? bucketIds : ["none"] } : {}),
+      ...(pageOfIds(bucketIds, searchParams.offset, PAGE_SIZE) ?? {}),
     },
     {
       placeholderData: keepPreviousData,
     }
   )
 
+  const count = bucketIds ? bucketIds.length : listed
   const filters = useOrderTableFilters()
   const columns = useOrderListColumns(stats?.perCustomer ?? null)
 

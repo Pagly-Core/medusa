@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import {
   PaglyListPage,
+  pageOfIds,
   SegmentedTabs,
   StatCards,
 } from "../../../../components/layout/pagly-page"
@@ -42,7 +43,7 @@ export const InventoryListTable = () => {
 
   const {
     inventory_items,
-    count,
+    count: listed,
     isPending: isLoading,
     isError,
     error,
@@ -50,10 +51,11 @@ export const InventoryListTable = () => {
     {
       ...searchParams,
       fields: INVENTORY_LIST_FIELDS,
-      ...(bucketIds ? { id: bucketIds.length ? bucketIds : ["none"] } : {}),
+      ...(pageOfIds(bucketIds, searchParams.offset, PAGE_SIZE) ?? {}),
     },
   )
 
+  const count = bucketIds ? bucketIds.length : listed
   const filters = useInventoryTableFilters()
   const columns = useInventoryTableColumns()
 

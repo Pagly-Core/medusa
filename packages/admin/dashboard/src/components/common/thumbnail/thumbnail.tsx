@@ -16,7 +16,7 @@ export const Thumbnail = ({ src, alt, size = "base" }: ThumbnailProps) => {
         {
           "h-8 w-6": size === "base",
           "h-5 w-4": size === "small",
-          "size-10 shrink-0 rounded-md border-[#e4e4e4] bg-[#fef9f6]":
+          "dark:border-ui-border-base dark:bg-ui-bg-component size-10 shrink-0 rounded-md border-[#e4e4e4] bg-[#fef9f6]":
             size === "large",
         }
       )}

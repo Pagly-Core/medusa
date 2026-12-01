@@ -90,7 +90,7 @@ export const SegmentedTabs = ({
   return (
     <div
       role="tablist"
-      className="flex w-fit items-center gap-[3px] rounded-lg bg-[#f4f4f4] p-[3px]"
+      className="dark:bg-ui-bg-component flex w-fit max-w-full items-center gap-[3px] overflow-x-auto rounded-lg bg-[#f4f4f4] p-[3px]"
     >
       {tabs.map((tab) => {
         const active = tab.value === current
@@ -102,7 +102,7 @@ export const SegmentedTabs = ({
             aria-selected={active}
             onClick={() => select(tab.value)}
             className={clx(
-              "txt-compact-small-plus flex h-[30px] items-center gap-x-[5px] rounded-md px-2.5 transition-colors",
+              "txt-compact-small-plus flex h-[30px] shrink-0 items-center gap-x-[5px] whitespace-nowrap rounded-md px-2.5 transition-colors",
               active
                 ? "bg-ui-bg-base text-ui-fg-base"
                 : "text-ui-fg-subtle hover:text-ui-fg-base"
@@ -138,8 +138,10 @@ const DOTS = { amber: "bg-[#d98c0d]", red: "bg-[#bd2020]" }
 /** The row of figures over a list (Inventario, Pedidos). */
 export const StatCards = ({ cards }: { cards: StatCard[] }) => (
   <div
-    className="grid gap-[15px]"
-    style={{ gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))` }}
+    className={clx(
+      "grid grid-cols-2 gap-[15px]",
+      cards.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"
+    )}
   >
     {cards.map((card) => (
       <div

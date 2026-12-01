@@ -24,7 +24,7 @@ export const StatusBadge = ({
   <span
     data-tone={tone}
     className={clx(
-      "txt-compact-xsmall inline-flex h-5 w-fit items-center gap-x-[5px] whitespace-nowrap rounded border border-[#e4e4e4] px-[5px] text-[rgba(48,48,48,0.9)]",
+      "txt-compact-xsmall dark:border-ui-border-base dark:text-ui-fg-base inline-flex h-5 w-fit items-center gap-x-[5px] whitespace-nowrap rounded border border-[#e4e4e4] px-[5px] text-[rgba(48,48,48,0.9)]",
       TONES[tone].box,
       className
     )}
@@ -46,7 +46,7 @@ export const TagBadge = ({
 }: PropsWithChildren<{ className?: string }>) => (
   <span
     className={clx(
-      "txt-compact-xsmall inline-flex h-5 w-fit items-center whitespace-nowrap rounded border border-[#dddddd] bg-[#f4f4f4] px-[5px] text-[rgba(48,48,48,0.9)]",
+      "txt-compact-xsmall dark:border-ui-border-base dark:bg-ui-bg-component dark:text-ui-fg-base inline-flex h-5 w-fit items-center whitespace-nowrap rounded border border-[#dddddd] bg-[#f4f4f4] px-[5px] text-[rgba(48,48,48,0.9)]",
       className
     )}
   >
