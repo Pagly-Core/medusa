@@ -1,2 +1,2 @@
 export * from "./pagly-page"
-export * from "./page-ids"
+export * from "./tab-ids"

@@ -5,7 +5,8 @@ import { Link, Outlet, useLocation, useSearchParams } from "react-router-dom"
 
 import {
   PaglyListPage,
-  pageOfIds,
+  tabIds,
+  TAB_ID_BUDGET,
   SegmentedTabs,
   StatCards,
 } from "../../../../../components/layout/pagly-page"
@@ -42,28 +43,20 @@ export const OrderListTable = () => {
       ? asked
       : "all"
   // The API has no payment or fulfillment filter: a tab narrows to its orders.
-  const bucketIds = stats && bucket !== "all" ? stats.ids[bucket] : undefined
-  const narrowed = Object.entries(raw).some(
-    ([key, value]) => !!value && !["offset", "order", "tab"].includes(key)
-  )
+  const bucketIds =
+    stats && bucket !== "all" ? tabIds(stats.ids[bucket]) ?? undefined : undefined
 
-  const { orders, count: listed, isError, error, isLoading } = useOrders(
+  const { orders, count, isError, error, isLoading } = useOrders(
     {
       fields: `${DEFAULT_FIELDS},customer_id`,
       ...searchParams,
-      ...(bucketIds
-        ? narrowed
-          ? { id: bucketIds.length ? bucketIds : ["none"] }
-          : pageOfIds(bucketIds, searchParams.offset, PAGE_SIZE)
-        : {}),
+      ...(bucketIds ? { id: bucketIds } : {}),
     },
     {
       placeholderData: keepPreviousData,
     }
   )
 
-  // With a search or filter on top, the API filters the tab's ids and counts.
-  const count = bucketIds && !narrowed ? bucketIds.length : listed
   const filters = useOrderTableFilters()
   const columns = useOrderListColumns(stats?.perCustomer ?? null)
 
@@ -155,13 +148,17 @@ export const OrderListTable = () => {
             stats ? (
               <SegmentedTabs
                 param="tab"
-                tabs={(["all", "prepare", "unpaid", "shipped"] as const).map(
-                  (value) => ({
+                // A tab past the address budget isn't offered (tab-ids.ts).
+                tabs={(["all", "prepare", "unpaid", "shipped"] as const)
+                  .filter(
+                    (value) =>
+                      value === "all" || stats.counts[value] <= TAB_ID_BUDGET
+                  )
+                  .map((value) => ({
                     value,
                     label: t(`orders.list.tabs.${value}`),
                     count: stats.counts[value],
-                  })
-                )}
+                  }))}
               />
             ) : undefined
           }

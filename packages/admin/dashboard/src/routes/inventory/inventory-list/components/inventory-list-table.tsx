@@ -6,7 +6,8 @@ import { useTranslation } from "react-i18next"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import {
   PaglyListPage,
-  pageOfIds,
+  tabIds,
+  TAB_ID_BUDGET,
   SegmentedTabs,
   StatCards,
 } from "../../../../components/layout/pagly-page"
@@ -41,14 +42,11 @@ export const InventoryListTable = () => {
     asked === "stocked" || asked === "low" || asked === "out" ? asked : "all"
   // Pagly: a stock tab narrows the list to its items (the API has no stock filter).
   const bucketIds =
-    stats && bucket !== "all" ? stats.ids[bucket] ?? [] : undefined
-  const narrowed = Object.entries(raw).some(
-    ([key, value]) => !!value && !["offset", "order", "stock"].includes(key)
-  )
+    stats && bucket !== "all" ? tabIds(stats.ids[bucket]) ?? undefined : undefined
 
   const {
     inventory_items,
-    count: listed,
+    count,
     isPending: isLoading,
     isError,
     error,
@@ -56,16 +54,10 @@ export const InventoryListTable = () => {
     {
       ...searchParams,
       fields: INVENTORY_LIST_FIELDS,
-      ...(bucketIds
-        ? narrowed
-          ? { id: bucketIds.length ? bucketIds : ["none"] }
-          : pageOfIds(bucketIds, searchParams.offset, PAGE_SIZE)
-        : {}),
+      ...(bucketIds ? { id: bucketIds } : {}),
     },
   )
 
-  // With a search or filter on top, the API filters the tab's ids and counts.
-  const count = bucketIds && !narrowed ? bucketIds.length : listed
   const filters = useInventoryTableFilters()
   const columns = useInventoryTableColumns()
 
@@ -161,11 +153,17 @@ export const InventoryListTable = () => {
           stats ? (
             <SegmentedTabs
               param="stock"
-              tabs={(["all", "stocked", "low", "out"] as const).map((value) => ({
-                value,
-                label: t(`inventory.list.tabs.${value}`),
-                count: stats.counts[value],
-              }))}
+              // A tab past the address budget isn't offered (tab-ids.ts).
+              tabs={(["all", "stocked", "low", "out"] as const)
+                .filter(
+                  (value) =>
+                    value === "all" || stats.counts[value] <= TAB_ID_BUDGET
+                )
+                .map((value) => ({
+                  value,
+                  label: t(`inventory.list.tabs.${value}`),
+                  count: stats.counts[value],
+                }))}
             />
           ) : undefined
         }

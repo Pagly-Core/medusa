@@ -47,6 +47,14 @@
     --bg-interactive: #5371e9;
     --fg-interactive: #5371e9;
     --fg-interactive-hover: #4762d6;
+    --border-interactive: #5371e9;
+    --borders-interactive-with-active: 0px 0px 0px 4px rgba(83, 113, 233, 0.2),
+      0px 0px 0px 1px #5371e9;
+    --borders-interactive-with-focus: 0px 1px 2px 0px rgba(83, 113, 233, 0.3),
+      0px 0px 0px 1px #5371e9, 0px 0px 0px 2px #ffffff,
+      0px 0px 0px 4px rgba(83, 113, 233, 0.5);
+    --borders-interactive-with-shadow: 0px 1px 2px 0px rgba(83, 113, 233, 0.3),
+      0px 0px 0px 1px #5371e9;
     --elevation-card-rest: 0px 0px 0px 1px #e4e4e4;
     --elevation-card-hover: 0px 0px 0px 1px #d4d4d4;
   }
