@@ -279,6 +279,7 @@ export const listShippingOptionsForCartWithPricingWorkflow = createWorkflow(
         optionIds,
         setShippingOptionsContextResult,
       }) => {
+        // Pagly: a cart is offered only its items' shipping profiles' options.
         // Outbound options only: return options aren't chosen per profile.
         const shippingProfileIds = input.is_return
           ? []
@@ -301,8 +302,8 @@ export const listShippingOptionsForCartWithPricingWorkflow = createWorkflow(
             id: optionIds.length ? optionIds : undefined,
             fulfillment_set_id: fulfillmentSetIds,
 
-            // Only the options of the profiles the cart's items ship with, so a
-            // shipping method can't be added with another profile's option.
+            // Pagly: only the options of the profiles its items ship with, so a
+            // method can't be added with another profile's option.
             ...(shippingProfileIds.length
               ? { shipping_profile_id: shippingProfileIds }
               : {}),

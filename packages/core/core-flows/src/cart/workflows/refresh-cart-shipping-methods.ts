@@ -182,11 +182,12 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
 
           // Collect profile IDs still required by remaining cart items so that
           // shipping methods for profiles with no matching items can be dropped.
-          // Avoid clearing shipping methods for single-method carts here. The
-          // options listed above are already limited to the profiles of the
-          // cart's shippable items, so a single method whose profile left the
-          // cart is dropped as invalid anyway; this guard only keeps it when
-          // no shippable item has a profile (the list is unfiltered then).
+          // Avoid clearing shipping methods for single-method carts.
+          // Pagly: the options listed above are already limited to the
+          // profiles of the cart's shippable items, so a single method whose
+          // profile left the cart is dropped as invalid anyway; this guard only
+          // keeps it when no shippable item has a profile (the list is
+          // unfiltered then).
           const shouldCleanupOrphanProfiles = shippingMethods.length > 1
           const requiredProfileIds = new Set(
             (items as any[])
