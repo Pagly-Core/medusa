@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { divideDecimal, multiplyDecimal } from "../number-helper"
+import {
+  divideDecimal,
+  multiplyDecimal,
+  parseLocaleAmount,
+} from "../number-helper"
 
 describe("multiplyDecimal", () => {
   it("avoids the representation error of the native operator", () => {
@@ -54,5 +58,34 @@ describe("divideDecimal", () => {
 
   it("propagates division by zero as the native operator does", () => {
     expect(divideDecimal(1, 0)).toBe(Infinity)
+  })
+})
+
+describe("parseLocaleAmount", () => {
+  it("reads the locale's grouping and decimal marks", () => {
+    expect(parseLocaleAmount("1.000", "es-UY")).toBe(1000)
+    expect(parseLocaleAmount("1.400,50", "es-UY")).toBe(1400.5)
+    expect(parseLocaleAmount("1,5", "es-UY")).toBe(1.5)
+    expect(parseLocaleAmount("1,000", "en-US")).toBe(1000)
+    expect(parseLocaleAmount("1,400.50", "en-US")).toBe(1400.5)
+  })
+
+  it("reads a lone mark followed by other than three digits as the decimal one", () => {
+    expect(parseLocaleAmount("1400.50", "es-UY")).toBe(1400.5)
+    expect(parseLocaleAmount("1400.5", "es-UY")).toBe(1400.5)
+    expect(parseLocaleAmount("1.400.000", "es-UY")).toBe(1400000)
+    expect(parseLocaleAmount("1400,5", "en-US")).toBe(1400.5)
+  })
+
+  it("takes plain digits and the currency symbol or spaces around them", () => {
+    expect(parseLocaleAmount("1500", "es-UY")).toBe(1500)
+    expect(parseLocaleAmount(" $ 1.500 ", "es-UY")).toBe(1500)
+  })
+
+  it("says nothing for what isn't an amount", () => {
+    expect(parseLocaleAmount("", "es-UY")).toBeNull()
+    expect(parseLocaleAmount("abc", "es-UY")).toBeNull()
+    expect(parseLocaleAmount("-5", "es-UY")).toBeNull()
+    expect(parseLocaleAmount("1,2,3", "es-UY")).toBeNull()
   })
 })

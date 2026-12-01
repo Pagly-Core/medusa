@@ -4,6 +4,7 @@ import { ComponentType } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
+import { TagBadge } from "../../../../../components/common/status-badge"
 import { useExtension } from "../../../../../providers/extension-provider"
 import { CardHeading, CardNote, CardRow } from "../card-parts"
 
@@ -50,12 +51,16 @@ export const ProductOrganizationSection = ({
           </Chips>
         </CardRow>
       )}
-      {/* Pagly: the product type, not the generic Tipo */}
       {product.type && (
         <CardRow label={t("products.fields.type.label")}>
-          <Chip to={`/product-types/${product.type_id}`}>
-            {product.type.value}
-          </Chip>
+          <Link
+            to={`/product-types/${product.type_id}`}
+            className="inline-flex justify-end"
+          >
+            <TagBadge className="hover:bg-ui-bg-component-hover">
+              {product.type.value}
+            </TagBadge>
+          </Link>
         </CardRow>
       )}
       {tags.length > 0 && (

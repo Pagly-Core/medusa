@@ -7,7 +7,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { makeOrder } from "../../../__fixtures__/order"
 import { OrderCustomerSection } from "../order-customer-section"
 
+vi.hoisted(() => {
+  const globals = globalThis as Record<string, unknown>
+  globals.__BACKEND_URL__ = "http://localhost:9000"
+  globals.__AUTH_TYPE__ = "session"
+  globals.__JWT_TOKEN_STORAGE_KEY__ = ""
+  globals.__STOREFRONT_URL__ = ""
+  globals.__BASE__ = "/"
+})
+
 const zones = vi.hoisted(() => ({ current: {} as Record<string, any[]> }))
+
+vi.mock("../../../../../../hooks/api/orders", () => ({
+  useOrders: () => ({ count: 2 }),
+}))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -40,6 +53,27 @@ const renderCustomer = (order = makeOrder()) =>
   )
 
 describe("OrderCustomerSection as Cliente", () => {
+  it("opens with the customer's initial, name, order count and since when", () => {
+    renderCustomer(
+      makeOrder({
+        customer: {
+          id: "cus_1",
+          first_name: "Ana",
+          last_name: "Pérez",
+          email: "ana.perez@gmail.com",
+          created_at: new Date().toISOString(),
+        },
+      } as never)
+    )
+    const link = screen.getAllByRole("link").find((l) =>
+      l.getAttribute("href")?.startsWith("/customers/")
+    )
+    expect(link).toBeTruthy()
+    expect(
+      screen.getByText(/orders\.list\.orderCount · orders\.customer\.since/)
+    ).toBeTruthy()
+  })
+
   it("leaves the shipping address to Envío", () => {
     renderCustomer()
     expect(screen.queryByText(/Av\. 18 de Julio/)).toBeNull()

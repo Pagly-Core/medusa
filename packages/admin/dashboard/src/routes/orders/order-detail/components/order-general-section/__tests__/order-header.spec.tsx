@@ -16,6 +16,9 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("../../../../../../hooks/api/orders", () => ({
   useCancelOrder: () => ({ mutateAsync: vi.fn() }),
+  useOrders: (query: { order?: string }) => ({
+    orders: [{ id: query.order === "created_at" ? "order_next" : "order_prev" }],
+  }),
 }))
 
 vi.mock("../../../../../../hooks/use-date", () => ({
@@ -39,10 +42,20 @@ describe("OrderGeneralSection as the header", () => {
   it("says when, where and who in one line", () => {
     renderHeader()
     expect(
-      screen.getByText(
-        'orders.headerMeta {"date":"20 nov 2026, 10:19","channel":"Tienda online","customer":"Ana Pérez"}'
-      )
+      screen.getByText("20 nov 2026, 10:19 · Tienda online · Ana Pérez")
     ).toBeTruthy()
+  })
+
+  it("links to the orders placed before and after this one", () => {
+    renderHeader()
+    expect(
+      screen
+        .getByRole("link", { name: "orders.page.previous" })
+        .getAttribute("href")
+    ).toBe("/orders/order_prev")
+    expect(
+      screen.getByRole("link", { name: "orders.page.next" }).getAttribute("href")
+    ).toBe("/orders/order_next")
   })
 
   // Pagly: each store numbers its own orders from 1001 (custom_display_id); Medusa's display_id is
@@ -50,7 +63,9 @@ describe("OrderGeneralSection as the header", () => {
   it("heads the order with the store's own number, and copies that one", () => {
     renderHeader(makeOrder({ display_id: 4562, custom_display_id: "1001" } as never))
 
-    expect(screen.getByRole("heading", { name: "#1001" })).toBeTruthy()
+    expect(
+      screen.getByRole("heading", { name: 'orders.page.title {"number":"#1001"}' })
+    ).toBeTruthy()
     expect(screen.queryByText("#4562")).toBeNull()
   })
 
@@ -61,10 +76,6 @@ describe("OrderGeneralSection as the header", () => {
 
   it("leaves the customer out when the order has none", () => {
     renderHeader(makeOrder({ customer: null, email: null }))
-    expect(
-      screen.getByText(
-        'orders.onDateFromSalesChannel {"date":"20 nov 2026, 10:19","salesChannel":"Tienda online"}'
-      )
-    ).toBeTruthy()
+    expect(screen.getByText("20 nov 2026, 10:19 · Tienda online")).toBeTruthy()
   })
 })

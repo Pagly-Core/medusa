@@ -1,4 +1,4 @@
-import { DescendingSorting } from "@medusajs/icons"
+import { ArrowUpDown, DescendingSorting } from "@medusajs/icons"
 import { DropdownMenu, IconButton } from "@medusajs/ui"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -14,6 +14,8 @@ export type DataTableOrderByKey<TData> = {
 type DataTableOrderByProps<TData> = {
   keys: DataTableOrderByKey<TData>[]
   prefix?: string
+  /** Pagly: a bare up/down arrow, for toolbars with tabs. */
+  compact?: boolean
 }
 
 enum SortDirection {
@@ -48,6 +50,7 @@ const initState = (params: URLSearchParams, prefix?: string): SortState => {
 export const DataTableOrderBy = <TData,>({
   keys,
   prefix,
+  compact,
 }: DataTableOrderByProps<TData>) => {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<{
@@ -102,8 +105,8 @@ export const DataTableOrderBy = <TData,>({
   return (
     <DropdownMenu dir={direction}>
       <DropdownMenu.Trigger asChild>
-        <IconButton size="small">
-          <DescendingSorting />
+        <IconButton size="small" variant={compact ? "transparent" : "primary"}>
+          {compact ? <ArrowUpDown /> : <DescendingSorting />}
         </IconButton>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content className="z-[1]" align="end">

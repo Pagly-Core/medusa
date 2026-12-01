@@ -1,3 +1,4 @@
+import { Funnel } from "@medusajs/icons"
 import { Button, clx } from "@medusajs/ui"
 import { Popover as RadixPopover } from "radix-ui"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -43,12 +44,15 @@ type DataTableFilterProps = {
   filters: Filter[]
   readonly?: boolean
   prefix?: string
+  /** Pagly: a "Filtros" button with a funnel, for toolbars with tabs. */
+  compact?: boolean
 }
 
 export const DataTableFilter = ({
   filters,
   readonly,
   prefix,
+  compact,
 }: DataTableFilterProps) => {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
@@ -123,7 +127,12 @@ export const DataTableFilter = ({
         [removeAllFilters, removeFilter]
       )}
     >
-      <div className="max-w-2/3 flex flex-wrap items-center gap-2">
+      <div
+        className={clx("flex flex-wrap items-center gap-2", {
+          "max-w-2/3": !compact,
+          "justify-end": compact,
+        })}
+      >
         {activeFilters.map((filter) => {
           switch (filter.type) {
             case "select":
@@ -177,7 +186,8 @@ export const DataTableFilter = ({
           <RadixPopover.Root modal open={open} onOpenChange={setOpen}>
             <RadixPopover.Trigger asChild id="filters_menu_trigger">
               <Button size="small" variant="secondary">
-                {t("filters.addFilter")}
+                {compact && <Funnel />}
+                {compact ? t("filters.filters") : t("filters.addFilter")}
               </Button>
             </RadixPopover.Trigger>
             <RadixPopover.Portal>

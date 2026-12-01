@@ -1,0 +1,101 @@
+import { describe, expect, it, vi } from "vitest"
+
+vi.hoisted(() => {
+  const globals = globalThis as Record<string, unknown>
+  globals.__BACKEND_URL__ = "http://localhost:9000"
+  globals.__AUTH_TYPE__ = "session"
+  globals.__JWT_TOKEN_STORAGE_KEY__ = ""
+  globals.__STOREFRONT_URL__ = ""
+  globals.__BASE__ = "/"
+})
+
+import { orderBuckets, orderStats } from "../order-stats"
+import { orderWhen } from "../order-list-columns"
+
+const NOW = new Date(2026, 11, 1, 18, 0)
+const order = (over: Record<string, unknown>) => ({
+  id: "order_x",
+  created_at: new Date(2026, 11, 1, 16, 27),
+  total: 1005,
+  currency_code: "uyu",
+  status: "pending",
+  payment_status: "captured",
+  fulfillment_status: "not_fulfilled",
+  customer_id: "cus_1",
+  email: "rocio@pagly.com",
+  ...over,
+})
+
+describe("order tabs and figures", () => {
+  it("puts an unfulfilled order in Por preparar whether paid or not, and an unpaid one in Pendientes de pago", () => {
+    expect(orderBuckets(order({}))).toEqual(["all", "prepare"])
+    expect(orderBuckets(order({ payment_status: "not_paid" }))).toEqual([
+      "all",
+      "prepare",
+      "unpaid",
+    ])
+    expect(orderBuckets(order({ fulfillment_status: "shipped" }))).toEqual([
+      "all",
+      "shipped",
+    ])
+    expect(orderBuckets(order({ status: "canceled", payment_status: "not_paid" }))).toEqual(["all"])
+  })
+
+  it("adds up today's orders and sales, what's left to collect and what shipped today", () => {
+    const stats = orderStats(
+      [
+        order({ id: "o2" }),
+        order({ id: "o1", payment_status: "not_paid", total: 2905 }),
+        order({
+          id: "o0",
+          created_at: new Date(2026, 10, 28),
+          fulfillment_status: "shipped",
+          fulfillments: [{ shipped_at: new Date(2026, 11, 1, 10) }],
+          customer_id: "cus_2",
+        }),
+      ],
+      NOW
+    )
+    expect(stats.today).toBe(2)
+    expect(stats.todaySales).toBe(3910)
+    expect(stats.toCollect).toBe(2905)
+    expect(stats.shippedToday).toBe(1)
+    expect(stats.trackedToday).toBe(0)
+    expect(stats.counts).toEqual({ all: 3, prepare: 2, unpaid: 1, shipped: 1 })
+    expect(stats.perCustomer.get("cus_1")).toBe(2)
+    expect(stats.currency).toBe("uyu")
+  })
+
+  it("counts today's shipments that carry a tracking number", () => {
+    const stats = orderStats(
+      [
+        order({
+          id: "a",
+          fulfillment_status: "shipped",
+          fulfillments: [{ shipped_at: new Date(2026, 11, 1, 9), labels: [{ tracking_number: "UY123" }] }],
+        }),
+        order({ id: "b", fulfillment_status: "shipped", fulfillments: [{ shipped_at: new Date(2026, 11, 1, 9), labels: [] }] }),
+      ],
+      NOW
+    )
+    expect(stats.shippedToday).toBe(2)
+    expect(stats.trackedToday).toBe(1)
+  })
+
+  it("leaves canceled orders out of the figures", () => {
+    const stats = orderStats([order({ status: "canceled", payment_status: "not_paid" })], NOW)
+    expect(stats.today).toBe(0)
+    expect(stats.toCollect).toBe(0)
+  })
+})
+
+describe("orderWhen", () => {
+  const t = (key: string, o?: Record<string, unknown>) => `${key}:${o?.time}`
+  it("says today and yesterday with the time, and the date before that", () => {
+    expect(orderWhen(new Date(2026, 11, 1, 16, 27), t, "es-UY", NOW)).toMatch(/^orders\.list\.today:16:27/)
+    expect(orderWhen(new Date(2026, 10, 30, 9, 5), t, "es-UY", NOW)).toMatch(/^orders\.list\.yesterday:/)
+    expect(orderWhen(new Date(2026, 10, 20), t, "es-UY", NOW)).not.toMatch(/orders\.list/)
+    expect(orderWhen(new Date(2026, 10, 20), t, "es-UY", NOW)).not.toMatch(/2026/)
+    expect(orderWhen(new Date(2025, 10, 20), t, "es-UY", NOW)).toMatch(/2025/)
+  })
+})

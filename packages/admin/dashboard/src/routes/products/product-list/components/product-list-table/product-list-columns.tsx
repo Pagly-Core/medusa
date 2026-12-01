@@ -1,0 +1,156 @@
+import { HttpTypes } from "@medusajs/types"
+import { createColumnHelper } from "@tanstack/react-table"
+import { useMemo } from "react"
+import { useTranslation } from "react-i18next"
+
+import { StatusBadge, TagBadge } from "../../../../../components/common/status-badge"
+import { Thumbnail } from "../../../../../components/common/thumbnail"
+import { PlaceholderCell } from "../../../../../components/table/table-cells/common/placeholder-cell"
+import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
+import { productCollections } from "../../../../../lib/product-collections"
+import { seededName } from "../../../../../lib/seeded-names"
+import { priceRange, variantPrice } from "../../../product-detail/product-facts"
+import { ProductActions } from "./product-list-table-actions"
+
+const columnHelper = createColumnHelper<HttpTypes.AdminProduct>()
+
+const STATUS_TONE = {
+  draft: "grey",
+  proposed: "amber",
+  published: "green",
+  rejected: "red",
+} as const
+
+/** "$1,400 - $1,600", or one price when every variant costs the same. */
+export const productPriceLabel = (
+  product: Pick<HttpTypes.AdminProduct, "variants">,
+  currency: string
+): string | null => {
+  if (!currency) return null
+  const range = priceRange(
+    (product.variants ?? []).map((v) => variantPrice(v as any, currency))
+  )
+  if (!range) return null
+  const format = (amount: number) =>
+    getLocaleAmount(amount, currency, { wholeWithoutCents: true })
+  return range.min === range.max
+    ? format(range.min)
+    : `${format(range.min)} - ${format(range.max)}`
+}
+
+/**
+ * Pagly: the Companion App product list. Photo, name and "Tipo · variantes",
+ * then price, collection, channel and state.
+ */
+export const useProductListColumns = (currency: string) => {
+  const { t } = useTranslation()
+
+  return useMemo(
+    () => [
+      columnHelper.display({
+        id: "product",
+        header: () => t("fields.product"),
+        cell: ({ row }) => {
+          const product = row.original
+          const count = product.variants?.length ?? 0
+          const hasOptions = (product.options ?? []).some(
+            (option) => option.title !== "Default option"
+          )
+          return (
+            <div className="flex items-center gap-x-3 py-2.5">
+              <Thumbnail src={product.thumbnail} size="large" />
+              <div className="flex min-w-0 flex-col">
+                <span className="txt-compact-small-plus text-ui-fg-base truncate">
+                  {product.title}
+                </span>
+                <span className="txt-compact-small text-ui-fg-muted flex items-center gap-x-[5px] truncate">
+                  {product.type?.value && (
+                    <>
+                      <span>{product.type.value}</span>
+                      <span aria-hidden className="bg-ui-fg-muted size-0.5 rounded-full" />
+                    </>
+                  )}
+                  <span>
+                    {hasOptions
+                      ? t("products.variantCount", { count })
+                      : t("products.list.noVariants")}
+                  </span>
+                </span>
+              </div>
+            </div>
+          )
+        },
+      }),
+      columnHelper.display({
+        id: "price",
+        header: () => (
+          <div className="w-full text-right">{t("fields.price")}</div>
+        ),
+        cell: ({ row }) => {
+          const label = productPriceLabel(row.original, currency)
+          return label ? (
+            <div className="txt-compact-small-plus w-full whitespace-nowrap text-right tabular-nums">
+              {label}
+            </div>
+          ) : (
+            <PlaceholderCell />
+          )
+        },
+      }),
+      columnHelper.display({
+        id: "collection",
+        header: () => t("fields.collection"),
+        cell: ({ row }) => {
+          const titles = productCollections(row.original)
+            .map((c) => c?.title)
+            .filter(Boolean)
+          return titles.length ? (
+            <span className="txt-compact-small-plus truncate">
+              {titles.join(", ")}
+            </span>
+          ) : (
+            <PlaceholderCell />
+          )
+        },
+      }),
+      columnHelper.display({
+        id: "sales_channels",
+        header: () => t("fields.salesChannels"),
+        cell: ({ row }) => {
+          const channels = (row.original.sales_channels ?? []).filter(Boolean)
+          if (!channels.length) return <PlaceholderCell />
+          return (
+            <div className="flex flex-wrap gap-1">
+              {channels.slice(0, 2).map((sc) => (
+                <TagBadge key={sc!.id}>{seededName(t, sc!.name)}</TagBadge>
+              ))}
+              {channels.length > 2 && (
+                <TagBadge>
+                  {t("general.plusCountMore", { count: channels.length - 2 })}
+                </TagBadge>
+              )}
+            </div>
+          )
+        },
+      }),
+      columnHelper.display({
+        id: "status",
+        header: () => t("fields.status"),
+        cell: ({ row }) => {
+          const status = row.original.status
+          if (!status) return <PlaceholderCell />
+          return (
+            <StatusBadge tone={STATUS_TONE[status]}>
+              {t(`products.productStatus.${status}`)}
+            </StatusBadge>
+          )
+        },
+      }),
+      columnHelper.display({
+        id: "actions",
+        cell: ({ row }) => <ProductActions product={row.original} />,
+      }),
+    ],
+    [t, currency]
+  )
+}

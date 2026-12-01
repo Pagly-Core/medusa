@@ -8,7 +8,7 @@ import { OrderActivitySection } from "./components/order-activity-section"
 import { OrderCustomerSection } from "./components/order-customer-section"
 import { OrderFulfillmentSection } from "./components/order-fulfillment-section"
 import { OrderGeneralSection } from "./components/order-general-section"
-import { OrderNextStep } from "./components/order-next-step"
+import { OrderProgress } from "./components/order-progress"
 import { OrderPaymentSection } from "./components/order-payment-section"
 import { OrderSummarySection } from "./components/order-summary-section"
 import { DEFAULT_FIELDS, ExtendedOrder } from "./constants"
@@ -59,30 +59,33 @@ export const OrderDetail = () => {
     throw error
   }
 
-  // Pagly: a fixed page instead of the drag-and-drop layout: what the order
-  // waits on first, then the order told once. Plugin parts go in the five
-  // order zones (next, line, shipping, payment, customer), never at the end.
-  // Below 1280px the side column follows the main one, so a phone reads the
-  // next step first.
+  // Pagly: a fixed page (Companion App Figma). The header and where the
+  // order stands, with its next step, span both columns; then what happened
+  // and the money, and on the side the customer and the shipping. Plugin
+  // parts go in the five order zones (next, line, shipping, payment,
+  // customer), never at the end. Below 1280px the side column follows.
   return (
-    <TwoColumnPage
-      widgets={NO_PAGE_WIDGETS}
-      data={order}
-      showJSON
-      hasOutlet
-    >
-      <TwoColumnPage.Main>
-        <OrderGeneralSection order={order as ExtendedOrder} />
-        <OrderNextStep order={order} orderPreview={orderPreview} />
-        <OrderSummarySection order={order} plugins={plugins} />
-        <OrderFulfillmentSection order={order as ExtendedOrder} />
-        <OrderPaymentSection order={order as ExtendedOrder} plugins={plugins} />
-      </TwoColumnPage.Main>
-      <TwoColumnPage.Sidebar>
-        <OrderCustomerSection order={order} />
-        <OrderActivitySection order={order as ExtendedOrder} />
-      </TwoColumnPage.Sidebar>
-    </TwoColumnPage>
+    <div className="flex flex-col gap-y-5">
+      <OrderGeneralSection order={order as ExtendedOrder} />
+      <OrderProgress order={order} orderPreview={orderPreview} />
+      <TwoColumnPage
+        widgets={NO_PAGE_WIDGETS}
+        data={order}
+        showJSON
+        hasOutlet
+        spacing="pagly"
+      >
+        <TwoColumnPage.Main>
+          <OrderActivitySection order={order as ExtendedOrder} />
+          <OrderPaymentSection order={order as ExtendedOrder} plugins={plugins} />
+          <OrderSummarySection order={order} plugins={plugins} />
+        </TwoColumnPage.Main>
+        <TwoColumnPage.Sidebar>
+          <OrderCustomerSection order={order} />
+          <OrderFulfillmentSection order={order as ExtendedOrder} />
+        </TwoColumnPage.Sidebar>
+      </TwoColumnPage>
+    </div>
   )
 }
 

@@ -6,6 +6,7 @@ import { Link } from "react-router-dom"
 import { useUpdateProduct } from "../../../../../hooks/api/products"
 import { Blocker, BlockerId, getBlockers } from "../../product-facts"
 import { ProductPageFacts } from "../../use-product-page-facts"
+import { ReadyChecklist } from "./ready-checklist"
 
 /** Where each blocker's fix opens; publishing happens here. */
 const FIX_ROUTES: Record<
@@ -88,6 +89,11 @@ export const ProductBlockers = ({
 
   if (facts.isPending) {
     return null
+  }
+
+  // Pagly: a draft shows what it has ready, with Publicar, instead of rows.
+  if (product.status === "draft") {
+    return <ReadyChecklist product={product} facts={facts} />
   }
 
   const blockers = getBlockers({

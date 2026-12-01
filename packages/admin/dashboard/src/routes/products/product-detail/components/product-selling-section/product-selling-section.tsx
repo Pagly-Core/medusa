@@ -1,5 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
-import { Container, Switch, Text, toast } from "@medusajs/ui"
+import { Container, Switch, toast } from "@medusajs/ui"
 import { ComponentType } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -44,10 +44,9 @@ export const ProductSellingSection = ({
       ))}
       <CardRow
         label={t("products.page.selling.discounts")}
+        hint={t("products.page.selling.discountsHint")}
         action={
           <Switch
-            // Pagly: on reads in the text colour, never the interactive blue.
-            className="data-[state=checked]:bg-ui-fg-base"
             aria-label={t("products.page.selling.discountsLabel")}
             checked={!!product.discountable}
             disabled={isPending}
@@ -59,11 +58,7 @@ export const ProductSellingSection = ({
             }
           />
         }
-      >
-        <Text size="small" leading="compact" className="text-ui-fg-subtle">
-          {t("products.page.selling.discountsHint")}
-        </Text>
-      </CardRow>
+      />
     </Container>
   )
 }

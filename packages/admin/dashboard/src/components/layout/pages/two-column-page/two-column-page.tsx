@@ -20,6 +20,11 @@ interface TwoColumnPageProps<TData> extends PageProps<TData> {
    * Optional section rendered under the JSON section.
    */
   requiredPermissionsSection?: ComponentPropsWithoutRef<"div">["children"]
+  /**
+   * Pagly: the Companion App's spacing, cards 20px apart and a 360px side
+   * column.
+   */
+  spacing?: "pagly"
 }
 
 const Root = <TData,>({
@@ -48,7 +53,9 @@ const Root = <TData,>({
    * Whether to render an outlet for children routes. Defaults to true.
    */
   hasOutlet = true,
+  spacing,
 }: TwoColumnPageProps<TData>) => {
+  const pagly = spacing === "pagly"
   const widgetProps = { data }
   const { before, after, sideBefore, sideAfter } = widgets
 
@@ -82,12 +89,24 @@ const Root = <TData,>({
   const showExtraData = showJSON || showMetadata
 
   return (
-    <div className="flex w-full flex-col gap-y-3">
+    <div className={clx("flex w-full flex-col", pagly ? "gap-y-5" : "gap-y-3")}>
       {before.map((Component, i) => {
         return <Component {...widgetProps} key={i} />
       })}
-      <div className="flex w-full flex-col items-start gap-x-4 gap-y-3 xl:grid xl:grid-cols-[minmax(0,_1fr)_440px]">
-        <div className="flex w-full min-w-0 flex-col gap-y-3">
+      <div
+        className={clx(
+          "flex w-full flex-col items-start xl:grid",
+          pagly
+            ? "gap-5 xl:grid-cols-[minmax(0,_1fr)_360px]"
+            : "gap-x-4 gap-y-3 xl:grid-cols-[minmax(0,_1fr)_440px]"
+        )}
+      >
+        <div
+          className={clx(
+            "flex w-full min-w-0 flex-col",
+            pagly ? "gap-y-5" : "gap-y-3"
+          )}
+        >
           {main}
           {after.map((Component, i) => {
             return <Component {...widgetProps} key={i} />
@@ -102,7 +121,12 @@ const Root = <TData,>({
             </div>
           )}
         </div>
-        <div className="flex w-full flex-col gap-y-3 xl:mt-0">
+        <div
+          className={clx(
+            "flex w-full flex-col xl:mt-0",
+            pagly ? "gap-y-5" : "gap-y-3"
+          )}
+        >
           {sideBefore.map((Component, i) => {
             return <Component {...widgetProps} key={i} />
           })}

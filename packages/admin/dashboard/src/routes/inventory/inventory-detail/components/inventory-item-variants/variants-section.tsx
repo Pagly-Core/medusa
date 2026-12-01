@@ -1,10 +1,10 @@
-import { TriangleRightMini } from "@medusajs/icons"
-import { Container, Heading } from "@medusajs/ui"
+import { Container, Heading, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import { ProductVariantDTO } from "@medusajs/types"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
+import { isColourOption, swatchHex } from "../../../../../lib/colour-swatches"
 import {
   getOptionValues,
   getVariantTitle,
@@ -14,6 +14,10 @@ type InventoryItemVariantsSectionProps = {
   variants: ProductVariantDTO[]
 }
 
+/**
+ * Pagly: Variante asociada, the variant (or variants, for a kit) this item
+ * stocks: its photo, product, colour and options, and Abrir to its page.
+ */
 export const InventoryItemVariantsSection = ({
   variants,
 }: InventoryItemVariantsSectionProps) => {
@@ -24,51 +28,64 @@ export const InventoryItemVariantsSection = ({
   }
 
   return (
-    <Container className="p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Heading level="h2">{t("inventory.associatedVariants")}</Heading>
+    <Container className="divide-y p-0">
+      <div className="flex items-center justify-between p-5">
+        <Heading level="h2">
+          {t("inventory.item.variant", { count: variants.length })}
+        </Heading>
       </div>
 
-      <div className="txt-small flex flex-col gap-2 px-2 pb-2">
+      <div className="flex flex-col gap-2.5 p-5">
         {variants.map((variant) => {
           const link = variant.product
             ? `/products/${variant.product.id}/variants/${variant.id}`
             : null
-
-          const Inner = (
-            <div className="shadow-elevation-card-rest bg-ui-bg-component rounded-md px-4 py-2 transition-colors">
-              <div className="flex items-center gap-3">
-                <div className="shadow-elevation-card-rest rounded-md">
-                  <Thumbnail src={variant.product?.thumbnail} />
-                </div>
-                <div className="flex flex-1 flex-col">
-                  {/* Pagly: a one-version product shows its title and no default option value. */}
-                  <span className="text-ui-fg-base font-medium">
-                    {getVariantTitle(variant.title, variant.product?.title)}
-                  </span>
-                  <span className="text-ui-fg-subtle">
-                    {getOptionValues(variant.options).join(" ⋅ ")}
-                  </span>
-                </div>
-                <div className="flex size-7 items-center justify-center">
-                  <TriangleRightMini className="text-ui-fg-muted rtl:rotate-180" />
-                </div>
-              </div>
-            </div>
-          )
-
-          if (!link) {
-            return <div key={variant.id}>{Inner}</div>
-          }
+          const options = (variant.options ?? []) as {
+            value?: string
+            option?: { title?: string }
+          }[]
+          const colour = options.find((o) => isColourOption(o.option?.title))
+          const hex = colour?.value ? swatchHex(colour.value) : null
 
           return (
-            <Link
-              to={link}
+            <div
               key={variant.id}
-              className="focus-within:shadow-borders-interactive-with-focus [&:hover>div]:bg-ui-bg-component-hover rounded-md outline-none"
+              className="flex items-center gap-3 rounded-lg border border-[#e4e4e4] bg-[#fafafa] px-[15px] py-2.5"
             >
-              {Inner}
-            </Link>
+              <Thumbnail
+                size="large"
+                src={(variant as { thumbnail?: string }).thumbnail ?? variant.product?.thumbnail}
+              />
+              <div className="flex min-w-0 flex-1 flex-col">
+                {/* Pagly: a one-version product shows its title and no default option value. */}
+                <Text size="small" leading="compact" weight="plus" className="truncate">
+                  {variant.product?.title ??
+                    getVariantTitle(variant.title, variant.product?.title)}
+                </Text>
+                <Text
+                  size="small"
+                  leading="compact"
+                  className="text-ui-fg-subtle flex items-center gap-x-1.5 truncate"
+                >
+                  {hex && (
+                    <span
+                      aria-hidden
+                      className="size-2.5 shrink-0 rounded-[2px] border border-black/10"
+                      style={{ background: hex }}
+                    />
+                  )}
+                  {getOptionValues(variant.options).join(" · ")}
+                </Text>
+              </div>
+              {link && (
+                <Link
+                  to={link}
+                  className="txt-compact-small-plus text-ui-fg-interactive hover:text-ui-fg-interactive-hover"
+                >
+                  {t("inventory.item.open")}
+                </Link>
+              )}
+            </div>
           )
         })}
       </div>

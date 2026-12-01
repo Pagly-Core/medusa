@@ -161,6 +161,8 @@ const KEPT_CAPITALS: Record<string, string[]> = {
   "products.options.oneVersion": ["Gestionar"],
   // The product page's offer note links to the Ofertas screen.
   "products.page.variants.seeOffers": ["Ofertas"],
+  // The product page's search preview names the search engine.
+  "products.page.search.title": ["Google"],
 }
 
 /** A capitalized word that follows another word, not a sentence's end. */

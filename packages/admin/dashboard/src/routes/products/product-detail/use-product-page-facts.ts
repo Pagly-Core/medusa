@@ -36,7 +36,9 @@ const VARIANT_LIMIT = 500
 const OFFER_PRICE_LIMIT = 1000
 
 const VARIANT_FIELDS =
-  "title,sku,thumbnail,variant_rank,*options,*prices,manage_inventory,allow_backorder,inventory_quantity,*inventory_items.inventory.location_levels"
+  // Pagly: with more fields than `*prices`, a price's `rules` come back empty
+  // unless its rules are asked for, and a region price reads as the main one.
+  "title,sku,thumbnail,variant_rank,*options,*prices,prices.price_rules.attribute,prices.price_rules.value,manage_inventory,allow_backorder,inventory_quantity,*inventory_items.inventory.location_levels"
 
 /** Running offers for everyone: no customer group rule, started, not ended. */
 const isRunningForEveryone = (

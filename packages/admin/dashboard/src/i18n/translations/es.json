@@ -455,7 +455,8 @@
       "true": "Verdadero",
       "false": "Falso"
     },
-    "addFilter": "Agregar filtro"
+    "addFilter": "Agregar filtro",
+    "filters": "Filtros"
   },
   "errorBoundary": {
     "badRequestTitle": "400 - Solicitud incorrecta",
@@ -518,7 +519,16 @@
   "products": {
     "domain": "Productos",
     "list": {
-      "noRecordsMessage": "Creá tu primer producto para empezar a vender."
+      "noRecordsMessage": "Creá tu primer producto para empezar a vender.",
+      "create": "Crear producto",
+      "noVariants": "Sin variantes",
+      "productCount_one": "{{count}} producto",
+      "productCount_other": "{{count}} productos",
+      "tabs": {
+        "all": "Todos",
+        "published": "Publicados",
+        "draft": "Borradores"
+      }
     },
     "edit": {
       "header": "Editar producto",
@@ -946,7 +956,12 @@
           "detail": "La primera es la que se ve en la tienda y en los listados.",
           "action": "Agregar fotos"
         },
-        "more": "Acciones de fotos"
+        "more": "Acciones de fotos",
+        "addMore": "Agregar fotos",
+        "orDrop": "o soltarlas acá",
+        "uploading": "Subiendo…",
+        "altSummary_one": "{{count}} foto sin texto alternativo. Mejora el SEO y la accesibilidad.",
+        "altSummary_other": "{{count}} fotos sin texto alternativo. Mejora el SEO y la accesibilidad."
       },
       "variants": {
         "title": "Variantes y precios",
@@ -979,7 +994,24 @@
         "oneVersionHint": "¿Viene en colores o talles?",
         "addOptions": "Agregar opciones",
         "more": "Más: stock, variantes y opciones",
-        "search": "Buscar variante o SKU"
+        "search": "Buscar variante o SKU",
+        "groupBy": "Agrupar por",
+        "selectAll": "Seleccionar todas",
+        "addVariants": "Agregar variantes",
+        "deleteSelected_one": "Se va a borrar {{count}} variante.",
+        "deleteSelected_other": "Se van a borrar {{count}} variantes.",
+        "bulk": {
+          "price": "Editar precio",
+          "stock": "Ajustar stock",
+          "clear": "Deseleccionar"
+        },
+        "lowStock": "Stock bajo",
+        "stocked": "En stock",
+        "units_one": "{{count}} unidad",
+        "units_other": "{{count}} unidades",
+        "priceSaved": "Precio guardado",
+        "selected_one": "{{count}} seleccionada",
+        "selected_other": "{{count}} seleccionadas"
       },
       "description": {
         "title": "Descripción",
@@ -991,7 +1023,9 @@
         "store": "Tienda online",
         "notInStore": "Fuera de la tienda",
         "channels": "Canales de venta",
-        "more": "Acciones de dónde se vende"
+        "more": "Acciones de dónde se vende",
+        "visible": "Visible",
+        "hidden": "No visible"
       },
       "organization": {
         "title": "Organización",
@@ -1005,19 +1039,49 @@
         "weight": "Peso",
         "sizes": "Medidas",
         "sizesValue": "{{length}} × {{width}} × {{height}} cm",
-        "empty": "Sin peso ni medidas. Cargalos para cotizar el envío justo.",
         "profile": "Perfil de envío",
         "more": "Acciones de envío",
         "widthCm": "Ancho (cm)",
         "heightCm": "Alto (cm)",
         "lengthCm": "Largo (cm)",
-        "weightGrams": "Peso (g)"
+        "weightGrams": "Peso (g)",
+        "notApplicable": "No aplica",
+        "missingBoth": "Falta peso y medidas para cotizar el envío exacto.",
+        "missingWeight": "Falta el peso para cotizar el envío exacto.",
+        "missingSizes": "Faltan las medidas para cotizar el envío exacto.",
+        "addBoth": "Cargar peso y medidas",
+        "addWeight": "Cargar el peso",
+        "addSizes": "Cargar las medidas"
       },
       "selling": {
         "title": "Venta",
         "discounts": "Descuentos",
         "discountsHint": "Le aplican cupones y promociones",
         "discountsLabel": "Acepta descuentos"
+      },
+      "ready": {
+        "title": "Listo para publicar",
+        "count": "{{done}} de {{total}}",
+        "detail": "Este producto es un borrador y no aparece en la tienda hasta que lo publiques. Lo que falta completar es opcional, pero recomendado.",
+        "publish": "Publicar",
+        "add": "Agregar",
+        "write": "Escribir",
+        "doneLabel": "listo",
+        "missingLabel": "pendiente",
+        "items": {
+          "photos": "Fotos",
+          "price": "Precio",
+          "stock": "Stock",
+          "description": "Descripción",
+          "measures": "Peso y medidas",
+          "alt": "Texto alternativo",
+          "channel": "Canal de venta"
+        }
+      },
+      "search": {
+        "title": "Cómo se ve en Google",
+        "edit": "Editar nombre y descripción",
+        "titleWithStore": "{{product}} | {{store}}"
       }
     }
   },
@@ -1251,6 +1315,36 @@
       "updateLocations": "Ubicaciones actualizadas correctamente.",
       "updateLevel": "Nivel de inventario actualizado correctamente.",
       "updateItem": "Ítem de inventario actualizado correctamente."
+    },
+    "list": {
+      "create": "Crear ítem",
+      "stock": "Stock",
+      "low": "Stock bajo",
+      "out": "Sin stock",
+      "tabs": {
+        "all": "Todos",
+        "stocked": "Con stock",
+        "low": "Stock bajo",
+        "out": "Sin stock"
+      },
+      "stats": {
+        "units": "Unidades en stock",
+        "reserved": "Unidades reservadas",
+        "reservedHint": "No disponibles para la venta",
+        "lowHint": "{{count}} unidades o menos en stock",
+        "outHint": "Sin unidades en stock"
+      }
+    },
+    "item": {
+      "units_one": "{{units}} unidad",
+      "units_other": "{{units}} unidades",
+      "places_one": "En {{count}} ubicación",
+      "places_other": "En {{count}} ubicaciones",
+      "available": "Unidades disponibles",
+      "variant_one": "Variante asociada",
+      "variant_other": "Variantes asociadas",
+      "open": "Abrir",
+      "createReservation": "Crear reserva"
     }
   },
   "giftCards": {
@@ -1489,7 +1583,30 @@
     "cancelWarning": "Estás a punto de cancelar el pedido {{id}}. Esta acción no puede deshacerse.",
     "onDateFromSalesChannel": "{{date}} desde {{salesChannel}}",
     "list": {
-      "noRecordsMessage": "Tus pedidos aparecerán aquí."
+      "noRecordsMessage": "Tus pedidos aparecerán aquí.",
+      "order": "Pedido",
+      "payment": "Estado del pago",
+      "total": "Total del pedido",
+      "today": "Hoy, {{time}}",
+      "yesterday": "Ayer, {{time}}",
+      "orderCount_one": "{{count}} pedido",
+      "orderCount_other": "{{count}} pedidos",
+      "tabs": {
+        "all": "Todos",
+        "prepare": "Por preparar",
+        "unpaid": "Pendientes de pago",
+        "shipped": "Despachados"
+      },
+      "stats": {
+        "today": "Pedidos de hoy",
+        "todayHint": "{{amount}} en ventas",
+        "prepareHint": "Listos para armar",
+        "see": "Ver",
+        "unpaidHint": "{{amount}} por cobrar",
+        "shippedToday": "Despachados hoy",
+        "shippedHint_one": "{{count}} con número de seguimiento",
+        "shippedHint_other": "{{count}} con número de seguimiento"
+      }
     },
     "export": {
       "header": "Exportar lista de pedidos",
@@ -1871,7 +1988,9 @@
       "editBillingAddress": "Editar dirección de facturación",
       "editShippingAddress": "Editar dirección de envío",
       "billing": "Factura",
-      "billingSameAsShipping": "Igual que el envío"
+      "billingSameAsShipping": "Igual que el envío",
+      "since": "Cliente desde {{since}}",
+      "sinceToday": "hoy"
     },
     "activity": {
       "header": "Actividad",
@@ -1956,7 +2075,8 @@
         "title": "Listo para preparar",
         "detail_one": "{{count}} artículo · {{method}}",
         "detail_other": "{{count}} artículos · {{method}}",
-        "action": "Preparar pedido"
+        "action": "Preparar pedido",
+        "quantity": "x{{count}}"
       },
       "shipped": {
         "title": "En camino",
@@ -1990,6 +2110,20 @@
       "method": "Método",
       "recipient": "Para",
       "shipmentOf": "Envío {{n}} de {{total}}"
+    },
+    "page": {
+      "title": "Pedido {{number}}",
+      "previous": "Pedido anterior",
+      "next": "Pedido siguiente"
+    },
+    "progress": {
+      "placed": "Pedido realizado",
+      "paid": "Pedido pagado",
+      "preparing": "Preparando pedido",
+      "shipped": "Pedido enviado",
+      "delivered": "Pedido entregado",
+      "done": "listo",
+      "current": "paso actual"
     }
   },
   "draftOrders": {

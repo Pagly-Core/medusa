@@ -4,7 +4,8 @@ import { clx } from "@medusajs/ui"
 type ThumbnailProps = {
   src?: string | null
   alt?: string
-  size?: "small" | "base"
+  /** Pagly: "large" is the Companion App's 40px square row photo. */
+  size?: "small" | "base" | "large"
 }
 
 export const Thumbnail = ({ src, alt, size = "base" }: ThumbnailProps) => {
@@ -15,6 +16,8 @@ export const Thumbnail = ({ src, alt, size = "base" }: ThumbnailProps) => {
         {
           "h-8 w-6": size === "base",
           "h-5 w-4": size === "small",
+          "dark:border-ui-border-base dark:bg-ui-bg-component size-10 shrink-0 rounded-md border-[#e4e4e4] bg-[#fef9f6]":
+            size === "large",
         }
       )}
     >
