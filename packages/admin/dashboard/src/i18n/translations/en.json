@@ -962,7 +962,9 @@
         "stocked": "In stock",
         "units_one": "{{count}} unit",
         "units_other": "{{count}} units",
-        "priceSaved": "Price saved"
+        "priceSaved": "Price saved",
+        "selected_one": "{{count}} selected",
+        "selected_other": "{{count}} selected"
       },
       "description": {
         "title": "Description",

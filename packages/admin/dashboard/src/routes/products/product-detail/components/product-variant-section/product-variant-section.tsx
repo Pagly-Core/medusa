@@ -410,7 +410,7 @@ const BulkBar = ({
         onCheckedChange={(on) => onAll(!!on)}
       />
       <Text size="small" weight="plus">
-        {t("general.countSelected", { count: selected.length })}
+        {t("products.page.variants.selected", { count: selected.length })}
       </Text>
       <div className="txt-compact-small-plus flex items-center divide-x divide-[rgba(83,113,233,0.3)] text-[#5371e9]">
         <Link to="prices" className="px-3 first:ps-0 hover:underline">
@@ -665,6 +665,7 @@ const VariantRow = ({
   child,
   selected,
   onToggle,
+  colour,
 }: {
   product: HttpTypes.AdminProduct
   facts: ProductPageFacts
@@ -672,6 +673,8 @@ const VariantRow = ({
   child?: string
   selected: boolean
   onToggle: (on: boolean) => void
+  /** A child row's own colour, when the rows group by another option. */
+  colour?: string | null
 }) => {
   const { t } = useTranslation()
   const price = usePrice(facts)(variant)
@@ -686,7 +689,14 @@ const VariantRow = ({
           onCheckedChange={(on) => onToggle(!!on)}
         />
       </Cell>
-      <Cell area="name" className={clx(child && "ps-[46px]")}>
+      <Cell
+        area="name"
+        className={clx(
+          "flex items-center gap-x-2.5",
+          child && (colour ? "ps-[18px]" : "ps-[46px]")
+        )}
+      >
+        {colour && <Swatch colours={[colour]} size="large" />}
         <Text
           size="small"
           leading="compact"
@@ -870,6 +880,12 @@ const VariantGroup = ({
             child={rest(variant)}
             selected={selected.has(variant.id)}
             onToggle={(on) => onToggle([variant.id], on)}
+            colour={
+              colourOption && colourOption.id !== by.id
+                ? variant.options?.find((o) => o.option_id === colourOption.id)
+                    ?.value
+                : null
+            }
           />
         ))}
     </>

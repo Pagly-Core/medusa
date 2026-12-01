@@ -442,7 +442,7 @@ describe("Variantes y precios, Companion App table", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Negro" }))
     const bar = document.querySelector<HTMLElement>('[data-part="variant-bulk-bar"]')!
     expect(bar).toBeTruthy()
-    expect(within(bar).getByText('general.countSelected {"count":2}')).toBeTruthy()
+    expect(within(bar).getByText('products.page.variants.selected {"count":2}')).toBeTruthy()
     expect(
       within(bar)
         .getByRole("link", { name: "products.page.variants.bulk.price" })

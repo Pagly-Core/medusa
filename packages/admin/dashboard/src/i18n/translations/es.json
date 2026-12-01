@@ -1009,7 +1009,9 @@
         "stocked": "En stock",
         "units_one": "{{count}} unidad",
         "units_other": "{{count}} unidades",
-        "priceSaved": "Precio guardado"
+        "priceSaved": "Precio guardado",
+        "selected_one": "{{count}} seleccionada",
+        "selected_other": "{{count}} seleccionadas"
       },
       "description": {
         "title": "Descripción",
