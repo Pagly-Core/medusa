@@ -61,6 +61,9 @@ const SAME_IN_BOTH = new Set([
   "fields.upc",
   "fields.material",
   "fields.sku",
+  // Companion App product page: Spanish words that read the same in English.
+  "products.page.where.visible",
+  "products.page.ready.items.stock",
 ])
 
 const flatEn = new Map(flatten(en))

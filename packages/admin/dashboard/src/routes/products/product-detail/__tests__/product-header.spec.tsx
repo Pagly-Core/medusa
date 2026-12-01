@@ -200,30 +200,28 @@ describe("ProductBlockers", () => {
     ).toBe("/stock")
   })
 
-  it("lists a new product's blockers under a heading, and publishes from there", async () => {
+  it("shows a draft what it has ready, with the fix for each missing item, and publishes from there", async () => {
     const draft = makeProduct({ status: "draft", images: [], thumbnail: null })
     const facts = makeFacts({
       variants: [makeVariant(null, "S", { prices: [], inventory_quantity: 0 })],
     })
     renderIn(<ProductBlockers product={draft} facts={facts} />)
 
-    expect(screen.getByText("products.page.blockers.title")).toBeTruthy()
-    for (const id of ["noPrice", "noPhotos", "noStock", "draft"]) {
-      expect(
-        screen.getByText(
-          new RegExp(`products\\.page\\.blockers\\.${id}\\.title`)
-        )
-      ).toBeTruthy()
+    expect(screen.getByText("products.page.ready.title")).toBeTruthy()
+    expect(screen.queryByText("products.page.blockers.title")).toBeNull()
+    for (const id of ["photos", "price", "stock", "description", "measures"]) {
+      expect(screen.getByText(`products.page.ready.items.${id}`)).toBeTruthy()
     }
-    expect(
-      screen
-        .getByRole("link", { name: "products.page.blockers.noPrice.action" })
-        .getAttribute("href")
-    ).toBe("/prices")
+    const links = screen
+      .getAllByRole("link", { name: "products.page.ready.add" })
+      .map((link) => link.getAttribute("href"))
+    expect(links).toEqual(
+      expect.arrayContaining(["/media?view=edit", "/prices", "/stock"])
+    )
+    // The fixture has its description and measures: 2 of 5 ready.
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("2")
 
-    screen
-      .getByRole("button", { name: "products.page.blockers.draft.action" })
-      .click()
+    screen.getByRole("button", { name: "products.page.ready.publish" }).click()
     await vi.waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith(
         { status: "published" },

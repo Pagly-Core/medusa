@@ -102,6 +102,10 @@ vi.mock(
   "../components/product-shipping-section",
   markerModule("ProductShippingSection", "shipping")
 )
+vi.mock(
+  "../components/product-search-preview",
+  markerModule("ProductSearchPreview", "search")
+)
 vi.mock("../components/product-selling-section", async () => {
   const { createElement, useEffect } = await import("react")
   return {
@@ -149,6 +153,7 @@ describe("ProductDetail", () => {
           "variants",
           "description",
           "more-data",
+          "search",
         ].includes(id!)
       )
     ).toEqual([
@@ -158,6 +163,7 @@ describe("ProductDetail", () => {
       "variants",
       "description",
       "more-data",
+      "search",
     ])
     expect(
       ids().filter((id) =>
@@ -166,6 +172,14 @@ describe("ProductDetail", () => {
         )
       )
     ).toEqual(["where", "organization", "shipping", "selling", "reviews"])
+  })
+
+  it("spans the header and a draft's checklist over both columns", () => {
+    render(<ProductDetail />)
+    const grid = screen.getByTestId("photos").closest('[class*="360px"]')!
+    expect(grid).toBeTruthy()
+    expect(grid.contains(screen.getByTestId("header"))).toBe(false)
+    expect(grid.contains(screen.getByTestId("blockers"))).toBe(false)
   })
 
   it("puts the side column after the main one, so a phone reads price and stock first", () => {

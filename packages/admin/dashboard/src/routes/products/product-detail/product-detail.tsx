@@ -11,6 +11,7 @@ import { ProductDescriptionSection } from "./components/product-description-sect
 import { ProductHeader } from "./components/product-header"
 import { ProductMediaSection } from "./components/product-media-section"
 import { ProductOrganizationSection } from "./components/product-organization-section"
+import { ProductSearchPreview } from "./components/product-search-preview"
 import { ProductSellingSection } from "./components/product-selling-section"
 import { ProductShippingSection } from "./components/product-shipping-section"
 import { ProductVariantSection } from "./components/product-variant-section"
@@ -78,17 +79,26 @@ const ProductPage = ({ product }: { product: HttpTypes.AdminProduct }) => {
     "product.details.side" as any
   ) as ComponentType<CardPartProps>[]
 
+  // Pagly: the header and a draft's checklist span both columns.
   return (
-    <TwoColumnPage widgets={NO_PAGE_WIDGETS} data={product} showJSON hasOutlet>
+    <div className="flex flex-col gap-y-5">
+      <ProductHeader product={product} facts={facts} />
+      <ProductBlockers product={product} facts={facts} />
+      <TwoColumnPage
+        widgets={NO_PAGE_WIDGETS}
+        data={product}
+        showJSON
+        hasOutlet
+        spacing="pagly"
+      >
       <TwoColumnPage.Main>
-        <ProductHeader product={product} facts={facts} />
-        <ProductBlockers product={product} facts={facts} />
         <ProductMediaSection product={product} />
         <ProductVariantSection product={product} facts={facts} />
         <ProductDescriptionSection product={product} />
         {mainCards.map((Card, index) => (
           <Card key={index} data={product} />
         ))}
+        <ProductSearchPreview product={product} />
       </TwoColumnPage.Main>
       <TwoColumnPage.Sidebar>
         <ProductWhereSection product={product} />
@@ -99,7 +109,8 @@ const ProductPage = ({ product }: { product: HttpTypes.AdminProduct }) => {
           <Card key={index} data={product} />
         ))}
       </TwoColumnPage.Sidebar>
-    </TwoColumnPage>
+      </TwoColumnPage>
+    </div>
   )
 }
 

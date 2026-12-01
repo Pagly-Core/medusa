@@ -77,7 +77,8 @@ describe("Descripción", () => {
     renderIn(<ProductDescriptionSection product={makeProduct()} />)
     expect(screen.getByText("Lino 100 %, corte recto")).toBeTruthy()
     expect(screen.getByText("Remera de lino con cuello redondo.")).toBeTruthy()
-    expect(screen.getByText("/products/remera-lino")).toBeTruthy()
+    // The address moved to Cómo se ve en Google.
+    expect(screen.queryByText("/products/remera-lino")).toBeNull()
     expect(
       screen
         .getByRole("link", { name: "products.page.description.edit" })
@@ -113,7 +114,7 @@ describe("Dónde se vende", () => {
     parts.current["product.details.where"] = [part("agents")]
     renderIn(<ProductWhereSection product={makeProduct()} />)
     expect(screen.getByText("products.page.where.store")).toBeTruthy()
-    expect(screen.getByText("products.productStatus.published")).toBeTruthy()
+    expect(screen.getByText("products.page.where.visible")).toBeTruthy()
     expect(screen.getByText("agents Remera lino")).toBeTruthy()
     expect(screen.getByText("products.page.where.channels")).toBeTruthy()
   })
@@ -218,7 +219,12 @@ describe("Envío", () => {
         })}
       />
     )
-    expect(screen.getByText("products.page.shipping.empty")).toBeTruthy()
+    expect(screen.getByText("products.page.shipping.missingBoth")).toBeTruthy()
+    expect(
+      screen
+        .getByRole("link", { name: "products.page.shipping.addBoth" })
+        .getAttribute("href")
+    ).toBe("/attributes")
     expect(screen.getByText("own box Remera lino")).toBeTruthy()
   })
 })

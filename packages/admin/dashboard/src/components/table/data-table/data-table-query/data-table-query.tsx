@@ -1,3 +1,4 @@
+import { ReactNode } from "react"
 import { Filter } from ".."
 import { DataTableFilter } from "../data-table-filter"
 import { DataTableOrderBy, DataTableOrderByKey } from "../data-table-order-by"
@@ -8,6 +9,8 @@ export interface DataTableQueryProps<TData> {
   orderBy?: DataTableOrderByKey<TData>[]
   filters?: Filter[]
   prefix?: string
+  /** Pagly: segmented tabs on the left; search, Filtros and sort move right. */
+  tabs?: ReactNode
 }
 
 export const DataTableQuery = <TData,>({
@@ -15,7 +18,32 @@ export const DataTableQuery = <TData,>({
   orderBy,
   filters,
   prefix,
+  tabs,
 }: DataTableQueryProps<TData>) => {
+  if (tabs) {
+    return (
+      <div className="flex items-center justify-between gap-x-4 px-5 py-3">
+        {tabs}
+        <div className="flex min-w-0 items-center justify-end gap-x-2.5">
+          {search && (
+            <div className="w-[200px]">
+              <DataTableSearch
+                prefix={prefix}
+                autofocus={search === "autofocus"}
+              />
+            </div>
+          )}
+          {filters && filters.length > 0 && (
+            <DataTableFilter filters={filters} prefix={prefix} compact />
+          )}
+          {orderBy && (
+            <DataTableOrderBy keys={orderBy} prefix={prefix} compact />
+          )}
+        </div>
+      </div>
+    )
+  }
+
   return (
     (search || orderBy || filters || prefix) && (
       <div className="flex items-start justify-between gap-x-4 px-6 py-4">

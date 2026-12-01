@@ -6,16 +6,19 @@ import {
   Plus,
   Trash,
   TriangleRightMini,
+  XMark,
 } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import {
   Button,
+  Checkbox,
   Container,
   Heading,
   IconButton,
   Input,
   Text,
   clx,
+  toast,
   usePrompt,
 } from "@medusajs/ui"
 import { ReactNode, useState } from "react"
@@ -23,14 +26,24 @@ import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
 
 import { ActionMenu } from "../../../../../components/common/action-menu"
-import { useDeleteVariantLazy } from "../../../../../hooks/api/products"
+import {
+  StatusBadge,
+  TagBadge,
+} from "../../../../../components/common/status-badge"
+import {
+  useDeleteVariantLazy,
+  useUpdateProductVariant,
+} from "../../../../../hooks/api/products"
+import { isColourOption, swatchHex } from "../../../../../lib/colour-swatches"
 import { getVariantTitle } from "../../../../../lib/default-names"
-import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
+import {
+  getLocaleAmount,
+  getNativeSymbol,
+} from "../../../../../lib/money-amount-helpers"
 import { useFeatureFlag } from "../../../../../providers/feature-flag-provider"
 import {
   FactVariant,
   SalePrice,
-  groupVariants,
   groupsStartOpen,
   isCovered,
   isOutOfStock,
@@ -39,6 +52,7 @@ import {
   realOptions,
   shopperPrice,
   variantName,
+  variantPrice,
 } from "../../product-facts"
 import { ProductPageFacts } from "../../use-product-page-facts"
 
@@ -52,7 +66,7 @@ type Props = {
 const SEARCH_FROM = 20
 
 const ROW =
-  "grid items-center gap-x-3 px-6 py-2.5 grid-cols-[minmax(0,1fr)_auto_28px] [grid-template-areas:'name_price_act'_'sku_stock_act'] md:grid-cols-[minmax(0,1fr)_120px_140px_132px_28px] md:[grid-template-areas:'name_sku_price_stock_act']"
+  "grid items-center gap-x-5 px-5 py-2.5 grid-cols-[18px_minmax(0,1fr)_auto_28px] [grid-template-areas:'check_name_price_act'_'check_sku_stock_act'] md:grid-cols-[18px_minmax(0,1fr)_120px_120px_120px_28px] md:[grid-template-areas:'check_name_sku_price_stock_act']"
 
 /**
  * Pagly: Variantes y precios. The options sit over the rows they make, each
@@ -60,11 +74,16 @@ const ROW =
  * group by the first one. A product in one version shows its price, stock and
  * SKU as rows instead.
  */
+/** Up to this many units a counted variant reads "Stock bajo" (the inventory's line too). */
+export const LOW_STOCK = 10
+
 export const ProductVariantSection = ({ product, facts }: Props) => {
   const { t } = useTranslation()
   // Before the early return: the hooks must run on every render, whatever
   // the variant count is.
   const [query, setQuery] = useState("")
+  const [groupBy, setGroupBy] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
   const options = realOptions(product)
 
   if (!options.length && facts.variants.length <= 1) {
@@ -80,7 +99,8 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
         )
       )
     : facts.variants
-  const groups = groupVariants(product, shown)
+  const by = options.find((o) => o.id === groupBy) ?? options[0]
+  const groups = groupVariantsBy(product, shown, by?.id)
   // Only the offers that change what the shopper pays for one of these
   // variants, each named once.
   const offers = [
@@ -93,27 +113,80 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
       })
     ).values(),
   ]
+  const total = facts.variants
+    .filter(isTracked)
+    .reduce((sum, v) => sum + Math.max(0, v.inventory_quantity ?? 0), 0)
+
+  const toggle = (ids: string[], on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      ids.forEach((id) => (on ? next.add(id) : next.delete(id)))
+      return next
+    })
+  const allIds = shown.map((v) => v.id)
+  const allState = checkState(allIds, selected)
 
   return (
-    <Container className="divide-y p-0">
-      <div className="flex flex-col gap-y-1 px-6 py-4">
-        <div className="flex items-center justify-between gap-x-3">
-          <Heading level="h2">{t("products.page.variants.title")}</Heading>
-          <CardTools
-            product={product}
-            label={t("products.page.variants.editPrices")}
-          />
-        </div>
-        <div className="text-ui-fg-subtle flex flex-wrap gap-x-4 gap-y-0.5">
+    <Container className="divide-y overflow-hidden p-0">
+      <div className="flex flex-col gap-y-3 p-5">
+        <CardHeadingRow
+          title={t("products.page.variants.title")}
+          facts={[
+            t("products.variantCount", { count: facts.variants.length }),
+            t("products.page.variants.inStock", { count: total }),
+          ]}
+          tools={
+            <>
+              {options.length > 1 && (
+                <div className="flex items-center gap-x-2.5">
+                  <Text size="small" className="text-ui-fg-subtle">
+                    {t("products.page.variants.groupBy")}
+                  </Text>
+                  <div className="flex items-center gap-[3px] rounded-lg bg-[#f4f4f4] p-[3px]">
+                    {options.map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        aria-pressed={option.id === by?.id}
+                        onClick={() => setGroupBy(option.id)}
+                        className={clx(
+                          "txt-compact-small-plus h-[30px] rounded-md px-2.5",
+                          option.id === by?.id
+                            ? "bg-ui-bg-base text-ui-fg-base"
+                            : "text-ui-fg-subtle hover:text-ui-fg-base"
+                        )}
+                      >
+                        {option.title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <CardTools
+                product={product}
+                label={t("products.page.variants.editPrices")}
+              />
+            </>
+          }
+        />
+        <div
+          data-part="variant-options"
+          className="flex flex-wrap items-center gap-x-6 gap-y-2"
+        >
           {options.map((option) => (
-            <Text key={option.id} size="small" leading="compact" asChild>
-              <span>
-                <span className="text-ui-fg-base font-medium">{`${option.title}:`}</span>{" "}
-                <span>
-                  {(option.values ?? []).map((v) => v.value).join(", ")}
-                </span>
-              </span>
-            </Text>
+            <div key={option.id} className="flex flex-wrap items-center gap-1.5">
+              <Text size="small" leading="compact" weight="plus">
+                {`${option.title}:`}
+              </Text>
+              {(option.values ?? []).map((v, i) => (
+                <TagBadge key={`${v.value}-${i}`} className="gap-x-[5px] bg-white">
+                  {isColourOption(option.title) && v.value && (
+                    <Swatch colours={[v.value]} />
+                  )}
+                  {v.value}
+                </TagBadge>
+              ))}
+            </div>
           ))}
         </div>
         {offers.length > 0 && <SaleNote offers={offers} />}
@@ -121,7 +194,7 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
           <Input
             type="search"
             size="small"
-            className="mt-2 md:max-w-[280px]"
+            className="md:max-w-[280px]"
             aria-label={t("products.page.variants.search")}
             placeholder={t("products.page.variants.search")}
             value={query}
@@ -129,13 +202,23 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
           />
         )}
       </div>
-      <div className="divide-y">
-        <div
-          className={clx(
-            ROW,
-            "text-ui-fg-subtle bg-ui-bg-subtle hidden md:grid"
-          )}
-        >
+      {selected.size > 0 ? (
+        <BulkBar
+          product={product}
+          selected={[...selected]}
+          onClear={() => setSelected(new Set())}
+          allState={allState}
+          onAll={(on) => toggle(allIds, on)}
+        />
+      ) : (
+        <div className={clx(ROW, "text-ui-fg-subtle hidden bg-[#f9f9f9] md:grid")}>
+          <Cell area="check">
+            <Checkbox
+              aria-label={t("products.page.variants.selectAll")}
+              checked={allState}
+              onCheckedChange={(on) => toggle(allIds, !!on)}
+            />
+          </Cell>
           <HeadCell area="name">
             {t("products.page.variants.columns.variant")}
           </HeadCell>
@@ -149,15 +232,20 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
             {t("products.page.variants.columns.stock")}
           </HeadCell>
         </div>
+      )}
+      <div className="divide-y">
         {groups
           ? groups.map((group) => (
               <VariantGroup
-                key={`${group.value}-${needle}`}
+                key={`${by?.id}-${group.value}-${needle}`}
                 product={product}
                 facts={facts}
+                by={by!}
                 value={group.value}
                 variants={group.variants}
-                startOpen={!!needle || groupsStartOpen(facts.variants)}
+                startOpen={!!needle || groupsStartOpen(facts.variants) || group === groups[0]}
+                selected={selected}
+                onToggle={toggle}
               />
             ))
           : shown.map((variant) => (
@@ -166,10 +254,189 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
                 product={product}
                 facts={facts}
                 variant={variant}
+                selected={selected.has(variant.id)}
+                onToggle={(on) => toggle([variant.id], on)}
               />
             ))}
       </div>
+      <div className="px-5 py-3">
+        <Link
+          to="variants/create"
+          className="txt-compact-small-plus text-ui-fg-interactive hover:text-ui-fg-interactive-hover inline-flex items-center gap-x-1.5"
+        >
+          <Plus />
+          {t("products.page.variants.addVariants")}
+        </Link>
+      </div>
     </Container>
+  )
+}
+
+/** Whether every, some or none of these ids is selected, as a checkbox says it. */
+export const checkState = (
+  ids: string[],
+  selected: Set<string>
+): boolean | "indeterminate" => {
+  const on = ids.filter((id) => selected.has(id)).length
+  return on === 0 ? false : on === ids.length ? true : "indeterminate"
+}
+
+/** The variants grouped by one option's value, in the option's order; null below two options. */
+export const groupVariantsBy = (
+  product: HttpTypes.AdminProduct,
+  variants: FactVariant[],
+  optionId: string | undefined
+) => {
+  const options = realOptions(product)
+  if (options.length < 2 || !optionId) {
+    return null
+  }
+  const option = options.find((o) => o.id === optionId)
+  const order = (option?.values ?? []).map((v) => v.value)
+  const groups = new Map<string, FactVariant[]>()
+  for (const variant of variants) {
+    const value =
+      variant.options?.find((o) => o.option_id === optionId)?.value ?? ""
+    groups.set(value, [...(groups.get(value) ?? []), variant])
+  }
+  return [...groups]
+    .sort(([a], [b]) => {
+      const ia = order.indexOf(a)
+      const ib = order.indexOf(b)
+      return (ia < 0 ? Infinity : ia) - (ib < 0 ? Infinity : ib)
+    })
+    .map(([value, list]) => ({ value, variants: list }))
+}
+
+const CardHeadingRow = ({
+  title,
+  facts,
+  tools,
+}: {
+  title: string
+  facts: string[]
+  tools: ReactNode
+}) => (
+  <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <Heading level="h2">{title}</Heading>
+      <Text
+        size="small"
+        className="text-ui-fg-subtle flex items-center gap-x-1.5 tabular-nums"
+      >
+        {facts.map((fact, i) => (
+          <span key={i} className="flex items-center gap-x-1.5">
+            {i > 0 && (
+              <span aria-hidden className="bg-ui-fg-muted size-0.5 rounded-full" />
+            )}
+            {fact}
+          </span>
+        ))}
+      </Text>
+    </div>
+    <div className="flex items-center gap-x-3">{tools}</div>
+  </div>
+)
+
+/** A square of the value's colour; a group of several colours shows them all, diagonally. */
+const Swatch = ({
+  colours,
+  size = "small",
+}: {
+  colours: string[]
+  size?: "small" | "large"
+}) => {
+  const hexes = colours.map(swatchHex).filter((h): h is string => !!h)
+  if (!hexes.length) return null
+  const background =
+    hexes.length === 1
+      ? hexes[0]
+      : `linear-gradient(135deg, ${hexes
+          .map((h, i) => `${h} ${(i / (hexes.length - 1)) * 100}%`)
+          .join(", ")})`
+  return (
+    <span
+      aria-hidden
+      className={clx(
+        "shrink-0 border border-black/10",
+        size === "small" ? "size-2 rounded-[2px]" : "size-[18px] rounded"
+      )}
+      style={{ background }}
+    />
+  )
+}
+
+const BulkBar = ({
+  product,
+  selected,
+  onClear,
+  allState,
+  onAll,
+}: {
+  product: HttpTypes.AdminProduct
+  selected: string[]
+  onClear: () => void
+  allState: boolean | "indeterminate"
+  onAll: (on: boolean) => void
+}) => {
+  const { t } = useTranslation()
+  const prompt = usePrompt()
+  const { mutateAsync } = useDeleteVariantLazy(product.id)
+
+  const remove = async () => {
+    const res = await prompt({
+      title: t("general.areYouSure"),
+      description: t("products.page.variants.deleteSelected", {
+        count: selected.length,
+      }),
+      confirmText: t("actions.delete"),
+      cancelText: t("actions.cancel"),
+    })
+    if (!res) return
+    for (const variantId of selected) {
+      await mutateAsync({ variantId })
+    }
+    onClear()
+  }
+
+  return (
+    <div
+      data-part="variant-bulk-bar"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-[rgba(83,113,233,0.15)] px-5 py-3"
+    >
+      <Checkbox
+        aria-label={t("products.page.variants.selectAll")}
+        checked={allState}
+        onCheckedChange={(on) => onAll(!!on)}
+      />
+      <Text size="small" weight="plus">
+        {t("general.countSelected", { count: selected.length })}
+      </Text>
+      <div className="txt-compact-small-plus flex items-center divide-x divide-[rgba(83,113,233,0.3)] text-[#5371e9]">
+        <Link to="prices" className="px-3 first:ps-0 hover:underline">
+          {t("products.page.variants.bulk.price")}
+        </Link>
+        <Link to="stock" className="px-3 hover:underline">
+          {t("products.page.variants.bulk.stock")}
+        </Link>
+        <button
+          type="button"
+          onClick={remove}
+          aria-label={t("actions.delete")}
+          className="text-ui-fg-error px-3"
+        >
+          <Trash />
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={onClear}
+        className="txt-compact-small-plus text-ui-fg-subtle hover:text-ui-fg-base ms-auto flex items-center gap-x-1"
+      >
+        <XMark />
+        {t("products.page.variants.bulk.clear")}
+      </button>
+    </div>
   )
 }
 
@@ -349,7 +616,14 @@ const StockText = ({
   }
   if (quantity > 0) {
     return (
-      <span>{t("products.page.variants.inStock", { count: quantity })}</span>
+      <span className="inline-flex items-center justify-end gap-x-2">
+        {quantity <= LOW_STOCK && (
+          <StatusBadge tone="amber">
+            {t("products.page.variants.lowStock")}
+          </StatusBadge>
+        )}
+        <span>{quantity}</span>
+      </span>
     )
   }
   if (facts.cover && isCovered(variant, facts.cover)) {
@@ -389,19 +663,30 @@ const VariantRow = ({
   facts,
   variant,
   child,
+  selected,
+  onToggle,
 }: {
   product: HttpTypes.AdminProduct
   facts: ProductPageFacts
   variant: FactVariant
   child?: string
+  selected: boolean
+  onToggle: (on: boolean) => void
 }) => {
   const { t } = useTranslation()
   const price = usePrice(facts)(variant)
   const name = child ?? variantName(product, variant)
 
   return (
-    <div className={ROW}>
-      <Cell area="name" className={clx(child && "pl-8")}>
+    <div className={clx(ROW, selected && "bg-[#f5f6fe]")}>
+      <Cell area="check">
+        <Checkbox
+          aria-label={name}
+          checked={selected}
+          onCheckedChange={(on) => onToggle(!!on)}
+        />
+      </Cell>
+      <Cell area="name" className={clx(child && "ps-[46px]")}>
         <Text
           size="small"
           leading="compact"
@@ -411,26 +696,26 @@ const VariantRow = ({
           {name}
         </Text>
       </Cell>
-      <Cell area="sku" className={clx(child && "pl-8 md:pl-0")}>
+      <Cell area="sku" className={clx(child && "ps-[46px] md:ps-0")}>
         <Text
           size="small"
           leading="compact"
-          className="text-ui-fg-muted truncate"
+          className="text-ui-fg-subtle truncate font-mono"
         >
           {variant.sku || "—"}
         </Text>
       </Cell>
       <Cell area="price" end>
-        <Text size="small" leading="compact" className="tabular-nums">
+        <Text size="small" leading="compact" weight="plus" className="tabular-nums">
           {price ?? (
-            <span className="text-ui-fg-muted">
+            <span className="text-ui-fg-muted font-normal">
               {t("products.page.variants.noPrice")}
             </span>
           )}
         </Text>
       </Cell>
       <Cell area="stock" end>
-        <Text size="small" leading="compact" className="tabular-nums">
+        <Text size="small" leading="compact" weight="plus" className="tabular-nums">
           <StockText facts={facts} variant={variant} />
         </Text>
       </Cell>
@@ -444,15 +729,21 @@ const VariantRow = ({
 const VariantGroup = ({
   product,
   facts,
+  by,
   value,
   variants,
   startOpen,
+  selected,
+  onToggle,
 }: {
   product: HttpTypes.AdminProduct
   facts: ProductPageFacts
+  by: { id: string; title: string }
   value: string
   variants: FactVariant[]
   startOpen: boolean
+  selected: Set<string>
+  onToggle: (ids: string[], on: boolean) => void
 }) => {
   const { t } = useTranslation()
   const [open, setOpen] = useState(startOpen)
@@ -468,55 +759,74 @@ const VariantGroup = ({
     (sum, v) => sum + Math.max(0, v.inventory_quantity ?? 0),
     0
   )
+  const colourOption = realOptions(product).find((o) => isColourOption(o.title))
+  // The group's own colour, or every colour in it when grouped by another option.
+  const colours =
+    colourOption?.id === by.id
+      ? [value]
+      : colourOption
+      ? [
+          ...new Set(
+            variants
+              .map(
+                (v) =>
+                  v.options?.find((o) => o.option_id === colourOption.id)?.value
+              )
+              .filter((c): c is string => !!c)
+          ),
+        ]
+      : []
+  const rest = (v: FactVariant) =>
+    variantName(product, {
+      ...v,
+      options: (v.options ?? []).filter((o) => o.option_id !== by.id),
+    })
+  const ids = variants.map((v) => v.id)
   const out = variants.filter(
     (v) => isOutOfStock(v) && !isCovered(v, facts.cover)
   ).length
-  const firstOption = realOptions(product)[0]
-  const second = (v: FactVariant) =>
-    variantName(product, {
-      ...v,
-      options: (v.options ?? []).filter((o) => o.option_id !== firstOption?.id),
-    })
 
   return (
     <>
       <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault()
-            setOpen(!open)
-          }
-        }}
         className={clx(
           ROW,
-          "hover:bg-ui-bg-subtle-hover focus-visible:shadow-borders-focus cursor-pointer outline-none"
+          "hover:bg-ui-bg-subtle-hover",
+          checkState(ids, selected) === true && "bg-[#f5f6fe]"
         )}
       >
-        <Cell area="name" className="flex items-center gap-x-2">
-          <TriangleRightMini
-            className={clx(
-              "text-ui-fg-muted shrink-0 transition-transform",
-              open && "rotate-90"
-            )}
+        <Cell area="check">
+          <Checkbox
+            aria-label={value}
+            checked={checkState(ids, selected)}
+            onCheckedChange={(on) => onToggle(ids, !!on)}
           />
-          <Text
-            size="small"
-            leading="compact"
-            weight="plus"
-            className="truncate"
+        </Cell>
+        <Cell area="name">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="focus-visible:shadow-borders-focus flex min-w-0 items-center gap-x-2.5 rounded outline-none"
           >
-            {value}
-          </Text>
-          <Text size="small" leading="compact" className="text-ui-fg-muted">
-            {t("products.page.variants.groupCount", { count: variants.length })}
-          </Text>
+            <TriangleRightMini
+              className={clx(
+                "text-ui-fg-muted shrink-0 transition-transform",
+                open && "rotate-90"
+              )}
+            />
+            <Swatch colours={colours} size="large" />
+            <Text size="small" leading="compact" weight="plus" className="truncate">
+              {value}
+            </Text>
+            <Text size="small" leading="compact" className="text-ui-fg-muted whitespace-nowrap">
+              {"· "}
+              {t("products.page.variants.groupCount", { count: variants.length })}
+            </Text>
+          </button>
         </Cell>
         <Cell area="price" end>
-          <Text size="small" leading="compact" className="tabular-nums">
+          <Text size="small" leading="compact" weight="plus" className="tabular-nums">
             {range && facts.currency ? (
               range.min === range.max ? (
                 money(range.min)
@@ -527,27 +837,25 @@ const VariantGroup = ({
                 })
               )
             ) : (
-              <span className="text-ui-fg-muted">
+              <span className="text-ui-fg-muted font-normal">
                 {t("products.page.variants.noPrice")}
               </span>
             )}
           </Text>
         </Cell>
         <Cell area="stock" end>
-          <Text size="small" leading="compact" className="tabular-nums">
+          <Text size="small" leading="compact" weight="plus" className="tabular-nums">
             {tracked.length ? (
-              t("products.page.variants.inStock", { count: total })
+              total
             ) : (
-              <span className="text-ui-fg-muted">
+              <span className="text-ui-fg-muted font-normal">
                 {t("products.page.variants.untracked")}
               </span>
             )}
           </Text>
           {out > 0 && (
             <Text size="xsmall" leading="compact" className="text-ui-fg-subtle">
-              <Dotted tone="orange">
-                {t("products.page.variants.someOut", { count: out })}
-              </Dotted>
+              {t("products.page.variants.someOut", { count: out })}
             </Text>
           )}
         </Cell>
@@ -559,7 +867,9 @@ const VariantGroup = ({
             product={product}
             facts={facts}
             variant={variant}
-            child={second(variant)}
+            child={rest(variant)}
+            selected={selected.has(variant.id)}
+            onToggle={(on) => onToggle([variant.id], on)}
           />
         ))}
     </>
@@ -667,24 +977,17 @@ const VariantMenu = ({
 const OneVersion = ({ product, facts }: Props) => {
   const { t } = useTranslation()
   const variant = facts.variants[0]
-  const price = usePrice(facts)
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between gap-x-3 px-6 py-4">
+      <div className="flex items-center justify-between gap-x-3 p-5">
         <Heading level="h2">{t("products.page.variants.titleOne")}</Heading>
         <CardTools
           product={product}
           label={t("products.page.variants.editPrice")}
         />
       </div>
-      <FactRow label={t("products.page.variants.price")}>
-        {(variant && price(variant)) ?? (
-          <span className="text-ui-fg-muted">
-            {t("products.page.variants.noPrice")}
-          </span>
-        )}
-      </FactRow>
+      {variant && <PriceField product={product} facts={facts} variant={variant} />}
       <FactRow
         label={t("products.page.variants.stock")}
         action={
@@ -697,10 +1000,10 @@ const OneVersion = ({ product, facts }: Props) => {
           ) : undefined
         }
       >
-        {variant ? <StockText facts={facts} variant={variant} /> : null}
+        {variant ? <StockLine facts={facts} variant={variant} /> : null}
       </FactRow>
       <FactRow label={t("products.page.variants.sku")}>
-        {variant?.sku || "—"}
+        <span className="font-mono">{variant?.sku || "—"}</span>
       </FactRow>
       <FactRow
         label={t("products.page.variants.variants")}
@@ -720,6 +1023,112 @@ const OneVersion = ({ product, facts }: Props) => {
   )
 }
 
+/**
+ * The one version's price, typed in place: saved when the field is left or
+ * Enter is pressed, and only when it changed. Sale prices stay in Ofertas.
+ */
+const PriceField = ({
+  product,
+  facts,
+  variant,
+}: {
+  product: HttpTypes.AdminProduct
+  facts: ProductPageFacts
+  variant: FactVariant
+}) => {
+  const { t } = useTranslation()
+  const current = variantPrice(variant, facts.currency)
+  const [value, setValue] = useState<string | null>(null)
+  const { mutateAsync, isPending } = useUpdateProductVariant(
+    product.id,
+    variant.id
+  )
+  const shown = value ?? (current === null ? "" : String(current))
+  const symbol = facts.currency ? getNativeSymbol(facts.currency) : ""
+
+  const save = async () => {
+    if (value === null) return
+    const amount = Number(value.replace(",", "."))
+    if (!facts.currency || !value.trim() || !Number.isFinite(amount) || amount < 0 || amount === current) {
+      setValue(null)
+      return
+    }
+    const own = (variant.prices ?? []).filter(
+      (p) => p.currency_code?.toLowerCase() === facts.currency.toLowerCase() && !Object.keys(p.rules ?? {}).length
+    )[0] as { id?: string } | undefined
+    await mutateAsync(
+      {
+        prices: [
+          ...(variant.prices ?? [])
+            .filter((p) => p !== own)
+            .map((p: any) => ({ id: p.id, amount: p.amount, currency_code: p.currency_code, rules: p.rules })),
+          { ...(own?.id ? { id: own.id } : {}), amount, currency_code: facts.currency },
+        ],
+      },
+      {
+        onSuccess: () => toast.success(t("products.page.variants.priceSaved")),
+        onError: (e) => toast.error(e.message),
+      }
+    )
+    setValue(null)
+  }
+
+  return (
+    <div className="px-5 py-[15px]">
+      <label className="flex max-w-[260px] flex-col gap-y-1">
+        <Text size="small" leading="compact" weight="plus">
+          {t("products.page.variants.price")}
+        </Text>
+        <div className="flex h-10 items-center gap-x-2.5 rounded-md border border-[#e4e4e4] px-2.5 focus-within:shadow-borders-focus">
+          {symbol && (
+            <span className="txt-compact-small-plus text-ui-fg-muted">{symbol}</span>
+          )}
+          <input
+            inputMode="decimal"
+            disabled={isPending || !facts.currency}
+            value={shown}
+            placeholder={t("products.page.variants.noPrice")}
+            onChange={(e) => setValue(e.target.value)}
+            onBlur={() => void save()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur()
+              if (e.key === "Escape") setValue(null)
+            }}
+            className="txt-compact-small min-w-0 flex-1 bg-transparent tabular-nums outline-none"
+          />
+        </div>
+      </label>
+    </div>
+  )
+}
+
+/** "38 unidades" and how it stands: in stock, low or out. */
+const StockLine = ({
+  facts,
+  variant,
+}: {
+  facts: ProductPageFacts
+  variant: FactVariant
+}) => {
+  const { t } = useTranslation()
+  const quantity = variant.inventory_quantity ?? 0
+  if (!isTracked(variant)) {
+    return <StockText facts={facts} variant={variant} />
+  }
+  return (
+    <span className="flex items-center gap-x-2">
+      <span>{t("products.page.variants.units", { count: Math.max(0, quantity) })}</span>
+      {quantity <= 0 && !(facts.cover && isCovered(variant, facts.cover)) && !variant.allow_backorder ? (
+        <StatusBadge tone="red">{t("products.page.variants.outOfStock")}</StatusBadge>
+      ) : quantity > 0 && quantity <= LOW_STOCK ? (
+        <StatusBadge tone="amber">{t("products.page.variants.lowStock")}</StatusBadge>
+      ) : quantity > 0 ? (
+        <StatusBadge tone="blue" dot={false}>{t("products.page.variants.stocked")}</StatusBadge>
+      ) : null}
+    </span>
+  )
+}
+
 const FactRow = ({
   label,
   action,
@@ -729,16 +1138,11 @@ const FactRow = ({
   action?: ReactNode
   children: ReactNode
 }) => (
-  <div className="grid grid-cols-[120px_minmax(0,1fr)_auto] items-center gap-x-4 px-6 py-3 md:grid-cols-[140px_minmax(0,1fr)_auto]">
-    <Text
-      size="small"
-      leading="compact"
-      weight="plus"
-      className="text-ui-fg-subtle"
-    >
+  <div className="grid grid-cols-[120px_minmax(0,1fr)_auto] items-center gap-x-4 px-5 py-[15px] md:grid-cols-[143px_minmax(0,1fr)_auto]">
+    <Text size="small" leading="compact" weight="plus">
       {label}
     </Text>
-    <Text size="small" leading="compact" className="tabular-nums" asChild>
+    <Text size="small" leading="compact" className="text-ui-fg-subtle tabular-nums" asChild>
       <div>{children}</div>
     </Text>
     <div>{action}</div>

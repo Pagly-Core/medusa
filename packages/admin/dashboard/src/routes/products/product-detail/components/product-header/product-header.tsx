@@ -8,9 +8,7 @@ import {
 import { HttpTypes } from "@medusajs/types"
 import {
   Button,
-  Container,
   Heading,
-  StatusBadge,
   Text,
   Tooltip,
   toast,
@@ -21,6 +19,7 @@ import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
 
 import { ActionMenu } from "../../../../../components/common/action-menu"
+import { StatusBadge } from "../../../../../components/common/status-badge"
 import {
   useDeleteProduct,
   useUpdateProduct,
@@ -35,11 +34,11 @@ import { ProductPageFacts } from "../../use-product-page-facts"
 /** What a plugin part in `product.details.header` receives. */
 type HeaderPartProps = { data: HttpTypes.AdminProduct }
 
-const statusColor = (status: string) =>
+const statusTone = (status: string) =>
   status === "published"
     ? "green"
     : status === "proposed"
-    ? "orange"
+    ? "amber"
     : status === "rejected"
     ? "red"
     : "grey"
@@ -97,9 +96,6 @@ export const ProductHeader = ({
           })
     )
   }
-  if (summary.variants) {
-    line.push(t("products.page.summary.variants", { count: summary.variants }))
-  }
   if (summary.stock?.kind === "count") {
     line.push(
       summary.stock.places > 1
@@ -112,10 +108,20 @@ export const ProductHeader = ({
   } else if (summary.stock?.kind === "cover") {
     line.push(summary.stock.text)
   }
+  if (summary.variants) {
+    line.push(t("products.page.summary.variants", { count: summary.variants }))
+  } else if (facts.variants.length === 1 && facts.variants[0].sku) {
+    line.push(
+      <>
+        {t("fields.sku")}{" "}
+        <span className="font-mono">{facts.variants[0].sku}</span>
+      </>
+    )
+  }
 
   return (
-    <Container className="flex flex-wrap items-center gap-4 px-6 py-4">
-      <div className="bg-ui-bg-component shadow-borders-base flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md">
+    <div className="flex flex-wrap items-center gap-4">
+      <div className="flex size-[50px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#e4e4e4] bg-[#fef9f6]">
         {product.thumbnail ? (
           <img
             src={product.thumbnail}
@@ -128,8 +134,8 @@ export const ProductHeader = ({
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Heading>{product.title}</Heading>
-          <StatusBadge color={statusColor(product.status)}>
+          <Heading className="text-[18px] leading-[25px]">{product.title}</Heading>
+          <StatusBadge tone={statusTone(product.status)}>
             {t(`products.productStatus.${product.status}`)}
           </StatusBadge>
         </div>
@@ -138,9 +144,10 @@ export const ProductHeader = ({
             {line.map((fact, index) => (
               <Fragment key={index}>
                 {index > 0 && (
-                  <span aria-hidden className="text-ui-fg-disabled px-1.5">
-                    ·
-                  </span>
+                  <span
+                    aria-hidden
+                    className="bg-ui-fg-muted mx-1.5 inline-block size-0.5 rounded-full align-middle"
+                  />
                 )}
                 <span>{fact}</span>
               </Fragment>
@@ -148,14 +155,14 @@ export const ProductHeader = ({
           </Text>
         )}
       </div>
-      <div className="flex items-center gap-x-2">
+      <div className="flex items-center gap-x-5">
         {parts.map((Part, index) => (
           <Part key={index} data={product} />
         ))}
         <StoreLink product={product} />
         <HeaderMenu product={product} />
       </div>
-    </Container>
+    </div>
   )
 }
 

@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { getLocaleAmount } from "../../../../lib/money-amount-helpers"
 import {
+  COLOR,
   DEFAULT_OPTION,
   SIZE,
   makeFacts,
@@ -39,8 +46,14 @@ vi.mock("@medusajs/ui", async (importOriginal) => ({
   usePrompt: () => prompt,
 }))
 
+const { updateVariant } = vi.hoisted(() => ({ updateVariant: vi.fn() }))
+
 vi.mock("../../../../hooks/api/products", () => ({
   useDeleteVariantLazy: () => ({ mutateAsync: deleteVariant }),
+  useUpdateProductVariant: () => ({
+    mutateAsync: updateVariant,
+    isPending: false,
+  }),
 }))
 
 vi.mock("../../../../components/common/action-menu", () => ({
@@ -88,8 +101,10 @@ describe("Variantes y precios", () => {
         })}
       />
     )
-    expect(screen.getByText("Talle:")).toBeTruthy()
-    expect(screen.getByText("M, XL")).toBeTruthy()
+    const row = document.querySelector<HTMLElement>('[data-part="variant-options"]')!
+    expect(within(row).getByText("Talle:")).toBeTruthy()
+    expect(within(row).getByText("M")).toBeTruthy()
+    expect(within(row).getByText("XL")).toBeTruthy()
     expect(screen.queryByText(/Default option/)).toBeNull()
   })
 
@@ -139,16 +154,17 @@ describe("Variantes y precios", () => {
     const group = screen.getByRole("button", { name: /Negro/ })
     expect(group.getAttribute("aria-expanded")).toBe("true")
     expect(
-      screen.getByText('products.page.variants.groupCount {"count":2}')
+      screen.getByText(/products\.page\.variants\.groupCount \{"count":2\}/)
     ).toBeTruthy()
     expect(
       screen.getByText('products.page.variants.someOut {"count":1}')
     ).toBeTruthy()
-    expect(screen.getByText("XL")).toBeTruthy()
+    // One XL is the option chip, the other the open group's row.
+    expect(screen.getAllByText("XL")).toHaveLength(2)
 
     fireEvent.click(group)
     expect(group.getAttribute("aria-expanded")).toBe("false")
-    expect(screen.queryByText("XL")).toBeNull()
+    expect(screen.getAllByText("XL")).toHaveLength(1)
   })
 
   it("starts the groups folded above 8 variants", () => {
@@ -374,10 +390,13 @@ describe("Precio y stock, for a product in one version", () => {
   it("shows price, stock and SKU as rows, not a table", () => {
     one()
     expect(screen.getByText("products.page.variants.titleOne")).toBeTruthy()
-    expect(screen.getByText(money(1290))).toBeTruthy()
     expect(
-      screen.getByText('products.page.variants.inStock {"count":14}')
+      (screen.getByRole("textbox") as HTMLInputElement).value
+    ).toBe("1290")
+    expect(
+      screen.getByText('products.page.variants.units {"count":14}')
     ).toBeTruthy()
+    expect(screen.getByText("products.page.variants.stocked")).toBeTruthy()
     expect(screen.getByText("TAZA-01")).toBeTruthy()
     expect(
       screen.queryByText("products.page.variants.columns.variant")
@@ -391,6 +410,92 @@ describe("Precio y stock, for a product in one version", () => {
         .getByRole("link", { name: "products.page.variants.addOptions" })
         .getAttribute("href")
     ).toBe("/options/manage")
+  })
+})
+
+describe("Variantes y precios, Companion App table", () => {
+  const both = () =>
+    renderIn(
+      <ProductVariantSection
+        product={makeProduct({ options: [COLOR, SIZE] })}
+        facts={makeFacts({
+          variants: [
+            makeVariant("Negro", "M", { inventory_quantity: 8 }),
+            makeVariant("Negro", "XL", { inventory_quantity: 30 }),
+            makeVariant("Crudo", "M", { inventory_quantity: 12 }),
+            makeVariant("Crudo", "XL", { inventory_quantity: 40 }),
+          ],
+        })}
+      />
+    )
+
+  it("groups by the other option when it's picked under Agrupar por", () => {
+    both()
+    expect(screen.getByRole("button", { name: /Negro/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Talle" }))
+    expect(screen.getByRole("button", { name: /^M/ })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /Negro/ })).toBeNull()
+  })
+
+  it("selects a whole group from its checkbox and shows the bulk bar", () => {
+    both()
+    fireEvent.click(screen.getByRole("checkbox", { name: "Negro" }))
+    const bar = document.querySelector<HTMLElement>('[data-part="variant-bulk-bar"]')!
+    expect(bar).toBeTruthy()
+    expect(within(bar).getByText('general.countSelected {"count":2}')).toBeTruthy()
+    expect(
+      within(bar)
+        .getByRole("link", { name: "products.page.variants.bulk.price" })
+        .getAttribute("href")
+    ).toBe("/prices")
+    fireEvent.click(within(bar).getByText("products.page.variants.bulk.clear"))
+    expect(document.querySelector('[data-part="variant-bulk-bar"]')).toBeNull()
+  })
+
+  it("marks a variant with 10 units or fewer as low stock", () => {
+    both()
+    expect(screen.getAllByText("products.page.variants.lowStock")).toHaveLength(1)
+  })
+
+  it("links to add variants under the table", () => {
+    both()
+    expect(
+      screen
+        .getByRole("link", { name: /products\.page\.variants\.addVariants/ })
+        .getAttribute("href")
+    ).toBe("/variants/create")
+  })
+})
+
+describe("Precio y stock, the price field", () => {
+  it("saves a changed price on Enter, keeping the variant's other prices", async () => {
+    renderIn(
+      <ProductVariantSection
+        product={makeProduct({ title: "Taza", options: [DEFAULT_OPTION] })}
+        facts={makeFacts({
+          variants: [
+            makeVariant(null, null, {
+              prices: [
+                { id: "price_1", amount: 1290, currency_code: "uyu", rules: {} },
+                { id: "price_2", amount: 30, currency_code: "usd", rules: {} },
+              ],
+              options: [{ option_id: "opt_default", value: "Default option value" }],
+            }),
+          ],
+        })}
+      />
+    )
+    const input = screen.getByRole("textbox") as HTMLInputElement
+    fireEvent.change(input, { target: { value: "1500" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+    fireEvent.blur(input)
+    await vi.waitFor(() => expect(updateVariant).toHaveBeenCalled())
+    expect(updateVariant.mock.calls[0][0].prices).toEqual(
+      expect.arrayContaining([
+        { id: "price_1", amount: 1500, currency_code: "uyu" },
+        expect.objectContaining({ id: "price_2", amount: 30, currency_code: "usd" }),
+      ])
+    )
   })
 })
 

@@ -408,7 +408,8 @@
       "true": "True",
       "false": "False"
     },
-    "addFilter": "Add filter"
+    "addFilter": "Add filter",
+    "filters": "Filters"
   },
   "errorBoundary": {
     "badRequestTitle": "400 - Bad request",
@@ -471,7 +472,16 @@
   "products": {
     "domain": "Products",
     "list": {
-      "noRecordsMessage": "Create your first product to start selling."
+      "noRecordsMessage": "Create your first product to start selling.",
+      "create": "Create product",
+      "noVariants": "No variants",
+      "productCount_one": "{{count}} product",
+      "productCount_other": "{{count}} products",
+      "tabs": {
+        "all": "All",
+        "published": "Published",
+        "draft": "Drafts"
+      }
     },
     "edit": {
       "header": "Edit Product",
@@ -899,7 +909,12 @@
           "detail": "The first one is what the store and its lists show.",
           "action": "Add photos"
         },
-        "more": "Photos: actions"
+        "more": "Photos: actions",
+        "addMore": "Add photos",
+        "orDrop": "or drop them here",
+        "uploading": "Uploading…",
+        "altSummary_one": "{{count}} photo without alt text. It helps SEO and accessibility.",
+        "altSummary_other": "{{count}} photos without alt text. It helps SEO and accessibility."
       },
       "variants": {
         "title": "Variants and prices",
@@ -932,7 +947,22 @@
         "oneVersionHint": "Does it come in colors or sizes?",
         "addOptions": "Add options",
         "more": "More: stock, variants and options",
-        "search": "Find a variant or SKU"
+        "search": "Find a variant or SKU",
+        "groupBy": "Group by",
+        "selectAll": "Select all",
+        "addVariants": "Add variants",
+        "deleteSelected_one": "{{count}} variant will be deleted.",
+        "deleteSelected_other": "{{count}} variants will be deleted.",
+        "bulk": {
+          "price": "Edit price",
+          "stock": "Adjust stock",
+          "clear": "Clear selection"
+        },
+        "lowStock": "Low stock",
+        "stocked": "In stock",
+        "units_one": "{{count}} unit",
+        "units_other": "{{count}} units",
+        "priceSaved": "Price saved"
       },
       "description": {
         "title": "Description",
@@ -944,7 +974,9 @@
         "store": "Online store",
         "notInStore": "Not in the store",
         "channels": "Sales channels",
-        "more": "Where it sells: actions"
+        "more": "Where it sells: actions",
+        "visible": "Visible",
+        "hidden": "Not visible"
       },
       "organization": {
         "title": "Organization",
@@ -958,19 +990,48 @@
         "weight": "Weight",
         "sizes": "Size",
         "sizesValue": "{{length}} × {{width}} × {{height}} cm",
-        "empty": "No weight or size. Add them to quote shipping right.",
         "profile": "Shipping profile",
         "more": "Shipping: actions",
         "widthCm": "Width (cm)",
         "heightCm": "Height (cm)",
         "lengthCm": "Length (cm)",
-        "weightGrams": "Weight (g)"
+        "weightGrams": "Weight (g)",
+        "notApplicable": "Doesn't apply",
+        "missingBoth": "Weight and size are missing to quote the exact shipping.",
+        "missingWeight": "The weight is missing to quote the exact shipping.",
+        "missingSizes": "The size is missing to quote the exact shipping.",
+        "addBoth": "Add weight and size",
+        "addWeight": "Add the weight",
+        "addSizes": "Add the size"
       },
       "selling": {
         "title": "Selling",
         "discounts": "Discounts",
         "discountsHint": "Coupons and promotions apply to it",
         "discountsLabel": "Accepts discounts"
+      },
+      "ready": {
+        "title": "Ready to publish",
+        "count": "{{done}} of {{total}}",
+        "detail": "This product is a draft and isn't in the store until you publish it. What's left is optional, but recommended.",
+        "publish": "Publish",
+        "add": "Add",
+        "write": "Write",
+        "doneLabel": "done",
+        "missingLabel": "to do",
+        "items": {
+          "photos": "Photos",
+          "price": "Price",
+          "stock": "Stock",
+          "description": "Description",
+          "measures": "Weight and size",
+          "alt": "Alt text"
+        }
+      },
+      "search": {
+        "title": "How it looks on Google",
+        "edit": "Edit name and description",
+        "titleWithStore": "{{product}} | {{store}}"
       }
     }
   },

@@ -1,10 +1,11 @@
 import { Channels } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
-import { Container, clx } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 import { ComponentType } from "react"
 import { useTranslation } from "react-i18next"
 
 import { ActionMenu } from "../../../../../components/common/action-menu"
+import { StatusBadge } from "../../../../../components/common/status-badge"
 import { useExtension } from "../../../../../providers/extension-provider"
 import { CardHeading, CardRow } from "../card-parts"
 import { isInStore } from "../product-header/product-header"
@@ -29,12 +30,12 @@ export const ProductWhereSection = ({
   ) as ComponentType<WherePartProps>[]
 
   const inStore = isInStore(product)
-  const state =
-    product.status !== "published"
-      ? t(`products.productStatus.${product.status}`)
-      : inStore
-      ? t("products.productStatus.published")
-      : t("products.page.where.notInStore")
+  // Pagly: whether a shopper can see it, never the engine's status word.
+  const state = inStore
+    ? { tone: "green" as const, text: t("products.page.where.visible") }
+    : product.status === "published"
+    ? { tone: "amber" as const, text: t("products.page.where.notInStore") }
+    : { tone: "grey" as const, text: t("products.page.where.hidden") }
 
   return (
     <Container className="divide-y p-0">
@@ -57,19 +58,8 @@ export const ProductWhereSection = ({
         }
       />
       <CardRow label={t("products.page.where.store")}>
-        <span className="inline-flex items-center gap-x-1.5">
-          <span
-            aria-hidden
-            className={clx(
-              "size-1.5 rounded-sm",
-              inStore
-                ? "bg-ui-tag-green-icon"
-                : product.status === "published"
-                ? "bg-ui-tag-orange-icon"
-                : "bg-ui-tag-neutral-icon"
-            )}
-          />
-          {state}
+        <span className="inline-flex justify-end">
+          <StatusBadge tone={state.tone}>{state.text}</StatusBadge>
         </span>
       </CardRow>
       {parts.map((Part, index) => (

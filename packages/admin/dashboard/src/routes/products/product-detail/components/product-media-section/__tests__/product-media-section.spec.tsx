@@ -18,7 +18,14 @@ vi.hoisted(() => {
   }
 })
 
-const { mutateAsync } = vi.hoisted(() => ({ mutateAsync: vi.fn() }))
+const { mutateAsync, upload } = vi.hoisted(() => ({
+  mutateAsync: vi.fn(),
+  upload: vi.fn(),
+}))
+
+vi.mock("../../../../../../lib/client", () => ({
+  sdk: { admin: { upload: { create: upload } } },
+}))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -95,6 +102,7 @@ describe("ProductMediaSection alt text", () => {
       ).toBeTruthy()
     )
     expect(screen.getAllByText("products.media.altMissing")).toHaveLength(1)
+    expect(screen.getByText("products.page.photos.altSummary")).toBeTruthy()
   })
 
   it("marks nothing without a media library", () => {
@@ -159,10 +167,37 @@ describe("ProductMediaSection as Fotos", () => {
     expect(screen.getAllByText("products.page.photos.main")).toHaveLength(1)
   })
 
-  it("ends the row with a tile that adds photos", () => {
+  it("ends with a bar that adds photos, or takes them dropped on it", async () => {
+    upload.mockResolvedValue({ files: [{ url: "http://localhost:9000/static/new.png" }] })
     render(<ProductMediaSection product={product} />)
 
-    expect(screen.getByText("products.page.photos.add")).toBeTruthy()
+    expect(screen.getByText("products.page.photos.addMore")).toBeTruthy()
+    const bar = screen.getByText("products.page.photos.orDrop").closest("label")!
+    const file = new File(["x"], "new.png", { type: "image/png" })
+    fireEvent.drop(bar, { dataTransfer: { files: [file] } })
+
+    await waitFor(() => expect(upload).toHaveBeenCalledWith({ files: [file] }))
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        images: [
+          { id: "img_a", url: A },
+          { id: "img_b", url: B },
+          { url: "http://localhost:9000/static/new.png" },
+        ],
+        thumbnail: A,
+      })
+    )
+  })
+
+  it("ignores dropped files that aren't pictures or videos", async () => {
+    upload.mockClear()
+    render(<ProductMediaSection product={product} />)
+    const bar = screen.getByText("products.page.photos.orDrop").closest("label")!
+    fireEvent.drop(bar, {
+      dataTransfer: { files: [new File(["x"], "notes.txt", { type: "text/plain" })] },
+    })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(upload).not.toHaveBeenCalled()
   })
 
   it("says the first photo is the one the store shows when there are none", () => {

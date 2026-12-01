@@ -1,6 +1,6 @@
 import { ShoppingBag } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
-import { Container } from "@medusajs/ui"
+import { Button, Container, Text } from "@medusajs/ui"
 import { ComponentType } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
@@ -9,7 +9,7 @@ import { ActionMenu } from "../../../../../components/common/action-menu"
 import { getFormattedCountry } from "../../../../../lib/addresses"
 import { useExtension } from "../../../../../providers/extension-provider"
 import { ExtendedProduct } from "../../constants"
-import { CardHeading, CardNote, CardRow } from "../card-parts"
+import { CardHeading, CardRow } from "../card-parts"
 
 /** What a plugin part in `product.details.shipping` receives: it renders rows. */
 type ShippingPartProps = { data: HttpTypes.AdminProduct }
@@ -46,9 +46,15 @@ export const ProductShippingSection = ({
   const { weight, length, width, height } = product
   const hasSides = !!length && !!width && !!height
   const profile = (product as ExtendedProduct).shipping_profile
+  // Pagly: once a customs code is set, MID reads "No aplica" rather than hiding.
   const customs = [
     { label: t("fields.hsCode"), value: product.hs_code },
-    { label: t("fields.midCode"), value: product.mid_code },
+    {
+      label: t("fields.midCode"),
+      value:
+        product.mid_code ||
+        (product.hs_code ? t("products.page.shipping.notApplicable") : null),
+    },
     {
       label: t("fields.countryOfOrigin"),
       value: product.origin_country
@@ -95,8 +101,31 @@ export const ProductShippingSection = ({
           </span>
         </CardRow>
       ) : null}
-      {!weight && !hasSides && (
-        <CardNote>{t("products.page.shipping.empty")}</CardNote>
+      {(!weight || !hasSides) && (
+        <div className="px-5 py-[15px]">
+          <div className="flex flex-col items-start gap-y-2.5 rounded-lg bg-[#f5f6fe] px-[15px] py-[15px]">
+            <Text size="small" className="text-ui-fg-base">
+              {t(
+                !weight && !hasSides
+                  ? "products.page.shipping.missingBoth"
+                  : !weight
+                  ? "products.page.shipping.missingWeight"
+                  : "products.page.shipping.missingSizes"
+              )}
+            </Text>
+            <Button size="small" variant="secondary" asChild>
+              <Link to="attributes">
+                {t(
+                  !weight && !hasSides
+                    ? "products.page.shipping.addBoth"
+                    : !weight
+                    ? "products.page.shipping.addWeight"
+                    : "products.page.shipping.addSizes"
+                )}
+              </Link>
+            </Button>
+          </div>
+        </div>
       )}
       {parts.map((Part, index) => (
         <Part key={index} data={product} />

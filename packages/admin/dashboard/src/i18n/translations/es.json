@@ -455,7 +455,8 @@
       "true": "Verdadero",
       "false": "Falso"
     },
-    "addFilter": "Agregar filtro"
+    "addFilter": "Agregar filtro",
+    "filters": "Filtros"
   },
   "errorBoundary": {
     "badRequestTitle": "400 - Solicitud incorrecta",
@@ -518,7 +519,16 @@
   "products": {
     "domain": "Productos",
     "list": {
-      "noRecordsMessage": "Creá tu primer producto para empezar a vender."
+      "noRecordsMessage": "Creá tu primer producto para empezar a vender.",
+      "create": "Crear producto",
+      "noVariants": "Sin variantes",
+      "productCount_one": "{{count}} producto",
+      "productCount_other": "{{count}} productos",
+      "tabs": {
+        "all": "Todos",
+        "published": "Publicados",
+        "draft": "Borradores"
+      }
     },
     "edit": {
       "header": "Editar producto",
@@ -946,7 +956,12 @@
           "detail": "La primera es la que se ve en la tienda y en los listados.",
           "action": "Agregar fotos"
         },
-        "more": "Acciones de fotos"
+        "more": "Acciones de fotos",
+        "addMore": "Agregar fotos",
+        "orDrop": "o soltarlas acá",
+        "uploading": "Subiendo…",
+        "altSummary_one": "{{count}} foto sin texto alternativo. Mejora el SEO y la accesibilidad.",
+        "altSummary_other": "{{count}} fotos sin texto alternativo. Mejora el SEO y la accesibilidad."
       },
       "variants": {
         "title": "Variantes y precios",
@@ -979,7 +994,22 @@
         "oneVersionHint": "¿Viene en colores o talles?",
         "addOptions": "Agregar opciones",
         "more": "Más: stock, variantes y opciones",
-        "search": "Buscar variante o SKU"
+        "search": "Buscar variante o SKU",
+        "groupBy": "Agrupar por",
+        "selectAll": "Seleccionar todas",
+        "addVariants": "Agregar variantes",
+        "deleteSelected_one": "Se va a borrar {{count}} variante.",
+        "deleteSelected_other": "Se van a borrar {{count}} variantes.",
+        "bulk": {
+          "price": "Editar precio",
+          "stock": "Ajustar stock",
+          "clear": "Deseleccionar"
+        },
+        "lowStock": "Stock bajo",
+        "stocked": "En stock",
+        "units_one": "{{count}} unidad",
+        "units_other": "{{count}} unidades",
+        "priceSaved": "Precio guardado"
       },
       "description": {
         "title": "Descripción",
@@ -991,7 +1021,9 @@
         "store": "Tienda online",
         "notInStore": "Fuera de la tienda",
         "channels": "Canales de venta",
-        "more": "Acciones de dónde se vende"
+        "more": "Acciones de dónde se vende",
+        "visible": "Visible",
+        "hidden": "No visible"
       },
       "organization": {
         "title": "Organización",
@@ -1005,19 +1037,48 @@
         "weight": "Peso",
         "sizes": "Medidas",
         "sizesValue": "{{length}} × {{width}} × {{height}} cm",
-        "empty": "Sin peso ni medidas. Cargalos para cotizar el envío justo.",
         "profile": "Perfil de envío",
         "more": "Acciones de envío",
         "widthCm": "Ancho (cm)",
         "heightCm": "Alto (cm)",
         "lengthCm": "Largo (cm)",
-        "weightGrams": "Peso (g)"
+        "weightGrams": "Peso (g)",
+        "notApplicable": "No aplica",
+        "missingBoth": "Falta peso y medidas para cotizar el envío exacto.",
+        "missingWeight": "Falta el peso para cotizar el envío exacto.",
+        "missingSizes": "Faltan las medidas para cotizar el envío exacto.",
+        "addBoth": "Cargar peso y medidas",
+        "addWeight": "Cargar el peso",
+        "addSizes": "Cargar las medidas"
       },
       "selling": {
         "title": "Venta",
         "discounts": "Descuentos",
         "discountsHint": "Le aplican cupones y promociones",
         "discountsLabel": "Acepta descuentos"
+      },
+      "ready": {
+        "title": "Listo para publicar",
+        "count": "{{done}} de {{total}}",
+        "detail": "Este producto es un borrador y no aparece en la tienda hasta que lo publiques. Lo que falta completar es opcional, pero recomendado.",
+        "publish": "Publicar",
+        "add": "Agregar",
+        "write": "Escribir",
+        "doneLabel": "listo",
+        "missingLabel": "pendiente",
+        "items": {
+          "photos": "Fotos",
+          "price": "Precio",
+          "stock": "Stock",
+          "description": "Descripción",
+          "measures": "Peso y medidas",
+          "alt": "Texto alternativo"
+        }
+      },
+      "search": {
+        "title": "Cómo se ve en Google",
+        "edit": "Editar nombre y descripción",
+        "titleWithStore": "{{product}} | {{store}}"
       }
     }
   },

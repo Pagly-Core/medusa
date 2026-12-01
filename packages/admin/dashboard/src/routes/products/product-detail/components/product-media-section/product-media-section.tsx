@@ -1,8 +1,7 @@
 import { ProductMediaPreview } from "../../../common/components/product-media-preview/product-media-preview"
 import { isVideoUrl, markMainPhoto } from "../../../common/is-video-url"
-import { PencilSquare, Plus } from "@medusajs/icons"
+import { ExclamationCircle, PencilSquare, Plus } from "@medusajs/icons"
 import {
-  Badge,
   Button,
   Checkbox,
   CommandBar,
@@ -11,12 +10,14 @@ import {
   IconButton,
   Text,
   clx,
+  toast,
   usePrompt,
 } from "@medusajs/ui"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
 import { useUpdateProduct } from "../../../../../hooks/api/products"
+import { sdk } from "../../../../../lib/client"
 import { useMediaAlts } from "../../../../../lib/media-alt"
 import { imagesByRank, photosAfterDelete } from "../../../common/images-by-rank"
 import { HttpTypes } from "@medusajs/types"
@@ -87,82 +88,154 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
     )
   }
 
+  // Pagly: photos dropped on the bar are uploaded and added after the rest.
+  const [dragging, setDragging] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const addFiles = async (files: File[]) => {
+    const pictures = files.filter((f) => /^(image|video)\//.test(f.type))
+    if (!pictures.length) return
+    setUploading(true)
+    try {
+      const { files: uploaded } = await sdk.admin.upload.create({
+        files: pictures,
+      })
+      const images = [
+        ...imagesByRank(product.images ?? []).map((i) => ({
+          id: i.id,
+          url: i.url,
+        })),
+        ...uploaded.map((f) => ({ url: f.url })),
+      ]
+      await mutateAsync({
+        images,
+        thumbnail: product.thumbnail || images[0]?.url,
+      })
+    } catch {
+      toast.error(t("products.media.failedToUpload"))
+    } finally {
+      setUploading(false)
+    }
+  }
+  const missingAlt = altEnabled
+    ? media.filter((m) => m.url in alts && !alts[m.url]?.trim()).length
+    : 0
+
   return (
     <Container className="divide-y p-0">
-      {/* Pagly: Fotos, a row of tiles: the first is the main one, then one that adds more. */}
-      <div className="flex items-center justify-between px-6 py-4">
-        <Heading level="h2">{t("products.page.photos.title")}</Heading>
-        <div className="flex items-center gap-x-2">
+      {/* Pagly: Fotos, the main photo big and the rest beside it, then a bar to drop more. */}
+      <div className="flex items-center justify-between p-5">
+        <Heading level="h2" className="flex items-center gap-x-1.5">
+          {t("products.page.photos.title")}
           {media.length > 0 && (
-            <Text size="small" className="text-ui-fg-muted tabular-nums">
-              {media.length}
-            </Text>
+            <>
+              <span aria-hidden className="bg-ui-fg-muted size-0.5 rounded-full" />
+              <span className="text-ui-fg-muted font-normal tabular-nums">
+                {media.length}
+              </span>
+            </>
           )}
-          <IconButton size="small" variant="transparent" asChild>
-            <Link to="media?view=edit" aria-label={t("actions.editImages")}>
-              <PencilSquare />
-            </Link>
-          </IconButton>
-        </div>
+        </Heading>
+        <IconButton size="small" variant="transparent" asChild>
+          <Link to="media?view=edit" aria-label={t("actions.editImages")}>
+            <PencilSquare />
+          </Link>
+        </IconButton>
       </div>
       {media.length > 0 ? (
-        <div className="grid grid-cols-4 gap-2 px-6 py-4 sm:grid-cols-[repeat(auto-fill,96px)]">
-          {media.map((i, index) => {
-            const isSelected = selection[i.id]
+        <div className="flex flex-col gap-y-[15px] p-5">
+          <div className="grid grid-cols-2 gap-[15px] sm:grid-cols-4">
+            {media.map((i, index) => {
+              const isSelected = selection[i.id]
+              const main = index === 0
 
-            return (
-              <div
-                className="shadow-elevation-card-rest hover:shadow-elevation-card-hover transition-fg group relative aspect-square size-full cursor-pointer overflow-hidden rounded-[8px]"
-                key={i.id}
-              >
+              return (
                 <div
                   className={clx(
-                    "transition-fg invisible absolute right-2 top-2 opacity-0 group-hover:visible group-hover:opacity-100",
-                    {
-                      "visible opacity-100": isSelected,
-                    }
+                    "transition-fg group relative aspect-square size-full cursor-pointer overflow-hidden rounded-[10px] border bg-[#fef9f6]",
+                    main
+                      ? "col-span-2 row-span-2 border-[#acb1f1]"
+                      : "border-[#e4e4e4] hover:border-[#d4d4d4]"
                   )}
+                  key={i.id}
                 >
-                  <Checkbox
-                    checked={selection[i.id] || false}
-                    onCheckedChange={() => handleCheckedChange(i.id)}
-                  />
-                </div>
-                {i.isThumbnail && (
-                  <div className="pointer-events-none absolute bottom-1.5 left-1.5 z-[1]">
-                    <Badge size="2xsmall" color="grey">
-                      {t("products.page.photos.main")}
-                    </Badge>
-                  </div>
-                )}
-                <Link to={`media`} state={{ curr: index }}>
-                  {isVideoUrl(i.url) ? (
-                    <ProductMediaPreview url={i.url} className="size-full object-cover" />
-                  ) : (
-                    <img
-                      src={i.url}
-                      alt={alts[i.url]?.trim() || `${product.title} image`}
-                      className="size-full object-cover"
+                  <div
+                    className={clx(
+                      "transition-fg invisible absolute right-2.5 top-2.5 z-[1] opacity-0 group-hover:visible group-hover:opacity-100",
+                      {
+                        "visible opacity-100": isSelected,
+                      }
+                    )}
+                  >
+                    <Checkbox
+                      checked={selection[i.id] || false}
+                      onCheckedChange={() => handleCheckedChange(i.id)}
                     />
-                  )}
-                </Link>
-                {altEnabled && i.url in alts && !alts[i.url]?.trim() && (
-                  <div className="pointer-events-none absolute left-1.5 top-1.5">
-                    <Badge size="2xsmall" color="grey">
-                      {t("products.media.altMissing")}
-                    </Badge>
                   </div>
-                )}
-              </div>
-            )
-          })}
-          <Link
-            to="media?view=edit"
-            className="border-ui-border-strong text-ui-fg-subtle hover:bg-ui-bg-subtle-hover txt-compact-small-plus focus-visible:shadow-borders-focus flex aspect-square flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed outline-none"
+                  {i.isThumbnail && (
+                    <span className="txt-compact-xsmall-plus pointer-events-none absolute left-2.5 top-2.5 z-[1] rounded border border-[rgba(172,177,241,0.5)] bg-[#fafafa] px-1 leading-[18px] text-[#5371e9]">
+                      {t("products.page.photos.main")}
+                    </span>
+                  )}
+                  <Link to={`media`} state={{ curr: index }}>
+                    {isVideoUrl(i.url) ? (
+                      <ProductMediaPreview
+                        url={i.url}
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      <img
+                        src={i.url}
+                        alt={alts[i.url]?.trim() || `${product.title} image`}
+                        className="size-full object-cover"
+                      />
+                    )}
+                  </Link>
+                  {altEnabled && i.url in alts && !alts[i.url]?.trim() && (
+                    <span className="txt-compact-xsmall pointer-events-none absolute bottom-2.5 left-2.5 rounded border border-[#dddddd] bg-[#f4f4f4] px-1 leading-[18px] text-[rgba(48,48,48,0.8)]">
+                      {t("products.media.altMissing")}
+                    </span>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          <label
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragging(false)
+              void addFiles(Array.from(e.dataTransfer.files))
+            }}
+            className={clx(
+              "txt-compact-small text-ui-fg-subtle focus-within:shadow-borders-focus flex h-[50px] cursor-pointer items-center justify-center gap-x-2.5 rounded-lg border border-dashed border-[#acb1f1]",
+              dragging
+                ? "bg-[rgba(172,177,241,0.25)]"
+                : "bg-[rgba(172,177,241,0.1)]"
+            )}
           >
-            <Plus />
-            {t("products.page.photos.add")}
-          </Link>
+            <input
+              type="file"
+              multiple
+              accept="image/*,video/*"
+              className="sr-only"
+              disabled={uploading}
+              onChange={(e) => {
+                void addFiles(Array.from(e.target.files ?? []))
+                e.target.value = ""
+              }}
+            />
+            <span className="txt-compact-small-plus flex items-center gap-x-1.5 text-[#5371e9]">
+              <Plus />
+              {uploading
+                ? t("products.page.photos.uploading")
+                : t("products.page.photos.addMore")}
+            </span>
+            {!uploading && <span>{t("products.page.photos.orDrop")}</span>}
+          </label>
         </div>
       ) : (
         <div className="border-ui-border-strong mx-6 my-4 flex flex-col gap-3 rounded-lg border border-dashed px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -179,6 +252,12 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
               {t("products.page.photos.empty.action")}
             </Link>
           </Button>
+        </div>
+      )}
+      {missingAlt > 0 && (
+        <div className="txt-small text-ui-fg-subtle flex items-center gap-x-2 px-5 py-[15px]">
+          <ExclamationCircle className="text-ui-fg-muted shrink-0" />
+          {t("products.page.photos.altSummary", { count: missingAlt })}
         </div>
       )}
       <CommandBar open={!!Object.keys(selection).length}>

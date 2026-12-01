@@ -31,6 +31,25 @@
     @apply bg-ui-bg-subtle text-ui-fg-base antialiased;
     text-rendering: optimizeLegibility;
   }
+
+  /*
+   * Pagly brand (Companion App Figma, 2026-12-01): primary buttons, links,
+   * switches and checked boxes wear the brand blue, and cards are a flat
+   * #e4e4e4 line with no shadow. Light theme only; dark keeps the preset.
+   */
+  :root:not(.dark) {
+    --button-inverted: #5371e9;
+    --button-inverted-hover: #4762d6;
+    --button-inverted-pressed: #3b54bf;
+    --buttons-inverted: 0px 0px 0px 1px #5371e9;
+    --buttons-inverted-focus: 0px 0px 0px 1px #5371e9, 0px 0px 0px 2px #ffffff,
+      0px 0px 0px 4px rgba(83, 113, 233, 0.5);
+    --bg-interactive: #5371e9;
+    --fg-interactive: #5371e9;
+    --fg-interactive-hover: #4762d6;
+    --elevation-card-rest: 0px 0px 0px 1px #e4e4e4;
+    --elevation-card-hover: 0px 0px 0px 1px #d4d4d4;
+  }
 }
 
 @layer components {

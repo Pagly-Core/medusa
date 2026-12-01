@@ -35,6 +35,7 @@ export const _DataTable = <TData,>({
   orderBy,
   filters,
   prefix,
+  tabs,
   queryObject = {},
   pageSize,
   isLoading = false,
@@ -82,6 +83,7 @@ export const _DataTable = <TData,>({
         orderBy={orderBy}
         filters={filters}
         prefix={prefix}
+        tabs={tabs}
       />
       <DataTableRoot
         table={table}
