@@ -1,7 +1,4 @@
-import {
-  repriceCartShippingAfterPromotionsWorkflowId,
-  updateCartPromotionsWorkflowId,
-} from "@medusajs/core-flows"
+import { updateCartPromotionsAndShippingWorkflowId } from "@medusajs/core-flows"
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { HttpTypes } from "@medusajs/framework/types"
 import { Modules, PromotionActions } from "@medusajs/framework/utils"
@@ -23,12 +20,10 @@ export const POST = async (
         : PromotionActions.REPLACE,
   }
 
-  await we.run(updateCartPromotionsWorkflowId, {
-    input: { ...input, force_refresh_payment_collection: false },
-  })
   // Pagly: the discounts move the items total a free-over shipping price
-  // reads; the payment collection is refreshed after the shipping.
-  await we.run(repriceCartShippingAfterPromotionsWorkflowId, {
+  // reads, so the cart's shipping is repriced in the same workflow, and the
+  // payment collection is refreshed after it.
+  await we.run(updateCartPromotionsAndShippingWorkflowId, {
     input: { ...input, force_refresh_payment_collection: true },
   })
 
@@ -59,12 +54,10 @@ export const DELETE = async (
     action: PromotionActions.REMOVE,
   }
 
-  await we.run(updateCartPromotionsWorkflowId, {
-    input: { ...input, force_refresh_payment_collection: false },
-  })
   // Pagly: the discounts move the items total a free-over shipping price
-  // reads; the payment collection is refreshed after the shipping.
-  await we.run(repriceCartShippingAfterPromotionsWorkflowId, {
+  // reads, so the cart's shipping is repriced in the same workflow, and the
+  // payment collection is refreshed after it.
+  await we.run(updateCartPromotionsAndShippingWorkflowId, {
     input: { ...input, force_refresh_payment_collection: true },
   })
 

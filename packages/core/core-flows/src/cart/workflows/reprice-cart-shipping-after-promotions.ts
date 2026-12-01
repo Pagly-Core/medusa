@@ -108,3 +108,44 @@ export const repriceCartShippingAfterPromotionsWorkflow = createWorkflow(
     return new WorkflowResponse({ changed })
   }
 )
+
+export const updateCartPromotionsAndShippingWorkflowId =
+  "update-cart-promotions-and-shipping"
+/**
+ * Pagly: the store promotions routes' update. It runs
+ * `updateCartPromotionsWorkflow` and then
+ * `repriceCartShippingAfterPromotionsWorkflow` as one workflow, under one
+ * lock, so a failure while repricing rolls the promotion update back, and
+ * the payment collection is refreshed once, after the shipping, when
+ * `force_refresh_payment_collection` is set.
+ */
+export const updateCartPromotionsAndShippingWorkflow = createWorkflow(
+  {
+    name: updateCartPromotionsAndShippingWorkflowId,
+    idempotent: false,
+  },
+  (input: WorkflowData<RepriceCartShippingAfterPromotionsWorkflowInput>) => {
+    acquireLockStep({
+      key: input.cart_id,
+      timeout: 2,
+      ttl: 10,
+    })
+
+    const promotionsInput = transform({ input }, ({ input }) => ({
+      ...input,
+      force_refresh_payment_collection: false,
+    }))
+
+    const { skipped_promo_codes } = updateCartPromotionsWorkflow.runAsStep({
+      input: promotionsInput,
+    })
+
+    repriceCartShippingAfterPromotionsWorkflow.runAsStep({ input })
+
+    releaseLockStep({
+      key: input.cart_id,
+    })
+
+    return new WorkflowResponse({ skipped_promo_codes })
+  }
+)
