@@ -22,7 +22,7 @@ const PAGE_SIZE = 20
 
 /** The list's own fields: what the photo, price and type columns read. */
 const listFields = () =>
-  `id,title,handle,status,thumbnail,${productCollectionFields()},*sales_channels,type.value,options.title,variants.id,variants.prices.amount,variants.prices.currency_code,variants.prices.rules,-tags,-images`
+  `id,title,handle,status,thumbnail,${productCollectionFields()},*sales_channels,type.value,options.title,variants.id,variants.prices.amount,variants.prices.currency_code,variants.prices.rules,variants.prices.price_rules.attribute,variants.prices.price_rules.value,-tags,-images`
 
 /** The status tabs, in the Figma's order. Each count is one light read. */
 const TABS = ["all", "published", "draft"] as const

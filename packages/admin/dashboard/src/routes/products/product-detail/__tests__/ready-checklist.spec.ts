@@ -94,6 +94,25 @@ describe("readyItems", () => {
     ).not.toContain("alt")
   })
 
+  it("takes a variant sold without stock (backorder, or a part's cover such as a preorder) as ready", () => {
+    const backorder = makeVariant(null, "S", { inventory_quantity: 0, allow_backorder: true } as any)
+    expect(
+      done(readyItems({ product: product(), variants: [backorder], currency: "uyu", alts: null })).stock
+    ).toBe(true)
+    const covered = makeVariant(null, "M", { inventory_quantity: 0 } as any)
+    expect(
+      done(
+        readyItems({
+          product: product(),
+          variants: [covered],
+          currency: "uyu",
+          alts: null,
+          cover: { row: "En preventa", summary: "En preventa" },
+        })
+      ).stock
+    ).toBe(true)
+  })
+
   it("takes an untracked variant as in stock", () => {
     const untracked = makeVariant(null, "S", {
       prices: [{ amount: 1, currency_code: "uyu" }],

@@ -6080,7 +6080,22 @@
                 "shippedToday": {
                   "type": "string"
                 },
-                "shippedHint": {
+                "shippedHint_zero": {
+                  "type": "string"
+                },
+                "shippedHint_one": {
+                  "type": "string"
+                },
+                "shippedHint_two": {
+                  "type": "string"
+                },
+                "shippedHint_few": {
+                  "type": "string"
+                },
+                "shippedHint_many": {
+                  "type": "string"
+                },
+                "shippedHint_other": {
                   "type": "string"
                 }
               },
@@ -6090,8 +6105,7 @@
                 "prepareHint",
                 "see",
                 "unpaidHint",
-                "shippedToday",
-                "shippedHint"
+                "shippedToday"
               ],
               "additionalProperties": false
             }
@@ -8050,9 +8064,12 @@
                 },
                 "action": {
                   "type": "string"
+                },
+                "quantity": {
+                  "type": "string"
                 }
               },
-              "required": ["title", "action"],
+              "required": ["title", "action", "quantity"],
               "additionalProperties": false
             },
             "shipped": {

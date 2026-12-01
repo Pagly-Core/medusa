@@ -1284,7 +1284,7 @@
         "units": "Units in stock",
         "reserved": "Reserved units",
         "reservedHint": "Not available to sell",
-        "lowHint": "10 units or fewer in stock",
+        "lowHint": "{{count}} units or fewer in stock",
         "outHint": "No units in stock"
       }
     },
@@ -1529,7 +1529,8 @@
         "see": "See",
         "unpaidHint": "{{amount}} to collect",
         "shippedToday": "Shipped today",
-        "shippedHint": "With a tracking number"
+        "shippedHint_one": "{{count}} with a tracking number",
+        "shippedHint_other": "{{count}} with a tracking number"
       }
     },
     "export": {
@@ -2027,7 +2028,8 @@
         "title": "Ready to prepare",
         "detail_one": "{{count}} item · {{method}}",
         "detail_other": "{{count}} items · {{method}}",
-        "action": "Prepare order"
+        "action": "Prepare order",
+        "quantity": "x{{count}}"
       },
       "shipped": {
         "title": "On its way",

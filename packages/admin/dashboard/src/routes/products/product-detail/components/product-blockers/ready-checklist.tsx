@@ -6,7 +6,13 @@ import { Link } from "react-router-dom"
 
 import { useUpdateProduct } from "../../../../../hooks/api/products"
 import { useMediaAlts } from "../../../../../lib/media-alt"
-import { FactVariant, isTracked, variantPrice } from "../../product-facts"
+import {
+  FactVariant,
+  StockCover,
+  isCovered,
+  isOutOfStock,
+  variantPrice,
+} from "../../product-facts"
 import { ProductPageFacts } from "../../use-product-page-facts"
 
 export type ReadyItemId =
@@ -32,6 +38,7 @@ export const readyItems = ({
   variants,
   currency,
   alts,
+  cover = null,
 }: {
   product: Pick<
     HttpTypes.AdminProduct,
@@ -47,13 +54,17 @@ export const readyItems = ({
   variants: FactVariant[]
   currency: string
   alts: { enabled: boolean; urls: string[]; missing: number } | null
+  /** What a part selling without stock (a preorder) covers. */
+  cover?: StockCover
 }): ReadyItem[] => {
   const photos = !!product.images?.length || !!product.thumbnail
   const priced =
     variants.length > 0 &&
     variants.every((v) => variantPrice(v, currency) !== null)
+  // As the blockers read it: a variant sells when it isn't out of stock or
+  // a part (a preorder) sells it without stock.
   const stocked = variants.some(
-    (v) => !isTracked(v) || (v.inventory_quantity ?? 0) > 0
+    (v) => !isOutOfStock(v) || isCovered(v, cover)
   )
   const measured =
     !!product.weight && !!product.length && !!product.width && !!product.height
@@ -109,6 +120,7 @@ export const ReadyChecklist = ({
     variants: facts.variants,
     currency: facts.currency,
     alts: { enabled, urls, missing },
+    cover: facts.cover,
   })
   const done = items.filter((i) => i.done).length
 

@@ -15,6 +15,7 @@ import { _DataTable } from "../../../../components/table/data-table"
 import { useInventoryItems } from "../../../../hooks/api/inventory"
 import { useDataTable } from "../../../../hooks/use-data-table"
 import { INVENTORY_ITEM_IDS_KEY } from "../../common/constants"
+import { LOW_STOCK } from "../../../../lib/stock-levels"
 import { StockBucket, useInventoryStats } from "./inventory-stats"
 import {
   INVENTORY_LIST_FIELDS,
@@ -112,7 +113,7 @@ export const InventoryListTable = () => {
             {
               label: t("inventory.list.low"),
               value: stats.counts.low,
-              hint: t("inventory.list.stats.lowHint"),
+              hint: t("inventory.list.stats.lowHint", { count: LOW_STOCK }),
               dot: "amber",
             },
             {

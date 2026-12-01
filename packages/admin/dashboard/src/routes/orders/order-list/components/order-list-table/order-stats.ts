@@ -1,9 +1,8 @@
 import { useOrders } from "../../../../../hooks/api/orders"
 
 /**
- * The cards and tabs read the store's latest orders in one call. Past this
- * many orders the tabs and counts cover only these, so a store with more
- * sees the list without them.
+ * The cards and tabs read the store's latest orders in one call. A store
+ * with more orders than this sees the list without them.
  */
 export const ORDER_STATS_LIMIT = 300
 
@@ -19,7 +18,12 @@ export type StatOrder = {
   fulfillment_status?: string | null
   customer_id?: string | null
   email?: string | null
-  fulfillments?: { shipped_at?: string | Date | null }[] | null
+  fulfillments?:
+    | {
+        shipped_at?: string | Date | null
+        labels?: { tracking_number?: string | null }[] | null
+      }[]
+    | null
 }
 
 const UNPAID = new Set(["not_paid", "awaiting", "requires_action"])
@@ -50,6 +54,7 @@ export const orderStats = (orders: StatOrder[], now = new Date()) => {
   let todaySales = 0
   let toCollect = 0
   let shippedToday = 0
+  let trackedToday = 0
   let currency = ""
 
   for (const order of orders) {
@@ -63,12 +68,14 @@ export const orderStats = (orders: StatOrder[], now = new Date()) => {
       todaySales += order.total ?? 0
     }
     if (UNPAID.has(order.payment_status ?? "")) toCollect += order.total ?? 0
-    if (
-      (order.fulfillments ?? []).some(
-        (f) => f.shipped_at && sameDay(new Date(f.shipped_at), now)
-      )
-    ) {
+    const shippedNow = (order.fulfillments ?? []).filter(
+      (f) => f.shipped_at && sameDay(new Date(f.shipped_at), now)
+    )
+    if (shippedNow.length) {
       shippedToday++
+      if (shippedNow.some((f) => f.labels?.some((l) => l.tracking_number))) {
+        trackedToday++
+      }
     }
   }
 
@@ -84,6 +91,7 @@ export const orderStats = (orders: StatOrder[], now = new Date()) => {
     todaySales,
     toCollect,
     shippedToday,
+    trackedToday,
     currency,
     perCustomer,
   }
@@ -94,7 +102,7 @@ export const useOrderStats = () => {
     limit: ORDER_STATS_LIMIT,
     order: "-created_at",
     fields:
-      "id,created_at,total,currency_code,status,payment_status,fulfillment_status,customer_id,email,fulfillments.shipped_at",
+      "id,created_at,total,currency_code,status,payment_status,fulfillment_status,customer_id,email,fulfillments.shipped_at,fulfillments.labels.tracking_number",
   })
   if (isPending || !orders || (count ?? 0) > ORDER_STATS_LIMIT) {
     return null

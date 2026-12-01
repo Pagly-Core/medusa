@@ -1331,7 +1331,7 @@
         "units": "Unidades en stock",
         "reserved": "Unidades reservadas",
         "reservedHint": "No disponibles para la venta",
-        "lowHint": "10 unidades o menos en stock",
+        "lowHint": "{{count}} unidades o menos en stock",
         "outHint": "Sin unidades en stock"
       }
     },
@@ -1604,7 +1604,8 @@
         "see": "Ver",
         "unpaidHint": "{{amount}} por cobrar",
         "shippedToday": "Despachados hoy",
-        "shippedHint": "Con número de seguimiento"
+        "shippedHint_one": "{{count}} con número de seguimiento",
+        "shippedHint_other": "{{count}} con número de seguimiento"
       }
     },
     "export": {
@@ -2074,7 +2075,8 @@
         "title": "Listo para preparar",
         "detail_one": "{{count}} artículo · {{method}}",
         "detail_other": "{{count}} artículos · {{method}}",
-        "action": "Preparar pedido"
+        "action": "Preparar pedido",
+        "quantity": "x{{count}}"
       },
       "shipped": {
         "title": "En camino",

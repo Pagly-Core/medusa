@@ -128,7 +128,9 @@ export const OrderListTable = () => {
             {
               label: t("orders.list.stats.shippedToday"),
               value: stats.shippedToday,
-              hint: t("orders.list.stats.shippedHint"),
+              hint: t("orders.list.stats.shippedHint", {
+                count: stats.trackedToday,
+              }),
             },
           ]}
         />

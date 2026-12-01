@@ -51,6 +51,7 @@ export const orderWhen = (
   return new Intl.DateTimeFormat(language, {
     day: "numeric",
     month: "short",
+    ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
   }).format(date)
 }
 

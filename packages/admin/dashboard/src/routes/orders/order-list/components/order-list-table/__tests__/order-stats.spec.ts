@@ -60,9 +60,26 @@ describe("order tabs and figures", () => {
     expect(stats.todaySales).toBe(3910)
     expect(stats.toCollect).toBe(2905)
     expect(stats.shippedToday).toBe(1)
+    expect(stats.trackedToday).toBe(0)
     expect(stats.counts).toEqual({ all: 3, prepare: 2, unpaid: 1, shipped: 1 })
     expect(stats.perCustomer.get("cus_1")).toBe(2)
     expect(stats.currency).toBe("uyu")
+  })
+
+  it("counts today's shipments that carry a tracking number", () => {
+    const stats = orderStats(
+      [
+        order({
+          id: "a",
+          fulfillment_status: "shipped",
+          fulfillments: [{ shipped_at: new Date(2026, 11, 1, 9), labels: [{ tracking_number: "UY123" }] }],
+        }),
+        order({ id: "b", fulfillment_status: "shipped", fulfillments: [{ shipped_at: new Date(2026, 11, 1, 9), labels: [] }] }),
+      ],
+      NOW
+    )
+    expect(stats.shippedToday).toBe(2)
+    expect(stats.trackedToday).toBe(1)
   })
 
   it("leaves canceled orders out of the figures", () => {
@@ -78,5 +95,7 @@ describe("orderWhen", () => {
     expect(orderWhen(new Date(2026, 11, 1, 16, 27), t, "es-UY", NOW)).toMatch(/^orders\.list\.today:16:27/)
     expect(orderWhen(new Date(2026, 10, 30, 9, 5), t, "es-UY", NOW)).toMatch(/^orders\.list\.yesterday:/)
     expect(orderWhen(new Date(2026, 10, 20), t, "es-UY", NOW)).not.toMatch(/orders\.list/)
+    expect(orderWhen(new Date(2026, 10, 20), t, "es-UY", NOW)).not.toMatch(/2026/)
+    expect(orderWhen(new Date(2025, 10, 20), t, "es-UY", NOW)).toMatch(/2025/)
   })
 })

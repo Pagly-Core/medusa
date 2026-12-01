@@ -205,7 +205,8 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
       {selected.size > 0 ? (
         <BulkBar
           product={product}
-          selected={[...selected]}
+          // Only what the search shows: a hidden selection is never deleted.
+          selected={[...selected].filter((id) => allIds.includes(id))}
           onClear={() => setSelected(new Set())}
           allState={allState}
           onAll={(on) => toggle(allIds, on)}
@@ -393,8 +394,12 @@ const BulkBar = ({
       cancelText: t("actions.cancel"),
     })
     if (!res) return
-    for (const variantId of selected) {
-      await mutateAsync({ variantId })
+    try {
+      for (const variantId of selected) {
+        await mutateAsync({ variantId })
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e))
     }
     onClear()
   }

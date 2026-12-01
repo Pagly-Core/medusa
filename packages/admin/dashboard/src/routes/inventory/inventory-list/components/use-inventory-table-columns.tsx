@@ -35,7 +35,7 @@ export const itemOptions = (variant: ItemVariant | null) =>
 
 /** The fields the list reads: the item, and the variant and product it stocks. */
 export const INVENTORY_LIST_FIELDS =
-  "id,title,sku,stocked_quantity,reserved_quantity,*location_levels,variants.title,variants.thumbnail,variants.product.title,variants.product.thumbnail,variants.options.value,variants.options.option.title"
+  "id,title,sku,unit_of_measure,stocked_quantity,reserved_quantity,*location_levels,variants.title,variants.thumbnail,variants.product.title,variants.product.thumbnail,variants.options.value,variants.options.option.title"
 
 export const useInventoryTableColumns = () => {
   const { t } = useTranslation()

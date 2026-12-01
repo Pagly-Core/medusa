@@ -283,7 +283,9 @@ const PrepareStep = ({
                 </Text>
               </div>
               <Text size="small" weight="plus" className="tabular-nums">
-                {`x${item.quantity - item.detail.fulfilled_quantity}`}
+                {t("orders.nextStep.prepare.quantity", {
+                  count: item.quantity - item.detail.fulfilled_quantity,
+                })}
               </Text>
             </li>
           ))}
