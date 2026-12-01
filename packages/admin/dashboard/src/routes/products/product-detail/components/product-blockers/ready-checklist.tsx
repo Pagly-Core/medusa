@@ -16,6 +16,7 @@ export type ReadyItemId =
   | "description"
   | "measures"
   | "alt"
+  | "channel"
 
 export type ReadyItem = { id: ReadyItemId; done: boolean }
 
@@ -34,7 +35,14 @@ export const readyItems = ({
 }: {
   product: Pick<
     HttpTypes.AdminProduct,
-    "images" | "thumbnail" | "description" | "weight" | "length" | "width" | "height"
+    | "images"
+    | "thumbnail"
+    | "description"
+    | "weight"
+    | "length"
+    | "width"
+    | "height"
+    | "sales_channels"
   >
   variants: FactVariant[]
   currency: string
@@ -60,6 +68,11 @@ export const readyItems = ({
   if (alts?.enabled && photos) {
     items.push({ id: "alt", done: alts.missing === 0 })
   }
+  // Only when it's missing: without a channel the store won't show it once
+  // published. A product read without its channels is given the benefit.
+  if (Array.isArray(product.sales_channels) && !product.sales_channels.length) {
+    items.push({ id: "channel", done: false })
+  }
   return items
 }
 
@@ -71,6 +84,7 @@ const FIX: Record<ReadyItemId, string> = {
   description: "edit",
   measures: "attributes",
   alt: "media?view=edit",
+  channel: "sales-channels",
 }
 
 export const ReadyChecklist = ({

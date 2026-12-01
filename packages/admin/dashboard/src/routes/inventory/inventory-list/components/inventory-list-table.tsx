@@ -36,10 +36,15 @@ export const InventoryListTable = () => {
   })
   const stats = useInventoryStats()
   const [params] = useSearchParams()
-  const bucket = (params.get("stock") ?? "all") as StockBucket
+  const asked = params.get("stock")
+  const bucket: StockBucket =
+    asked === "stocked" || asked === "low" || asked === "out" ? asked : "all"
   // Pagly: a stock tab narrows the list to its items (the API has no stock filter).
   const bucketIds =
     stats && bucket !== "all" ? stats.ids[bucket] ?? [] : undefined
+  const narrowed = Object.entries(raw).some(
+    ([key, value]) => !!value && !["offset", "order", "stock"].includes(key)
+  )
 
   const {
     inventory_items,
@@ -51,11 +56,16 @@ export const InventoryListTable = () => {
     {
       ...searchParams,
       fields: INVENTORY_LIST_FIELDS,
-      ...(pageOfIds(bucketIds, searchParams.offset, PAGE_SIZE) ?? {}),
+      ...(bucketIds
+        ? narrowed
+          ? { id: bucketIds.length ? bucketIds : ["none"] }
+          : pageOfIds(bucketIds, searchParams.offset, PAGE_SIZE)
+        : {}),
     },
   )
 
-  const count = bucketIds ? bucketIds.length : listed
+  // With a search or filter on top, the API filters the tab's ids and counts.
+  const count = bucketIds && !narrowed ? bucketIds.length : listed
   const filters = useInventoryTableFilters()
   const columns = useInventoryTableColumns()
 

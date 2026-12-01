@@ -93,7 +93,8 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
   const [uploading, setUploading] = useState(false)
   const addFiles = async (files: File[]) => {
     const pictures = files.filter((f) => /^(image|video)\//.test(f.type))
-    if (!pictures.length) return
+    // One upload at a time: a second would build on photos the first changes.
+    if (!pictures.length || uploading) return
     setUploading(true)
     try {
       const { files: uploaded } = await sdk.admin.upload.create({

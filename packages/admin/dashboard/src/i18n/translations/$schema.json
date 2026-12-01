@@ -4075,6 +4075,9 @@
                     },
                     "alt": {
                       "type": "string"
+                    },
+                    "channel": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -4083,7 +4086,8 @@
                     "stock",
                     "description",
                     "measures",
-                    "alt"
+                    "alt",
+                    "channel"
                   ],
                   "additionalProperties": false
                 }

@@ -105,3 +105,16 @@ describe("readyItems", () => {
     ).toBe(true)
   })
 })
+
+describe("readyItems, the store's channel", () => {
+  it("adds the channel only when the product is in none", () => {
+    const base = { variants: [priced()], currency: "uyu", alts: null }
+    expect(
+      readyItems({ ...base, product: product({ sales_channels: [] }) }).find((i) => i.id === "channel")
+    ).toEqual({ id: "channel", done: false })
+    expect(
+      readyItems({ ...base, product: product({ sales_channels: [{ id: "sc_1" }] }) }).map((i) => i.id)
+    ).not.toContain("channel")
+    expect(readyItems({ ...base, product: product() }).map((i) => i.id)).not.toContain("channel")
+  })
+})

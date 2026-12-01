@@ -1027,7 +1027,8 @@
           "stock": "Stock",
           "description": "Description",
           "measures": "Weight and size",
-          "alt": "Alt text"
+          "alt": "Alt text",
+          "channel": "Sales channel"
         }
       },
       "search": {

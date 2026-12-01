@@ -1,4 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
+import { clx } from "@medusajs/ui"
 import { createColumnHelper } from "@tanstack/react-table"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
@@ -153,10 +154,23 @@ export const useOrderListColumns = (perCustomer: Map<string, number> | null) => 
           const country = countries.find(
             (c) => c.iso_2 === order.shipping_address?.country_code
           )
+          // A fully refunded order shows what was refunded, struck through.
+          const refunded = order.payment_status === "refunded"
+          const amount = refunded
+            ? (order.payment_collections ?? []).reduce(
+                (sum, collection) => sum + (collection.refunded_amount ?? 0),
+                0
+              )
+            : order.total
           return (
             <div className="flex items-center justify-end gap-x-2.5">
-              <span className="txt-compact-small-plus tabular-nums">
-                {getLocaleAmount(order.total, order.currency_code, {
+              <span
+                className={clx(
+                  "txt-compact-small-plus tabular-nums",
+                  refunded && "text-ui-fg-muted line-through"
+                )}
+              >
+                {getLocaleAmount(amount, order.currency_code, {
                   wholeWithoutCents: true,
                 })}
               </span>

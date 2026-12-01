@@ -66,18 +66,32 @@ export const parseLocaleAmount = (
   const parts = new Intl.NumberFormat(locale).formatToParts(11111.1)
   const group = parts.find((p) => p.type === "group")?.value ?? ","
   const decimal = parts.find((p) => p.type === "decimal")?.value ?? "."
-  const cleaned = text.replace(/[^\d.,-]/g, "")
+  let cleaned = text.replace(/[^\d.,-]/g, "")
   if (!cleaned || cleaned.includes("-")) {
     return null
+  }
+  // Without the locale's decimal mark, a lone grouping mark that isn't
+  // followed by exactly three digits is a decimal written the other way
+  // ("1400.50" in es-UY), never a thousands separator.
+  if (!cleaned.includes(decimal)) {
+    const groups = cleaned.split(group)
+    if (groups.length === 2 && groups[1].length !== 3) {
+      cleaned = groups.join(decimal)
+    }
   }
   const pieces = cleaned.split(decimal)
   if (pieces.length > 2) {
     return null
   }
-  const whole = pieces[0].split(group).join("")
-  if (!/^\d+$/.test(whole) || (pieces[1] !== undefined && !/^\d+$/.test(pieces[1]))) {
+  const groups = pieces[0].split(group)
+  if (
+    groups.some((g) => !/^\d+$/.test(g)) ||
+    groups.slice(1).some((g) => g.length !== 3) ||
+    (pieces[1] !== undefined && !/^\d+$/.test(pieces[1]))
+  ) {
     return null
   }
+  const whole = groups.join("")
   const amount = Number(pieces[1] === undefined ? whole : `${whole}.${pieces[1]}`)
   return Number.isFinite(amount) ? amount : null
 }

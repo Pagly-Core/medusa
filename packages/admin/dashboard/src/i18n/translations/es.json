@@ -1074,7 +1074,8 @@
           "stock": "Stock",
           "description": "Descripción",
           "measures": "Peso y medidas",
-          "alt": "Texto alternativo"
+          "alt": "Texto alternativo",
+          "channel": "Canal de venta"
         }
       },
       "search": {

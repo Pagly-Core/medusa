@@ -1,7 +1,7 @@
 import { useInventoryItems } from "../../../../hooks/api/inventory"
+import { LOW_STOCK } from "../../../../lib/stock-levels"
 
-/** Up to this many units an item reads "Stock bajo" (the product page's line too). */
-export const LOW_STOCK = 10
+export { LOW_STOCK }
 
 /**
  * The cards and tabs read every item's quantities in one call; a store with

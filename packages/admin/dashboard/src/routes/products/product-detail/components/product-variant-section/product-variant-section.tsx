@@ -36,6 +36,7 @@ import {
 } from "../../../../../hooks/api/products"
 import { isColourOption, swatchHex } from "../../../../../lib/colour-swatches"
 import { parseLocaleAmount } from "../../../../../lib/number-helper"
+import { LOW_STOCK } from "../../../../../lib/stock-levels"
 import { getVariantTitle } from "../../../../../lib/default-names"
 import {
   getLocaleAmount,
@@ -75,8 +76,6 @@ const ROW =
  * group by the first one. A product in one version shows its price, stock and
  * SKU as rows instead.
  */
-/** Up to this many units a counted variant reads "Stock bajo" (the inventory's line too). */
-export const LOW_STOCK = 10
 
 export const ProductVariantSection = ({ product, facts }: Props) => {
   const { t } = useTranslation()

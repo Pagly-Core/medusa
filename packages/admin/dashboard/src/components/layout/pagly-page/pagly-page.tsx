@@ -76,7 +76,11 @@ export const SegmentedTabs = ({
   const [searchParams, setSearchParams] = useSearchParams()
   const key = prefix ? `${prefix}_${param}` : param
   const offsetKey = prefix ? `${prefix}_offset` : "offset"
-  const current = searchParams.get(key) ?? tabs[0]?.value
+  // A value no tab has (an old link) reads as the first tab.
+  const asked = searchParams.get(key)
+  const current = tabs.some((tab) => tab.value === asked)
+    ? asked
+    : tabs[0]?.value
 
   const select = (value: string) =>
     setSearchParams((prev) => {

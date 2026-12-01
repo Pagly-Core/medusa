@@ -10,7 +10,8 @@ import { StatusBadge } from "../../../../components/common/status-badge"
 import { useProductVariants } from "../../../../hooks/api/products"
 import { formatQuantity } from "../../../../lib/format-quantity"
 import { useStorefrontHref } from "../../../../lib/storefront"
-import { LOW_STOCK } from "../../inventory-list/components/inventory-stats"
+import { isColourOption } from "../../../../lib/colour-swatches"
+import { LOW_STOCK } from "../../../../lib/stock-levels"
 
 type Item = HttpTypes.AdminInventoryItemResponse["inventory_item"]
 
@@ -170,8 +171,15 @@ export const siblingsOf = (
 ) => {
   const own = (variant?.options ?? []).filter((o) => o.option?.title !== DEFAULT_OPTION)
   if (!variant || !own.length) return []
-  const last = own[own.length - 1].option_id
-  const fixed = own.slice(0, -1)
+  // The colour stays and the other option varies (the sizes of one colour);
+  // without a colour, the last option the variant lists varies.
+  const colourAt = own.findIndex((o) => isColourOption(o.option?.title))
+  const varying =
+    colourAt >= 0 && own.length > 1
+      ? own.find((_, i) => i !== colourAt)!
+      : own[own.length - 1]
+  const last = varying.option_id
+  const fixed = own.filter((o) => o !== varying)
   return variants
     .filter((v) =>
       fixed.every((f) =>

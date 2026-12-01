@@ -36,22 +36,34 @@ export const OrderListTable = () => {
     pageSize: PAGE_SIZE,
   })
   const stats = useOrderStats()
-  const bucket = (params.get("tab") ?? "all") as OrderBucket
+  const asked = params.get("tab")
+  const bucket: OrderBucket =
+    asked === "prepare" || asked === "unpaid" || asked === "shipped"
+      ? asked
+      : "all"
   // The API has no payment or fulfillment filter: a tab narrows to its orders.
   const bucketIds = stats && bucket !== "all" ? stats.ids[bucket] : undefined
+  const narrowed = Object.entries(raw).some(
+    ([key, value]) => !!value && !["offset", "order", "tab"].includes(key)
+  )
 
   const { orders, count: listed, isError, error, isLoading } = useOrders(
     {
       fields: `${DEFAULT_FIELDS},customer_id`,
       ...searchParams,
-      ...(pageOfIds(bucketIds, searchParams.offset, PAGE_SIZE) ?? {}),
+      ...(bucketIds
+        ? narrowed
+          ? { id: bucketIds.length ? bucketIds : ["none"] }
+          : pageOfIds(bucketIds, searchParams.offset, PAGE_SIZE)
+        : {}),
     },
     {
       placeholderData: keepPreviousData,
     }
   )
 
-  const count = bucketIds ? bucketIds.length : listed
+  // With a search or filter on top, the API filters the tab's ids and counts.
+  const count = bucketIds && !narrowed ? bucketIds.length : listed
   const filters = useOrderTableFilters()
   const columns = useOrderListColumns(stats?.perCustomer ?? null)
 

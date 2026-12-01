@@ -70,6 +70,13 @@ describe("parseLocaleAmount", () => {
     expect(parseLocaleAmount("1,400.50", "en-US")).toBe(1400.5)
   })
 
+  it("reads a lone mark followed by other than three digits as the decimal one", () => {
+    expect(parseLocaleAmount("1400.50", "es-UY")).toBe(1400.5)
+    expect(parseLocaleAmount("1400.5", "es-UY")).toBe(1400.5)
+    expect(parseLocaleAmount("1.400.000", "es-UY")).toBe(1400000)
+    expect(parseLocaleAmount("1400,5", "en-US")).toBe(1400.5)
+  })
+
   it("takes plain digits and the currency symbol or spaces around them", () => {
     expect(parseLocaleAmount("1500", "es-UY")).toBe(1500)
     expect(parseLocaleAmount(" $ 1.500 ", "es-UY")).toBe(1500)
