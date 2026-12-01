@@ -54,18 +54,18 @@ describe("InventoryItemVariantsSection", () => {
     expect(screen.queryByText(/Default option value/)).toBeNull()
   })
 
-  it("keeps a variant's own title and option values", () => {
+  it("names the variant by its product, with its option values under it", () => {
     renderSection()
 
-    expect(screen.getByText("M / Negro")).toBeTruthy()
-    expect(screen.getByText("M ⋅ Negro")).toBeTruthy()
+    expect(screen.getByText("Remera")).toBeTruthy()
+    expect(screen.getByText("M · Negro")).toBeTruthy()
   })
 
   it("still links each variant to its page", () => {
     renderSection()
 
     const links = screen
-      .getAllByRole("link")
+      .getAllByRole("link", { name: "inventory.item.open" })
       .map((link) => link.getAttribute("href"))
 
     expect(links).toEqual([

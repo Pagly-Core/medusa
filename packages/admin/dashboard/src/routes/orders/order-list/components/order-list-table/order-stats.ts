@@ -1,0 +1,103 @@
+import { useOrders } from "../../../../../hooks/api/orders"
+
+/**
+ * The cards and tabs read the store's latest orders in one call. Past this
+ * many orders the tabs and counts cover only these, so a store with more
+ * sees the list without them.
+ */
+export const ORDER_STATS_LIMIT = 300
+
+export type OrderBucket = "all" | "prepare" | "unpaid" | "shipped"
+
+export type StatOrder = {
+  id: string
+  created_at: string | Date
+  total?: number | null
+  currency_code?: string | null
+  status?: string | null
+  payment_status?: string | null
+  fulfillment_status?: string | null
+  customer_id?: string | null
+  email?: string | null
+  fulfillments?: { shipped_at?: string | Date | null }[] | null
+}
+
+const UNPAID = new Set(["not_paid", "awaiting", "requires_action"])
+const TO_PREPARE = new Set(["not_fulfilled", "partially_fulfilled"])
+const SHIPPED = new Set(["shipped", "partially_shipped", "delivered", "partially_delivered"])
+
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate()
+
+/** Which tab an open order sits in; a canceled one sits in none. */
+export const orderBuckets = (order: StatOrder): OrderBucket[] => {
+  if (order.status === "canceled" || order.status === "draft") return ["all"]
+  const buckets: OrderBucket[] = ["all"]
+  // As the row's badge says it: anything not yet fulfilled, paid or not.
+  if (TO_PREPARE.has(order.fulfillment_status ?? "")) buckets.push("prepare")
+  if (UNPAID.has(order.payment_status ?? "")) buckets.push("unpaid")
+  if (SHIPPED.has(order.fulfillment_status ?? "")) buckets.push("shipped")
+  return buckets
+}
+
+/** What the cards over the orders say, and the orders each tab holds. */
+export const orderStats = (orders: StatOrder[], now = new Date()) => {
+  const ids: Record<OrderBucket, string[]> = { all: [], prepare: [], unpaid: [], shipped: [] }
+  const perCustomer = new Map<string, number>()
+  let today = 0
+  let todaySales = 0
+  let toCollect = 0
+  let shippedToday = 0
+  let currency = ""
+
+  for (const order of orders) {
+    for (const bucket of orderBuckets(order)) ids[bucket].push(order.id)
+    const who = order.customer_id || order.email
+    if (who) perCustomer.set(who, (perCustomer.get(who) ?? 0) + 1)
+    if (order.status === "canceled") continue
+    currency ||= order.currency_code ?? ""
+    if (sameDay(new Date(order.created_at), now)) {
+      today++
+      todaySales += order.total ?? 0
+    }
+    if (UNPAID.has(order.payment_status ?? "")) toCollect += order.total ?? 0
+    if (
+      (order.fulfillments ?? []).some(
+        (f) => f.shipped_at && sameDay(new Date(f.shipped_at), now)
+      )
+    ) {
+      shippedToday++
+    }
+  }
+
+  return {
+    ids,
+    counts: {
+      all: ids.all.length,
+      prepare: ids.prepare.length,
+      unpaid: ids.unpaid.length,
+      shipped: ids.shipped.length,
+    },
+    today,
+    todaySales,
+    toCollect,
+    shippedToday,
+    currency,
+    perCustomer,
+  }
+}
+
+export const useOrderStats = () => {
+  const { orders, count, isPending } = useOrders({
+    limit: ORDER_STATS_LIMIT,
+    order: "-created_at",
+    fields:
+      "id,created_at,total,currency_code,status,payment_status,fulfillment_status,customer_id,email,fulfillments.shipped_at",
+  })
+  if (isPending || !orders || (count ?? 0) > ORDER_STATS_LIMIT) {
+    return null
+  }
+  return orderStats(orders as unknown as StatOrder[])
+}

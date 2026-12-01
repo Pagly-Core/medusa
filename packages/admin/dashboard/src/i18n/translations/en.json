@@ -1265,6 +1265,36 @@
       "disablePrompt_other": "You are about to disable {{count}} location levels. This action cannot be undone.",
       "disabledToggleTooltip": "Cannot disable: clear incoming and/or reserved quantity before disabling.",
       "successToast": "Inventory levels updated successfully."
+    },
+    "list": {
+      "create": "Create item",
+      "stock": "Stock",
+      "low": "Low stock",
+      "out": "Out of stock",
+      "tabs": {
+        "all": "All",
+        "stocked": "In stock",
+        "low": "Low stock",
+        "out": "Out of stock"
+      },
+      "stats": {
+        "units": "Units in stock",
+        "reserved": "Reserved units",
+        "reservedHint": "Not available to sell",
+        "lowHint": "10 units or fewer in stock",
+        "outHint": "No units in stock"
+      }
+    },
+    "item": {
+      "units_one": "{{units}} unit",
+      "units_other": "{{units}} units",
+      "places_one": "In {{count}} location",
+      "places_other": "In {{count}} locations",
+      "available": "Available units",
+      "variant_one": "Linked variant",
+      "variant_other": "Linked variants",
+      "open": "Open",
+      "createReservation": "Create reservation"
     }
   },
   "giftCards": {
@@ -1475,7 +1505,29 @@
     "orderCanceled": "Order canceled successfully",
     "onDateFromSalesChannel": "{{date}} from {{salesChannel}}",
     "list": {
-      "noRecordsMessage": "Your orders will show up here."
+      "noRecordsMessage": "Your orders will show up here.",
+      "order": "Order",
+      "payment": "Payment status",
+      "total": "Order total",
+      "today": "Today, {{time}}",
+      "yesterday": "Yesterday, {{time}}",
+      "orderCount_one": "{{count}} order",
+      "orderCount_other": "{{count}} orders",
+      "tabs": {
+        "all": "All",
+        "prepare": "To prepare",
+        "unpaid": "Awaiting payment",
+        "shipped": "Shipped"
+      },
+      "stats": {
+        "today": "Today's orders",
+        "todayHint": "{{amount}} in sales",
+        "prepareHint": "Ready to pack",
+        "see": "See",
+        "unpaidHint": "{{amount}} to collect",
+        "shippedToday": "Shipped today",
+        "shippedHint": "With a tracking number"
+      }
     },
     "export": {
       "header": "Export Order List",
@@ -1880,7 +1932,9 @@
       "editBillingAddress": "Edit billing address",
       "editShippingAddress": "Edit shipping address",
       "billing": "Invoice",
-      "billingSameAsShipping": "Same as shipping"
+      "billingSameAsShipping": "Same as shipping",
+      "since": "Customer since {{since}}",
+      "sinceToday": "today"
     },
     "activity": {
       "header": "Activity",
@@ -2004,6 +2058,20 @@
       "method": "Method",
       "recipient": "To",
       "shipmentOf": "Shipment {{n}} of {{total}}"
+    },
+    "page": {
+      "title": "Order {{number}}",
+      "previous": "Previous order",
+      "next": "Next order"
+    },
+    "progress": {
+      "placed": "Order placed",
+      "paid": "Order paid",
+      "preparing": "Preparing order",
+      "shipped": "Order shipped",
+      "delivered": "Order delivered",
+      "done": "done",
+      "current": "current step"
     }
   },
   "draftOrders": {

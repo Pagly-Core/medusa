@@ -43,7 +43,7 @@ const { markerModule } = vi.hoisted(() => ({
 }))
 
 vi.mock("../components/order-general-section", markerModule("OrderGeneralSection", "header"))
-vi.mock("../components/order-next-step", markerModule("OrderNextStep", "next-step"))
+vi.mock("../components/order-progress", markerModule("OrderProgress", "progress"))
 vi.mock("../components/order-summary-section", markerModule("OrderSummarySection", "products"))
 vi.mock("../components/order-fulfillment-section", markerModule("OrderFulfillmentSection", "shipping"))
 vi.mock("../components/order-payment-section", markerModule("OrderPaymentSection", "payment"))
@@ -65,16 +65,16 @@ describe("OrderDetail", () => {
 
     expect(screen.queryByTestId("layout-composer")).toBeNull()
     expect(
-      order(["header", "next-step", "products", "shipping", "payment"])
-    ).toEqual(["header", "next-step", "products", "shipping", "payment"])
-    expect(order(["customer", "activity"])).toEqual(["customer", "activity"])
+      order(["header", "progress", "activity", "payment", "products"])
+    ).toEqual(["header", "progress", "activity", "payment", "products"])
+    expect(order(["customer", "shipping"])).toEqual(["customer", "shipping"])
   })
 
   it("puts the side column after the main one, so a phone reads the next step first", () => {
     render(<OrderDetail />)
 
     const ids = screen.getAllByTestId(/.+/).map((el) => el.dataset.testid)
-    expect(ids.indexOf("payment")).toBeLessThan(ids.indexOf("customer"))
+    expect(ids.indexOf("products")).toBeLessThan(ids.indexOf("customer"))
   })
 
   it("keeps the outlet for the order's drawers", () => {

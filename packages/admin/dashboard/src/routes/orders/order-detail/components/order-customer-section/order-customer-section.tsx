@@ -3,8 +3,10 @@ import { HttpTypes } from "@medusajs/types"
 import { Container, Heading, Text } from "@medusajs/ui"
 import { ComponentType } from "react"
 import { useTranslation } from "react-i18next"
+import { Link } from "react-router-dom"
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import { CustomerInfo } from "../../../../../components/common/customer-info"
+import { useOrders } from "../../../../../hooks/api/orders"
 import { getFormattedAddress, isSameAddress } from "../../../../../lib/addresses"
 import { useExtension } from "../../../../../providers/extension-provider"
 
@@ -29,7 +31,7 @@ export const OrderCustomerSection = ({ order }: OrderCustomerSectionProps) => {
   return (
     <Container className="divide-y p-0">
       <Header />
-      <CustomerInfo.ID data={order} />
+      <CustomerSummary order={order} />
       <CustomerInfo.Contact data={order} />
       <CustomerInfo.Company data={order} />
       <Billing order={order} />
@@ -37,6 +39,69 @@ export const OrderCustomerSection = ({ order }: OrderCustomerSectionProps) => {
         <Part key={index} data={order} />
       ))}
     </Container>
+  )
+}
+
+/**
+ * Pagly: who bought, as the Companion App shows it: their initial, name and
+ * how many orders they placed, and since when they're a customer.
+ */
+const CustomerSummary = ({ order }: { order: HttpTypes.AdminOrder }) => {
+  const { t, i18n } = useTranslation()
+  const customer = order.customer
+  const { count } = useOrders(
+    { customer_id: [customer?.id ?? ""], limit: 1, fields: "id" } as any,
+    { enabled: !!customer?.id }
+  )
+
+  if (!customer) {
+    return <CustomerInfo.ID data={order} />
+  }
+
+  const name =
+    [customer.first_name, customer.last_name].filter(Boolean).join(" ") ||
+    customer.email
+  // A customer read without its creation date says no "since".
+  const since = customer.created_at
+    ? new Date(customer.created_at as string | Date)
+    : null
+  const sinceText =
+    !since || Number.isNaN(since.getTime())
+      ? null
+      : since.toDateString() === new Date().toDateString()
+      ? t("orders.customer.sinceToday")
+      : new Intl.DateTimeFormat(i18n.language, {
+          month: "short",
+          year: "numeric",
+        }).format(since)
+
+  return (
+    <div className="flex items-center gap-x-3 px-5 py-[15px]">
+      <span
+        aria-hidden
+        className="txt-compact-small-plus flex size-[34px] shrink-0 items-center justify-center rounded-full bg-[#acb1f1] text-[#2b2f7a]"
+      >
+        {(name || "?")[0]?.toUpperCase()}
+      </span>
+      <div className="flex min-w-0 flex-col">
+        <Link
+          to={`/customers/${customer.id}`}
+          className="txt-compact-small-plus text-ui-fg-base truncate hover:underline"
+        >
+          {name}
+        </Link>
+        <Text size="small" leading="compact" className="text-ui-fg-subtle">
+          {[
+            count !== undefined
+              ? t("orders.list.orderCount", { count })
+              : null,
+            sinceText ? t("orders.customer.since", { since: sinceText }) : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </Text>
+      </div>
+    </div>
   )
 }
 

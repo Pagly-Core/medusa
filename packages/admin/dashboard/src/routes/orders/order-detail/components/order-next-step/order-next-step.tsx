@@ -7,13 +7,22 @@ import {
   toast,
   usePrompt,
 } from "@medusajs/ui"
-import { ComponentType, ReactNode, useCallback, useMemo, useState } from "react"
+import {
+  ComponentType,
+  ReactNode,
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import { ArrowLongRight } from "@medusajs/icons"
 
 import { ActionMenu } from "../../../../../components/common/action-menu"
+import { Thumbnail } from "../../../../../components/common/thumbnail"
 import { useMarkOrderFulfillmentAsDelivered } from "../../../../../hooks/api/orders"
 import { useMarkPaymentCollectionAsPaid } from "../../../../../hooks/api/payment-collections"
 import { useReturns } from "../../../../../hooks/api/returns"
@@ -170,15 +179,42 @@ const OwnStep = ({
   return null
 }
 
+/**
+ * Pagly: true inside the order's progress card, where a step is the tinted
+ * part under the stepper (title, the lines it's about, then its button)
+ * instead of a card of its own.
+ */
+export const StepEmbedded = createContext(false)
+
 const Step = ({
   title,
   detail,
   action,
+  body,
 }: {
   title: string
   detail?: ReactNode
   action: ReactNode
-}) => (
+  /** What the step is about (the lines to prepare), shown when embedded. */
+  body?: ReactNode
+}) =>
+  useContext(StepEmbedded) ? (
+    <div
+      className="flex flex-col gap-y-5 bg-[rgba(172,177,241,0.15)] p-5"
+      data-testid="order-next-step"
+    >
+      <div>
+        <Heading level="h2">{title}</Heading>
+        {detail && (
+          <Text size="small" className="text-ui-fg-subtle">
+            {detail}
+          </Text>
+        )}
+      </div>
+      {body}
+      <div className="flex gap-x-2">{action}</div>
+    </div>
+  ) : (
   <Container
     className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
     data-testid="order-next-step"
@@ -193,7 +229,7 @@ const Step = ({
     </div>
     <div className="flex gap-x-2 [&>*]:flex-1 sm:[&>*]:flex-none">{action}</div>
   </Container>
-)
+  )
 
 const PrepareStep = ({
   order,
@@ -222,6 +258,36 @@ const PrepareStep = ({
         method
           ? t("orders.nextStep.prepare.detail", { count, method })
           : undefined
+      }
+      body={
+        <ul className="flex flex-col gap-y-2.5">
+          {items.map((item) => (
+            <li
+              key={item.id}
+              className="bg-ui-bg-base flex items-center gap-x-3 rounded-[10px] border border-[rgba(172,177,241,0.5)] px-5 py-[15px]"
+            >
+              <Thumbnail size="large" src={item.thumbnail} />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <Text size="small" leading="compact" weight="plus" className="truncate">
+                  {item.product_title ?? item.title}
+                </Text>
+                <Text size="small" leading="compact" className="text-ui-fg-subtle truncate">
+                  {[
+                    item.variant_title && item.variant_title !== "Default variant"
+                      ? item.variant_title
+                      : null,
+                    item.variant_sku,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
+              </div>
+              <Text size="small" weight="plus" className="tabular-nums">
+                {`x${item.quantity - item.detail.fulfilled_quantity}`}
+              </Text>
+            </li>
+          ))}
+        </ul>
       }
       action={
         <Button size="small" asChild>

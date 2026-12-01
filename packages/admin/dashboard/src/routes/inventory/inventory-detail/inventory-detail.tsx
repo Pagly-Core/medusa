@@ -1,11 +1,15 @@
-import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
 import { useLoaderData, useParams } from "react-router-dom"
 
 import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
-import { LayoutComposer, detailPageDefaultEntries } from "../../../components/layout-composer"
+import { TwoColumnPage } from "../../../components/layout/pages"
+import { useExtension } from "../../../providers/extension-provider"
 import { useInventoryItem } from "../../../hooks/api/inventory"
 import { InventoryItemAttributeSection } from "./components/inventory-item-attributes/attributes-section"
 import { InventoryItemGeneralSection } from "./components/inventory-item-general-section"
+import {
+  InventoryItemHeader,
+  InventoryItemSiblings,
+} from "./components/inventory-item-header"
 import { InventoryItemLocationLevelsSection } from "./components/inventory-item-location-levels"
 import { InventoryItemReservationsSection } from "./components/inventory-item-reservations"
 import { InventoryItemVariantsSection } from "./components/inventory-item-variants/variants-section"
@@ -15,6 +19,7 @@ import { INVENTORY_DETAIL_FIELDS } from "./constants"
 
 export const InventoryDetail = () => {
   const { id } = useParams()
+  const { getWidgets } = useExtension()
 
   const initialData = useLoaderData() as Awaited<
     ReturnType<typeof inventoryItemLoader>
@@ -50,43 +55,39 @@ export const InventoryDetail = () => {
     throw error
   }
 
+  // Pagly: a fixed page (Companion App Figma): the header and the variant's
+  // siblings over both columns, then the units, locations and reservations,
+  // and on the side the variant and its attributes.
   return (
-    <LayoutComposer
-      widgetsZonePrefix="inventory_item.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.TWO_COLUMN}
-      data={inventory_item}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="InventoryItemGeneralSection">
-              <InventoryItemGeneralSection inventoryItem={inventory_item} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="InventoryItemLocationLevelsSection">
-              <InventoryItemLocationLevelsSection
-                inventoryItem={inventory_item}
-              />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="InventoryItemReservationsSection">
-              <InventoryItemReservationsSection inventoryItem={inventory_item} />
-            </LayoutComposer.Entry>
-            {detailPageDefaultEntries(inventory_item)}
-          </>
-        ),
-        side: (
-          <>
-            <LayoutComposer.Entry id="InventoryItemVariantsSection">
-              <InventoryItemVariantsSection
-                variants={(inventory_item as any).variants}
-              />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="InventoryItemAttributeSection">
-              <InventoryItemAttributeSection
-                inventoryItem={inventory_item as any}
-              />
-            </LayoutComposer.Entry>
-          </>
-        ),
-      }}
-    />
+    <div className="flex flex-col gap-y-5">
+      <InventoryItemHeader item={inventory_item} />
+      <InventoryItemSiblings item={inventory_item} />
+      <TwoColumnPage
+        widgets={{
+          before: getWidgets("inventory_item.details.before"),
+          after: getWidgets("inventory_item.details.after"),
+          sideBefore: getWidgets("inventory_item.details.side.before"),
+          sideAfter: getWidgets("inventory_item.details.side.after"),
+        }}
+        data={inventory_item}
+        showJSON
+        showMetadata
+        spacing="pagly"
+      >
+        <TwoColumnPage.Main>
+          <InventoryItemGeneralSection inventoryItem={inventory_item} />
+          <InventoryItemLocationLevelsSection inventoryItem={inventory_item} />
+          <InventoryItemReservationsSection inventoryItem={inventory_item} />
+        </TwoColumnPage.Main>
+        <TwoColumnPage.Sidebar>
+          <InventoryItemVariantsSection
+            variants={(inventory_item as any).variants}
+          />
+          <InventoryItemAttributeSection
+            inventoryItem={inventory_item as any}
+          />
+        </TwoColumnPage.Sidebar>
+      </TwoColumnPage>
+    </div>
   )
 }

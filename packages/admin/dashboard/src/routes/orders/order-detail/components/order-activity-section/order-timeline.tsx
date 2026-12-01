@@ -37,6 +37,7 @@ import ActivityItems from "./activity-items"
 import ChangeDetailsTooltip from "./change-details-tooltip"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
 import { ExtendedOrderFulfillment, ExtendedOrder } from "../../constants"
+import { orderWhen } from "../../../order-list/components/order-list-table/order-list-columns"
 
 type OrderTimelineProps = {
   order: ExtendedOrder
@@ -665,7 +666,8 @@ const OrderActivityItem = ({
   itemsToReturn,
   itemsMap,
 }: OrderActivityItemProps) => {
-  const { getFullDate, getRelativeDate } = useDate()
+  const { getFullDate } = useDate()
+  const { t, i18n } = useTranslation()
 
   return (
     <div className="grid grid-cols-[20px_1fr] items-start gap-2">
@@ -707,7 +709,7 @@ const OrderActivityItem = ({
                 leading="compact"
                 className="text-ui-fg-subtle text-right"
               >
-                {getRelativeDate(timestamp)}
+                {orderWhen(new Date(timestamp), t as any, i18n.language)}
               </Text>
             </Tooltip>
           )}

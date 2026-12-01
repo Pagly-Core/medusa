@@ -14,11 +14,11 @@ export const InventoryItemReservationsSection = ({
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
+      <div className="flex items-center justify-between p-5">
         <Heading level="h2">{t("reservations.domain")}</Heading>
         <Button size="small" variant="secondary" asChild>
           <Link to={`/reservations/create?item_id=${inventoryItem.id}`}>
-            {t("actions.create")}
+            {t("inventory.item.createReservation")}
           </Link>
         </Button>
       </div>
