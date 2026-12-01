@@ -499,6 +499,53 @@ describe("Precio y stock, the price field", () => {
   })
 })
 
+describe("Precio y stock, a price typed with the locale's marks", () => {
+  it("reads 1.600 in Spanish as one thousand six hundred, not 1.6", async () => {
+    updateVariant.mockClear()
+    renderIn(
+      <ProductVariantSection
+        product={makeProduct({ title: "Taza", options: [DEFAULT_OPTION] })}
+        facts={makeFacts({
+          variants: [
+            makeVariant(null, null, {
+              prices: [{ id: "price_1", amount: 1290, currency_code: "uyu", rules: {} }],
+              options: [{ option_id: "opt_default", value: "Default option value" }],
+            }),
+          ],
+        })}
+      />
+    )
+    const input = screen.getByRole("textbox") as HTMLInputElement
+    fireEvent.change(input, { target: { value: "1.600" } })
+    fireEvent.blur(input)
+    await vi.waitFor(() => expect(updateVariant).toHaveBeenCalled())
+    expect(updateVariant.mock.calls[0][0].prices).toEqual([
+      { id: "price_1", amount: 1600, currency_code: "uyu" },
+    ])
+  })
+
+  it("saves nothing for text that isn't an amount", async () => {
+    updateVariant.mockClear()
+    renderIn(
+      <ProductVariantSection
+        product={makeProduct({ title: "Taza", options: [DEFAULT_OPTION] })}
+        facts={makeFacts({
+          variants: [
+            makeVariant(null, null, {
+              options: [{ option_id: "opt_default", value: "Default option value" }],
+            }),
+          ],
+        })}
+      />
+    )
+    const input = screen.getByRole("textbox") as HTMLInputElement
+    fireEvent.change(input, { target: { value: "gratis" } })
+    fireEvent.blur(input)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(updateVariant).not.toHaveBeenCalled()
+  })
+})
+
 describe("a variant's menu", () => {
   it("names the product in the delete prompt of its one version", async () => {
     renderIn(

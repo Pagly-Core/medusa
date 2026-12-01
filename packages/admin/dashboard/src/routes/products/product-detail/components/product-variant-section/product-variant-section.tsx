@@ -35,6 +35,7 @@ import {
   useUpdateProductVariant,
 } from "../../../../../hooks/api/products"
 import { isColourOption, swatchHex } from "../../../../../lib/colour-swatches"
+import { parseLocaleAmount } from "../../../../../lib/number-helper"
 import { getVariantTitle } from "../../../../../lib/default-names"
 import {
   getLocaleAmount,
@@ -1052,7 +1053,7 @@ const PriceField = ({
   facts: ProductPageFacts
   variant: FactVariant
 }) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const current = variantPrice(variant, facts.currency)
   const [value, setValue] = useState<string | null>(null)
   const { mutateAsync, isPending } = useUpdateProductVariant(
@@ -1064,8 +1065,8 @@ const PriceField = ({
 
   const save = async () => {
     if (value === null) return
-    const amount = Number(value.replace(",", "."))
-    if (!facts.currency || !value.trim() || !Number.isFinite(amount) || amount < 0 || amount === current) {
+    const amount = parseLocaleAmount(value, i18n.language)
+    if (!facts.currency || amount === null || amount === current) {
       setValue(null)
       return
     }

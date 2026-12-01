@@ -53,3 +53,31 @@ export function multiplyDecimal(a: number, b: number): number {
 export function divideDecimal(a: number, b: number): number {
   return new Decimal(a).div(b).toNumber()
 }
+
+/**
+ * Pagly: an amount a merchant typed, read with their locale's marks
+ * ("1.400,50" in es-UY, "1,400.50" in en-US) and any currency symbol or
+ * space around it. Null for anything that isn't one non-negative amount.
+ */
+export const parseLocaleAmount = (
+  text: string,
+  locale: string
+): number | null => {
+  const parts = new Intl.NumberFormat(locale).formatToParts(11111.1)
+  const group = parts.find((p) => p.type === "group")?.value ?? ","
+  const decimal = parts.find((p) => p.type === "decimal")?.value ?? "."
+  const cleaned = text.replace(/[^\d.,-]/g, "")
+  if (!cleaned || cleaned.includes("-")) {
+    return null
+  }
+  const pieces = cleaned.split(decimal)
+  if (pieces.length > 2) {
+    return null
+  }
+  const whole = pieces[0].split(group).join("")
+  if (!/^\d+$/.test(whole) || (pieces[1] !== undefined && !/^\d+$/.test(pieces[1]))) {
+    return null
+  }
+  const amount = Number(pieces[1] === undefined ? whole : `${whole}.${pieces[1]}`)
+  return Number.isFinite(amount) ? amount : null
+}
