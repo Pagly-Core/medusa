@@ -29,6 +29,7 @@ export const filterCartItemsByShippingProfile = <
   )
 }
 
+// Pagly: which lines ship, and the profiles that pick a cart's options.
 export type ShippableItem = ItemWithShippingProfile & {
   requires_shipping?: boolean | null
 }

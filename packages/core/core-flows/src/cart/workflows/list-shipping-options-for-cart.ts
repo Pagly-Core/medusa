@@ -32,6 +32,7 @@ import { getShippableItemTotal } from "../utils/shippable-item-total"
 const cartFields = [
   ...cartFieldsForPricingContext,
   "items.*",
+  // Pagly: each line's product profile, for the shipping profile filter below.
   "items.variant.product.shipping_profile.id",
   "items.variant.manage_inventory",
   "items.variant.allow_backorder",
@@ -248,6 +249,7 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
         setPricingContextResult,
         setShippingOptionsContextResult,
       }) => {
+        // Pagly: a cart is offered only its items' shipping profiles' options.
         // Outbound options only: return options aren't chosen per profile.
         const shippingProfileIds = input.is_return
           ? []
@@ -271,7 +273,7 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
           filters: {
             fulfillment_set_id: fulfillmentSetIds,
 
-            // Only the options of the profiles the cart's items ship with.
+            // Pagly: only the options of the profiles its items ship with.
             ...(shippingProfileIds.length
               ? { shipping_profile_id: shippingProfileIds }
               : {}),
