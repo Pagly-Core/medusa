@@ -2,6 +2,9 @@ import { BigNumber, MedusaError } from "@medusajs/framework/utils"
 import { getCartShippingProfileIds } from "../filter-items-by-shipping-profile"
 import { getShippableItemTotal } from "../shippable-item-total"
 
+/** The profiles the store delivers: every profile these lines use. */
+const DELIVERING = ["sp_default", "sp_furniture"]
+
 /** A cart line as the shipping workflows read it. */
 const lineOf = (
   total: unknown,
@@ -24,7 +27,7 @@ describe("getShippableItemTotal", () => {
         lineOf(2000),
         lineOf(1500, true, "sp_furniture"),
         lineOf(3000, false, null),
-      ] as any)
+      ] as any, DELIVERING)
     ).toBe(3500)
   })
 
@@ -34,16 +37,16 @@ describe("getShippableItemTotal", () => {
         lineOf(3000, null),
         { ...lineOf(3000), requires_shipping: undefined },
         lineOf(100),
-      ] as any)
+      ] as any, DELIVERING)
     ).toBe(100)
   })
 
   it("is 0 for no lines, or none that ship", () => {
-    expect(getShippableItemTotal(undefined)).toBe(0)
-    expect(getShippableItemTotal(null)).toBe(0)
-    expect(getShippableItemTotal([])).toBe(0)
-    expect(getShippableItemTotal([null, undefined])).toBe(0)
-    expect(getShippableItemTotal([lineOf(6000, false, null)] as any)).toBe(0)
+    expect(getShippableItemTotal(undefined, DELIVERING)).toBe(0)
+    expect(getShippableItemTotal(null, DELIVERING)).toBe(0)
+    expect(getShippableItemTotal([], DELIVERING)).toBe(0)
+    expect(getShippableItemTotal([null, undefined], DELIVERING)).toBe(0)
+    expect(getShippableItemTotal([lineOf(6000, false, null)] as any, DELIVERING)).toBe(0)
   })
 
   it("returns a plain number from BigNumber, raw and string totals", () => {
@@ -51,7 +54,7 @@ describe("getShippableItemTotal", () => {
       lineOf(new BigNumber(1000)),
       lineOf({ value: "250.5", precision: 20 }),
       lineOf("49.5"),
-    ] as any)
+    ] as any, DELIVERING)
 
     // The pricing module only matches a number against gt/gte/lt/lte rules.
     expect(typeof total).toBe("number")
@@ -66,7 +69,7 @@ describe("getShippableItemTotal", () => {
       getShippableItemTotal([
         lineOf(undefined, true, "sp_default", "item_lamp"),
         lineOf(undefined, false, null),
-      ] as any)
+      ] as any, DELIVERING)
     } catch (e) {
       error = e
     }
@@ -74,20 +77,20 @@ describe("getShippableItemTotal", () => {
     expect(error?.message).toMatch(/item_lamp has no total/)
     expect(error?.type).toBe(MedusaError.Types.UNEXPECTED_STATE)
 
-    expect(() => getShippableItemTotal([lineOf(null)] as any)).toThrow(
+    expect(() => getShippableItemTotal([lineOf(null)] as any, DELIVERING)).toThrow(
       /has no total/
     )
   })
 
   it("doesn't need the total of a line that doesn't ship", () => {
     expect(
-      getShippableItemTotal([lineOf(undefined, false, null), lineOf(10)] as any)
+      getShippableItemTotal([lineOf(undefined, false, null), lineOf(10)] as any, DELIVERING)
     ).toBe(10)
   })
 
   it("adds fractional line totals without float drift", () => {
     // 0.1 + 0.2 is 0.30000000000000004 in plain floats.
-    expect(getShippableItemTotal([lineOf(0.1), lineOf(0.2)] as any)).toBe(0.3)
+    expect(getShippableItemTotal([lineOf(0.1), lineOf(0.2)] as any, DELIVERING)).toBe(0.3)
   })
 
   it("counts a line the way the shipping options are chosen: one that ships with no profile counts for neither", () => {
@@ -100,7 +103,32 @@ describe("getShippableItemTotal", () => {
     expect(getCartShippingProfileIds([unprofiled, lamp] as any)).toEqual([
       "sp_default",
     ])
-    expect(getShippableItemTotal([unprofiled, lamp] as any)).toBe(2000)
-    expect(getShippableItemTotal([unprofiled] as any)).toBe(0)
+    expect(getShippableItemTotal([unprofiled, lamp] as any, DELIVERING)).toBe(2000)
+    expect(getShippableItemTotal([unprofiled] as any, DELIVERING)).toBe(0)
+  })
+
+  describe("a line whose profile is offered only for pickup (Albura C-06)", () => {
+    // A workshop seat needs a pickup method, so core says it requires
+    // shipping, but it is never sent: it counts toward no threshold.
+    const workshop = lineOf(1900, true, "sp_workshops")
+    const blanket = lineOf(3490)
+
+    it("doesn't count toward free shipping", () => {
+      expect(getShippableItemTotal([workshop, blanket] as any, DELIVERING)).toBe(3490)
+    })
+
+    it("doesn't count when it's the only line", () => {
+      expect(getShippableItemTotal([workshop] as any, DELIVERING)).toBe(0)
+    })
+
+    it("doesn't need its total, as it counts for nothing", () => {
+      expect(
+        getShippableItemTotal([lineOf(undefined, true, "sp_workshops"), blanket] as any, DELIVERING)
+      ).toBe(3490)
+    })
+
+    it("counts nothing when the store delivers no profile", () => {
+      expect(getShippableItemTotal([workshop, blanket] as any, [])).toBe(0)
+    })
   })
 })

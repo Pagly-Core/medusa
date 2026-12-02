@@ -33,6 +33,11 @@ import {
   getCartShippingProfileIds,
 } from "../utils/filter-items-by-shipping-profile"
 import { getShippableItemTotal } from "../utils/shippable-item-total"
+import {
+  deliveryProfileFields,
+  deliveryProfilesCacheOptions,
+  getDeliveryShippingProfileIds,
+} from "../utils/delivery-profiles"
 
 const cartFields = [
   ...cartFieldsForPricingContext,
@@ -174,6 +179,21 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
       fields: ["sales_channel_id", "region_id", "currency_code"],
     })
 
+    // Pagly: the profiles the channel delivers, as free-over counts them
+    // (a workshop picked up at the shop counts for nothing). Its own cached
+    // read, busted by any change to what it walks.
+    const deliveryQuery = useQueryGraphStep({
+      entity: "sales_channels",
+      filters: { id: cart.sales_channel_id },
+      fields: deliveryProfileFields,
+      options: deliveryProfilesCacheOptions,
+    }).config({ name: "delivery-profiles-query" })
+
+    const deliveryProfileIds = transform(
+      { deliveryQuery },
+      ({ deliveryQuery }) => getDeliveryShippingProfileIds(deliveryQuery.data[0])
+    )
+
     const scFulfillmentSetQuery = useQueryGraphStep({
       entity: "sales_channels",
       filters: { id: cart.sales_channel_id },
@@ -245,6 +265,7 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
         input,
         fulfillmentSetIds,
         cart,
+        deliveryProfileIds,
         setPricingContextResult,
         setShippingOptionsContextResult,
       },
@@ -252,6 +273,7 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
         input,
         fulfillmentSetIds,
         cart,
+        deliveryProfileIds,
         setPricingContextResult,
         setShippingOptionsContextResult,
       }) => {
@@ -298,7 +320,7 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
               ...(setPricingContextResult ? setPricingContextResult : {}),
               // Pagly: an `item_total` price rule (free over an amount) counts only the lines that ship.
               // Set over the hook's, as adding a method (which has no such hook) prices with it.
-              item_total: getShippableItemTotal(cart.items),
+              item_total: getShippableItemTotal(cart.items, deliveryProfileIds),
               currency_code: cart.currency_code,
               region_id: cart.region_id,
               region: cart.region,

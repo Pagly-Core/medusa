@@ -34,6 +34,8 @@ medusaIntegrationTestRunner({
       let giftCard
       let flatOption
       let calculatedOption
+      let workshop
+      let pickupOption
       let storeHeaders
 
       beforeAll(async () => {
@@ -241,6 +243,77 @@ medusaIntegrationTestRunner({
           )
         ).data.shipping_option
 
+        // A workshop seat (2.500) of a profile the store offers only for
+        // pickup at the shop: it needs a pickup method, so it requires
+        // shipping, but it is never sent (Albura C-06, "los talleres no se
+        // envían").
+        const workshopsProfile = (
+          await api.post(
+            `/admin/shipping-profiles`,
+            { name: "Workshops", type: "workshops" },
+            adminHeaders
+          )
+        ).data.shipping_profile
+
+        workshop = (
+          await api.post(
+            "/admin/products",
+            {
+              title: "Workshop",
+              status: ProductStatus.PUBLISHED,
+              shipping_profile_id: workshopsProfile.id,
+              options: [{ title: "Seat", values: ["One"] }],
+              variants: [
+                {
+                  title: "One",
+                  manage_inventory: false,
+                  prices: [{ currency_code: "uyu", amount: 2500 }],
+                  options: { Seat: "One" },
+                },
+              ],
+            },
+            adminHeaders
+          )
+        ).data.product
+
+        const pickupSet = (
+          await api.post(
+            `/admin/stock-locations/${stockLocation.id}/fulfillment-sets?fields=*fulfillment_sets`,
+            { name: "Pickup", type: "pickup" },
+            adminHeaders
+          )
+        ).data.stock_location.fulfillment_sets.find(
+          (set) => set.type === "pickup"
+        )
+
+        const pickupZone = (
+          await api.post(
+            `/admin/fulfillment-sets/${pickupSet.id}/service-zones`,
+            {
+              name: "At the shop",
+              geo_zones: [{ type: "country", country_code: "uy" }],
+            },
+            adminHeaders
+          )
+        ).data.fulfillment_set.service_zones[0]
+
+        pickupOption = (
+          await api.post(
+            `/admin/shipping-options`,
+            {
+              name: "Pick up at the shop",
+              service_zone_id: pickupZone.id,
+              shipping_profile_id: workshopsProfile.id,
+              provider_id: "manual_test-provider",
+              price_type: "flat",
+              type: optionType,
+              prices: [{ region_id: region.id, amount: 0 }],
+              rules: [],
+            },
+            adminHeaders
+          )
+        ).data.shipping_option
+
         await dbUtils.snapshot()
       })
 
@@ -268,6 +341,11 @@ medusaIntegrationTestRunner({
       })
       const giftCardItem = (quantity = 1) => ({
         variant_id: giftCard.variants[0].id,
+        quantity,
+      })
+
+      const workshopItem = (quantity = 1) => ({
+        variant_id: workshop.variants[0].id,
         quantity,
       })
 
@@ -537,6 +615,54 @@ medusaIntegrationTestRunner({
 
         const over = await createCart([lampItem(2), giftCardItem()])
         expect(await calculate(over.id)).toEqual(0)
+      })
+
+      describe("a workshop the store offers only for pickup (Albura C-06)", () => {
+        it("doesn't count toward the threshold of the options list", async () => {
+          // 4.500 in the cart, 2.000 of it sent.
+          const cart = await createCart([lampItem(), workshopItem()])
+
+          expect(cart.item_total).toEqual(4500)
+          expect(lineOf(cart, workshop).requires_shipping).toBe(true)
+
+          expect(await optionAmount(cart.id, flatOption.id)).toEqual(FLAT_PRICE)
+          // The workshop's own way still shows.
+          expect(await optionAmount(cart.id, pickupOption.id)).toEqual(0)
+        })
+
+        it("charges the method what the list showed, and a carrier its own rate", async () => {
+          const cart = await createCart([lampItem(), workshopItem()])
+
+          expect(await addMethod(cart.id, flatOption.id)).toEqual([
+            expect.objectContaining({
+              shipping_option_id: flatOption.id,
+              amount: FLAT_PRICE,
+            }),
+          ])
+          expect(await calculate(cart.id)).toEqual(1.5)
+        })
+
+        it("doesn't turn shipping free when more workshop seats are added", async () => {
+          let cart = await createCart([lampItem(), workshopItem()])
+          await addMethod(cart.id, flatOption.id)
+
+          cart = await setQuantity(cart, workshop, 3)
+          expect(cart.shipping_methods).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                shipping_option_id: flatOption.id,
+                amount: FLAT_PRICE,
+              }),
+            ])
+          )
+        })
+
+        it("leaves shipping free when what is sent reaches the threshold", async () => {
+          const cart = await createCart([lampItem(2), workshopItem()])
+
+          expect(await optionAmount(cart.id, flatOption.id)).toEqual(0)
+          expect(await calculate(cart.id)).toEqual(0)
+        })
       })
     })
   },

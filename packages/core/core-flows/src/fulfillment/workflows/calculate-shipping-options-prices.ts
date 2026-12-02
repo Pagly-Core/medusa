@@ -4,6 +4,7 @@ import {
   createHook,
   createWorkflow,
   transform,
+  when,
   WorkflowData,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
@@ -12,6 +13,11 @@ import { useQueryGraphStep } from "../../common"
 import { cartFieldsForCalculateShippingOptionsPrices } from "../../cart/utils/fields"
 import { filterCartItemsByShippingProfile } from "../../cart/utils/filter-items-by-shipping-profile"
 import { getShippableItemTotal } from "../../cart/utils/shippable-item-total"
+import {
+  deliveryProfileFields,
+  deliveryProfilesCacheOptions,
+  getDeliveryShippingProfileIds,
+} from "../../cart/utils/delivery-profiles"
 import { calculatedShippingPricingContextResult } from "../../cart/utils/schemas"
 
 export const calculateShippingOptionsPricesWorkflowId =
@@ -124,8 +130,31 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
       entity: "cart",
       filters: { id: input.cart_id },
       // Pagly: `item_total` has the cart module compute each line's total, which the shippable items total sums.
-      fields: [...cartFieldsForCalculateShippingOptionsPrices, "item_total"],
+      // The sales channel: which profiles it delivers, for the same count.
+      fields: [
+        ...cartFieldsForCalculateShippingOptionsPrices,
+        "item_total",
+        "sales_channel_id",
+      ],
     }).config({ name: "cart-query" })
+
+    // Pagly: the profiles the cart's channel delivers, as free-over counts
+    // them (a workshop picked up at the shop counts for nothing). Only for a
+    // cart with a channel: a read without its id would read every channel.
+    const deliveryQuery = when(
+      "cart-has-sales-channel",
+      { cartQuery },
+      ({ cartQuery }) => !!cartQuery.data[0]?.sales_channel_id
+    ).then(() =>
+      useQueryGraphStep({
+        entity: "sales_channels",
+        filters: transform({ cartQuery }, ({ cartQuery }) => ({
+          id: cartQuery.data[0].sales_channel_id,
+        })),
+        fields: deliveryProfileFields,
+        options: deliveryProfilesCacheOptions,
+      }).config({ name: "delivery-profiles-query" })
+    )
 
     const fulfillmentSetId = transform(
       { shippingOptionsQuery },
@@ -170,6 +199,7 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
         input,
         locationFulfillmentSetQuery,
         locationQuery,
+        deliveryQuery,
         setCalculatedShippingPricingContextResult,
       },
       ({
@@ -178,10 +208,16 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
         input,
         locationFulfillmentSetQuery,
         locationQuery,
+        deliveryQuery,
         setCalculatedShippingPricingContextResult,
       }) => {
         const shippingOptions = shippingOptionsQuery.data
         const cart = cartQuery.data[0]
+        // Only the cart's own channel: one read without its id would be any.
+        const channel = (deliveryQuery?.data ?? []).find(
+          (row) => !!row?.id && row.id === cart?.sales_channel_id
+        )
+        const deliveryProfileIds = getDeliveryShippingProfileIds(channel)
 
         const locations = locationQuery.data
         const locationFulfillmentSetMap = new Map(
@@ -204,7 +240,7 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
             ...setCalculatedShippingPricingContextResult,
             ...cart,
             // Pagly: a carrier's free-over threshold counts only the lines that ship.
-            item_total: getShippableItemTotal(cart.items),
+            item_total: getShippableItemTotal(cart.items, deliveryProfileIds),
             items: filterCartItemsByShippingProfile(
               cart.items,
               shippingOption.shipping_profile_id

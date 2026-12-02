@@ -34,6 +34,45 @@ export const options = [
   },
 ]
 
+/**
+ * What the sales channel offers, per fulfillment set: the default and
+ * furniture profiles are delivered; workshops are only picked up at the shop
+ * (a pickup set), with a delivery option that is a return or hidden from the
+ * store, neither of which delivers.
+ */
+export const deliverySets = [
+  {
+    id: "fuset_1",
+    type: "shipping",
+    service_zones: [
+      {
+        shipping_options: [
+          { shipping_profile_id: "sp_default", rules: [] },
+          {
+            shipping_profile_id: "sp_furniture",
+            rules: [{ attribute: "is_return", operator: "eq", value: "false" }],
+          },
+          {
+            shipping_profile_id: "sp_workshops",
+            rules: [{ attribute: "is_return", operator: "eq", value: "true" }],
+          },
+          {
+            shipping_profile_id: "sp_workshops",
+            rules: [{ attribute: "enabled_in_store", operator: "eq", value: "false" }],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "fuset_pickup",
+    type: "pickup",
+    service_zones: [
+      { shipping_options: [{ shipping_profile_id: "sp_workshops", rules: [] }] },
+    ],
+  },
+]
+
 export const line = (
   id: string,
   total: unknown,
@@ -58,24 +97,33 @@ export const line = (
 
 export const lamp = line("lamp", 2000, true)
 export const giftCard = line("gift_card", 3000, false, null)
+/** A workshop seat: it needs a pickup method, so it requires shipping, but it's never sent. */
+export const workshop = line("workshop", 1900, true, "sp_workshops")
 
 const sumOf = (items: { total: unknown }[]) =>
   items.reduce((sum, item) => sum + Number(item.total), 0)
 
 export type Captured = {
+  /** The entities read, in order. */
+  entities: string[]
   cartFields: string[][]
   pricingContexts: Record<string, any>[]
   providerContexts: Record<string, any>[]
 }
 
-export const buildContainer = (items: any[]) => {
+export const buildContainer = (
+  items: any[],
+  { salesChannelId = "sc_1" as string | null } = {}
+) => {
   const captured: Captured = {
+    entities: [],
     cartFields: [],
     pricingContexts: [],
     providerContexts: [],
   }
 
   const graph = jest.fn(async ({ entity, filters, fields }) => {
+    captured.entities.push(entity)
     switch (entity) {
       case "cart":
         captured.cartFields.push(fields)
@@ -83,7 +131,7 @@ export const buildContainer = (items: any[]) => {
           data: [
             {
               id: "cart_1",
-              sales_channel_id: "sc_1",
+              sales_channel_id: salesChannelId,
               region_id: "reg_1",
               currency_code: "uyu",
               item_total: sumOf(items),
@@ -97,11 +145,12 @@ export const buildContainer = (items: any[]) => {
         return {
           data: [
             {
+              id: "sc_1",
               stock_locations: [
                 {
                   id: "sloc_1",
                   name: "Warehouse",
-                  fulfillment_sets: [{ id: "fuset_1" }],
+                  fulfillment_sets: deliverySets,
                 },
               ],
             },

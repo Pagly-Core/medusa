@@ -10,8 +10,12 @@ export type ItemWithShippingTotal = ShippableItem & {
 /**
  * Returns the items total of the lines that ship (`isShippableLine`: they
  * require shipping and have a shipping profile, the rule the cart's shipping
- * options are chosen by): the sum of their `total` (after discounts, taxes
- * included as the cart's `item_total` counts them), as a plain number.
+ * options are chosen by) and whose profile the store delivers
+ * (`deliveryProfileIds`, from `getDeliveryShippingProfileIds`): the sum of
+ * their `total` (after discounts, taxes included as the cart's `item_total`
+ * counts them), as a plain number. A line of a profile offered only for
+ * pickup (a workshop seat) isn't sent, so it counts for nothing (Albura
+ * checkout sweep C-06), though it still picks its pickup options.
  *
  * Shipping option prices are matched with it as `item_total`, so a
  * "free over an amount" rule (`item_total gte X`) and a carrier's free-over
@@ -28,12 +32,17 @@ export type ItemWithShippingTotal = ShippableItem & {
  * free shipping off without a word.
  */
 export const getShippableItemTotal = (
-  items: (ItemWithShippingTotal | null | undefined)[] | null | undefined
+  items: (ItemWithShippingTotal | null | undefined)[] | null | undefined,
+  deliveryProfileIds: readonly string[]
 ): number => {
+  const delivered = new Set(deliveryProfileIds)
   let total = MathBN.convert(0)
 
   for (const item of items ?? []) {
-    if (!isShippableLine(item)) {
+    if (
+      !isShippableLine(item) ||
+      !delivered.has(item!.variant!.product!.shipping_profile!.id!)
+    ) {
       continue
     }
 
