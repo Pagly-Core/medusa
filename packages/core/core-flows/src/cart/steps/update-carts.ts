@@ -1,12 +1,16 @@
 import {
+  CartAddressDTO,
+  CreateAddressDTO,
   ICartModuleService,
   UpdateAddressDTO,
   UpdateCartDTO,
   UpdateCartWorkflowInputDTO,
 } from "@medusajs/framework/types"
 import {
+  MedusaError,
   Modules,
   getSelectsAndRelationsFromObjectArray,
+  isDefined,
 } from "@medusajs/framework/utils"
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
 
@@ -14,6 +18,149 @@ import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
  * The details of the carts to update.
  */
 export type UpdateCartsStepInput = UpdateCartWorkflowInputDTO[]
+
+const ADDRESS_FIELDS = ["shipping_address", "billing_address"] as const
+type AddressField = (typeof ADDRESS_FIELDS)[number]
+
+/**
+ * The columns a new address row starts with as null. An address saved without
+ * an id replaces the cart's address, so the columns it leaves out are cleared,
+ * as they were when it was inserted as a new row.
+ */
+const ADDRESS_COLUMNS = [
+  "customer_id",
+  "company",
+  "first_name",
+  "last_name",
+  "address_1",
+  "address_2",
+  "city",
+  "country_code",
+  "province",
+  "postal_code",
+  "phone",
+  "metadata",
+] as const
+
+type AddressRef = { cart_id: string; field: AddressField }
+type DeletedAddress = AddressRef & { address: CartAddressDTO }
+
+const withoutTimestamps = (address: CartAddressDTO) => {
+  const { created_at, updated_at, deleted_at, ...rest } = address as any
+  return rest
+}
+
+const fieldLabel = (field: AddressField) => field.replace("_", " ")
+
+/**
+ * Turns the address fields of each cart update into writes on the cart's own
+ * rows. It reads every cart's current addresses itself and never trusts an id
+ * sent by the client: an id must be the cart's own address for that field.
+ * Every check runs before anything is written.
+ */
+const planAddressWrites = async (
+  cartModule: ICartModuleService,
+  data: UpdateCartsStepInput
+) => {
+  const addressesToUpdate: UpdateAddressDTO[] = []
+  const addressesBeforeUpdate: CartAddressDTO[] = []
+  const addressesCreated: AddressRef[] = []
+  const addressesToDelete: DeletedAddress[] = []
+
+  const touched = data.filter((cart) =>
+    ADDRESS_FIELDS.some((field) => cart[field] !== undefined)
+  )
+  if (!touched.length) {
+    return {
+      cartsToUpdate: data,
+      addressesToUpdate,
+      addressesBeforeUpdate,
+      addressesCreated,
+      addressesToDelete,
+    }
+  }
+
+  const current = await cartModule.listCarts(
+    { id: touched.map((cart) => cart.id) },
+    {
+      select: ["id", "shipping_address_id", "billing_address_id"],
+      relations: ["shipping_address", "billing_address"],
+    }
+  )
+  const currentById = new Map(current.map((cart) => [cart.id, cart]))
+
+  const cartsToUpdate = data.map((input) => {
+    if (!touched.includes(input)) {
+      return input
+    }
+
+    const cart = currentById.get(input.id)
+    const next: UpdateCartWorkflowInputDTO = { ...input }
+
+    for (const field of ADDRESS_FIELDS) {
+      const incoming = input[field]
+      if (incoming === undefined) {
+        continue
+      }
+
+      const own = cart?.[field] ?? null
+      const otherField: AddressField =
+        field === "shipping_address" ? "billing_address" : "shipping_address"
+      // A row both fields point at can't be rewritten for one of them only
+      const shared = !!own && cart?.[otherField]?.id === own.id
+
+      if (incoming === null) {
+        if (own && !shared) {
+          addressesToDelete.push({ cart_id: input.id, field, address: own })
+        }
+        continue
+      }
+
+      const incomingId = "id" in incoming ? incoming.id : undefined
+      if (isDefined(incomingId) && incomingId !== null) {
+        if (!own || incomingId !== own.id) {
+          throw new MedusaError(
+            MedusaError.Types.NOT_ALLOWED,
+            `Address ${incomingId} is not this cart's ${fieldLabel(field)}`
+          )
+        }
+        addressesBeforeUpdate.push(own)
+        addressesToUpdate.push({ ...incoming, id: own.id } as UpdateAddressDTO)
+        delete next[field]
+        continue
+      }
+
+      if (own && !shared) {
+        const cleared = Object.fromEntries(
+          ADDRESS_COLUMNS.map((column) => [column, null])
+        )
+        addressesBeforeUpdate.push(own)
+        addressesToUpdate.push({
+          ...cleared,
+          ...incoming,
+          id: own.id,
+        } as UpdateAddressDTO)
+        delete next[field]
+        continue
+      }
+
+      // No row of its own yet: the cart module inserts one. A copy, so one
+      // object sent for both fields never ends up as one row.
+      next[field] = { ...incoming }
+      addressesCreated.push({ cart_id: input.id, field })
+    }
+
+    return next
+  })
+
+  return {
+    cartsToUpdate,
+    addressesToUpdate,
+    addressesBeforeUpdate,
+    addressesCreated,
+    addressesToDelete,
+  }
+}
 
 export const updateCartsStepId = "update-carts"
 /**
@@ -34,6 +181,8 @@ export const updateCartsStep = createStep(
       return new StepResponse([], {
         cartsBeforeUpdate: [],
         addressesBeforeUpdate: [],
+        addressesCreated: [],
+        addressesDeleted: [],
       })
     }
 
@@ -54,33 +203,30 @@ export const updateCartsStep = createStep(
       { select: selects, relations }
     )
 
-    // Since service factory udpate method will correctly keep the reference to the addresses,
-    // but won't update its fields, we do this separately
-    const addressesInput = data
-      .flatMap((cart) => [cart.shipping_address, cart.billing_address])
-      .filter((address) => !!address)
-    let addressesToUpdateIds: string[] = []
-    const addressesToUpdate = addressesInput.filter(
-      (address): address is UpdateAddressDTO => {
-        if ("id" in address && !!address.id) {
-          addressesToUpdateIds.push(address.id as string)
-          return true
-        }
-        return false
-      }
-    )
-    const addressesBeforeUpdate = await cartModule.listAddresses({
-      id: addressesToUpdate.map((address) => address.id),
-    })
-    if (addressesToUpdate.length) {
-      await cartModule.updateAddresses(addressesToUpdate)
+    // Pagly: a cart keeps one row per address field. An address without an
+    // id updates the cart's current row in place instead of inserting a new
+    // one (the old row, with the shopper's personal data, was left behind),
+    // an id that isn't the cart's own for that field is refused, and an
+    // address set to null deletes its row.
+    const plan = await planAddressWrites(cartModule, data)
+
+    if (plan.addressesToUpdate.length) {
+      await cartModule.updateAddresses(plan.addressesToUpdate)
     }
 
-    const updatedCart = await cartModule.updateCarts(data)
+    const updatedCart = await cartModule.updateCarts(plan.cartsToUpdate)
+
+    if (plan.addressesToDelete.length) {
+      await cartModule.deleteAddresses(
+        plan.addressesToDelete.map(({ address }) => address.id)
+      )
+    }
 
     return new StepResponse(updatedCart, {
       cartsBeforeUpdate,
-      addressesBeforeUpdate,
+      addressesBeforeUpdate: plan.addressesBeforeUpdate,
+      addressesCreated: plan.addressesCreated,
+      addressesDeleted: plan.addressesToDelete,
     })
   },
   async (dataToCompensate, { container }) => {
@@ -88,18 +234,67 @@ export const updateCartsStep = createStep(
       return
     }
 
-    const { cartsBeforeUpdate, addressesBeforeUpdate } = dataToCompensate
+    const {
+      cartsBeforeUpdate,
+      addressesBeforeUpdate,
+      addressesCreated = [],
+      addressesDeleted = [],
+    } = dataToCompensate
 
     const cartModule = container.resolve<ICartModuleService>(Modules.CART)
 
     const addressesToUpdate: UpdateAddressDTO[] = []
     for (const address of addressesBeforeUpdate) {
+      // Pagly: null, not undefined, so metadata a replace wrote is cleared
       addressesToUpdate.push({
-        ...address,
-        metadata: address.metadata ?? undefined,
-      })
+        ...withoutTimestamps(address),
+        metadata: address.metadata ?? null,
+      } as UpdateAddressDTO)
     }
-    await cartModule.updateAddresses(addressesToUpdate)
+    if (addressesToUpdate.length) {
+      await cartModule.updateAddresses(addressesToUpdate)
+    }
+
+    // Pagly: undo the pointer changes too. A row this step inserted for an
+    // empty field is unlinked and deleted, and a row it deleted comes back
+    // under its own id.
+    if (addressesCreated.length) {
+      const carts = await cartModule.listCarts(
+        { id: addressesCreated.map(({ cart_id }) => cart_id) },
+        { select: ["id", "shipping_address_id", "billing_address_id"] }
+      )
+      const createdIds: string[] = []
+      const unlink: UpdateCartDTO[] = []
+      for (const { cart_id, field } of addressesCreated) {
+        const cart = carts.find((c) => c.id === cart_id) as
+          | Record<string, any>
+          | undefined
+        const createdId = cart?.[`${field}_id`]
+        if (createdId) {
+          createdIds.push(createdId)
+          unlink.push({ id: cart_id, [field]: null })
+        }
+      }
+      if (unlink.length) {
+        await cartModule.updateCarts(unlink)
+        await cartModule.deleteAddresses(createdIds)
+      }
+    }
+
+    if (addressesDeleted.length) {
+      await cartModule.createAddresses(
+        addressesDeleted.map(
+          ({ address }) =>
+            withoutTimestamps(address) as unknown as CreateAddressDTO
+        )
+      )
+      await cartModule.updateCarts(
+        addressesDeleted.map(({ cart_id, field, address }) => ({
+          id: cart_id,
+          [`${field}_id`]: address.id,
+        }))
+      )
+    }
 
     const dataToUpdate: UpdateCartDTO[] = []
 
