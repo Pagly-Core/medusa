@@ -107,9 +107,12 @@ const fakeCartModule = () => {
           }
           if (value === null) {
             cart[fk] = null
-          } else if (value.id) {
+          } else if (value.id && addresses.has(value.id)) {
             // The service keeps the reference but doesn't update the fields
             cart[fk] = value.id
+          } else if (value.id) {
+            // An id it doesn't hold is inserted under that id
+            cart[fk] = insert(value)
           } else {
             cart[fk] = insert(value)
           }

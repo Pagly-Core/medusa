@@ -1,6 +1,5 @@
 import {
   CartAddressDTO,
-  CreateAddressDTO,
   ICartModuleService,
   UpdateAddressDTO,
   UpdateCartDTO,
@@ -257,12 +256,13 @@ export const updateCartsStep = createStep(
 
     // Pagly: undo the pointer changes too, in the same cart update below. A
     // row this step inserted for an empty field is unlinked and deleted, and
-    // a row it deleted comes back under its own id.
-    const pointers = new Map<string, Record<string, { id: string } | null>>()
+    // a row it deleted comes back under its own id: the cart module inserts
+    // an address with an id it doesn't hold, and links it.
+    const pointers = new Map<string, Record<string, Record<string, any> | null>>()
     const pointTo = (
       cartId: string,
       field: AddressField,
-      value: { id: string } | null
+      value: Record<string, any> | null
     ) => pointers.set(cartId, { ...pointers.get(cartId), [field]: value })
 
     const createdIds: string[] = []
@@ -280,16 +280,8 @@ export const updateCartsStep = createStep(
       }
     }
 
-    if (addressesDeleted.length) {
-      await cartModule.createAddresses(
-        addressesDeleted.map(
-          ({ address }) =>
-            withoutTimestamps(address) as unknown as CreateAddressDTO
-        )
-      )
-      for (const { cart_id, field, address } of addressesDeleted) {
-        pointTo(cart_id, field, { id: address.id })
-      }
+    for (const { cart_id, field, address } of addressesDeleted) {
+      pointTo(cart_id, field, withoutTimestamps(address))
     }
 
     const dataToUpdate: UpdateCartDTO[] = []
