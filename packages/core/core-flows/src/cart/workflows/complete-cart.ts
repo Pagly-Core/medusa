@@ -576,8 +576,8 @@ export const completeCartWorkflow = createWorkflow(
           // from (a pickup's place, a delivery's warehouse), when it has the
           // stock there.
           const locationByVariant = getFulfillmentLocationIdsByVariant(
-            cart.items as any[],
-            shippingOptions as any[]
+            cart.items,
+            shippingOptions
           )
           const fulfillmentLocationIds: Record<string, string> = {}
 
