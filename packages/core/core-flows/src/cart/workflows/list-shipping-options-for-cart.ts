@@ -14,12 +14,14 @@ import { salesChannelStockLocationCacheTags } from "../../common/utils/fields"
 import { cartFieldsForPricingContext } from "../utils/fields"
 import {
   AdditionalData,
+  BigNumberInput,
   ListShippingOptionsForCartWorkflowInput,
 } from "@medusajs/framework/types"
 import {
   deduplicate,
   filterObjectByKeys,
   isDefined,
+  MathBN,
 } from "@medusajs/framework/utils"
 import {
   pricingContextResult,
@@ -40,6 +42,7 @@ const cartFields = [
   "items.variant.manage_inventory",
   "items.variant.allow_backorder",
   "items.variant.inventory_items.inventory_item_id",
+  "items.variant.inventory_items.required_quantity",
   "items.variant.inventory_items.inventory.requires_shipping",
   "items.variant.inventory_items.inventory.location_levels.*",
 ]
@@ -366,37 +369,55 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
                 shippingOption.shipping_profile_id
               )
 
-          const itemsAtLocationWithoutAvailableQuantity = itemsServed.filter(
-            (item) => {
-              if (
-                !item.variant?.manage_inventory ||
-                item.variant?.allow_backorder
-              ) {
-                return false
+          // Pagly: what the option's items need of each inventory item,
+          // `required_quantity` units per unit of the line, summed over the
+          // lines that draw on the same item (a cushion and a pack of it).
+          const neededByInventoryItem = new Map<string, BigNumberInput>()
+          const availableByInventoryItem = new Map<string, BigNumberInput>()
+
+          for (const item of itemsServed) {
+            if (
+              !item.variant?.manage_inventory ||
+              item.variant?.allow_backorder
+            ) {
+              continue
+            }
+
+            for (const inventoryItem of item.variant.inventory_items) {
+              if (!inventoryItem.inventory.requires_shipping) {
+                continue
               }
 
-              return item.variant.inventory_items.some((inventoryItem) => {
-                if (!inventoryItem.inventory.requires_shipping) {
-                  return false
-                }
+              const id = inventoryItem.inventory_item_id
+              const level = inventoryItem.inventory.location_levels.find(
+                (locationLevel) => locationLevel.location_id === locationId
+              )
 
-                const level = inventoryItem.inventory.location_levels.find(
-                  (locationLevel) => {
-                    return locationLevel.location_id === locationId
-                  }
+              neededByInventoryItem.set(
+                id,
+                MathBN.add(
+                  neededByInventoryItem.get(id) ?? 0,
+                  MathBN.mult(
+                    inventoryItem.required_quantity ?? 1,
+                    item.quantity
+                  )
                 )
-
-                return !level ? true : level.available_quantity < item.quantity
-              })
+              )
+              availableByInventoryItem.set(id, level?.available_quantity ?? 0)
             }
+          }
+
+          const insufficientInventory = Array.from(
+            neededByInventoryItem.entries()
+          ).some(([id, needed]) =>
+            MathBN.lt(availableByInventoryItem.get(id) ?? 0, needed)
           )
 
           return {
             ...shippingOption,
             amount: price?.calculated_amount,
             is_tax_inclusive: !!price?.is_calculated_price_tax_inclusive,
-            insufficient_inventory:
-              itemsAtLocationWithoutAvailableQuantity.length > 0,
+            insufficient_inventory: insufficientInventory,
           }
         })
     )
