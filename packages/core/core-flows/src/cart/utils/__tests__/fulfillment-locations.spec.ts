@@ -171,4 +171,92 @@ describe("prepareConfirmInventoryInput: the item's fulfillment location", () => 
     expect(firstLocationOf(items, "ordli_workshop")).toBe(SHOWROOM)
     expect(firstLocationOf(items, "ordli_cushion")).toBe(SHOWROOM)
   })
+
+  const level = (locationId: string, stocked: number) => ({
+    location_levels: {
+      stocked_quantity: stocked,
+      reserved_quantity: 0,
+      location_id: locationId,
+      stock_locations: [{ id: locationId, sales_channels: [{ id: "sc_1" }] }],
+    },
+  })
+
+  const kit = (depositoStockOfPartB: number) => ({
+    sales_channel_id: "sc_1",
+    variants: [
+      {
+        id: "pv_kit",
+        manage_inventory: true,
+        allow_backorder: false,
+        inventory_items: [
+          {
+            inventory_item_id: "ii_part_a",
+            variant_id: "pv_kit",
+            required_quantity: 1,
+            inventory: [level(SHOWROOM, 10), level(DEPOSITO, 10)],
+          },
+          {
+            inventory_item_id: "ii_part_b",
+            variant_id: "pv_kit",
+            required_quantity: 1,
+            inventory: [
+              level(SHOWROOM, 10),
+              level(DEPOSITO, depositoStockOfPartB),
+            ],
+          },
+        ],
+      },
+    ],
+    items: [{ id: "ordli_kit", variant_id: "pv_kit", quantity: 1 }],
+  })
+
+  const firstLocationOfPart = (items: any[], inventoryItemId: string) =>
+    items.find((item) => item.inventory_item_id === inventoryItemId)!
+      .location_ids[0]
+
+  it("keeps a kit's parts together: its fulfillment location goes first only when it holds every part", () => {
+    const whole = prepareConfirmInventoryInput({
+      input: kit(10) as any,
+      fulfillment_location_ids: { ordli_kit: DEPOSITO },
+    }).items
+    const partBMissing = prepareConfirmInventoryInput({
+      input: kit(0) as any,
+      fulfillment_location_ids: { ordli_kit: DEPOSITO },
+    }).items
+
+    expect(firstLocationOfPart(whole, "ii_part_a")).toBe(DEPOSITO)
+    expect(firstLocationOfPart(whole, "ii_part_b")).toBe(DEPOSITO)
+    // Not split between the Depósito (part A) and the Showroom (part B).
+    expect(firstLocationOfPart(partBMissing, "ii_part_a")).toBe(SHOWROOM)
+    expect(firstLocationOfPart(partBMissing, "ii_part_b")).toBe(SHOWROOM)
+  })
+
+  it("leaves the order as it was when no location has enough stock (the line is backordered)", () => {
+    const backordered = {
+      sales_channel_id: "sc_1",
+      variants: [
+        {
+          id: "pv_cushion",
+          manage_inventory: true,
+          allow_backorder: true,
+          inventory_items: [
+            {
+              inventory_item_id: "ii_cushion",
+              variant_id: "pv_cushion",
+              required_quantity: 1,
+              inventory: [level(SHOWROOM, 2), level(DEPOSITO, 0)],
+            },
+          ],
+        },
+      ],
+      items: [{ id: "ordli_cushion", variant_id: "pv_cushion", quantity: 3 }],
+    }
+
+    const { items } = prepareConfirmInventoryInput({
+      input: backordered as any,
+      fulfillment_location_ids: { ordli_cushion: DEPOSITO },
+    })
+
+    expect(items[0].location_ids).toEqual([SHOWROOM, DEPOSITO])
+  })
 })
