@@ -44,9 +44,13 @@ const ADDRESS_COLUMNS = [
 type AddressRef = { cart_id: string; field: AddressField }
 type DeletedAddress = AddressRef & { address: CartAddressDTO }
 
-const withoutTimestamps = (address: CartAddressDTO) => {
-  const { created_at, updated_at, deleted_at, ...rest } = address as any
-  return rest
+type AddressRow = Omit<CartAddressDTO, "created_at" | "updated_at">
+
+const withoutTimestamps = (
+  address: CartAddressDTO & { deleted_at?: Date | string | null }
+): AddressRow => {
+  const { created_at, updated_at, deleted_at, ...row } = address
+  return row
 }
 
 const fieldLabel = (field: AddressField) => field.replace("_", " ")
@@ -260,12 +264,12 @@ export const updateCartsStep = createStep(
     // an address with an id it doesn't hold, and links it.
     const pointers = new Map<
       string,
-      Record<string, Record<string, any> | null>
+      Partial<Record<AddressField, UpdateAddressDTO | null>>
     >()
     const pointTo = (
       cartId: string,
       field: AddressField,
-      value: Record<string, any> | null
+      value: UpdateAddressDTO | null
     ) => pointers.set(cartId, { ...pointers.get(cartId), [field]: value })
 
     const createdIds: string[] = []
@@ -284,7 +288,7 @@ export const updateCartsStep = createStep(
     }
 
     for (const { cart_id, field, address } of addressesDeleted) {
-      pointTo(cart_id, field, withoutTimestamps(address))
+      pointTo(cart_id, field, withoutTimestamps(address) as UpdateAddressDTO)
     }
 
     const dataToUpdate: UpdateCartDTO[] = []
