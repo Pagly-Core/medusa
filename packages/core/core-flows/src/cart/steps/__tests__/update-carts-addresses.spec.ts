@@ -517,5 +517,66 @@ describe("updateCartsStep addresses", () => {
         expect.objectContaining(before)
       )
     })
+
+    const seedShared = () => {
+      const cart = fakeCartModule()
+      cart.seedCart("cart_1", shopper)
+      const shared = cart.carts.get("cart_1")!.shipping_address_id!
+      cart.carts.get("cart_1")!.billing_address_id = shared
+      return { cart, shared }
+    }
+
+    it("points a field back at the row it shared when it got a new one", async () => {
+      const { cart, shared } = seedShared()
+      const container = buildContainer(cart.service)
+
+      await runAndFail(container, [
+        { id: "cart_1", shipping_address: { ...shopper, city: "Salto" } },
+      ])
+
+      expect(cart.carts.get("cart_1")).toEqual(
+        expect.objectContaining({
+          shipping_address_id: shared,
+          billing_address_id: shared,
+        })
+      )
+      expect(cart.addresses.size).toBe(1)
+    })
+
+    it("points a field back at the row it shared when it was cleared", async () => {
+      const { cart, shared } = seedShared()
+      const container = buildContainer(cart.service)
+
+      await runAndFail(container, [{ id: "cart_1", shipping_address: null }])
+
+      expect(cart.carts.get("cart_1")).toEqual(
+        expect.objectContaining({
+          shipping_address_id: shared,
+          billing_address_id: shared,
+        })
+      )
+      expect(cart.addresses.size).toBe(1)
+    })
+  })
+
+  describe("a write inside the step failing", () => {
+    it("restores a row it already updated in place before rethrowing", async () => {
+      const cart = fakeCartModule()
+      const seeded = cart.seedCart("cart_1", shopper)
+      const before = { ...cart.addresses.get(seeded.shipping_address!.id)! }
+      cart.service.updateCarts.mockImplementationOnce(async () => {
+        throw new Error("cart update failed")
+      })
+      const container = buildContainer(cart.service)
+
+      const errors = await runRefused(container, [
+        { id: "cart_1", shipping_address: { country_code: "uy" } },
+      ])
+
+      expect(errors).toEqual(["cart update failed"])
+      expect(cart.addresses.get(before.id)).toEqual(
+        expect.objectContaining(before)
+      )
+    })
   })
 })
