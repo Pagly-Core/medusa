@@ -270,6 +270,32 @@ medusaIntegrationTestRunner({
         expect(after.billing_address).toBeNull()
         expect(await allAddresses()).toEqual(before)
       })
+
+      it("brings back a deleted address under its id when a later step fails", async () => {
+        const cart = await createCart({ shipping_address: shopper })
+        const before = await allAddresses()
+
+        // The multi-country region clears (deletes) the shipping address
+        const response = await updateCart(cart.id, {
+          region_id: southRegion.id,
+          promo_codes: ["DOES_NOT_EXIST"],
+        }).catch((e) => e.response)
+
+        expect(response.status).toEqual(400)
+
+        const after = (
+          await api.get(`/store/carts/${cart.id}`, storeHeaders)
+        ).data.cart
+        expect(after.region_id).toEqual(uyRegion.id)
+        expect(after.shipping_address).toEqual(
+          expect.objectContaining({
+            id: cart.shipping_address.id,
+            first_name: "Ana",
+            address_1: "Bulevar Artigas 1234",
+          })
+        )
+        expect(await allAddresses()).toEqual(before)
+      })
     })
   },
 })
