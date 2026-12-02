@@ -9,7 +9,6 @@ import {
   MedusaError,
   Modules,
   getSelectsAndRelationsFromObjectArray,
-  isDefined,
 } from "@medusajs/framework/utils"
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
 
@@ -45,6 +44,8 @@ type AddressRef = { cart_id: string; field: AddressField }
 /** A field moved off a row it shared with the cart's other field. */
 type UnsharedAddress = AddressRef & { shared_id: string }
 type DeletedAddress = AddressRef & { address: CartAddressDTO }
+/** A row the cart module inserted, with the row it left if it was shared. */
+type CreatedAddress = AddressRef & { shared_id?: string; created_id?: string }
 
 type AddressRow = Omit<CartAddressDTO, "created_at" | "updated_at">
 
@@ -78,6 +79,22 @@ const restoreAddressRows = async (
 }
 
 /**
+ * Cart updates that link deleted rows again under their own ids, one per
+ * cart. Given a row it doesn't hold, the cart module inserts it and links it.
+ */
+const relinkDeletedRows = (deleted: DeletedAddress[]): UpdateCartDTO[] => {
+  const byCart = new Map<string, UpdateCartDTO>()
+  for (const { cart_id, field, address } of deleted) {
+    byCart.set(cart_id, {
+      ...byCart.get(cart_id),
+      id: cart_id,
+      [field]: withoutTimestamps(address) as UpdateAddressDTO,
+    })
+  }
+  return [...byCart.values()]
+}
+
+/**
  * Turns the address fields of each cart update into writes on the cart's own
  * rows. It reads every cart's current addresses itself and never trusts an id
  * sent by the client: an id must be the cart's own address for that field.
@@ -89,7 +106,7 @@ const planAddressWrites = async (
 ) => {
   const addressesToUpdate: UpdateAddressDTO[] = []
   const addressesBeforeUpdate: CartAddressDTO[] = []
-  const addressesCreated: (AddressRef & { shared_id?: string })[] = []
+  const addressesCreated: CreatedAddress[] = []
   const addressesToDelete: DeletedAddress[] = []
   const addressesUnlinked: UnsharedAddress[] = []
 
@@ -149,8 +166,9 @@ const planAddressWrites = async (
         continue
       }
 
+      // An empty id counts as no id, as upstream
       const incomingId = "id" in incoming ? incoming.id : undefined
-      if (isDefined(incomingId) && incomingId !== null) {
+      if (incomingId) {
         if (!own || incomingId !== own.id) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
@@ -253,20 +271,39 @@ export const updateCartsStep = createStep(
       await cartModule.updateAddresses(plan.addressesToUpdate)
     }
 
+    // The rows to delete go first (the cart's pointer is ON DELETE SET NULL),
+    // so the cart update is the last write and nothing after it can fail.
+    let deleted = false
     let updatedCart: Awaited<ReturnType<ICartModuleService["updateCarts"]>>
     try {
-      updatedCart = await cartModule.updateCarts(plan.cartsToUpdate)
-
       if (plan.addressesToDelete.length) {
         await cartModule.deleteAddresses(
           plan.addressesToDelete.map(({ address }) => address.id)
         )
+        deleted = true
       }
+
+      updatedCart = await cartModule.updateCarts(plan.cartsToUpdate)
     } catch (error) {
-      // A failed step gets no compensation, and the rows above are already
-      // rewritten: put them back before failing.
-      await restoreAddressRows(cartModule, plan.addressesBeforeUpdate)
+      // A failed step gets no compensation: put back what was already
+      // written, and fail with the original error even if that fails too.
+      try {
+        await restoreAddressRows(cartModule, plan.addressesBeforeUpdate)
+        if (deleted) {
+          await cartModule.updateCarts(
+            relinkDeletedRows(plan.addressesToDelete)
+          )
+        }
+      } catch {}
       throw error
+    }
+
+    // The rows the cart module inserted, by the ids it returned
+    const updatedById = new Map(
+      updatedCart.map((cart) => [cart.id, cart] as const)
+    )
+    for (const created of plan.addressesCreated) {
+      created.created_id = updatedById.get(created.cart_id)?.[created.field]?.id
     }
 
     return new StepResponse(updatedCart, {
@@ -310,17 +347,10 @@ export const updateCartsStep = createStep(
     ) => pointers.set(cartId, { ...pointers.get(cartId), [field]: value })
 
     const createdIds: string[] = []
-    if (addressesCreated.length) {
-      const carts = (await cartModule.listCarts(
-        { id: addressesCreated.map(({ cart_id }) => cart_id) },
-        { select: ["id", "shipping_address_id", "billing_address_id"] }
-      )) as unknown as Record<string, string | null>[]
-      for (const { cart_id, field, shared_id } of addressesCreated) {
-        const createdId = carts.find((c) => c.id === cart_id)?.[`${field}_id`]
-        if (createdId) {
-          createdIds.push(createdId)
-          pointTo(cart_id, field, shared_id ? { id: shared_id } : null)
-        }
+    for (const { cart_id, field, shared_id, created_id } of addressesCreated) {
+      if (created_id) {
+        createdIds.push(created_id)
+        pointTo(cart_id, field, shared_id ? { id: shared_id } : null)
       }
     }
 
@@ -328,8 +358,13 @@ export const updateCartsStep = createStep(
       pointTo(cart_id, field, { id: shared_id })
     }
 
-    for (const { cart_id, field, address } of addressesDeleted) {
-      pointTo(cart_id, field, withoutTimestamps(address) as UpdateAddressDTO)
+    for (const update of relinkDeletedRows(addressesDeleted)) {
+      for (const field of ADDRESS_FIELDS) {
+        const row = update[field]
+        if (row) {
+          pointTo(update.id, field, row as UpdateAddressDTO)
+        }
+      }
     }
 
     const dataToUpdate: UpdateCartDTO[] = []

@@ -93,6 +93,14 @@ const fakeCartModule = () => {
     deleteAddresses: jest.fn(async (ids: string[] | string) => {
       for (const id of [ids].flat()) {
         addresses.delete(id)
+        // The cart's pointers are ON DELETE SET NULL
+        for (const cart of carts.values()) {
+          for (const fk of ["shipping_address_id", "billing_address_id"]) {
+            if (cart[fk] === id) {
+              cart[fk] = null
+            }
+          }
+        }
       }
     }),
     updateCarts: jest.fn(async (data: Record<string, any>[]) =>
@@ -601,7 +609,27 @@ describe("updateCartsStep addresses", () => {
       expect(errors).toEqual(["cart update failed"])
     })
 
-    it("rolls the cart and its pointers back when the delete fails after the cart update", async () => {
+    it("links a deleted row again when the cart update fails after the delete", async () => {
+      const cart = fakeCartModule()
+      const seeded = cart.seedCart("cart_1", shopper)
+      const before = { ...cart.addresses.get(seeded.shipping_address!.id)! }
+      cart.service.updateCarts.mockImplementationOnce(async () => {
+        throw new Error("cart update failed")
+      })
+      const container = buildContainer(cart.service)
+
+      const errors = await runRefused(container, [
+        { id: "cart_1", shipping_address: null },
+      ])
+
+      expect(errors).toEqual(["cart update failed"])
+      expect(cart.carts.get("cart_1")!.shipping_address_id).toBe(before.id)
+      expect(cart.addresses.get(before.id)).toEqual(
+        expect.objectContaining(before)
+      )
+    })
+
+    it("leaves the cart and its pointers as they were when the delete fails", async () => {
       const cart = fakeCartModule()
       const seeded = cart.seedCart("cart_1", { ...shopper, company: "Taller" })
       const before = { ...cart.addresses.get(seeded.shipping_address!.id)! }
@@ -620,6 +648,7 @@ describe("updateCartsStep addresses", () => {
       ])
 
       expect(errors).toEqual(["delete failed"])
+      expect(cart.service.updateCarts).not.toHaveBeenCalled()
       expect(cart.carts.get("cart_1")).toEqual(
         expect.objectContaining({
           region_id: "reg_1",
