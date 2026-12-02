@@ -65,7 +65,8 @@ medusaIntegrationTestRunner({
           await api.post(
             `/admin/fulfillment-sets/${fulfillmentSets[0].id}/service-zones`,
             {
-              name: "Uruguay",
+              // Service zone names are unique across the store.
+              name: `${name} Uruguay`,
               geo_zones: [{ type: "country", country_code: "uy" }],
             },
             adminHeaders
@@ -328,8 +329,11 @@ medusaIntegrationTestRunner({
         })
       })
 
-      it("still flags an option whose location is out of its own items (the workshop's seats are sold out)", async () => {
-        await stock(workshop, [[showroom, 0]])
+      it("still flags an option whose location doesn't hold its own items (the workshop's seats are at the Depósito)", async () => {
+        await stock(workshop, [
+          [showroom, 0],
+          [deposito, 8],
+        ])
         await stock(cushion, [[deposito, 5]])
 
         const cart = await createMixedCart()
