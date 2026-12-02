@@ -279,6 +279,32 @@ const formatInventoryInput = ({
       )
     }
 
+    // Pagly: the reservation goes to the first location, so the line's own
+    // fulfillment location goes first when it has enough of every inventory
+    // item the variant needs: a kit's parts are never split between places.
+    // Otherwise (and for backordered lines) the order stays upstream's.
+    const fulfillmentLocationId = item.id
+      ? fulfillment_location_ids?.[item.id]
+      : undefined
+    const reserveAtFulfillmentLocation =
+      !!fulfillmentLocationId &&
+      location_ids.includes(fulfillmentLocationId) &&
+      variantInventoryItems.every((variantInventoryItem) =>
+        MathBN.gte(
+          stockAvailability
+            .get(fulfillmentLocationId)
+            ?.get(variantInventoryItem.inventory_item_id) ?? 0,
+          MathBN.mult(variantInventoryItem.required_quantity, item.quantity)
+        )
+      )
+    const fulfillmentLocationFirst = (locationIds: string[]) =>
+      reserveAtFulfillmentLocation
+        ? [
+            fulfillmentLocationId!,
+            ...locationIds.filter((id) => id !== fulfillmentLocationId),
+          ]
+        : locationIds
+
     variantInventoryItems.forEach((variantInventoryItem) => {
       const locationsWithAvailability = location_ids.filter((locId) =>
         MathBN.gte(
@@ -295,19 +321,6 @@ const formatInventoryInput = ({
           ?.has(variantInventoryItem.inventory_item_id)
       )
 
-      // Pagly: the reservation goes to the first location, so the item's own
-      // fulfillment location goes first when it is one of the candidates.
-      const fulfillmentLocationId = item.id
-        ? fulfillment_location_ids?.[item.id]
-        : undefined
-      const fulfillmentLocationFirst = (locationIds: string[]) =>
-        fulfillmentLocationId && locationIds.includes(fulfillmentLocationId)
-          ? [
-              fulfillmentLocationId,
-              ...locationIds.filter((id) => id !== fulfillmentLocationId),
-            ]
-          : locationIds
-
       itemsToConfirm.push({
         id: item.id,
         inventory_item_id: variantInventoryItem.inventory_item_id,
@@ -317,7 +330,7 @@ const formatInventoryInput = ({
         location_ids: locationsWithAvailability.length
           ? fulfillmentLocationFirst(locationsWithAvailability)
           : locationsWithLevel.length
-          ? fulfillmentLocationFirst(locationsWithLevel)
+          ? locationsWithLevel
           : location_ids,
       })
     })
