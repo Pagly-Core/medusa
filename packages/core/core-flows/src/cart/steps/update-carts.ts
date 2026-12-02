@@ -255,29 +255,25 @@ export const updateCartsStep = createStep(
       await cartModule.updateAddresses(addressesToUpdate)
     }
 
-    // Pagly: undo the pointer changes too. A row this step inserted for an
-    // empty field is unlinked and deleted, and a row it deleted comes back
-    // under its own id.
+    // Pagly: undo the pointer changes too, in the same cart update below. A
+    // row this step inserted for an empty field is unlinked and deleted, and
+    // a row it deleted comes back under its own id.
+    const pointers = new Map<string, Record<string, string | null>>()
+    const pointTo = (cartId: string, key: string, value: string | null) =>
+      pointers.set(cartId, { ...pointers.get(cartId), [key]: value })
+
+    const createdIds: string[] = []
     if (addressesCreated.length) {
-      const carts = await cartModule.listCarts(
+      const carts = (await cartModule.listCarts(
         { id: addressesCreated.map(({ cart_id }) => cart_id) },
         { select: ["id", "shipping_address_id", "billing_address_id"] }
-      )
-      const createdIds: string[] = []
-      const unlink: UpdateCartDTO[] = []
+      )) as unknown as Record<string, string | null>[]
       for (const { cart_id, field } of addressesCreated) {
-        const cart = carts.find((c) => c.id === cart_id) as
-          | Record<string, any>
-          | undefined
-        const createdId = cart?.[`${field}_id`]
+        const createdId = carts.find((c) => c.id === cart_id)?.[`${field}_id`]
         if (createdId) {
           createdIds.push(createdId)
-          unlink.push({ id: cart_id, [field]: null })
+          pointTo(cart_id, `${field}_id`, null)
         }
-      }
-      if (unlink.length) {
-        await cartModule.updateCarts(unlink)
-        await cartModule.deleteAddresses(createdIds)
       }
     }
 
@@ -288,12 +284,9 @@ export const updateCartsStep = createStep(
             withoutTimestamps(address) as unknown as CreateAddressDTO
         )
       )
-      await cartModule.updateCarts(
-        addressesDeleted.map(({ cart_id, field, address }) => ({
-          id: cart_id,
-          [`${field}_id`]: address.id,
-        }))
-      )
+      for (const { cart_id, field, address } of addressesDeleted) {
+        pointTo(cart_id, `${field}_id`, address.id)
+      }
     }
 
     const dataToUpdate: UpdateCartDTO[] = []
@@ -308,9 +301,16 @@ export const updateCartsStep = createStep(
         currency_code: cart.currency_code,
         metadata: cart.metadata,
         completed_at: cart.completed_at,
+        ...pointers.get(cart.id),
       })
     }
 
-    return await cartModule.updateCarts(dataToUpdate)
+    const restored = await cartModule.updateCarts(dataToUpdate)
+
+    if (createdIds.length) {
+      await cartModule.deleteAddresses(createdIds)
+    }
+
+    return restored
   }
 )

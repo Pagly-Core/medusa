@@ -467,6 +467,39 @@ describe("updateCartsStep addresses", () => {
       expect(cart.orphans()).toEqual([])
     })
 
+    it("undoes both fields of one cart in a single cart update", async () => {
+      const cart = fakeCartModule()
+      cart.seedCart("cart_1", null, null)
+      const kept = cart.seedCart("cart_2", shopper, shopper)
+      const container = buildContainer(cart.service)
+
+      await runAndFail(container, [
+        { id: "cart_1", shipping_address: shopper, billing_address: shopper },
+        { id: "cart_2", shipping_address: null, billing_address: null },
+      ])
+
+      expect(cart.carts.get("cart_1")).toEqual(
+        expect.objectContaining({
+          shipping_address_id: null,
+          billing_address_id: null,
+        })
+      )
+      expect(cart.carts.get("cart_2")).toEqual(
+        expect.objectContaining({
+          shipping_address_id: kept.shipping_address!.id,
+          billing_address_id: kept.billing_address!.id,
+        })
+      )
+      expect(cart.addresses.size).toBe(2)
+      expect(cart.orphans()).toEqual([])
+      const compensationUpdates = cart.service.updateCarts.mock.calls.slice(1)
+      expect(compensationUpdates).toHaveLength(1)
+      expect(compensationUpdates[0][0].map((d) => d.id)).toEqual([
+        "cart_1",
+        "cart_2",
+      ])
+    })
+
     it("brings back a row it deleted, under the same id", async () => {
       const cart = fakeCartModule()
       const seeded = cart.seedCart("cart_1", shopper)
