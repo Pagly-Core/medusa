@@ -18,10 +18,36 @@ export const deliveryProfileFields = [
   "stock_locations.fulfillment_sets.service_zones.shipping_options.shipping_profile_id",
   "stock_locations.fulfillment_sets.service_zones.shipping_options.data",
   "stock_locations.fulfillment_sets.service_zones.shipping_options.rules.attribute",
+  "stock_locations.fulfillment_sets.service_zones.shipping_options.rules.operator",
   "stock_locations.fulfillment_sets.service_zones.shipping_options.rules.value",
 ]
 
-type OptionRule = { attribute?: string | null; value?: unknown } | null
+/**
+ * The cache of the `sales_channels` read with `deliveryProfileFields`: the
+ * entities it walks are selected without their ids, or through link rows, so
+ * computation can't see them. A change to any of them busts it.
+ */
+export const deliveryProfilesCacheOptions = {
+  cache: {
+    enable: true,
+    tags: [
+      "SalesChannel:list:*",
+      "LinkSalesChannelStockLocation:list:*",
+      "LinkLocationFulfillmentSet:list:*",
+      "FulfillmentSet:list:*",
+      "ServiceZone:list:*",
+      "ShippingOption:list:*",
+      "ShippingOptionRule:list:*",
+    ],
+    computeAutomaticTags: true,
+  },
+}
+
+type OptionRule = {
+  attribute?: string | null
+  operator?: string | null
+  value?: unknown
+} | null
 
 export type DeliveryOptionsOfChannel = {
   stock_locations?:
@@ -46,10 +72,42 @@ export type DeliveryOptionsOfChannel = {
     | null
 }
 
-const ruleIs = (rules: OptionRule[] | null | undefined, attribute: string, value: string) =>
-  (rules ?? []).some(
-    (rule) => rule?.attribute === attribute && String(rule.value) === value
-  )
+/** What the store's own listing knows of a shopper: an outbound option, shown in the store. */
+const STORE_CONTEXT: Readonly<Record<string, string>> = {
+  is_return: "false",
+  enabled_in_store: "true",
+}
+
+const listOf = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : [value]
+
+/**
+ * Whether the option is shown to a shopper: each of its rules on what the
+ * store's listing knows (`is_return`, `enabled_in_store`) holds by its
+ * operator, as the fulfillment module matches them. Rules on anything else
+ * (a customer group) don't decide whether a profile is delivered.
+ */
+const shownInStore = (rules: OptionRule[] | null | undefined) =>
+  (rules ?? []).every((rule) => {
+    const known = rule?.attribute ? STORE_CONTEXT[rule.attribute] : undefined
+    if (known === undefined) {
+      return true
+    }
+
+    switch (rule!.operator) {
+      case "eq":
+        return String(rule!.value) === known
+      case "ne":
+        return String(rule!.value) !== known
+      case "in":
+        return listOf(rule!.value).map(String).includes(known)
+      case "nin":
+        return !listOf(rule!.value).map(String).includes(known)
+      default:
+        // An operator the listing can't hold against a value of text.
+        return false
+    }
+  })
 
 /**
  * The shipping profiles the sales channel offers a delivery for: those with
@@ -78,8 +136,7 @@ export const getDeliveryShippingProfileIds = (
             !option?.shipping_profile_id ||
             (fulfillmentSet.type === "pickup" &&
               option.data?.pickup_point !== true) ||
-            ruleIs(option.rules, "is_return", "true") ||
-            ruleIs(option.rules, "enabled_in_store", "false")
+            !shownInStore(option.rules)
           ) {
             continue
           }

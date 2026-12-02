@@ -15,6 +15,7 @@ import { filterCartItemsByShippingProfile } from "../../cart/utils/filter-items-
 import { getShippableItemTotal } from "../../cart/utils/shippable-item-total"
 import {
   deliveryProfileFields,
+  deliveryProfilesCacheOptions,
   getDeliveryShippingProfileIds,
 } from "../../cart/utils/delivery-profiles"
 import { calculatedShippingPricingContextResult } from "../../cart/utils/schemas"
@@ -151,6 +152,7 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
           id: cartQuery.data[0].sales_channel_id,
         })),
         fields: deliveryProfileFields,
+        options: deliveryProfilesCacheOptions,
       }).config({ name: "delivery-profiles-query" })
     )
 
