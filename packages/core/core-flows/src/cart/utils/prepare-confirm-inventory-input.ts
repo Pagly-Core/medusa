@@ -75,6 +75,7 @@ interface ConfirmInventoryPreparationInput {
   }[]
   location_ids: string[]
   stockAvailability: Map<string, Map<string, BigNumberInput>>
+  fulfillment_location_ids?: Record<string, string>
 }
 
 interface ConfirmInventoryItem {
@@ -99,6 +100,12 @@ interface ConfirmInventoryItem {
  */
 export const prepareConfirmInventoryInput = (data: {
   input: ConfirmVariantInventoryWorkflowInputDTO
+  /**
+   * Pagly: the stock location each item will be fulfilled from, by item ID
+   * (its shipping method's location). Where it has the item's stock, the item
+   * is reserved there rather than at the sales channel's first location.
+   */
+  fulfillment_location_ids?: Record<string, string>
 }) => {
   const productVariantInventoryItems = new Map<string, any>()
   const stockLocationIds = new Set<string>()
@@ -229,6 +236,7 @@ export const prepareConfirmInventoryInput = (data: {
     stockAvailability: mapLocationAvailability,
     items: data.input.items,
     variants: Array.from(allVariants.values()),
+    fulfillment_location_ids: data.fulfillment_location_ids,
   })
 
   return { items }
@@ -240,6 +248,7 @@ const formatInventoryInput = ({
   items,
   stockAvailability,
   variants,
+  fulfillment_location_ids,
 }: ConfirmInventoryPreparationInput) => {
   if (!product_variant_inventory_items.length) {
     return []
@@ -286,6 +295,19 @@ const formatInventoryInput = ({
           ?.has(variantInventoryItem.inventory_item_id)
       )
 
+      // Pagly: the reservation goes to the first location, so the item's own
+      // fulfillment location goes first when it is one of the candidates.
+      const fulfillmentLocationId = item.id
+        ? fulfillment_location_ids?.[item.id]
+        : undefined
+      const fulfillmentLocationFirst = (locationIds: string[]) =>
+        fulfillmentLocationId && locationIds.includes(fulfillmentLocationId)
+          ? [
+              fulfillmentLocationId,
+              ...locationIds.filter((id) => id !== fulfillmentLocationId),
+            ]
+          : locationIds
+
       itemsToConfirm.push({
         id: item.id,
         inventory_item_id: variantInventoryItem.inventory_item_id,
@@ -293,9 +315,9 @@ const formatInventoryInput = ({
         allow_backorder: !!variant.allow_backorder || !!item.allow_backorder,
         quantity: item.quantity,
         location_ids: locationsWithAvailability.length
-          ? locationsWithAvailability
+          ? fulfillmentLocationFirst(locationsWithAvailability)
           : locationsWithLevel.length
-          ? locationsWithLevel
+          ? fulfillmentLocationFirst(locationsWithLevel)
           : location_ids,
       })
     })

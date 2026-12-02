@@ -26,7 +26,10 @@ import {
   shippingOptionsContextResult,
 } from "../utils/schemas"
 import { getTranslatedShippingOptionsStep } from "../../common/steps/get-translated-shipping-option"
-import { getCartShippingProfileIds } from "../utils/filter-items-by-shipping-profile"
+import {
+  filterCartItemsByShippingProfile,
+  getCartShippingProfileIds,
+} from "../utils/filter-items-by-shipping-profile"
 import { getShippableItemTotal } from "../utils/shippable-item-total"
 
 const cartFields = [
@@ -343,15 +346,27 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
     }).config({ name: "shipping-options-query" })
 
     const shippingOptionsWithPrice = transform(
-      { shippingOptions, cart },
-      ({ shippingOptions, cart }) =>
+      { shippingOptions, cart, input },
+      ({ shippingOptions, cart, input }) =>
         shippingOptions.map((shippingOption) => {
           const price = shippingOption.calculated_price
 
           const locationId =
             shippingOption.service_zone.fulfillment_set.location.id
 
-          const itemsAtLocationWithoutAvailableQuantity = cart.items.filter(
+          // Pagly: an outbound option serves only its own profile's items, so
+          // only their stock at its location counts. A cart with a workshop
+          // picked up at the Showroom and a cushion delivered from the
+          // Depósito would otherwise flag both. Return options aren't chosen
+          // per profile, so they keep checking every item.
+          const itemsServed = input.is_return
+            ? cart.items
+            : filterCartItemsByShippingProfile(
+                cart.items,
+                shippingOption.shipping_profile_id
+              )
+
+          const itemsAtLocationWithoutAvailableQuantity = itemsServed.filter(
             (item) => {
               if (
                 !item.variant?.manage_inventory ||
