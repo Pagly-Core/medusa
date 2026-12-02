@@ -42,6 +42,8 @@ const ADDRESS_COLUMNS = [
 ] as const
 
 type AddressRef = { cart_id: string; field: AddressField }
+/** A field moved off a row it shared with the cart's other field. */
+type UnsharedAddress = AddressRef & { shared_id: string }
 type DeletedAddress = AddressRef & { address: CartAddressDTO }
 
 type AddressRow = Omit<CartAddressDTO, "created_at" | "updated_at">
@@ -55,6 +57,26 @@ const withoutTimestamps = (
 
 const fieldLabel = (field: AddressField) => field.replace("_", " ")
 
+/** Writes address rows back to a snapshot, cleared columns included. */
+const restoreAddressRows = async (
+  cartModule: ICartModuleService,
+  rows: CartAddressDTO[]
+) => {
+  if (!rows.length) {
+    return
+  }
+  await cartModule.updateAddresses(
+    rows.map(
+      (address) =>
+        ({
+          ...withoutTimestamps(address),
+          // Pagly: null, not undefined, so metadata a replace wrote is cleared
+          metadata: address.metadata ?? null,
+        } as UpdateAddressDTO)
+    )
+  )
+}
+
 /**
  * Turns the address fields of each cart update into writes on the cart's own
  * rows. It reads every cart's current addresses itself and never trusts an id
@@ -67,8 +89,9 @@ const planAddressWrites = async (
 ) => {
   const addressesToUpdate: UpdateAddressDTO[] = []
   const addressesBeforeUpdate: CartAddressDTO[] = []
-  const addressesCreated: AddressRef[] = []
+  const addressesCreated: (AddressRef & { shared_id?: string })[] = []
   const addressesToDelete: DeletedAddress[] = []
+  const addressesUnlinked: UnsharedAddress[] = []
 
   const touched = data.filter((cart) =>
     ADDRESS_FIELDS.some((field) => cart[field] !== undefined)
@@ -80,6 +103,7 @@ const planAddressWrites = async (
       addressesBeforeUpdate,
       addressesCreated,
       addressesToDelete,
+      addressesUnlinked,
     }
   }
 
@@ -115,6 +139,12 @@ const planAddressWrites = async (
       if (incoming === null) {
         if (own && !shared) {
           addressesToDelete.push({ cart_id: input.id, field, address: own })
+        } else if (own) {
+          addressesUnlinked.push({
+            cart_id: input.id,
+            field,
+            shared_id: own.id,
+          })
         }
         continue
       }
@@ -150,7 +180,11 @@ const planAddressWrites = async (
       // No row of its own yet: the cart module inserts one. A copy, so one
       // object sent for both fields never ends up as one row.
       next[field] = { ...incoming }
-      addressesCreated.push({ cart_id: input.id, field })
+      addressesCreated.push({
+        cart_id: input.id,
+        field,
+        ...(own ? { shared_id: own.id } : {}),
+      })
     }
 
     return next
@@ -162,6 +196,7 @@ const planAddressWrites = async (
     addressesBeforeUpdate,
     addressesCreated,
     addressesToDelete,
+    addressesUnlinked,
   }
 }
 
@@ -186,6 +221,7 @@ export const updateCartsStep = createStep(
         addressesBeforeUpdate: [],
         addressesCreated: [],
         addressesDeleted: [],
+        addressesUnlinked: [],
       })
     }
 
@@ -217,12 +253,20 @@ export const updateCartsStep = createStep(
       await cartModule.updateAddresses(plan.addressesToUpdate)
     }
 
-    const updatedCart = await cartModule.updateCarts(plan.cartsToUpdate)
+    let updatedCart: Awaited<ReturnType<ICartModuleService["updateCarts"]>>
+    try {
+      updatedCart = await cartModule.updateCarts(plan.cartsToUpdate)
 
-    if (plan.addressesToDelete.length) {
-      await cartModule.deleteAddresses(
-        plan.addressesToDelete.map(({ address }) => address.id)
-      )
+      if (plan.addressesToDelete.length) {
+        await cartModule.deleteAddresses(
+          plan.addressesToDelete.map(({ address }) => address.id)
+        )
+      }
+    } catch (error) {
+      // A failed step gets no compensation, and the rows above are already
+      // rewritten: put them back before failing.
+      await restoreAddressRows(cartModule, plan.addressesBeforeUpdate)
+      throw error
     }
 
     return new StepResponse(updatedCart, {
@@ -230,6 +274,7 @@ export const updateCartsStep = createStep(
       addressesBeforeUpdate: plan.addressesBeforeUpdate,
       addressesCreated: plan.addressesCreated,
       addressesDeleted: plan.addressesToDelete,
+      addressesUnlinked: plan.addressesUnlinked,
     })
   },
   async (dataToCompensate, { container }) => {
@@ -242,26 +287,18 @@ export const updateCartsStep = createStep(
       addressesBeforeUpdate,
       addressesCreated = [],
       addressesDeleted = [],
+      addressesUnlinked = [],
     } = dataToCompensate
 
     const cartModule = container.resolve<ICartModuleService>(Modules.CART)
 
-    const addressesToUpdate: UpdateAddressDTO[] = []
-    for (const address of addressesBeforeUpdate) {
-      // Pagly: null, not undefined, so metadata a replace wrote is cleared
-      addressesToUpdate.push({
-        ...withoutTimestamps(address),
-        metadata: address.metadata ?? null,
-      } as UpdateAddressDTO)
-    }
-    if (addressesToUpdate.length) {
-      await cartModule.updateAddresses(addressesToUpdate)
-    }
+    await restoreAddressRows(cartModule, addressesBeforeUpdate)
 
     // Pagly: undo the pointer changes too, in the same cart update below. A
     // row this step inserted for an empty field is unlinked and deleted, and
     // a row it deleted comes back under its own id: the cart module inserts
-    // an address with an id it doesn't hold, and links it.
+    // an address with an id it doesn't hold, and links it. A field that left
+    // a row shared with the other field points at that row again.
     const pointers = new Map<
       string,
       Partial<Record<AddressField, UpdateAddressDTO | null>>
@@ -278,13 +315,17 @@ export const updateCartsStep = createStep(
         { id: addressesCreated.map(({ cart_id }) => cart_id) },
         { select: ["id", "shipping_address_id", "billing_address_id"] }
       )) as unknown as Record<string, string | null>[]
-      for (const { cart_id, field } of addressesCreated) {
+      for (const { cart_id, field, shared_id } of addressesCreated) {
         const createdId = carts.find((c) => c.id === cart_id)?.[`${field}_id`]
         if (createdId) {
           createdIds.push(createdId)
-          pointTo(cart_id, field, null)
+          pointTo(cart_id, field, shared_id ? { id: shared_id } : null)
         }
       }
+    }
+
+    for (const { cart_id, field, shared_id } of addressesUnlinked) {
+      pointTo(cart_id, field, { id: shared_id })
     }
 
     for (const { cart_id, field, address } of addressesDeleted) {
