@@ -578,5 +578,94 @@ describe("updateCartsStep addresses", () => {
         expect.objectContaining(before)
       )
     })
+
+    it("rethrows the original error when restoring the rows fails too", async () => {
+      const cart = fakeCartModule()
+      cart.seedCart("cart_1", shopper)
+      const updateAddresses = cart.service.updateAddresses
+      updateAddresses.mockImplementationOnce(
+        updateAddresses.getMockImplementation()!
+      )
+      updateAddresses.mockImplementationOnce(async () => {
+        throw new Error("restore failed")
+      })
+      cart.service.updateCarts.mockImplementationOnce(async () => {
+        throw new Error("cart update failed")
+      })
+      const container = buildContainer(cart.service)
+
+      const errors = await runRefused(container, [
+        { id: "cart_1", shipping_address: { country_code: "uy" } },
+      ])
+
+      expect(errors).toEqual(["cart update failed"])
+    })
+
+    it("rolls the cart and its pointers back when the delete fails after the cart update", async () => {
+      const cart = fakeCartModule()
+      const seeded = cart.seedCart("cart_1", { ...shopper, company: "Taller" })
+      const before = { ...cart.addresses.get(seeded.shipping_address!.id)! }
+      cart.service.deleteAddresses.mockImplementationOnce(async () => {
+        throw new Error("delete failed")
+      })
+      const container = buildContainer(cart.service)
+
+      const errors = await runRefused(container, [
+        {
+          id: "cart_1",
+          region_id: "reg_2",
+          shipping_address: null,
+          billing_address: shopper,
+        },
+      ])
+
+      expect(errors).toEqual(["delete failed"])
+      expect(cart.carts.get("cart_1")).toEqual(
+        expect.objectContaining({
+          region_id: "reg_1",
+          shipping_address_id: before.id,
+          billing_address_id: null,
+        })
+      )
+      expect(cart.addresses.get(before.id)).toEqual(
+        expect.objectContaining(before)
+      )
+      expect(cart.addresses.size).toBe(1)
+    })
+  })
+
+  describe("review of #121", () => {
+    it("treats an empty id as no id", async () => {
+      const cart = fakeCartModule()
+      const seeded = cart.seedCart("cart_1", shopper)
+      const container = buildContainer(cart.service)
+
+      expect(
+        await runRefused(container, [
+          { id: "cart_1", shipping_address: { id: "", city: "Salto" } },
+        ])
+      ).toEqual([])
+
+      expect(cart.carts.get("cart_1")!.shipping_address_id).toBe(
+        seeded.shipping_address!.id
+      )
+      expect(cart.addresses.get(seeded.shipping_address!.id)).toEqual(
+        expect.objectContaining({ city: "Salto", first_name: null })
+      )
+      expect(cart.addresses.size).toBe(1)
+    })
+
+    it("undoes an inserted row by the id the cart update returned, without reading the cart again", async () => {
+      const cart = fakeCartModule()
+      cart.seedCart("cart_1", shopper)
+      const container = buildContainer(cart.service)
+
+      await runAndFail(container, [{ id: "cart_1", billing_address: shopper }])
+
+      expect(cart.carts.get("cart_1")!.billing_address_id).toBeNull()
+      expect(cart.addresses.size).toBe(1)
+      // The step's two reads; none at undo time
+      expect(cart.service.listCarts).toHaveBeenCalledTimes(2)
+    })
   })
 })
