@@ -90,6 +90,15 @@ const item = (
     allowBackorder = false,
     manageInventory = true,
     requiresShipping = true,
+    inventoryItemId = `iitem_${id}`,
+    requiredQuantity = 1,
+  }: {
+    quantity?: number
+    allowBackorder?: boolean
+    manageInventory?: boolean
+    requiresShipping?: boolean
+    inventoryItemId?: string
+    requiredQuantity?: number
   } = {}
 ) => ({
   id,
@@ -102,7 +111,8 @@ const item = (
     allow_backorder: allowBackorder,
     inventory_items: [
       {
-        inventory_item_id: `iitem_${id}`,
+        inventory_item_id: inventoryItemId,
+        required_quantity: requiredQuantity,
         inventory: {
           requires_shipping: requiresShipping,
           location_levels: Object.entries(stock).map(
@@ -244,5 +254,33 @@ describe("listShippingOptionsForCartWorkflow: insufficient_inventory in a cart o
       so_default_pickup: true,
       so_home: true,
     })
+  })
+  it("counts a kit's units of its inventory item, not just the line's quantity", async () => {
+    // 3 kits of 2 cushions each need 6 at the Depósito, which has 4.
+    const kits = item("kit", "sp_default", { [DEPOSITO]: 4 }, {
+      quantity: 3,
+      requiredQuantity: 2,
+    })
+
+    const result = await run([workshop(), kits])
+
+    expect(result.so_home).toBe(true)
+  })
+
+  it("adds up the lines of its profile that draw on the same inventory item", async () => {
+    const lines = (depositoStock: number) => [
+      workshop(),
+      item("cushion", "sp_default", { [DEPOSITO]: depositoStock }, {
+        quantity: 3,
+        inventoryItemId: "iitem_linen",
+      }),
+      item("pack", "sp_default", { [DEPOSITO]: depositoStock }, {
+        quantity: 3,
+        inventoryItemId: "iitem_linen",
+      }),
+    ]
+
+    expect((await run(lines(4))).so_home).toBe(true)
+    expect((await run(lines(6))).so_home).toBe(false)
   })
 })

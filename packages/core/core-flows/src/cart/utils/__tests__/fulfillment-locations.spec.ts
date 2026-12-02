@@ -294,4 +294,61 @@ describe("prepareConfirmInventoryInput: the item's fulfillment location", () => 
     expect(firstLocationOf(items, "ordli_cushion")).toBe(DEPOSITO)
     expect(firstLocationOf(items, "ordli_pack")).toBe(SHOWROOM)
   })
+  const sharedItem = (
+    showroomStock: number,
+    depositoStock: number,
+    lines: { id: string; variant: string; quantity: number }[]
+  ) => ({
+    sales_channel_id: "sc_1",
+    variants: lines.map(({ variant }) => ({
+      id: variant,
+      manage_inventory: true,
+      allow_backorder: false,
+      inventory_items: [
+        {
+          inventory_item_id: "ii_linen",
+          variant_id: variant,
+          required_quantity: 1,
+          inventory: [
+            level(SHOWROOM, showroomStock),
+            level(DEPOSITO, depositoStock),
+          ],
+        },
+      ],
+    })),
+    items: lines.map(({ id, variant, quantity }) => ({
+      id,
+      variant_id: variant,
+      quantity,
+    })),
+  })
+
+  it("counts what a line without a fulfillment location takes before preferring that location for a later line", () => {
+    // Showroom 2, Depósito 4. Line A (3) only fits at the Depósito; line B (2)
+    // wants the Depósito too, where only 1 is left, so it goes to the Showroom.
+    const { items } = prepareConfirmInventoryInput({
+      input: sharedItem(2, 4, [
+        { id: "ordli_a", variant: "pv_a", quantity: 3 },
+        { id: "ordli_b", variant: "pv_b", quantity: 2 },
+      ]) as any,
+      fulfillment_location_ids: { ordli_b: DEPOSITO },
+    })
+
+    expect(firstLocationOf(items, "ordli_a")).toBe(DEPOSITO)
+    expect(firstLocationOf(items, "ordli_b")).toBe(SHOWROOM)
+  })
+
+  it("doesn't reserve a later line at a location earlier lines already used up", () => {
+    // Showroom 4, Depósito 4, two lines of 3: the second can't fit at the
+    // Showroom after the first, so it's reserved at the Depósito.
+    const { items } = prepareConfirmInventoryInput({
+      input: sharedItem(4, 4, [
+        { id: "ordli_a", variant: "pv_a", quantity: 3 },
+        { id: "ordli_b", variant: "pv_b", quantity: 3 },
+      ]) as any,
+    })
+
+    expect(firstLocationOf(items, "ordli_a")).toBe(SHOWROOM)
+    expect(firstLocationOf(items, "ordli_b")).toBe(DEPOSITO)
+  })
 })
