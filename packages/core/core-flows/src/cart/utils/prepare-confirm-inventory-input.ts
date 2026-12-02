@@ -260,6 +260,9 @@ const formatInventoryInput = ({
   >(variants.map((v) => [v.id, v]))
 
   const itemsToConfirm: ConfirmInventoryItem[] = []
+  // Pagly: what earlier lines are reserving at their fulfillment location,
+  // by `${location_id}:${inventory_item_id}`.
+  const takenAtFulfillmentLocation = new Map<string, BigNumberInput>()
 
   items.forEach((item) => {
     const variant = variantsMap.get(item.variant_id!)
@@ -281,8 +284,9 @@ const formatInventoryInput = ({
 
     // Pagly: the reservation goes to the first location, so the line's own
     // fulfillment location goes first when it has enough of every inventory
-    // item the variant needs: a kit's parts are never split between places.
-    // Otherwise (and for backordered lines) the order stays upstream's.
+    // item the variant needs, after what earlier lines take there: the
+    // preference never splits a kit's parts. Otherwise (and for backordered
+    // lines) the order stays upstream's.
     const fulfillmentLocationId = item.id
       ? fulfillment_location_ids?.[item.id]
       : undefined
@@ -291,12 +295,30 @@ const formatInventoryInput = ({
       location_ids.includes(fulfillmentLocationId) &&
       variantInventoryItems.every((variantInventoryItem) =>
         MathBN.gte(
-          stockAvailability
-            .get(fulfillmentLocationId)
-            ?.get(variantInventoryItem.inventory_item_id) ?? 0,
+          MathBN.sub(
+            stockAvailability
+              .get(fulfillmentLocationId)
+              ?.get(variantInventoryItem.inventory_item_id) ?? 0,
+            takenAtFulfillmentLocation.get(
+              `${fulfillmentLocationId}:${variantInventoryItem.inventory_item_id}`
+            ) ?? 0
+          ),
           MathBN.mult(variantInventoryItem.required_quantity, item.quantity)
         )
       )
+
+    if (reserveAtFulfillmentLocation) {
+      for (const variantInventoryItem of variantInventoryItems) {
+        const key = `${fulfillmentLocationId}:${variantInventoryItem.inventory_item_id}`
+        takenAtFulfillmentLocation.set(
+          key,
+          MathBN.add(
+            takenAtFulfillmentLocation.get(key) ?? 0,
+            MathBN.mult(variantInventoryItem.required_quantity, item.quantity)
+          )
+        )
+      }
+    }
     const fulfillmentLocationFirst = (locationIds: string[]) =>
       reserveAtFulfillmentLocation
         ? [
