@@ -173,4 +173,21 @@ describe("free shipping over an amount counts only the items that ship", () => {
       expect(captured.pricingContexts[0].item_total).toEqual(63490)
     })
   })
+
+  // Review of #119: the price before a pick has no sales channel check.
+  it("reads no channel for a cart without one, and counts nothing toward a carrier's threshold", async () => {
+    const { container, captured } = buildContainer([lamp], {
+      salesChannelId: null,
+    })
+
+    await calculateShippingOptionsPricesWorkflow(container).run({
+      input: {
+        cart_id: "cart_1",
+        shipping_options: [{ id: "so_carrier", data: {} }],
+      },
+    })
+
+    expect(captured.entities).not.toContain("sales_channels")
+    expect(captured.providerContexts[0].item_total).toEqual(0)
+  })
 })

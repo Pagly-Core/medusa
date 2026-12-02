@@ -104,19 +104,26 @@ const sumOf = (items: { total: unknown }[]) =>
   items.reduce((sum, item) => sum + Number(item.total), 0)
 
 export type Captured = {
+  /** The entities read, in order. */
+  entities: string[]
   cartFields: string[][]
   pricingContexts: Record<string, any>[]
   providerContexts: Record<string, any>[]
 }
 
-export const buildContainer = (items: any[]) => {
+export const buildContainer = (
+  items: any[],
+  { salesChannelId = "sc_1" as string | null } = {}
+) => {
   const captured: Captured = {
+    entities: [],
     cartFields: [],
     pricingContexts: [],
     providerContexts: [],
   }
 
   const graph = jest.fn(async ({ entity, filters, fields }) => {
+    captured.entities.push(entity)
     switch (entity) {
       case "cart":
         captured.cartFields.push(fields)
@@ -124,7 +131,7 @@ export const buildContainer = (items: any[]) => {
           data: [
             {
               id: "cart_1",
-              sales_channel_id: "sc_1",
+              sales_channel_id: salesChannelId,
               region_id: "reg_1",
               currency_code: "uyu",
               item_total: sumOf(items),
