@@ -258,7 +258,10 @@ export const updateCartsStep = createStep(
     // row this step inserted for an empty field is unlinked and deleted, and
     // a row it deleted comes back under its own id: the cart module inserts
     // an address with an id it doesn't hold, and links it.
-    const pointers = new Map<string, Record<string, Record<string, any> | null>>()
+    const pointers = new Map<
+      string,
+      Record<string, Record<string, any> | null>
+    >()
     const pointTo = (
       cartId: string,
       field: AddressField,

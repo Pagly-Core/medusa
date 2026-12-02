@@ -333,9 +333,7 @@ describe("updateCartsStep addresses", () => {
       const saved = cart.carts.get("cart_1")!
       expect(saved.billing_address_id).toBe(shared)
       expect(cart.addresses.get(shared)!.city).toBe("Montevideo")
-      expect(cart.addresses.get(saved.shipping_address_id!)!.city).toBe(
-        "Salto"
-      )
+      expect(cart.addresses.get(saved.shipping_address_id!)!.city).toBe("Salto")
       expect(cart.orphans()).toEqual([])
     })
   })
@@ -365,7 +363,10 @@ describe("updateCartsStep addresses", () => {
       await run(container, [
         {
           id: "cart_1",
-          shipping_address: { id: seeded.shipping_address!.id, city: "Paysandú" },
+          shipping_address: {
+            id: seeded.shipping_address!.id,
+            city: "Paysandú",
+          },
         },
       ])
 
@@ -430,7 +431,9 @@ describe("updateCartsStep addresses", () => {
           },
         ])
       ).toEqual([
-        `Address ${theirs.billing_address!.id} is not this cart's billing address`,
+        `Address ${
+          theirs.billing_address!.id
+        } is not this cart's billing address`,
       ])
 
       expect(cart.carts.get("cart_1")!.billing_address_id).toBeNull()

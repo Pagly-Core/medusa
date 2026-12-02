@@ -187,9 +187,8 @@ medusaIntegrationTestRunner({
 
         expect(await allAddresses()).toEqual(before)
 
-        const after = (
-          await api.get(`/store/carts/${mine.id}`, storeHeaders)
-        ).data.cart
+        const after = (await api.get(`/store/carts/${mine.id}`, storeHeaders))
+          .data.cart
         expect(after.shipping_address.id).toEqual(mine.shipping_address.id)
         expect(after.billing_address).toBeNull()
       })
@@ -217,9 +216,8 @@ medusaIntegrationTestRunner({
         const cart = await createCart({ shipping_address: shopper })
 
         // A multi-country region clears the shipping address
-        const south = (
-          await updateCart(cart.id, { region_id: southRegion.id })
-        ).data.cart
+        const south = (await updateCart(cart.id, { region_id: southRegion.id }))
+          .data.cart
         expect(south.shipping_address).toBeNull()
         expect(await allAddresses()).toHaveLength(0)
 
@@ -231,9 +229,8 @@ medusaIntegrationTestRunner({
         const arId = withAddress.shipping_address.id
 
         // A single-country region resets it to a stub, on the same row
-        const back = (
-          await updateCart(cart.id, { region_id: uyRegion.id })
-        ).data.cart
+        const back = (await updateCart(cart.id, { region_id: uyRegion.id }))
+          .data.cart
         expect(back.shipping_address).toEqual(
           expect.objectContaining({
             id: arId,
@@ -258,9 +255,8 @@ medusaIntegrationTestRunner({
 
         expect(response.status).toEqual(400)
 
-        const after = (
-          await api.get(`/store/carts/${cart.id}`, storeHeaders)
-        ).data.cart
+        const after = (await api.get(`/store/carts/${cart.id}`, storeHeaders))
+          .data.cart
         expect(after.shipping_address).toEqual(
           expect.objectContaining({
             id: cart.shipping_address.id,
@@ -283,9 +279,8 @@ medusaIntegrationTestRunner({
 
         expect(response.status).toEqual(400)
 
-        const after = (
-          await api.get(`/store/carts/${cart.id}`, storeHeaders)
-        ).data.cart
+        const after = (await api.get(`/store/carts/${cart.id}`, storeHeaders))
+          .data.cart
         expect(after.region_id).toEqual(uyRegion.id)
         expect(after.shipping_address).toEqual(
           expect.objectContaining({
