@@ -363,6 +363,8 @@ medusaIntegrationTestRunner({
           `/admin/orders/${order.id}/fulfillments`,
           {
             items: [{ id: workshopLine.id, quantity: 1 }],
+            // As the dashboard's form: the location, then an option there.
+            location_id: showroom.id,
             shipping_option_id: workshopPickup.id,
           },
           adminHeaders
@@ -371,6 +373,7 @@ medusaIntegrationTestRunner({
           `/admin/orders/${order.id}/fulfillments`,
           {
             items: [{ id: cushionLine.id, quantity: 1 }],
+            location_id: deposito.id,
             shipping_option_id: homeDelivery.id,
           },
           adminHeaders
@@ -418,6 +421,7 @@ medusaIntegrationTestRunner({
           `/admin/orders/${order.id}/fulfillments`,
           {
             items: [{ id: cushionLine.id, quantity: 1 }],
+            location_id: deposito.id,
             shipping_option_id: homeDelivery.id,
           },
           adminHeaders

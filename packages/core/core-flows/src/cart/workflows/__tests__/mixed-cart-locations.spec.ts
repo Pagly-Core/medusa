@@ -226,6 +226,15 @@ describe("listShippingOptionsForCartWorkflow: insufficient_inventory in a cart o
     expect(untracked.so_home).toBe(false)
   })
 
+  it("doesn't count a tracked line with no shipping profile against any option, since no option ships it", async () => {
+    const unprofiled = item("unprofiled", null, {})
+
+    const result = await run([workshop(), cushion(), unprofiled])
+
+    expect(result.so_workshop_pickup).toBe(false)
+    expect(result.so_home).toBe(false)
+  })
+
   it("keeps checking every item against return options, which aren't chosen per profile", async () => {
     const result = await run([workshop(), cushion()], true)
 
