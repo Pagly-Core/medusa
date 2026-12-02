@@ -37,6 +37,23 @@ describe("getDeliveryShippingProfileIds", () => {
     ).toEqual(["sp_default", "sp_furniture"])
   })
 
+  it("counts a carrier's branch pickup, which sends the parcel to the branch, as a delivery", () => {
+    expect(
+      getDeliveryShippingProfileIds(
+        channelOf({
+          type: "pickup",
+          options: [
+            {
+              ...option("sp_branch_only"),
+              data: { carrier: "ues", method: "pickup_point", pickup_point: true },
+            } as any,
+            { ...option("sp_workshops"), data: { pickup_point: false } } as any,
+          ],
+        })
+      )
+    ).toEqual(["sp_branch_only"])
+  })
+
   it("leaves out a profile offered only for pickup", () => {
     expect(
       getDeliveryShippingProfileIds(
