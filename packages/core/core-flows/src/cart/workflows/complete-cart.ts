@@ -42,6 +42,7 @@ import {
 import { compensatePaymentIfNeededStep } from "../steps/compensate-payment-if-needed"
 import { reserveInventoryStep } from "../steps/reserve-inventory"
 import { completeCartFields } from "../utils/fields"
+import { getFulfillmentLocationIdsByVariant } from "../utils/fulfillment-locations"
 import { prepareConfirmInventoryInput } from "../utils/prepare-confirm-inventory-input"
 import {
   prepareAdjustmentsData,
@@ -415,7 +416,12 @@ export const completeCartWorkflow = createWorkflow(
 
       const shippingOptionsData = useQueryGraphStep({
         entity: "shipping_option",
-        fields: ["id", "shipping_profile_id"],
+        fields: [
+          "id",
+          "shipping_profile_id",
+          // Pagly: where each item is reserved (its option's location).
+          "service_zone.fulfillment_set.location.id",
+        ],
         filters: { id: cartOptionIds },
         options: {
           cache: {
@@ -562,8 +568,34 @@ export const completeCartWorkflow = createWorkflow(
             variants,
             items: reservationItemsData,
           },
+          cart: cartData.data,
+          shippingOptions: shippingOptionsData.data,
         },
-        prepareConfirmInventoryInput
+        ({ input, cart, shippingOptions }) => {
+          // Pagly: reserve each item where its shipping method fulfils it
+          // from (a pickup's place, a delivery's warehouse), when it has the
+          // stock there.
+          const locationByVariant = getFulfillmentLocationIdsByVariant(
+            cart.items,
+            shippingOptions
+          )
+          const fulfillmentLocationIds: Record<string, string> = {}
+
+          for (const item of input.items) {
+            const locationId = item.variant_id
+              ? locationByVariant[item.variant_id]
+              : undefined
+
+            if (item.id && locationId) {
+              fulfillmentLocationIds[item.id] = locationId
+            }
+          }
+
+          return prepareConfirmInventoryInput({
+            input,
+            fulfillment_location_ids: fulfillmentLocationIds,
+          })
+        }
       )
 
       const updateCompletedAt = transform(

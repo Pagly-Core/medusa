@@ -75,6 +75,7 @@ interface ConfirmInventoryPreparationInput {
   }[]
   location_ids: string[]
   stockAvailability: Map<string, Map<string, BigNumberInput>>
+  fulfillment_location_ids?: Record<string, string>
 }
 
 interface ConfirmInventoryItem {
@@ -99,6 +100,12 @@ interface ConfirmInventoryItem {
  */
 export const prepareConfirmInventoryInput = (data: {
   input: ConfirmVariantInventoryWorkflowInputDTO
+  /**
+   * Pagly: the stock location each item will be fulfilled from, by item ID
+   * (its shipping method's location). Where it has the item's stock, the item
+   * is reserved there rather than at the sales channel's first location.
+   */
+  fulfillment_location_ids?: Record<string, string>
 }) => {
   const productVariantInventoryItems = new Map<string, any>()
   const stockLocationIds = new Set<string>()
@@ -229,6 +236,7 @@ export const prepareConfirmInventoryInput = (data: {
     stockAvailability: mapLocationAvailability,
     items: data.input.items,
     variants: Array.from(allVariants.values()),
+    fulfillment_location_ids: data.fulfillment_location_ids,
   })
 
   return { items }
@@ -240,6 +248,7 @@ const formatInventoryInput = ({
   items,
   stockAvailability,
   variants,
+  fulfillment_location_ids,
 }: ConfirmInventoryPreparationInput) => {
   if (!product_variant_inventory_items.length) {
     return []
@@ -251,6 +260,16 @@ const formatInventoryInput = ({
   >(variants.map((v) => [v.id, v]))
 
   const itemsToConfirm: ConfirmInventoryItem[] = []
+  // Pagly: what the earlier lines of this batch reserve, by
+  // `${location_id}:${inventory_item_id}`. The inventory module checks each
+  // reservation on its own, so a location's availability for a line is what
+  // it has left after them.
+  const taken = new Map<string, BigNumberInput>()
+  const remainingAt = (locationId: string, inventoryItemId: string) =>
+    MathBN.sub(
+      stockAvailability.get(locationId)?.get(inventoryItemId) ?? 0,
+      taken.get(`${locationId}:${inventoryItemId}`) ?? 0
+    )
 
   items.forEach((item) => {
     const variant = variantsMap.get(item.variant_id!)
@@ -270,13 +289,45 @@ const formatInventoryInput = ({
       )
     }
 
+    // Pagly: the reservation goes to the first location, so the line's own
+    // fulfillment location goes first when what it has left holds enough of
+    // every inventory item the variant needs: the preference never splits a
+    // kit's parts. Otherwise (and for backordered lines) the order stays
+    // upstream's.
+    const fulfillmentLocationId = item.id
+      ? fulfillment_location_ids?.[item.id]
+      : undefined
+    const reserveAtFulfillmentLocation =
+      !!fulfillmentLocationId &&
+      location_ids.includes(fulfillmentLocationId) &&
+      variantInventoryItems.every((variantInventoryItem) =>
+        MathBN.gte(
+          remainingAt(
+            fulfillmentLocationId,
+            variantInventoryItem.inventory_item_id
+          ),
+          MathBN.mult(variantInventoryItem.required_quantity, item.quantity)
+        )
+      )
+    const fulfillmentLocationFirst = (locationIds: string[]) =>
+      reserveAtFulfillmentLocation
+        ? [
+            fulfillmentLocationId!,
+            ...locationIds.filter((id) => id !== fulfillmentLocationId),
+          ]
+        : locationIds
+
     variantInventoryItems.forEach((variantInventoryItem) => {
+      const requiredQuantity = MathBN.mult(
+        variantInventoryItem.required_quantity,
+        item.quantity
+      )
+
+      // Pagly: what each location has left after the batch's earlier lines.
       const locationsWithAvailability = location_ids.filter((locId) =>
         MathBN.gte(
-          stockAvailability
-            .get(locId)
-            ?.get(variantInventoryItem.inventory_item_id) ?? 0,
-          MathBN.mult(variantInventoryItem.required_quantity, item.quantity)
+          remainingAt(locId, variantInventoryItem.inventory_item_id),
+          requiredQuantity
         )
       )
 
@@ -286,17 +337,25 @@ const formatInventoryInput = ({
           ?.has(variantInventoryItem.inventory_item_id)
       )
 
+      const itemLocationIds = locationsWithAvailability.length
+        ? fulfillmentLocationFirst(locationsWithAvailability)
+        : locationsWithLevel.length
+        ? locationsWithLevel
+        : location_ids
+
+      // Pagly: the reservation goes to the first location; later lines see it.
+      if (itemLocationIds.length) {
+        const key = `${itemLocationIds[0]}:${variantInventoryItem.inventory_item_id}`
+        taken.set(key, MathBN.add(taken.get(key) ?? 0, requiredQuantity))
+      }
+
       itemsToConfirm.push({
         id: item.id,
         inventory_item_id: variantInventoryItem.inventory_item_id,
         required_quantity: variantInventoryItem.required_quantity,
         allow_backorder: !!variant.allow_backorder || !!item.allow_backorder,
         quantity: item.quantity,
-        location_ids: locationsWithAvailability.length
-          ? locationsWithAvailability
-          : locationsWithLevel.length
-          ? locationsWithLevel
-          : location_ids,
+        location_ids: itemLocationIds,
       })
     })
   })

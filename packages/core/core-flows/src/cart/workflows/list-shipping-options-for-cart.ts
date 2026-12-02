@@ -14,19 +14,24 @@ import { salesChannelStockLocationCacheTags } from "../../common/utils/fields"
 import { cartFieldsForPricingContext } from "../utils/fields"
 import {
   AdditionalData,
+  BigNumberInput,
   ListShippingOptionsForCartWorkflowInput,
 } from "@medusajs/framework/types"
 import {
   deduplicate,
   filterObjectByKeys,
   isDefined,
+  MathBN,
 } from "@medusajs/framework/utils"
 import {
   pricingContextResult,
   shippingOptionsContextResult,
 } from "../utils/schemas"
 import { getTranslatedShippingOptionsStep } from "../../common/steps/get-translated-shipping-option"
-import { getCartShippingProfileIds } from "../utils/filter-items-by-shipping-profile"
+import {
+  filterCartItemsByShippingProfile,
+  getCartShippingProfileIds,
+} from "../utils/filter-items-by-shipping-profile"
 import { getShippableItemTotal } from "../utils/shippable-item-total"
 
 const cartFields = [
@@ -37,6 +42,7 @@ const cartFields = [
   "items.variant.manage_inventory",
   "items.variant.allow_backorder",
   "items.variant.inventory_items.inventory_item_id",
+  "items.variant.inventory_items.required_quantity",
   "items.variant.inventory_items.inventory.requires_shipping",
   "items.variant.inventory_items.inventory.location_levels.*",
 ]
@@ -343,45 +349,75 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
     }).config({ name: "shipping-options-query" })
 
     const shippingOptionsWithPrice = transform(
-      { shippingOptions, cart },
-      ({ shippingOptions, cart }) =>
+      { shippingOptions, cart, input },
+      ({ shippingOptions, cart, input }) =>
         shippingOptions.map((shippingOption) => {
           const price = shippingOption.calculated_price
 
           const locationId =
             shippingOption.service_zone.fulfillment_set.location.id
 
-          const itemsAtLocationWithoutAvailableQuantity = cart.items.filter(
-            (item) => {
-              if (
-                !item.variant?.manage_inventory ||
-                item.variant?.allow_backorder
-              ) {
-                return false
+          // Pagly: an outbound option serves only its own profile's items, so
+          // only their stock at its location counts. A cart with a workshop
+          // picked up at the Showroom and a cushion delivered from the
+          // Depósito would otherwise flag both. Return options aren't chosen
+          // per profile, so they keep checking every item.
+          const itemsServed = input.is_return
+            ? cart.items
+            : filterCartItemsByShippingProfile(
+                cart.items,
+                shippingOption.shipping_profile_id
+              )
+
+          // Pagly: what the option's items need of each inventory item,
+          // `required_quantity` units per unit of the line, summed over the
+          // lines that draw on the same item (a cushion and a pack of it).
+          const neededByInventoryItem = new Map<string, BigNumberInput>()
+          const availableByInventoryItem = new Map<string, BigNumberInput>()
+
+          for (const item of itemsServed) {
+            if (
+              !item.variant?.manage_inventory ||
+              item.variant?.allow_backorder
+            ) {
+              continue
+            }
+
+            for (const inventoryItem of item.variant.inventory_items) {
+              if (!inventoryItem.inventory.requires_shipping) {
+                continue
               }
 
-              return item.variant.inventory_items.some((inventoryItem) => {
-                if (!inventoryItem.inventory.requires_shipping) {
-                  return false
-                }
+              const id = inventoryItem.inventory_item_id
+              const level = inventoryItem.inventory.location_levels.find(
+                (locationLevel) => locationLevel.location_id === locationId
+              )
 
-                const level = inventoryItem.inventory.location_levels.find(
-                  (locationLevel) => {
-                    return locationLevel.location_id === locationId
-                  }
+              neededByInventoryItem.set(
+                id,
+                MathBN.add(
+                  neededByInventoryItem.get(id) ?? 0,
+                  MathBN.mult(
+                    inventoryItem.required_quantity ?? 1,
+                    item.quantity
+                  )
                 )
-
-                return !level ? true : level.available_quantity < item.quantity
-              })
+              )
+              availableByInventoryItem.set(id, level?.available_quantity ?? 0)
             }
+          }
+
+          const insufficientInventory = Array.from(
+            neededByInventoryItem.entries()
+          ).some(([id, needed]) =>
+            MathBN.lt(availableByInventoryItem.get(id) ?? 0, needed)
           )
 
           return {
             ...shippingOption,
             amount: price?.calculated_amount,
             is_tax_inclusive: !!price?.is_calculated_price_tax_inclusive,
-            insufficient_inventory:
-              itemsAtLocationWithoutAvailableQuantity.length > 0,
+            insufficient_inventory: insufficientInventory,
           }
         })
     )
