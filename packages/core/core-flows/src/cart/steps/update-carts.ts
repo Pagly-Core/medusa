@@ -6,6 +6,7 @@ import {
   UpdateCartWorkflowInputDTO,
 } from "@medusajs/framework/types"
 import {
+  ContainerRegistrationKeys,
   MedusaError,
   Modules,
   getSelectsAndRelationsFromObjectArray,
@@ -294,7 +295,24 @@ export const updateCartsStep = createStep(
             relinkDeletedRows(plan.addressesToDelete)
           )
         }
-      } catch {}
+      } catch {
+        // Ids only: the rows hold the shopper's personal data
+        const rows = [
+          ...plan.addressesBeforeUpdate.map(({ id }) => id),
+          ...(deleted
+            ? plan.addressesToDelete.map(({ address }) => address.id)
+            : []),
+        ]
+        container
+          .resolve(ContainerRegistrationKeys.LOGGER, {
+            allowUnregistered: true,
+          })
+          ?.warn(
+            `Cart update failed and its addresses couldn't be restored. Carts: ${data
+              .map(({ id }) => id)
+              .join(", ")}. Address rows: ${rows.join(", ")}`
+          )
+      }
       throw error
     }
 
