@@ -114,7 +114,7 @@ describe("prepareConfirmInventoryInput: the item's fulfillment location", () => 
     expect(firstLocationOf(items, "ordli_cushion")).toBe(DEPOSITO)
     // The other locations stay as alternatives for the availability check.
     expect(
-      items.find((item) => item.id === "ordli_cushion").location_ids
+      items.find((item) => item.id === "ordli_cushion")!.location_ids
     ).toEqual([DEPOSITO, SHOWROOM])
   })
 
