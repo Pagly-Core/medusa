@@ -5271,10 +5271,10 @@ medusaIntegrationTestRunner({
           )
         })
 
-        it("should refresh tax lines when the shipping address is switched to a different address id", async () => {
-          // cart (beforeEach) has a US/CA address (CA Default Rate). Create a
-          // second cart with a US/NY address to obtain a different,
-          // tax-different address id.
+        // Pagly: an address id that isn't the cart's own is refused, so a
+        // shopper can't attach (and read) another cart's address. Upstream
+        // let the cart switch to it here.
+        it("should refuse switching the shipping address to another cart's address id", async () => {
           const otherCart = (
             await api.post(
               `/store/carts`,
@@ -5293,36 +5293,24 @@ medusaIntegrationTestRunner({
             )
           ).data.cart
 
-          // Switch the cart to the other address by id alone (the payload
-          // carries no tax-relevant fields), so only the changed address id can
-          // trigger the refresh. The referenced address is in a different tax
-          // region (NY), so tax lines must be recalculated.
-          const updated = await api.post(
-            `/store/carts/${cart.id}`,
-            { shipping_address: { id: otherCart.shipping_address.id } },
-            storeHeaders
-          )
+          const { response } = await api
+            .post(
+              `/store/carts/${cart.id}`,
+              { shipping_address: { id: otherCart.shipping_address.id } },
+              storeHeaders
+            )
+            .catch((e) => e)
 
-          expect(updated.status).toEqual(200)
-          expect(updated.data.cart).toEqual(
-            expect.objectContaining({
-              id: cart.id,
-              shipping_address: expect.objectContaining({
-                id: otherCart.shipping_address.id,
-                province: "NY",
-              }),
-              items: [
-                expect.objectContaining({
-                  tax_lines: [
-                    expect.objectContaining({
-                      description: "NY Default Rate",
-                      code: "NYDEFAULT",
-                      rate: 6,
-                    }),
-                  ],
-                }),
-              ],
-            })
+          expect(response.status).toEqual(400)
+
+          const unchanged = (
+            await api.get(`/store/carts/${cart.id}`, storeHeaders)
+          ).data.cart
+          expect(unchanged.shipping_address.id).toEqual(
+            cart.shipping_address.id
+          )
+          expect(unchanged.shipping_address.id).not.toEqual(
+            otherCart.shipping_address.id
           )
         })
 
