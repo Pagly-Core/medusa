@@ -1,6 +1,6 @@
 import { MedusaContainer } from "@medusajs/framework"
 import { asValue, createContainer } from "@medusajs/framework/awilix"
-import { Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import {
   createStep,
   createWorkflow,
@@ -177,10 +177,14 @@ const fakeCartModule = () => {
   return { service, addresses, carts, seedCart, orphans, withRelations }
 }
 
-const buildContainer = (cartModule: Record<string, unknown>) => {
+const buildContainer = (
+  cartModule: Record<string, unknown>,
+  logger?: Record<string, unknown>
+) => {
   const container = createContainer() as unknown as MedusaContainer
   container.register({
     [Modules.CART]: asValue(cartModule),
+    ...(logger ? { [ContainerRegistrationKeys.LOGGER]: asValue(logger) } : {}),
   })
   return container
 }
@@ -587,9 +591,9 @@ describe("updateCartsStep addresses", () => {
       )
     })
 
-    it("rethrows the original error when restoring the rows fails too", async () => {
+    it("rethrows the original error when restoring the rows fails too, and warns without personal data", async () => {
       const cart = fakeCartModule()
-      cart.seedCart("cart_1", shopper)
+      const seeded = cart.seedCart("cart_1", shopper)
       const updateAddresses = cart.service.updateAddresses
       updateAddresses.mockImplementationOnce(
         updateAddresses.getMockImplementation()!
@@ -600,13 +604,21 @@ describe("updateCartsStep addresses", () => {
       cart.service.updateCarts.mockImplementationOnce(async () => {
         throw new Error("cart update failed")
       })
-      const container = buildContainer(cart.service)
+      const logger = { warn: jest.fn() }
+      const container = buildContainer(cart.service, logger)
 
       const errors = await runRefused(container, [
         { id: "cart_1", shipping_address: { country_code: "uy" } },
       ])
 
       expect(errors).toEqual(["cart update failed"])
+      expect(logger.warn).toHaveBeenCalledTimes(1)
+      const [message] = logger.warn.mock.calls[0]
+      expect(message).toContain("cart_1")
+      expect(message).toContain(seeded.shipping_address!.id)
+      for (const value of Object.values(shopper)) {
+        expect(message).not.toContain(value)
+      }
     })
 
     it("links a deleted row again when the cart update fails after the delete", async () => {
