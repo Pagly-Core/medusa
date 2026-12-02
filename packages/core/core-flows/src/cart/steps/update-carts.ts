@@ -258,9 +258,12 @@ export const updateCartsStep = createStep(
     // Pagly: undo the pointer changes too, in the same cart update below. A
     // row this step inserted for an empty field is unlinked and deleted, and
     // a row it deleted comes back under its own id.
-    const pointers = new Map<string, Record<string, string | null>>()
-    const pointTo = (cartId: string, key: string, value: string | null) =>
-      pointers.set(cartId, { ...pointers.get(cartId), [key]: value })
+    const pointers = new Map<string, Record<string, { id: string } | null>>()
+    const pointTo = (
+      cartId: string,
+      field: AddressField,
+      value: { id: string } | null
+    ) => pointers.set(cartId, { ...pointers.get(cartId), [field]: value })
 
     const createdIds: string[] = []
     if (addressesCreated.length) {
@@ -272,7 +275,7 @@ export const updateCartsStep = createStep(
         const createdId = carts.find((c) => c.id === cart_id)?.[`${field}_id`]
         if (createdId) {
           createdIds.push(createdId)
-          pointTo(cart_id, `${field}_id`, null)
+          pointTo(cart_id, field, null)
         }
       }
     }
@@ -285,7 +288,7 @@ export const updateCartsStep = createStep(
         )
       )
       for (const { cart_id, field, address } of addressesDeleted) {
-        pointTo(cart_id, `${field}_id`, address.id)
+        pointTo(cart_id, field, { id: address.id })
       }
     }
 

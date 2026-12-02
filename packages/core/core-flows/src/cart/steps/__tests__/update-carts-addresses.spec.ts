@@ -100,9 +100,7 @@ const fakeCartModule = () => {
         const cart = carts.get(d.id)!
         for (const field of ["shipping_address", "billing_address"]) {
           const fk = `${field}_id`
-          if (d[fk] !== undefined) {
-            cart[fk] = d[fk]
-          }
+          // Like the real module, a bare `*_address_id` is not applied
           const value = d[field]
           if (value === undefined) {
             continue
