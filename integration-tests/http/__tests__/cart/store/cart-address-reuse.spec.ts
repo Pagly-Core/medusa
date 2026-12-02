@@ -193,6 +193,36 @@ medusaIntegrationTestRunner({
         expect(after.billing_address).toBeNull()
       })
 
+      it("refuses an address id on cart creation, so no cart shares another cart's row", async () => {
+        const theirs = await createCart({
+          shipping_address: { ...shopper, first_name: "Luis" },
+          billing_address: { ...shopper, first_name: "Luis" },
+        })
+        const before = await allAddresses()
+
+        for (const [field, id] of [
+          ["shipping_address", theirs.shipping_address.id],
+          ["billing_address", theirs.billing_address.id],
+        ]) {
+          const response = await api
+            .post(
+              "/store/carts",
+              {
+                region_id: uyRegion.id,
+                sales_channel_id: salesChannel.id,
+                [field]: id,
+              },
+              storeHeaders
+            )
+            .catch((e) => e.response)
+
+          expect(response.status).toEqual(400)
+          expect(response.data.cart).toBeUndefined()
+        }
+
+        expect(await allAddresses()).toEqual(before)
+      })
+
       it("still updates the cart's own address by its id", async () => {
         const cart = await createCart({ shipping_address: shopper })
 
