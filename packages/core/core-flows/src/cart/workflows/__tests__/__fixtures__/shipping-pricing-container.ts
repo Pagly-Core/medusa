@@ -50,15 +50,15 @@ export const deliverySets = [
           { shipping_profile_id: "sp_default", rules: [] },
           {
             shipping_profile_id: "sp_furniture",
-            rules: [{ attribute: "is_return", value: "false" }],
+            rules: [{ attribute: "is_return", operator: "eq", value: "false" }],
           },
           {
             shipping_profile_id: "sp_workshops",
-            rules: [{ attribute: "is_return", value: "true" }],
+            rules: [{ attribute: "is_return", operator: "eq", value: "true" }],
           },
           {
             shipping_profile_id: "sp_workshops",
-            rules: [{ attribute: "enabled_in_store", value: "false" }],
+            rules: [{ attribute: "enabled_in_store", operator: "eq", value: "false" }],
           },
         ],
       },

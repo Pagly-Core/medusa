@@ -2,7 +2,7 @@ import { getDeliveryShippingProfileIds } from "../delivery-profiles"
 
 const option = (
   profileId: string | null,
-  rules: { attribute: string; value: unknown }[] = []
+  rules: { attribute: string; operator?: string; value: unknown }[] = []
 ) => ({ shipping_profile_id: profileId, rules })
 
 const channelOf = (
@@ -27,7 +27,7 @@ describe("getDeliveryShippingProfileIds", () => {
             type: "shipping",
             options: [
               option("sp_default"),
-              option("sp_furniture", [{ attribute: "is_return", value: "false" }]),
+              option("sp_furniture", [{ attribute: "is_return", operator: "eq", value: "false" }]),
               option("sp_default"),
             ],
           },
@@ -54,6 +54,28 @@ describe("getDeliveryShippingProfileIds", () => {
     ).toEqual(["sp_branch_only"])
   })
 
+  // Review of #119: a rule counts by its operator, as the fulfillment module matches it.
+  it("reads a rule by its operator: only an eq rule makes a return or a hidden option", () => {
+    expect(
+      getDeliveryShippingProfileIds(
+        channelOf({
+          type: "shipping",
+          options: [
+            option("sp_not_return", [
+              { attribute: "is_return", operator: "ne", value: "true" },
+            ]),
+            option("sp_hidden", [
+              { attribute: "enabled_in_store", operator: "ne", value: "true" },
+            ]),
+            option("sp_return", [
+              { attribute: "is_return", operator: "eq", value: "true" },
+            ]),
+          ],
+        })
+      )
+    ).toEqual(["sp_not_return"])
+  })
+
   it("leaves out a profile offered only for pickup", () => {
     expect(
       getDeliveryShippingProfileIds(
@@ -68,9 +90,9 @@ describe("getDeliveryShippingProfileIds", () => {
         channelOf({
           type: "shipping",
           options: [
-            option("sp_workshops", [{ attribute: "is_return", value: "true" }]),
+            option("sp_workshops", [{ attribute: "is_return", operator: "eq", value: "true" }]),
             option("sp_workshops", [
-              { attribute: "enabled_in_store", value: "false" },
+              { attribute: "enabled_in_store", operator: "eq", value: "false" },
             ]),
           ],
         })
