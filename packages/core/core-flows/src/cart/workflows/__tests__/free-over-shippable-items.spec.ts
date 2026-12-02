@@ -6,6 +6,7 @@ import {
   giftCard,
   lamp,
   line,
+  workshop,
 } from "./__fixtures__/shipping-pricing-container"
 
 /**
@@ -116,6 +117,60 @@ describe("free shipping over an amount counts only the items that ship", () => {
       )
       expect(captured.providerContexts).toHaveLength(1)
       expect(captured.providerContexts[0].item_total).toEqual(2000)
+    })
+  })
+
+  describe("a line whose profile is offered only for pickup (Albura C-06)", () => {
+    // Taller de armado (1.900, picked up at the shop) and a blanket (3.490)
+    // under free shipping from 4.000: only the blanket is sent, so shipping
+    // is charged.
+    const blanket = line("blanket", 3490, true)
+
+    it("doesn't count toward the options list's threshold", async () => {
+      const { container, captured } = buildContainer([workshop, blanket])
+
+      await listShippingOptionsForCartWorkflow(container).run({
+        input: { cart_id: "cart_1" },
+      })
+
+      expect(captured.pricingContexts[0].item_total).toEqual(3490)
+    })
+
+    it("doesn't count when a method is added or repriced, for flat options and carriers", async () => {
+      const { container, captured } = buildContainer([workshop, blanket])
+
+      await listShippingOptionsForCartWithPricingWorkflow(container).run({
+        input: { cart_id: "cart_1" },
+      })
+
+      expect(captured.pricingContexts.filter(Boolean)[0].item_total).toEqual(
+        3490
+      )
+      expect(captured.providerContexts[0].item_total).toEqual(3490)
+    })
+
+    it("doesn't count toward a carrier's price before a pick", async () => {
+      const { container, captured } = buildContainer([workshop, blanket])
+
+      await calculateShippingOptionsPricesWorkflow(container).run({
+        input: {
+          cart_id: "cart_1",
+          shipping_options: [{ id: "so_carrier", data: {} }],
+        },
+      })
+
+      expect(captured.providerContexts[0].item_total).toEqual(3490)
+    })
+
+    it("still counts furniture, a profile that is delivered", async () => {
+      const sofa = line("sofa", 60000, true, "sp_furniture")
+      const { container, captured } = buildContainer([sofa, workshop, blanket])
+
+      await listShippingOptionsForCartWorkflow(container).run({
+        input: { cart_id: "cart_1" },
+      })
+
+      expect(captured.pricingContexts[0].item_total).toEqual(63490)
     })
   })
 })
