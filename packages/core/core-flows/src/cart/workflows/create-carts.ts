@@ -85,6 +85,18 @@ export const prepareCartToCreateStep = createStep(
       throw new MedusaError(MedusaError.Types.NOT_FOUND, "No regions found")
     }
 
+    // Pagly: an address given by id would be another cart's row, shared with
+    // it (and, as a cart's addresses are updated in place, written into).
+    for (const field of ["shipping_address", "billing_address"] as const) {
+      const address = data.input[field]
+      if (typeof address === "string") {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `Address ${address} is not this cart's ${field.replace("_", " ")}`
+        )
+      }
+    }
+
     // The cart's currency is dictated by its region. If the client provides a
     // currency_code, it must match the region's currency, otherwise the cart
     // (and the resulting order) could be priced in a currency that's decoupled
