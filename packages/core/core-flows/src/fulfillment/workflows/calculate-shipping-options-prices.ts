@@ -4,6 +4,7 @@ import {
   createHook,
   createWorkflow,
   transform,
+  when,
   WorkflowData,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
@@ -137,15 +138,21 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
     }).config({ name: "cart-query" })
 
     // Pagly: the profiles the cart's channel delivers, as free-over counts
-    // them (a workshop picked up at the shop counts for nothing).
-    const deliveryQuery = useQueryGraphStep({
-      entity: "sales_channels",
-      filters: transform(
-        { cartQuery },
-        ({ cartQuery }) => ({ id: cartQuery.data[0]?.sales_channel_id })
-      ),
-      fields: deliveryProfileFields,
-    }).config({ name: "delivery-profiles-query" })
+    // them (a workshop picked up at the shop counts for nothing). Only for a
+    // cart with a channel: a read without its id would read every channel.
+    const deliveryQuery = when(
+      "cart-has-sales-channel",
+      { cartQuery },
+      ({ cartQuery }) => !!cartQuery.data[0]?.sales_channel_id
+    ).then(() =>
+      useQueryGraphStep({
+        entity: "sales_channels",
+        filters: transform({ cartQuery }, ({ cartQuery }) => ({
+          id: cartQuery.data[0].sales_channel_id,
+        })),
+        fields: deliveryProfileFields,
+      }).config({ name: "delivery-profiles-query" })
+    )
 
     const fulfillmentSetId = transform(
       { shippingOptionsQuery },
@@ -205,7 +212,7 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
         const shippingOptions = shippingOptionsQuery.data
         const cart = cartQuery.data[0]
         // Only the cart's own channel: one read without its id would be any.
-        const channel = deliveryQuery.data.find(
+        const channel = (deliveryQuery?.data ?? []).find(
           (row) => !!row?.id && row.id === cart?.sales_channel_id
         )
         const deliveryProfileIds = getDeliveryShippingProfileIds(channel)
