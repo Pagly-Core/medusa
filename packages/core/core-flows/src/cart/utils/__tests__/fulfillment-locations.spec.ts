@@ -259,4 +259,39 @@ describe("prepareConfirmInventoryInput: the item's fulfillment location", () => 
 
     expect(items[0].location_ids).toEqual([SHOWROOM, DEPOSITO])
   })
+  it("counts what earlier lines already reserved at the fulfillment location from the same inventory item", () => {
+    // A cushion on its own and a pack that holds the same cushion, 3 of each,
+    // delivered from the Depósito, which has 4: only the first fits there.
+    const shared = {
+      sales_channel_id: "sc_1",
+      variants: ["pv_cushion", "pv_pack"].map((variantId) => ({
+        id: variantId,
+        manage_inventory: true,
+        allow_backorder: false,
+        inventory_items: [
+          {
+            inventory_item_id: "ii_cushion",
+            variant_id: variantId,
+            required_quantity: 1,
+            inventory: [level(SHOWROOM, 10), level(DEPOSITO, 4)],
+          },
+        ],
+      })),
+      items: [
+        { id: "ordli_cushion", variant_id: "pv_cushion", quantity: 3 },
+        { id: "ordli_pack", variant_id: "pv_pack", quantity: 3 },
+      ],
+    }
+
+    const { items } = prepareConfirmInventoryInput({
+      input: shared as any,
+      fulfillment_location_ids: {
+        ordli_cushion: DEPOSITO,
+        ordli_pack: DEPOSITO,
+      },
+    })
+
+    expect(firstLocationOf(items, "ordli_cushion")).toBe(DEPOSITO)
+    expect(firstLocationOf(items, "ordli_pack")).toBe(SHOWROOM)
+  })
 })
