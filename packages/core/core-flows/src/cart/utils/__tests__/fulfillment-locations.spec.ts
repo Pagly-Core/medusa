@@ -1,0 +1,174 @@
+import { getFulfillmentLocationIdsByVariant } from "../fulfillment-locations"
+import { prepareConfirmInventoryInput } from "../prepare-confirm-inventory-input"
+
+/**
+ * An order is reserved where each item will be fulfilled from: the location
+ * of the shipping method that serves the item's profile. Albura: a workshop
+ * picked up at the Showroom, a cushion delivered from the Depósito, both
+ * stocked at both places.
+ */
+
+const SHOWROOM = "sloc_showroom"
+const DEPOSITO = "sloc_deposito"
+
+const cartItem = (
+  variantId: string,
+  profileId: string | null,
+  requiresShipping = true
+) => ({
+  variant_id: variantId,
+  requires_shipping: requiresShipping,
+  variant: {
+    id: variantId,
+    product: { shipping_profile: profileId ? { id: profileId } : null },
+  },
+})
+
+const option = (id: string, profileId: string, locationId?: string) => ({
+  id,
+  shipping_profile_id: profileId,
+  service_zone: {
+    fulfillment_set: { location: locationId ? { id: locationId } : null },
+  },
+})
+
+const pickup = option("so_pickup", "sp_talleres", SHOWROOM)
+const home = option("so_home", "sp_default", DEPOSITO)
+
+describe("getFulfillmentLocationIdsByVariant", () => {
+  it("gives each item the location of the shipping method of its own profile", () => {
+    expect(
+      getFulfillmentLocationIdsByVariant(
+        [
+          cartItem("pv_workshop", "sp_talleres"),
+          cartItem("pv_cushion", "sp_default"),
+        ],
+        [pickup, home]
+      )
+    ).toEqual({ pv_workshop: SHOWROOM, pv_cushion: DEPOSITO })
+  })
+
+  it("gives no location to items that don't ship, have no profile, or whose method has no location", () => {
+    expect(
+      getFulfillmentLocationIdsByVariant(
+        [
+          cartItem("pv_gift_card", null, false),
+          cartItem("pv_unprofiled", null),
+          cartItem("pv_not_shipped", "sp_default", false),
+          cartItem("pv_workshop", "sp_talleres"),
+        ],
+        [option("so_pickup", "sp_talleres"), home]
+      )
+    ).toEqual({})
+  })
+})
+
+const stockedEverywhere = (variantId: string, inventoryItemId: string) => ({
+  id: variantId,
+  manage_inventory: true,
+  allow_backorder: false,
+  inventory_items: [
+    {
+      inventory_item_id: inventoryItemId,
+      variant_id: variantId,
+      required_quantity: 1,
+      // The Showroom's level comes first, as it does when it was made first.
+      inventory: [SHOWROOM, DEPOSITO].map((locationId) => ({
+        location_levels: {
+          stocked_quantity: 10,
+          reserved_quantity: 0,
+          location_id: locationId,
+          stock_locations: [{ id: locationId, sales_channels: [{ id: "sc_1" }] }],
+        },
+      })),
+    },
+  ],
+})
+
+const input = {
+  sales_channel_id: "sc_1",
+  variants: [
+    stockedEverywhere("pv_workshop", "ii_workshop"),
+    stockedEverywhere("pv_cushion", "ii_cushion"),
+  ],
+  items: [
+    { id: "ordli_workshop", variant_id: "pv_workshop", quantity: 1 },
+    { id: "ordli_cushion", variant_id: "pv_cushion", quantity: 1 },
+  ],
+} as any
+
+const firstLocationOf = (items: any[], id: string) =>
+  items.find((item) => item.id === id).location_ids[0]
+
+describe("prepareConfirmInventoryInput: the item's fulfillment location", () => {
+  it("puts the item's fulfillment location first, where it's reserved", () => {
+    const { items } = prepareConfirmInventoryInput({
+      input,
+      fulfillment_location_ids: {
+        ordli_workshop: SHOWROOM,
+        ordli_cushion: DEPOSITO,
+      },
+    })
+
+    expect(firstLocationOf(items, "ordli_workshop")).toBe(SHOWROOM)
+    expect(firstLocationOf(items, "ordli_cushion")).toBe(DEPOSITO)
+    // The other locations stay as alternatives for the availability check.
+    expect(
+      items.find((item) => item.id === "ordli_cushion").location_ids
+    ).toEqual([DEPOSITO, SHOWROOM])
+  })
+
+  it("keeps the location that has the stock when the fulfillment location doesn't", () => {
+    const outAtDeposito = {
+      ...input,
+      variants: [
+        {
+          ...stockedEverywhere("pv_cushion", "ii_cushion"),
+          inventory_items: [
+            {
+              ...stockedEverywhere("pv_cushion", "ii_cushion")
+                .inventory_items[0],
+              inventory: [
+                {
+                  location_levels: {
+                    stocked_quantity: 10,
+                    reserved_quantity: 0,
+                    location_id: SHOWROOM,
+                    stock_locations: [
+                      { id: SHOWROOM, sales_channels: [{ id: "sc_1" }] },
+                    ],
+                  },
+                },
+                {
+                  location_levels: {
+                    stocked_quantity: 0,
+                    reserved_quantity: 0,
+                    location_id: DEPOSITO,
+                    stock_locations: [
+                      { id: DEPOSITO, sales_channels: [{ id: "sc_1" }] },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      items: [{ id: "ordli_cushion", variant_id: "pv_cushion", quantity: 1 }],
+    }
+
+    const { items } = prepareConfirmInventoryInput({
+      input: outAtDeposito,
+      fulfillment_location_ids: { ordli_cushion: DEPOSITO },
+    })
+
+    expect(items[0].location_ids).toEqual([SHOWROOM])
+  })
+
+  it("leaves the order as it was without fulfillment locations (draft orders, claims, exchanges, edits)", () => {
+    const { items } = prepareConfirmInventoryInput({ input })
+
+    expect(firstLocationOf(items, "ordli_workshop")).toBe(SHOWROOM)
+    expect(firstLocationOf(items, "ordli_cushion")).toBe(SHOWROOM)
+  })
+})
