@@ -239,7 +239,10 @@ medusaIntegrationTestRunner({
 
       const insufficientByOption = async (cartId: string) => {
         const { shipping_options } = (
-          await api.get(`/store/shipping-options?cart_id=${cartId}`, storeHeaders)
+          await api.get(
+            `/store/shipping-options?cart_id=${cartId}`,
+            storeHeaders
+          )
         ).data
 
         return Object.fromEntries(

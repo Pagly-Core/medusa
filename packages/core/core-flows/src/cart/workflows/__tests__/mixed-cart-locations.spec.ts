@@ -29,7 +29,11 @@ const stockLocations = [
   },
 ]
 
-const zoneAt = (fulfillmentSetId: string, locationId: string, type: string) => ({
+const zoneAt = (
+  fulfillmentSetId: string,
+  locationId: string,
+  type: string
+) => ({
   fulfillment_set_id: fulfillmentSetId,
   fulfillment_set: { type, location: { id: locationId } },
 })
@@ -253,14 +257,24 @@ describe("listShippingOptionsForCartWorkflow: insufficient_inventory in a cart o
 
     it("offers the pickup when each line fits at one location, counting what the earlier lines take", async () => {
       const lines = (showroom: number, deposito: number) => [
-        item("cushion", "sp_default", { [SHOWROOM]: showroom, [DEPOSITO]: deposito }, {
-          quantity: 3,
-          inventoryItemId: "iitem_linen",
-        }),
-        item("pack", "sp_default", { [SHOWROOM]: showroom, [DEPOSITO]: deposito }, {
-          quantity: 3,
-          inventoryItemId: "iitem_linen",
-        }),
+        item(
+          "cushion",
+          "sp_default",
+          { [SHOWROOM]: showroom, [DEPOSITO]: deposito },
+          {
+            quantity: 3,
+            inventoryItemId: "iitem_linen",
+          }
+        ),
+        item(
+          "pack",
+          "sp_default",
+          { [SHOWROOM]: showroom, [DEPOSITO]: deposito },
+          {
+            quantity: 3,
+            inventoryItemId: "iitem_linen",
+          }
+        ),
       ]
 
       expect((await run(lines(3, 3))).so_default_pickup).toBe(false)
@@ -269,10 +283,15 @@ describe("listShippingOptionsForCartWorkflow: insufficient_inventory in a cart o
 
     it("counts a kit's units at each location", async () => {
       const kits = (deposito: number) =>
-        item("kit", "sp_default", { [DEPOSITO]: deposito }, {
-          quantity: 3,
-          requiredQuantity: 2,
-        })
+        item(
+          "kit",
+          "sp_default",
+          { [DEPOSITO]: deposito },
+          {
+            quantity: 3,
+            requiredQuantity: 2,
+          }
+        )
 
       expect((await run([kits(6)])).so_default_pickup).toBe(false)
       expect((await run([kits(5)])).so_default_pickup).toBe(true)
@@ -314,10 +333,15 @@ describe("listShippingOptionsForCartWorkflow: insufficient_inventory in a cart o
   })
   it("counts a kit's units of its inventory item, not just the line's quantity", async () => {
     // 3 kits of 2 cushions each need 6 at the Depósito, which has 4.
-    const kits = item("kit", "sp_default", { [DEPOSITO]: 4 }, {
-      quantity: 3,
-      requiredQuantity: 2,
-    })
+    const kits = item(
+      "kit",
+      "sp_default",
+      { [DEPOSITO]: 4 },
+      {
+        quantity: 3,
+        requiredQuantity: 2,
+      }
+    )
 
     const result = await run([workshop(), kits])
 
@@ -327,14 +351,24 @@ describe("listShippingOptionsForCartWorkflow: insufficient_inventory in a cart o
   it("adds up the lines of its profile that draw on the same inventory item", async () => {
     const lines = (depositoStock: number) => [
       workshop(),
-      item("cushion", "sp_default", { [DEPOSITO]: depositoStock }, {
-        quantity: 3,
-        inventoryItemId: "iitem_linen",
-      }),
-      item("pack", "sp_default", { [DEPOSITO]: depositoStock }, {
-        quantity: 3,
-        inventoryItemId: "iitem_linen",
-      }),
+      item(
+        "cushion",
+        "sp_default",
+        { [DEPOSITO]: depositoStock },
+        {
+          quantity: 3,
+          inventoryItemId: "iitem_linen",
+        }
+      ),
+      item(
+        "pack",
+        "sp_default",
+        { [DEPOSITO]: depositoStock },
+        {
+          quantity: 3,
+          inventoryItemId: "iitem_linen",
+        }
+      ),
     ]
 
     expect((await run(lines(4))).so_home).toBe(true)
