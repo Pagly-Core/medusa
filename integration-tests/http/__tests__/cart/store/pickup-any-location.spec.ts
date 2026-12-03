@@ -204,6 +204,16 @@ medusaIntegrationTestRunner({
         )
       }
 
+      // A cart takes only what some location has, so stock it is emptied
+      // after the cart is made.
+      const setStocked = async (location, stocked_quantity: number) => {
+        await api.post(
+          `/admin/inventory-items/${inventoryItemId}/location-levels/${location.id}`,
+          { stocked_quantity },
+          adminHeaders
+        )
+      }
+
       const createCart = async (quantity = 1) =>
         (
           await api.post(
@@ -349,10 +359,11 @@ medusaIntegrationTestRunner({
         it("still flags the pickup (and the delivery) when no location has the stock", async () => {
           await stock([
             [showroom, 0],
-            [deposito, 0],
+            [deposito, 1],
           ])
 
           const cart = await createCart()
+          await setStocked(deposito, 0)
 
           expect(await insufficientByOption(cart.id)).toEqual({
             [showroomPickup.id]: true,
@@ -361,9 +372,13 @@ medusaIntegrationTestRunner({
         })
 
         it("doesn't count a location outside the cart's sales channel", async () => {
-          await stock([[elsewhere, 10]])
+          await stock([
+            [deposito, 1],
+            [elsewhere, 10],
+          ])
 
           const cart = await createCart()
+          await setStocked(deposito, 0)
 
           expect(await insufficientByOption(cart.id)).toEqual({
             [showroomPickup.id]: true,
