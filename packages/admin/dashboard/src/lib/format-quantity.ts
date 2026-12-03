@@ -1,4 +1,5 @@
 import { isEmpty } from "./is-empty"
+import { getAmountLocale } from "./money-amount-helpers"
 
 /**
  * Inventory quantities can be fractional when stock is held in a unit of
@@ -9,9 +10,11 @@ import { isEmpty } from "./is-empty"
  */
 const MAX_FRACTION_DIGITS = 4
 
-const quantityFormatter = new Intl.NumberFormat(undefined, {
-  maximumFractionDigits: MAX_FRACTION_DIGITS,
-})
+// Pagly: in the admin's language, read when formatting (F29-75).
+const quantityFormatter = () =>
+  new Intl.NumberFormat(getAmountLocale(), {
+    maximumFractionDigits: MAX_FRACTION_DIGITS,
+  })
 
 /**
  * Formats an inventory quantity for display, appending the inventory item's
@@ -38,7 +41,7 @@ export const formatQuantity = (
     return "-"
   }
 
-  const formatted = quantityFormatter.format(quantity!)
+  const formatted = quantityFormatter().format(quantity!)
 
   return unitOfMeasure ? `${formatted} ${unitOfMeasure}` : formatted
 }
