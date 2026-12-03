@@ -194,7 +194,9 @@ describe("listShippingOptionsForCartWorkflow: insufficient_inventory in a cart o
 
     expect(result).toEqual({
       so_workshop_pickup: false,
-      so_default_pickup: true, // the cushion isn't at the Showroom
+      // The cushion isn't at the Showroom, but the Depósito's stock can be
+      // picked up there (decision 2026-12-03, N-67).
+      so_default_pickup: false,
       so_home: false,
     })
   })
@@ -216,10 +218,65 @@ describe("listShippingOptionsForCartWorkflow: insufficient_inventory in a cart o
     expect(result.so_home).toBe(true)
   })
 
-  it("still flags an option whose location doesn't hold its own profile's items (a default pickup at the Showroom for a cushion stocked at the Depósito)", async () => {
-    const result = await run([cushion()])
+  describe("a pickup counts the stock of every location of the channel (decision 2026-12-03, N-67)", () => {
+    it("offers a default pickup at the Showroom for a cushion stocked only at the Depósito", async () => {
+      const result = await run([cushion()])
 
-    expect(result).toEqual({ so_default_pickup: true, so_home: false })
+      expect(result).toEqual({ so_default_pickup: false, so_home: false })
+    })
+
+    it("still flags the pickup when no location has the stock", async () => {
+      const result = await run([cushion({ [SHOWROOM]: 0, [DEPOSITO]: 0 })])
+
+      expect(result).toEqual({ so_default_pickup: true, so_home: true })
+    })
+
+    it("doesn't count a location outside the cart's sales channel", async () => {
+      const result = await run([cushion({ sloc_elsewhere: 10 })])
+
+      expect(result).toEqual({ so_default_pickup: true, so_home: true })
+    })
+
+    it("still flags a delivery from a location without the stock", async () => {
+      const result = await run([cushion({ [SHOWROOM]: 5, [DEPOSITO]: 0 })])
+
+      expect(result).toEqual({ so_default_pickup: false, so_home: true })
+    })
+
+    it("flags the pickup when a line's quantity is only there split across locations, as a reservation never splits a line", async () => {
+      const result = await run([
+        cushion({ [SHOWROOM]: 3, [DEPOSITO]: 2 }, { quantity: 5 }),
+      ])
+
+      expect(result.so_default_pickup).toBe(true)
+    })
+
+    it("offers the pickup when each line fits at one location, counting what the earlier lines take", async () => {
+      const lines = (showroom: number, deposito: number) => [
+        item("cushion", "sp_default", { [SHOWROOM]: showroom, [DEPOSITO]: deposito }, {
+          quantity: 3,
+          inventoryItemId: "iitem_linen",
+        }),
+        item("pack", "sp_default", { [SHOWROOM]: showroom, [DEPOSITO]: deposito }, {
+          quantity: 3,
+          inventoryItemId: "iitem_linen",
+        }),
+      ]
+
+      expect((await run(lines(3, 3))).so_default_pickup).toBe(false)
+      expect((await run(lines(3, 2))).so_default_pickup).toBe(true)
+    })
+
+    it("counts a kit's units at each location", async () => {
+      const kits = (deposito: number) =>
+        item("kit", "sp_default", { [DEPOSITO]: deposito }, {
+          quantity: 3,
+          requiredQuantity: 2,
+        })
+
+      expect((await run([kits(6)])).so_default_pickup).toBe(false)
+      expect((await run([kits(5)])).so_default_pickup).toBe(true)
+    })
   })
 
   it("doesn't flag an option for its profile's items that allow backorders or aren't tracked", async () => {
