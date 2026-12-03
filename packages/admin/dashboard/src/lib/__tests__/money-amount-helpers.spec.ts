@@ -45,11 +45,11 @@ describe("an amount in the admin's language", () => {
     expect(plain(getStylizedAmount(24900, "uyu"))).toBe("$ 24,900.00 UYU")
   })
 
-  // A tag Intl can't read ("es_UY") never reaches it: the admin's resolved
-  // language does.
+  // A tag Intl can't read ("es_UY") never reaches it: i18next resolves it
+  // to Spanish, which reads as in Uruguay.
   it("never breaks on a language tag Intl can't read", async () => {
     await i18n.changeLanguage("es_UY")
     expect(() => getLocaleAmount(24900, "uyu")).not.toThrow()
-    expect(plain(getLocaleAmount(24900, "uyu"))).toBe("$24,900.00")
+    expect(plain(getLocaleAmount(24900, "uyu"))).toBe("$ 24.900,00")
   })
 })
