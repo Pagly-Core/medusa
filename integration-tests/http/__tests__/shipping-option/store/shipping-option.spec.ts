@@ -704,6 +704,11 @@ medusaIntegrationTestRunner({
 
         const shippingOptions = resp.data.shipping_options
 
+        // Pagly (decision 2026-12-03, Albura N-67): a pickup hands over the
+        // stock of any location of the cart's sales channel, so location 1's
+        // stock makes every pickup available. A pickup with no location
+        // holding the stock is still flagged
+        // (cart/store/pickup-any-location.spec.ts).
         expect(shippingOptions.length).toBe(3)
         expect(shippingOptions).toEqual(
           expect.arrayContaining([
@@ -717,13 +722,13 @@ medusaIntegrationTestRunner({
               id: shippingOption2.id,
               name: "Pickup option 2",
               amount: 0,
-              insufficient_inventory: true, // inventory item is at location 2 but not enough quantity
+              insufficient_inventory: false, // too little here, enough at location 1
             }),
             expect.objectContaining({
               id: shippingOption3.id,
               name: "Pickup option 3",
               amount: 0,
-              insufficient_inventory: true, // inventory item is not at location 3
+              insufficient_inventory: false, // none here, enough at location 1
             }),
           ])
         )
