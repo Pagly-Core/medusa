@@ -606,6 +606,14 @@ const CostBreakdown = ({
     order.items.every((item) => item.is_tax_inclusive) &&
     (order.shipping_methods ?? []).every((sm) => sm.is_tax_inclusive)
   const hasCreditLines = creditLines.length > 0
+  // Pagly (F29-75): with prices including IVA, subtotal and shipping include
+  // it too, as each line's amount does, before discounts (the discount row
+  // takes those off with their IVA). Otherwise they leave tax out, and the
+  // tax row adds it before the total.
+  const itemsAmount = taxIncluded ? order.original_item_total : order.item_subtotal
+  const shippingAmount = taxIncluded
+    ? order.original_shipping_total
+    : order.shipping_subtotal
 
   const taxRow = (
     <>
@@ -672,7 +680,7 @@ const CostBreakdown = ({
     <div className="text-ui-fg-subtle flex flex-col gap-y-2 px-6 py-4">
       <Cost
         label={t("orders.summary.subtotal")}
-        value={getLocaleAmount(order.item_subtotal, order.currency_code)}
+        value={getLocaleAmount(itemsAmount, order.currency_code)}
       />
 
       {!!order.discount_total && (
@@ -742,7 +750,7 @@ const CostBreakdown = ({
             />
           </div>
         }
-        value={getLocaleAmount(order.shipping_subtotal, order.currency_code)}
+        value={getLocaleAmount(shippingAmount, order.currency_code)}
       />
 
       {isShippingOpen && (
@@ -769,7 +777,10 @@ const CostBreakdown = ({
                     <div className="bottom-[calc(50% - 2px)] absolute h-[1px] w-full border-b border-dashed" />
                   </div>
                   <span className="txt-small text-ui-fg-muted">
-                    {getLocaleAmount(sm.subtotal, order.currency_code)}
+                    {getLocaleAmount(
+                      taxIncluded ? sm.original_total : sm.subtotal,
+                      order.currency_code
+                    )}
                   </span>
                 </div>
               )
