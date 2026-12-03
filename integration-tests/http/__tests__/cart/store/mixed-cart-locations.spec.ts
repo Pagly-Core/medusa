@@ -350,11 +350,17 @@ medusaIntegrationTestRunner({
       it("still flags the workshop pickup when no location holds its seats", async () => {
         await stock(workshop, [
           [showroom, 0],
-          [deposito, 0],
+          [deposito, 1],
         ])
         await stock(cushion, [[deposito, 5]])
 
+        // A cart takes only what some location has: the last seat goes after.
         const cart = await createMixedCart()
+        await api.post(
+          `/admin/inventory-items/${inventoryItemIds[workshop.id]}/location-levels/${deposito.id}`,
+          { stocked_quantity: 0 },
+          adminHeaders
+        )
 
         expect(await insufficientByOption(cart.id)).toEqual({
           [workshopPickup.id]: true,
