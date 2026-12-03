@@ -329,7 +329,10 @@ medusaIntegrationTestRunner({
         })
       })
 
-      it("still flags an option whose location doesn't hold its own items (the workshop's seats are at the Depósito)", async () => {
+      // Decision 2026-12-03 (N-67): a pickup point hands over stock any of
+      // the channel's locations holds, so the workshop's seats at the
+      // Depósito make the Showroom pickup available.
+      it("offers the workshop pickup when the workshop's seats are only at the Depósito", async () => {
         await stock(workshop, [
           [showroom, 0],
           [deposito, 8],
@@ -337,6 +340,27 @@ medusaIntegrationTestRunner({
         await stock(cushion, [[deposito, 5]])
 
         const cart = await createMixedCart()
+
+        expect(await insufficientByOption(cart.id)).toEqual({
+          [workshopPickup.id]: false,
+          [homeDelivery.id]: false,
+        })
+      })
+
+      it("still flags the workshop pickup when no location holds its seats", async () => {
+        await stock(workshop, [
+          [showroom, 0],
+          [deposito, 1],
+        ])
+        await stock(cushion, [[deposito, 5]])
+
+        // A cart takes only what some location has: the last seat goes after.
+        const cart = await createMixedCart()
+        await api.post(
+          `/admin/inventory-items/${inventoryItemIds[workshop.id]}/location-levels/${deposito.id}`,
+          { stocked_quantity: 0 },
+          adminHeaders
+        )
 
         expect(await insufficientByOption(cart.id)).toEqual({
           [workshopPickup.id]: true,
