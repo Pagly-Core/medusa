@@ -1,4 +1,15 @@
+import i18n from "i18next"
+
 import { currencies } from "./data/currencies"
+
+// Pagly: amounts read in the admin's language, not the browser's (F29-75).
+// Plain "es" writes "24.900,00 $" and leaves 1234 ungrouped, so Spanish
+// reads as in Uruguay: "$ 24.900,00". The resolved language first, so a tag
+// Intl can't read ("es_UY") never reaches it.
+export const getAmountLocale = () => {
+  const language = i18n.resolvedLanguage ?? i18n.language
+  return language === "es" ? "es-UY" : language || undefined
+}
 
 export const getDecimalDigits = (currency: string) => {
   return currencies[currency.toUpperCase()]?.decimal_digits ?? 0
@@ -24,7 +35,7 @@ export const getLocaleAmount = (
     currencyDisplay = "narrowSymbol",
   }: { wholeWithoutCents?: boolean; currencyDisplay?: "narrowSymbol" | "code" } = {}
 ) => {
-  const formatter = new Intl.NumberFormat([], {
+  const formatter = new Intl.NumberFormat(getAmountLocale(), {
     style: "currency",
     currencyDisplay,
     currency: currencyCode,
@@ -37,7 +48,7 @@ export const getLocaleAmount = (
 }
 
 export const getNativeSymbol = (currencyCode: string) => {
-  const formatted = new Intl.NumberFormat([], {
+  const formatted = new Intl.NumberFormat(getAmountLocale(), {
     style: "currency",
     currency: currencyCode,
     currencyDisplay: "narrowSymbol",
@@ -61,7 +72,7 @@ export const getStylizedAmount = (amount: number, currencyCode: string) => {
     currencyCode
   )
 
-  const total = amount.toLocaleString(undefined, {
+  const total = amount.toLocaleString(getAmountLocale(), {
     minimumFractionDigits: decimalDigits,
     maximumFractionDigits: decimalDigits,
     signDisplay: lessThanRoundingPrecission ? "exceptZero" : "auto",

@@ -24,6 +24,7 @@ export const orderItem = (id: string, over: Over = {}) => ({
   quantity: 2,
   unit_price: 690,
   subtotal: 1380,
+  original_total: 1380,
   requires_shipping: true,
   is_tax_inclusive: true,
   adjustments: [],
@@ -95,6 +96,7 @@ export const makeOrder = (over: Over = {}) =>
         quantity: 1,
         unit_price: 1490,
         subtotal: 1490,
+        original_total: 1490,
         variant: {
           title: "Arena · M",
           manage_inventory: false,

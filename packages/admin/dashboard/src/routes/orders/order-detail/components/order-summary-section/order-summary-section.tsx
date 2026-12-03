@@ -374,7 +374,12 @@ const Item = ({
 
           <div className="flex items-center justify-end">
             <Text size="small" className="pt-[1px]">
-              {getLocaleAmount(item.subtotal || 0, currencyCode)}
+              {/* Pagly: on the same footing as the unit price beside it: IVA
+                  included when prices include it (F29-75). */}
+              {getLocaleAmount(
+                (item.is_tax_inclusive ? item.original_total : item.subtotal) || 0,
+                currencyCode
+              )}
             </Text>
           </div>
         </div>

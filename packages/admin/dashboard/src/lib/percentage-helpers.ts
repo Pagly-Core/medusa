@@ -1,8 +1,12 @@
-const formatter = new Intl.NumberFormat([], {
-  style: "percent",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 4,
-})
+import { getAmountLocale } from "./money-amount-helpers"
+
+// Pagly: in the admin's language, read when formatting (F29-75).
+const formatter = () =>
+  new Intl.NumberFormat(getAmountLocale(), {
+    style: "percent",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  })
 
 /**
  * Formats a number as a percentage
@@ -24,5 +28,5 @@ export const formatPercentage = (
     val = val / 100
   }
 
-  return formatter.format(val)
+  return formatter().format(val)
 }
