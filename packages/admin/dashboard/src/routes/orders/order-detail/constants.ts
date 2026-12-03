@@ -24,6 +24,9 @@ const DEFAULT_PROPERTIES = [
   "credit_line_total",
   "item_subtotal",
   "item_total",
+  // Pagly: subtotal and shipping with IVA when prices include it (F29-75).
+  "original_item_total",
+  "original_shipping_total",
   "item_tax_total",
   "original_item_tax_total",
   "item_discount_total",

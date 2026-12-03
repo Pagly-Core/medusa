@@ -523,12 +523,24 @@ const CostBreakdown = ({
     "order.details.discount" as any
   ) as ComponentType<DiscountPartProps>[]
 
+  // Included only when every line and every shipping method includes them.
+  const taxIncluded =
+    order.items.length > 0 &&
+    order.items.every((item) => item.is_tax_inclusive) &&
+    (order.shipping_methods ?? []).every((sm) => sm.is_tax_inclusive)
+
+  // Pagly (F29-75): with prices including IVA, each tax line reads the IVA
+  // inside the discounted amount (`total`, as the core totals stamp it), so the
+  // codes add up to the order's tax_total. Otherwise the IVA before discounts.
+  const taxLineAmount = (line: { subtotal?: unknown; total?: unknown }) =>
+    Number((taxIncluded ? line.total : line.subtotal) || 0)
+
   const taxCodes = useMemo(() => {
     const taxCodeMap: { [key: string]: { total: number; rate: number } } = {}
 
     order.items.forEach((item) => {
       item.tax_lines?.forEach((line) => {
-        const currTotal = line.subtotal || 0
+        const currTotal = taxLineAmount(line)
         const prevTotal = taxCodeMap[line.code]?.total || 0
         taxCodeMap[line.code] = {
           total: prevTotal + currTotal,
@@ -539,7 +551,7 @@ const CostBreakdown = ({
 
     order.shipping_methods.forEach((sm) => {
       sm.tax_lines?.forEach((line) => {
-        const currTotal = line.subtotal || 0
+        const currTotal = taxLineAmount(line)
         const prevTotal = taxCodeMap[line.code]?.total || 0
         taxCodeMap[line.code] = {
           total: prevTotal + currTotal,
@@ -549,7 +561,7 @@ const CostBreakdown = ({
     })
 
     return taxCodeMap
-  }, [order])
+  }, [order, taxIncluded])
 
   const discounts = useMemo(() => {
     const discounts: { type: "item" | "shipping"; total: number; codes: string[] }[] = []
@@ -600,12 +612,15 @@ const CostBreakdown = ({
 
   const hasTaxes = !!Object.keys(taxCodes).length
   const showTaxes = !!order.original_tax_total
-  // Included only when every line and every shipping method includes them.
-  const taxIncluded =
-    order.items.length > 0 &&
-    order.items.every((item) => item.is_tax_inclusive) &&
-    (order.shipping_methods ?? []).every((sm) => sm.is_tax_inclusive)
   const hasCreditLines = creditLines.length > 0
+  // Pagly (F29-75): with prices including IVA, subtotal and shipping include
+  // it too, as each line's amount does, before discounts (the discount row
+  // takes those off with their IVA). Otherwise they leave tax out, and the
+  // tax row adds it before the total.
+  const itemsAmount = taxIncluded ? order.original_item_total : order.item_subtotal
+  const shippingAmount = taxIncluded
+    ? order.original_shipping_total
+    : order.shipping_subtotal
 
   const taxRow = (
     <>
@@ -634,7 +649,11 @@ const CostBreakdown = ({
             leading="compact"
             className={clx("tabular-nums", { "text-ui-fg-muted": taxIncluded })}
           >
-            {getLocaleAmount(order.original_tax_total, order.currency_code)}
+            {/* Pagly (F29-75): included IVA is what the discounted total carries. */}
+            {getLocaleAmount(
+              taxIncluded ? order.tax_total : order.original_tax_total,
+              order.currency_code
+            )}
           </Text>
         </div>
       </div>
@@ -672,7 +691,7 @@ const CostBreakdown = ({
     <div className="text-ui-fg-subtle flex flex-col gap-y-2 px-6 py-4">
       <Cost
         label={t("orders.summary.subtotal")}
-        value={getLocaleAmount(order.item_subtotal, order.currency_code)}
+        value={getLocaleAmount(itemsAmount, order.currency_code)}
       />
 
       {!!order.discount_total && (
@@ -742,7 +761,7 @@ const CostBreakdown = ({
             />
           </div>
         }
-        value={getLocaleAmount(order.shipping_subtotal, order.currency_code)}
+        value={getLocaleAmount(shippingAmount, order.currency_code)}
       />
 
       {isShippingOpen && (
@@ -769,7 +788,10 @@ const CostBreakdown = ({
                     <div className="bottom-[calc(50% - 2px)] absolute h-[1px] w-full border-b border-dashed" />
                   </div>
                   <span className="txt-small text-ui-fg-muted">
-                    {getLocaleAmount(sm.subtotal, order.currency_code)}
+                    {getLocaleAmount(
+                      taxIncluded ? sm.original_total : sm.subtotal,
+                      order.currency_code
+                    )}
                   </span>
                 </div>
               )
