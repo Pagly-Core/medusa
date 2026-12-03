@@ -7,7 +7,11 @@ import { getLocaleAmount, getStylizedAmount } from "../money-amount-helpers"
 const plain = (text: string) => text.replace(/[  ]/g, " ")
 
 beforeAll(async () => {
-  await i18n.init({ lng: "en", resources: {} })
+  await i18n.init({
+    lng: "en",
+    fallbackLng: "en",
+    resources: { es: { translation: { x: "x" } }, en: { translation: { x: "x" } } },
+  })
 })
 
 afterAll(async () => {
@@ -39,5 +43,13 @@ describe("an amount in the admin's language", () => {
     await i18n.changeLanguage("en")
     expect(plain(getLocaleAmount(24900, "uyu"))).toBe("$24,900.00")
     expect(plain(getStylizedAmount(24900, "uyu"))).toBe("$ 24,900.00 UYU")
+  })
+
+  // A tag Intl can't read ("es_UY") never reaches it: the admin's resolved
+  // language does.
+  it("never breaks on a language tag Intl can't read", async () => {
+    await i18n.changeLanguage("es_UY")
+    expect(() => getLocaleAmount(24900, "uyu")).not.toThrow()
+    expect(plain(getLocaleAmount(24900, "uyu"))).toBe("$24,900.00")
   })
 })
