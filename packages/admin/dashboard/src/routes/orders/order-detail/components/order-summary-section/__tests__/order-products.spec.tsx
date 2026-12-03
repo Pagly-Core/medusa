@@ -306,4 +306,79 @@ describe("OrderSummarySection as Productos", () => {
     expect(fields).toContain("original_item_total")
     expect(fields).toContain("original_shipping_total")
   })
+
+  // Pagly (F29-75 review): with prices including IVA, the "Impuestos
+  // incluidos" row is the IVA inside the total, after discounts. Albura with
+  // 10% off the chairs: 49.800 − 4.980 + 250 = 45.070, whose IVA is
+  // 45.070 × 22/122 = 8.127,38, not the 9.025,41 before the discount.
+  const iva = (subtotal: number, total: number) => [
+    { id: "tl_iva", code: "IVA", rate: 22, subtotal, total },
+  ]
+
+  const alburaDiscounted = (
+    discount: { items: boolean; shipping: boolean }
+  ) => {
+    const order = albura(true)
+    const itemDiscount = discount.items ? 4980 : 0
+    const shippingDiscount = discount.shipping ? 250 : 0
+    order.items = [
+      orderItem("item_chair", {
+        quantity: 2,
+        unit_price: 24900,
+        is_tax_inclusive: true,
+        subtotal: 40819.67,
+        original_total: 49800,
+        total: 49800 - itemDiscount,
+        adjustments: discount.items
+          ? [{ id: "adj_10", code: "DIEZ", amount: 4980 }]
+          : [],
+        tax_lines: iva(8980.33, discount.items ? 8082.3 : 8980.33),
+      }),
+    ]
+    order.shipping_methods = order.shipping_methods.map((sm: any) => ({
+      ...sm,
+      total: 250 - shippingDiscount,
+      adjustments: discount.shipping
+        ? [{ id: "adj_envio", code: "ENVIOGRATIS", amount: 250 }]
+        : [],
+      tax_lines: iva(45.08, discount.shipping ? 0 : 45.08),
+    }))
+    const total = 49800 - itemDiscount + 250 - shippingDiscount
+    Object.assign(order, {
+      item_discount_total: itemDiscount,
+      shipping_discount_total: shippingDiscount,
+      discount_total: itemDiscount + shippingDiscount,
+      shipping_total: 250 - shippingDiscount,
+      original_tax_total: 9025.41,
+      tax_total: (discount.items ? 8082.3 : 8980.33) + (discount.shipping ? 0 : 45.08),
+      total,
+    })
+    return order
+  }
+
+  const taxRow = (label: string) =>
+    screen.getByText(label).closest(".justify-between")?.textContent ?? ""
+
+  it("reads the IVA inside the total after an item discount", () => {
+    renderProducts(alburaDiscounted({ items: true, shipping: false }))
+
+    const included = taxRow("orders.summary.taxIncluded")
+    expect(included).toContain(getLocaleAmount(8127.38, "uyu"))
+    expect(included).not.toContain(getLocaleAmount(9025.41, "uyu"))
+
+    // The breakdown by tax code adds up to the same IVA.
+    fireEvent.click(screen.getByText("orders.summary.taxIncluded"))
+    expect(taxRow("IVA")).toContain(getLocaleAmount(8127.38, "uyu"))
+  })
+
+  it("reads the IVA inside the total after a shipping discount", () => {
+    renderProducts(alburaDiscounted({ items: false, shipping: true }))
+
+    const included = taxRow("orders.summary.taxIncluded")
+    expect(included).toContain(getLocaleAmount(8980.33, "uyu"))
+    expect(included).not.toContain(getLocaleAmount(9025.41, "uyu"))
+
+    fireEvent.click(screen.getByText("orders.summary.taxIncluded"))
+    expect(taxRow("IVA")).toContain(getLocaleAmount(8980.33, "uyu"))
+  })
 })
