@@ -80,6 +80,8 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
   const decimalDigits = getDecimalDigits(order.currency_code)
 
   // Uses toLocaleString to match getStylizedAmount's rounding and keep the button and form in sync.
+  // Pagly: "en-US" on purpose: this is CurrencyInput's raw value, which always
+  // takes "." as the decimal mark (Number(value)); the input formats it to show.
   const getRoundedAmount = (amount: number) =>
     amount.toLocaleString("en-US", {
       minimumFractionDigits: decimalDigits,

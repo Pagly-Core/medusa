@@ -4,9 +4,10 @@ import { currencies } from "./data/currencies"
 
 // Pagly: amounts read in the admin's language, not the browser's (F29-75).
 // Plain "es" writes "24.900,00 $" and leaves 1234 ungrouped, so Spanish
-// reads as in Uruguay: "$ 24.900,00".
+// reads as in Uruguay: "$ 24.900,00". The resolved language first, so a tag
+// Intl can't read ("es_UY") never reaches it.
 export const getAmountLocale = () => {
-  const language = i18n.language
+  const language = i18n.resolvedLanguage ?? i18n.language
   return language === "es" ? "es-UY" : language || undefined
 }
 

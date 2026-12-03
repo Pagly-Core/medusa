@@ -5,6 +5,7 @@ import ReactCountryFlag from "react-country-flag"
 import { ArrowUpRightOnBox } from "@medusajs/icons"
 import { getCountryByIso2 } from "../data/countries"
 import { formatQuantity } from "../format-quantity"
+import { getAmountLocale } from "../money-amount-helpers"
 import { ProductCell } from "../../components/table/table-cells/product/product-cell"
 import { CollectionCell } from "../../components/table/table-cells/product/collection-cell"
 import { productCollections } from "../product-collections"
@@ -466,7 +467,7 @@ const NumberRenderer: CellRenderer = (value, _row, _column, _t) => {
     return "-"
   }
 
-  return (num as number).toLocaleString()
+  return (num as number).toLocaleString(getAmountLocale())
 }
 
 /**
