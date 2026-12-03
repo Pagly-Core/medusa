@@ -25,6 +25,7 @@ import {
   createWorkflow,
   parallelize,
   transform,
+  when,
   WorkflowData,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
@@ -42,6 +43,7 @@ import {
 } from "../../reservation"
 import { registerOrderFulfillmentStep } from "../steps"
 import { buildReservationsMap } from "../utils/build-reservations-map"
+import { pickupStockLocationId } from "../utils/pickup-stock-location"
 import {
   throwIfItemsAreNotGroupedByShippingRequirement,
   throwIfItemsDoesNotExistsInOrder,
@@ -503,6 +505,8 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
         "id",
         "provider_id",
         "service_zone.fulfillment_set.location.id",
+        // Pagly: a pickup's stock may come from another location (N-67).
+        "service_zone.fulfillment_set.type",
         "shipping_profile_id",
       ],
       variables: {
@@ -536,10 +540,100 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
       },
     }).config({ name: "get-reservations" })
 
+    // Pagly (decision 2026-12-03, Albura N-67): a pickup point offers the
+    // stock of any of the channel's locations, so its order may be reserved
+    // elsewhere. When the pickup point can't cover the items, they are
+    // fulfilled from where they are reserved (see pickupStockLocationId).
+    const pickupPoint = transform(
+      { input, shippingOption, reservations },
+      ({ input, shippingOption, reservations }) => ({
+        isPickup:
+          shippingOption?.service_zone?.fulfillment_set?.type === "pickup",
+        locationId:
+          input.location_id ??
+          shippingOption?.service_zone?.fulfillment_set?.location?.id,
+        inventoryItemIds: Array.from(
+          new Set(
+            (reservations ?? []).map(
+              (reservation) => reservation.inventory_item_id
+            )
+          )
+        ),
+      })
+    )
+
+    const pickupPointLevels = when(
+      "get-pickup-point-levels",
+      { pickupPoint },
+      ({ pickupPoint }) =>
+        pickupPoint.isPickup &&
+        !!pickupPoint.locationId &&
+        pickupPoint.inventoryItemIds.length > 0
+    ).then(() =>
+      useRemoteQueryStep({
+        entry_point: "inventory_levels",
+        fields: [
+          "inventory_item_id",
+          "location_id",
+          "stocked_quantity",
+          "reserved_quantity",
+        ],
+        variables: {
+          filters: {
+            location_id: pickupPoint.locationId,
+            inventory_item_id: pickupPoint.inventoryItemIds,
+          },
+        },
+      }).config({ name: "get-pickup-point-levels-query" })
+    )
+
+    const fulfillmentInput = transform(
+      {
+        input,
+        order,
+        pickupPoint,
+        pickupPointLevels,
+        reservations,
+        inputItemsMap,
+      },
+      ({
+        input,
+        order,
+        pickupPoint,
+        pickupPointLevels,
+        reservations,
+        inputItemsMap,
+      }) => {
+        if (!pickupPoint.isPickup) {
+          return input
+        }
+
+        const locationId = pickupStockLocationId({
+          requestedLocationId: pickupPoint.locationId,
+          isPickup: true,
+          items: ((input.items_list ?? order.items) as any[]).filter(
+            (item) => item.id in inputItemsMap
+          ),
+          quantities: Object.fromEntries(
+            Object.entries(inputItemsMap).map(([id, item]: [string, any]) => [
+              id,
+              item?.quantity,
+            ])
+          ),
+          reservations: reservations ?? [],
+          levels: pickupPointLevels ?? [],
+        })
+
+        return locationId === pickupPoint.locationId
+          ? input
+          : { ...input, location_id: locationId ?? undefined }
+      }
+    )
+
     const fulfillmentData = transform(
       {
         order,
-        input,
+        input: fulfillmentInput,
         shippingOption,
         shippingMethod,
         reservations,
@@ -581,7 +675,7 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
       {
         order,
         reservations,
-        input,
+        input: fulfillmentInput,
         inputItemsMap,
         itemsList: input.items_list,
       },

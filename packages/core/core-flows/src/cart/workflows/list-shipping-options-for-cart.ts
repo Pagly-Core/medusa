@@ -33,6 +33,7 @@ import {
   getCartShippingProfileIds,
 } from "../utils/filter-items-by-shipping-profile"
 import { getShippableItemTotal } from "../utils/shippable-item-total"
+import { pickupHasStock } from "../utils/pickup-has-stock"
 import {
   deliveryProfileFields,
   deliveryProfilesCacheOptions,
@@ -191,7 +192,8 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
 
     const deliveryProfileIds = transform(
       { deliveryQuery },
-      ({ deliveryQuery }) => getDeliveryShippingProfileIds(deliveryQuery.data[0])
+      ({ deliveryQuery }) =>
+        getDeliveryShippingProfileIds(deliveryQuery.data[0])
     )
 
     const scFulfillmentSetQuery = useQueryGraphStep({
@@ -371,8 +373,8 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
     }).config({ name: "shipping-options-query" })
 
     const shippingOptionsWithPrice = transform(
-      { shippingOptions, cart, input },
-      ({ shippingOptions, cart, input }) =>
+      { shippingOptions, cart, input, scFulfillmentSets },
+      ({ shippingOptions, cart, input, scFulfillmentSets }) =>
         shippingOptions.map((shippingOption) => {
           const price = shippingOption.calculated_price
 
@@ -429,11 +431,26 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
             }
           }
 
-          const insufficientInventory = Array.from(
-            neededByInventoryItem.entries()
-          ).some(([id, needed]) =>
-            MathBN.lt(availableByInventoryItem.get(id) ?? 0, needed)
-          )
+          // Pagly (decision 2026-12-03, Albura N-67): a pickup point hands
+          // over what any of the channel's locations can reserve (the order
+          // reserves there, and the fulfilment takes the stock from there),
+          // so a Showroom without stock still offers the Depósito's.
+          // Deliveries keep checking their own location.
+          const isOutboundPickup =
+            !input.is_return &&
+            shippingOption.service_zone.fulfillment_set.type === "pickup"
+
+          const insufficientInventory = isOutboundPickup
+            ? !pickupHasStock({
+                items: itemsServed,
+                pickupLocationId: locationId,
+                channelLocationIds: scFulfillmentSets.stock_locations.map(
+                  (stockLocation) => stockLocation.id
+                ),
+              })
+            : Array.from(neededByInventoryItem.entries()).some(([id, needed]) =>
+                MathBN.lt(availableByInventoryItem.get(id) ?? 0, needed)
+              )
 
           return {
             ...shippingOption,
