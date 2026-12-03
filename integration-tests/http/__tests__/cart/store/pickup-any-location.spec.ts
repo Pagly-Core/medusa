@@ -28,6 +28,7 @@ medusaIntegrationTestRunner({
       let showroom
       let deposito
       let elsewhere
+      let bodega
       let cushion
       let showroomPickup
       let homeDelivery
@@ -145,6 +146,13 @@ medusaIntegrationTestRunner({
         const depositoSetup = await makeLocation("Depósito", "shipping")
         // A location of the store outside the cart's sales channel.
         elsewhere = (await makeLocation("Otra tienda", null)).location
+        // A storeroom of the channel with no fulfilment set or provider.
+        bodega = (await makeLocation("Bodega", null)).location
+        await api.post(
+          `/admin/stock-locations/${bodega.id}/sales-channels`,
+          { add: [salesChannel.id] },
+          adminHeaders
+        )
         showroom = showroomSetup.location
         deposito = depositoSetup.location
 
@@ -494,6 +502,28 @@ medusaIntegrationTestRunner({
           expect(await reservationLocationsOf(order.items[0].id)).toEqual([
             deposito.id,
           ])
+        })
+
+        it("fulfils from a storeroom of the channel that ships nothing itself", async () => {
+          await stock([[bodega, 5]])
+
+          const cart = await createCart()
+
+          expect(await insufficientByOption(cart.id)).toEqual({
+            [showroomPickup.id]: false,
+            [homeDelivery.id]: true,
+          })
+
+          const order = await placePickupOrder(cart.id)
+
+          expect(await reservationLocationsOf(order.items[0].id)).toEqual([
+            bodega.id,
+          ])
+
+          const fulfillments = await fulfilAtShowroom(order)
+
+          expect(fulfillments[0].location_id).toEqual(bodega.id)
+          expect(await levelAt(bodega)).toEqual({ stocked: 4, reserved: 0 })
         })
 
         it("keeps reserving and fulfilling at the Showroom when it has the stock", async () => {
