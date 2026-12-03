@@ -5,7 +5,8 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { makeOrder } from "../../../__fixtures__/order"
+import { getLocaleAmount } from "../../../../../../lib/money-amount-helpers"
+import { makeOrder, orderItem } from "../../../__fixtures__/order"
 import { OrderSummarySection } from "../order-summary-section"
 
 const fetch = vi.hoisted(() => vi.fn())
@@ -186,5 +187,44 @@ describe("OrderSummarySection as Productos", () => {
     expect(
       screen.queryByRole("button", { name: "orders.payment.markAsPaid" })
     ).toBeNull()
+  })
+
+  // Pagly (F29-75): "$ 24.900,00 2x" next to the net "$ 40.819,67" read wrong.
+  // With prices including IVA, a line's amount is its price times the
+  // quantity, IVA included, as its unit price is.
+  it("reads a line's amount with IVA when its price includes it", () => {
+    const order = makeOrder()
+    order.items = [
+      orderItem("item_chair", {
+        quantity: 2,
+        unit_price: 24900,
+        is_tax_inclusive: true,
+        subtotal: 40819.67,
+        original_total: 49800,
+      }),
+    ]
+    const { container } = renderProducts(order)
+    const text = container.textContent ?? ""
+
+    expect(text).toContain(getLocaleAmount(49800, "uyu"))
+    expect(text).not.toContain(getLocaleAmount(40819.67, "uyu"))
+  })
+
+  it("reads a line's amount without tax when its price leaves it out", () => {
+    const order = makeOrder()
+    order.items = [
+      orderItem("item_chair", {
+        quantity: 2,
+        unit_price: 24900,
+        is_tax_inclusive: false,
+        subtotal: 49800,
+        original_total: 60756,
+      }),
+    ]
+    const { container } = renderProducts(order)
+    const text = container.textContent ?? ""
+
+    expect(text).toContain(getLocaleAmount(49800, "uyu"))
+    expect(text).not.toContain(getLocaleAmount(60756, "uyu"))
   })
 })
