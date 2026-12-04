@@ -58,15 +58,25 @@ export const repriceCartShippingAfterPromotionsWorkflow = createWorkflow(
 
     const { data: cart } = useQueryGraphStep({
       entity: "cart",
-      fields: ["id", "shipping_methods.id"],
+      fields: [
+        "id",
+        "shipping_methods.id",
+        "shipping_methods.shipping_option_id",
+      ],
       filters: { id: input.cart_id },
       options: { isList: false, throwIfKeyNotFound: true },
     }).config({ name: "get-cart-shipping-methods" })
 
+    // Pagly: only a method that comes from a shipping option has a price to
+    // look up again. The refresh drops a method with no option as invalid,
+    // and looks options up only on a cart with a region and a sales channel,
+    // so a cart holding one is left as it is.
     const repriced = when(
       "cart-has-shipping-methods",
       { cart },
-      ({ cart }) => !!cart.shipping_methods?.length
+      ({ cart }) =>
+        !!cart.shipping_methods?.length &&
+        cart.shipping_methods.every((method) => !!method?.shipping_option_id)
     ).then(() =>
       refreshCartShippingMethodsWorkflow.runAsStep({
         input: { cart_id: input.cart_id },
