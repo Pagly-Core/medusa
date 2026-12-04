@@ -1,8 +1,7 @@
-import {
-  AuthContext,
-  IAuthModuleService,
-  ProviderIdentityDTO,
-} from "@medusajs/types"
+import { IAuthModuleService, ProviderIdentityDTO } from "@medusajs/types"
+// Pagly: AuthContext stays in the framework's http types (upstream moved it
+// to @medusajs/types).
+import type { AuthContext } from "../types"
 
 /**
  * Whether a token or session was issued before the credentials of its provider identity,

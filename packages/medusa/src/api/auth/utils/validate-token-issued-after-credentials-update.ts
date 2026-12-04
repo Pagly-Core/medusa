@@ -1,6 +1,10 @@
-import { isTokenIssuedBeforeCredentialsUpdate } from "@medusajs/framework/http"
+// Pagly: AuthContext stays in the framework's http types (upstream moved it
+// to @medusajs/types).
 import {
   AuthContext,
+  isTokenIssuedBeforeCredentialsUpdate,
+} from "@medusajs/framework/http"
+import {
   AuthIdentityDTO,
   IAuthModuleService,
 } from "@medusajs/framework/types"
