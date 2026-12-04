@@ -195,6 +195,19 @@ These were resolved by hand. Keep these resolutions in a merge:
 
 These were not picked, because Pagly already has an equivalent: #17402 (cart email binds to a guest only, `c95876b549`, plus the loyalty saldo route's owner check), #17813 (store gift card fields, the loyalty C1 fixes), #17965 (`cd87159adb`) and #17446 (`b3fbca14db`).
 
+2026-12-04 (sign-in and campaign budgets), upstream PRs: #17853, #17779, #18033, #18036, #18075, #18030, #17599.
+
+These were resolved by hand. Keep these resolutions in a merge:
+
+| File | Resolution |
+| --- | --- |
+| `packages/core/framework/src/http/types.ts` | Pagly keeps `AuthContext` here. #17779's `iat` and #18030's `mfa_challenge_id` are added to it, and upstream's `packages/core/types/src/http-request.ts` isn't added. The helpers from #18075 import `AuthContext` from the framework. |
+| `packages/core/framework/src/http/index.ts` | #18075 exports only `is-token-issued-before-credentials-update` from `utils`. |
+| `packages/modules/providers/auth-emailpass/src/services/emailpass.ts` | #18036 on top of the `scrypt-kdf` v2 import. |
+| `packages/modules/promotion/src/services/promotion-module.ts`, `src/utils/compute-actions/*` | #17599 replaces Pagly's running `attributeBudgetSpend` with upstream's `attributeUsage` + `budgetAllottedAmounts`, and keeps Pagly's `spend_by_attribute` check. A promotion that would pass its spend budget across the cart is skipped whole (`campaign_budget_exceeded`). `usage.ts` matches upstream. |
+
+Identities with no stored credentials update time skip #17779's check, so nobody is signed out when it ships.
+
 ## Bringing in an upstream release
 
 ```bash
