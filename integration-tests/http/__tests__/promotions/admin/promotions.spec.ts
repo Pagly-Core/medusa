@@ -1244,7 +1244,11 @@ medusaIntegrationTestRunner({
             expect(cart.promotions.length).toEqual(0) // prmotion is removed
           })
 
-          it("should throw if email is not provided when campaign budget type is use_by_attribute", async () => {
+          // Pagly: upstream answered 400 here. A use_by_attribute budget can't
+          // count a cart without its attribute, so the code is skipped and the
+          // cart is saved (PAGLY-CORE-DIVERGENCE.md, 2026-10-16). The code is
+          // not kept on the cart; it applies when sent again with the email.
+          it("should skip the code while the cart has no email when campaign budget type is use_by_attribute", async () => {
             const publishableKey = await generatePublishableKey(appContainer)
             const storeHeaders = generateStoreHeaders({ publishableKey })
 
@@ -1328,21 +1332,52 @@ medusaIntegrationTestRunner({
               )
             ).data.cart
 
-            const err = await api
-              .post(
+            const withoutEmail = await api.post(
+              `/store/carts/${cart.id}`,
+              {
+                promo_codes: [response.data.promotion.code],
+              },
+              storeHeaders
+            )
+
+            expect(withoutEmail.status).toEqual(200)
+            expect(withoutEmail.data.cart.email).toBeFalsy()
+            expect(withoutEmail.data.cart.promotions).toEqual([])
+            expect(withoutEmail.data.cart.items).toEqual([
+              expect.objectContaining({ adjustments: [] }),
+            ])
+
+            cart = (
+              await api.post(
                 `/store/carts/${cart.id}`,
-                {
-                  promo_codes: [response.data.promotion.code],
-                },
+                { email: "guest@test.com" },
                 storeHeaders
               )
-              .catch((e) => e)
+            ).data.cart
 
-            expect(err.response.status).toEqual(400)
-            expect(err.response.data).toEqual({
-              type: "invalid_data",
-              message: `Attribute value for "customer_email" is required by promotion campaing budget`,
-            })
+            expect(cart.promotions).toEqual([])
+
+            cart = (
+              await api.post(
+                `/store/carts/${cart.id}`,
+                { promo_codes: [response.data.promotion.code] },
+                storeHeaders
+              )
+            ).data.cart
+
+            expect(cart.promotions).toEqual([
+              expect.objectContaining({ code: response.data.promotion.code }),
+            ])
+            expect(cart.items).toEqual([
+              expect.objectContaining({
+                adjustments: [
+                  expect.objectContaining({
+                    code: response.data.promotion.code,
+                    amount: 100,
+                  }),
+                ],
+              }),
+            ])
           })
 
           it("should add promotion and remove it from cart using update", async () => {

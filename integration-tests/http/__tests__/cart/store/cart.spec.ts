@@ -8416,6 +8416,76 @@ medusaIntegrationTestRunner({
           ])
         })
 
+        // Pagly: a use_by_attribute budget can't count a cart without its
+        // attribute (no email yet), so the code is skipped instead of throwing.
+        it("should return campaign_budget_attribute_missing when the cart lacks the budget attribute", async () => {
+          const campaign = (
+            await api.post(
+              `/admin/campaigns`,
+              {
+                name: "Once per email",
+                campaign_identifier: "once-per-email",
+                budget: {
+                  type: "use_by_attribute",
+                  limit: 1,
+                  attribute: "customer_email",
+                },
+              },
+              adminHeaders
+            )
+          ).data.campaign
+
+          const perEmailPromotion = (
+            await api.post(
+              `/admin/promotions`,
+              {
+                code: "PER_EMAIL",
+                type: PromotionType.STANDARD,
+                status: PromotionStatus.ACTIVE,
+                campaign_id: campaign.id,
+                application_method: {
+                  type: "fixed",
+                  target_type: "items",
+                  allocation: "across",
+                  value: 500,
+                  currency_code: "usd",
+                  apply_to_quantity: 1,
+                },
+              },
+              adminHeaders
+            )
+          ).data.promotion
+
+          cart = (
+            await api.post(
+              `/store/carts`,
+              {
+                currency_code: "usd",
+                sales_channel_id: salesChannel.id,
+                region_id: region.id,
+                items: [{ variant_id: product.variants[0].id, quantity: 1 }],
+              },
+              storeHeaders
+            )
+          ).data.cart
+
+          expect(cart.email).toBeFalsy()
+
+          const { result } = await updateCartPromotionsWorkflow(
+            appContainer
+          ).run({
+            input: {
+              cart_id: cart.id,
+              promo_codes: [perEmailPromotion.code],
+              action: PromotionActions.ADD,
+            },
+          })
+
+          expect(result.skipped_promo_codes).toEqual([
+            { code: "PER_EMAIL", reason: "campaign_budget_attribute_missing" },
+          ])
+        })
+
         it("should return an empty skipped_promo_codes array when all promotions are applied successfully", async () => {
           cart = (
             await api.post(
