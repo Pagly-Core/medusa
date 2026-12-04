@@ -9157,6 +9157,93 @@ moduleIntegrationTestRunner({
           )
         })
 
+        // Pagly: a bank promotion's cap (bank_max_amount) lowers its discount
+        // before it is counted against the campaign's budget.
+        it("should count a capped bank promotion's capped discount against the budget", async () => {
+          await createDefaultPromotion(service, {
+            code: "BANK_CAPPED",
+            type: "bank" as any,
+            metadata: { bank_max_amount: 800, bank_currency_code: "usd" },
+            application_method: {
+              type: "percentage",
+              target_type: "items",
+              allocation: "across",
+              value: 50,
+            } as any,
+          })
+
+          const result = await service.computeActions(["BANK_CAPPED"], {
+            currency_code: "usd",
+            items: [
+              item("item_1", 1000),
+              item("item_2", 1000),
+              item("item_3", 1000),
+            ],
+          })
+
+          const actions = JSON.parse(JSON.stringify(result))
+
+          expect(actions).toHaveLength(3)
+          expect(
+            actions.every((action) => action.action === "addItemAdjustment")
+          ).toBe(true)
+          expect(
+            actions.reduce((sum, action) => sum + action.amount, 0)
+          ).toBeCloseTo(800)
+        })
+
+        it("should leave the amount a bank cap takes off to the other promotions in the campaign", async () => {
+          await createDefaultPromotion(service, {
+            code: "BANK_CAPPED",
+            type: "bank" as any,
+            metadata: { bank_max_amount: 600, bank_currency_code: "usd" },
+            application_method: {
+              type: "percentage",
+              target_type: "items",
+              allocation: "across",
+              value: 30,
+            } as any,
+          })
+
+          // Uncapped, the bank code gives 900 (or 810 after the fixed 300),
+          // which leaves no room for the other promotion in the 1000 budget.
+          // Capped, the two give 900 together.
+
+          await createDefaultPromotion(service, {
+            code: "PROMOTION_ACROSS",
+            application_method: {
+              type: "fixed",
+              target_type: "items",
+              allocation: "across",
+              value: 300,
+            } as any,
+          })
+
+          const result = await service.computeActions(
+            ["BANK_CAPPED", "PROMOTION_ACROSS"],
+            {
+              currency_code: "usd",
+              items: [
+                item("item_1", 1000),
+                item("item_2", 1000),
+                item("item_3", 1000),
+              ],
+            }
+          )
+
+          const actions = JSON.parse(JSON.stringify(result))
+          const total = (code: string) =>
+            actions
+              .filter((action) => action.code === code)
+              .reduce((sum, action) => sum + (action.amount ?? 0), 0)
+
+          expect(
+            actions.some((action) => action.action === "campaignBudgetExceeded")
+          ).toBe(false)
+          expect(total("BANK_CAPPED")).toBeCloseTo(600)
+          expect(total("PROMOTION_ACROSS")).toBeCloseTo(300)
+        })
+
         it("should leave the budget and item amounts of a skipped promotion to the other promotions", async () => {
           await createDefaultPromotion(service, {
             code: "PROMOTION_EACH",
