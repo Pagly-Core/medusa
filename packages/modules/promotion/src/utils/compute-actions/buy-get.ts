@@ -26,16 +26,19 @@ export type EligibleItem = {
 }
 
 function sortByPrice(a: ComputeActionItemLine, b: ComputeActionItemLine) {
-  // Returning a non-zero value for equal subtotals makes this an inconsistent
+  const priceA = MathBN.div(a.subtotal, a.quantity)
+  const priceB = MathBN.div(b.subtotal, b.quantity)
+
+  // Returning a non-zero value for equal prices makes this an inconsistent
   // comparator, which leaves the order of equally priced items up to the sort
   // implementation rather than keeping it stable. Since the resulting order
   // decides which items are reserved for the buy side below, that turned into
   // the promotion being applied or not depending on line item order.
-  if (MathBN.eq(a.subtotal, b.subtotal)) {
+  if (MathBN.eq(priceA, priceB)) {
     return 0
   }
 
-  return MathBN.lt(a.subtotal, b.subtotal) ? 1 : -1
+  return MathBN.lt(priceA, priceB) ? 1 : -1
 }
 
 function isValidPromotionContext(
@@ -91,7 +94,7 @@ function normalizePromotionApplicationConfiguration(
 
 function calculateRemainingQuantities(
   eligibleItems: ComputeActionItemLine[],
-  itemsMap: Map<string, EligibleItem[]>,
+  consumedItemMaps: Map<string, EligibleItem[]>[],
   currentPromotionCode: string
 ): Map<string, BigNumberInput> {
   const remainingQuantities = new Map<string, BigNumberInput>()
@@ -99,17 +102,19 @@ function calculateRemainingQuantities(
   for (const item of eligibleItems) {
     let consumedByOtherPromotions = MathBN.convert(0)
 
-    for (const [code, eligibleItems] of itemsMap) {
-      if (code === currentPromotionCode) {
-        continue
-      }
+    for (const itemsMap of consumedItemMaps) {
+      for (const [code, eligibleItems] of itemsMap) {
+        if (code === currentPromotionCode) {
+          continue
+        }
 
-      for (const eligibleItem of eligibleItems) {
-        if (eligibleItem.item_id === item.id) {
-          consumedByOtherPromotions = MathBN.add(
-            consumedByOtherPromotions,
-            eligibleItem.quantity
-          )
+        for (const eligibleItem of eligibleItems) {
+          if (eligibleItem.item_id === item.id) {
+            consumedByOtherPromotions = MathBN.add(
+              consumedByOtherPromotions,
+              eligibleItem.quantity
+            )
+          }
         }
       }
     }
@@ -336,7 +341,10 @@ function applyPromotionToTargetItems(
     const appliedPromoValue =
       methodIdPromoValueMap.get(item.id) ?? MathBN.convert(0)
     const multiplier = MathBN.min(targetItem.quantity, remainingQtyToApply)
-    const pricePerUnit = MathBN.div(item.subtotal, item.quantity)
+    const pricePerUnit = MathBN.div(
+      promotion.is_tax_inclusive ? item.original_total : item.subtotal,
+      item.quantity
+    )
     const applicableAmount = MathBN.mult(pricePerUnit, multiplier)
 
     let amount
@@ -372,9 +380,13 @@ function applyPromotionToTargetItems(
 
     recordAttributeBudgetSpend(attributeBudgetSpend, amount)
 
+    const appliedAmountExclTax = promotion.is_tax_inclusive
+      ? MathBN.mult(amount, MathBN.div(item.subtotal, item.original_total))
+      : amount
+
     methodIdPromoValueMap.set(
       item.id,
-      MathBN.add(appliedPromoValue, amount).toNumber()
+      MathBN.add(appliedPromoValue, appliedAmountExclTax).toNumber()
     )
 
     const currentPromotionAmount =
@@ -470,7 +482,8 @@ function updateEligibleItems(
 
 function createComputedActionsFromPromotionApplication(
   itemIdPromotionAmountMap: Map<string, BigNumberInput>,
-  promotionCode: string
+  promotionCode: string,
+  isTaxInclusive?: boolean
 ): PromotionTypes.ComputeActions[] {
   const computedActions: PromotionTypes.ComputeActions[] = []
 
@@ -481,6 +494,7 @@ function createComputedActionsFromPromotionApplication(
         item_id: itemId,
         amount: totalAmount,
         code: promotionCode,
+        ...(isTaxInclusive ? { is_tax_inclusive: true } : {}),
       })
     }
   }
@@ -533,19 +547,25 @@ export function getComputedActionsForBuyGet(
   )
 
   const eligibleTargetItems = filterItemsByPromotionRules(
-    itemsContext,
+    itemsContext.filter(
+      (item) => !("is_discountable" in item) || item.is_discountable
+    ),
     promotion.application_method?.target_rules
   )
 
+  // A unit consumed by another promotion is unavailable in either role, whether
+  // it was used to satisfy that promotion's buy rules or received its discount.
+  const consumedItemMaps = [eligibleBuyItemMap, eligibleTargetItemMap]
+
   const remainingBuyQuantities = calculateRemainingQuantities(
     eligibleBuyItems,
-    eligibleBuyItemMap,
+    consumedItemMaps,
     promotion.code!
   )
 
   const remainingTargetQuantities = calculateRemainingQuantities(
     eligibleTargetItems,
-    eligibleTargetItemMap,
+    consumedItemMaps,
     promotion.code!
   )
 
@@ -637,7 +657,8 @@ export function getComputedActionsForBuyGet(
 
   const finalActions = createComputedActionsFromPromotionApplication(
     itemIdPromotionAmountMap,
-    promotion.code!
+    promotion.code!,
+    promotion.is_tax_inclusive
   )
   computedActions.push(...finalActions)
 

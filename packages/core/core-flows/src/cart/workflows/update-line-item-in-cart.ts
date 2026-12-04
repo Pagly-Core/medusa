@@ -124,9 +124,7 @@ export const prepareLineItemUpdateStep = createStep(
       is_custom_price: isDefined(input.update.unit_price)
         ? true
         : item.is_custom_price,
-      is_tax_inclusive:
-        item.is_tax_inclusive ||
-        variant?.calculated_price?.is_calculated_price_tax_inclusive,
+      is_tax_inclusive: item.is_tax_inclusive,
     }
 
     if (variant && !updateData.is_custom_price) {
@@ -138,6 +136,8 @@ export const prepareLineItemUpdateStep = createStep(
       )
 
       updateData.unit_price = calculatedPrice.calculated_amount
+      updateData.is_tax_inclusive =
+        !!variant.calculated_price.is_calculated_price_tax_inclusive
 
       // The compare-at price is hydrated the same way the create path does it,
       // so that the applied sale price is visible regardless of which path

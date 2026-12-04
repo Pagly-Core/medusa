@@ -40,7 +40,8 @@ export const repriceCartShippingAfterPromotionsWorkflowId =
  * prices hold still.
  *
  * Run it right after `updateCartPromotionsWorkflow`, with that workflow's
- * input. It refreshes the payment collection last when
+ * input. It returns the codes the second pass skipped, such as a shipping
+ * code whose campaign budget can't cover the new price. It refreshes the payment collection last when
  * `force_refresh_payment_collection` is set, so the payment carries the
  * repriced total.
  */
@@ -78,17 +79,24 @@ export const repriceCartShippingAfterPromotionsWorkflow = createWorkflow(
       ({ repriced }) => !!repriced?.changed
     )
 
-    when("shipping-price-moved", { changed }, ({ changed }) => changed).then(
-      () => {
-        updateCartPromotionsWorkflow.runAsStep({
-          input: {
-            cart_id: input.cart_id,
-            promo_codes: input.promo_codes,
-            action: input.action,
-            force_refresh_payment_collection: false,
-          },
-        })
-      }
+    const secondPass = when(
+      "shipping-price-moved",
+      { changed },
+      ({ changed }) => changed
+    ).then(() =>
+      updateCartPromotionsWorkflow.runAsStep({
+        input: {
+          cart_id: input.cart_id,
+          promo_codes: input.promo_codes,
+          action: input.action,
+          force_refresh_payment_collection: false,
+        },
+      })
+    )
+
+    const skipped_promo_codes = transform(
+      { secondPass },
+      ({ secondPass }) => secondPass?.skipped_promo_codes ?? []
     )
 
     when(
@@ -105,7 +113,7 @@ export const repriceCartShippingAfterPromotionsWorkflow = createWorkflow(
       key: input.cart_id,
     })
 
-    return new WorkflowResponse({ changed })
+    return new WorkflowResponse({ changed, skipped_promo_codes })
   }
 )
 
@@ -117,7 +125,8 @@ export const updateCartPromotionsAndShippingWorkflowId =
  * `repriceCartShippingAfterPromotionsWorkflow` as one workflow, under one
  * lock, so a failure while repricing rolls the promotion update back, and
  * the payment collection is refreshed once, after the shipping, when
- * `force_refresh_payment_collection` is set.
+ * `force_refresh_payment_collection` is set. It reports the codes either
+ * pass skipped, once each.
  */
 export const updateCartPromotionsAndShippingWorkflow = createWorkflow(
   {
@@ -136,11 +145,31 @@ export const updateCartPromotionsAndShippingWorkflow = createWorkflow(
       force_refresh_payment_collection: false,
     }))
 
-    const { skipped_promo_codes } = updateCartPromotionsWorkflow.runAsStep({
+    const firstPass = updateCartPromotionsWorkflow.runAsStep({
       input: promotionsInput,
     })
 
-    repriceCartShippingAfterPromotionsWorkflow.runAsStep({ input })
+    const reprice = repriceCartShippingAfterPromotionsWorkflow.runAsStep({
+      input,
+    })
+
+    const skipped_promo_codes = transform(
+      { firstPass, reprice },
+      ({ firstPass, reprice }) => {
+        const skipped = [
+          ...(firstPass?.skipped_promo_codes ?? []),
+          ...(reprice?.skipped_promo_codes ?? []),
+        ]
+        const seen = new Set<string>()
+        return skipped.filter(({ code }) => {
+          if (seen.has(code)) {
+            return false
+          }
+          seen.add(code)
+          return true
+        })
+      }
+    )
 
     releaseLockStep({
       key: input.cart_id,

@@ -3,6 +3,7 @@ import {
   createCartCreditLinesWorkflow,
   updateCartsStep,
   updateCartPromotionsWorkflow,
+  updateCartPromotionsAndShippingWorkflow,
   createProductsWorkflow,
 } from "@medusajs/core-flows"
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
@@ -28,6 +29,7 @@ import { createAuthenticatedCustomer } from "../../../../modules/helpers/create-
 import { medusaTshirtProduct } from "../../../__fixtures__/product"
 import {
   createWorkflow,
+  StepResponse,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
 
@@ -1557,6 +1559,315 @@ medusaIntegrationTestRunner({
             )
           })
 
+          describe("with a percentage promotion", () => {
+            let percentagePromotion
+            let returnCartLinesFromPromotionContextHook = false
+
+            beforeAll(() => {
+              updateCartPromotionsWorkflow.hooks.setPromotionContext(
+                ({ cart }) => {
+                  if (!returnCartLinesFromPromotionContextHook) {
+                    return
+                  }
+
+                  return new StepResponse({
+                    items: cart.items.map((item) => ({
+                      ...item,
+                      on_sale: "true",
+                    })),
+                    shipping_methods: cart.shipping_methods,
+                  })
+                },
+                () => {}
+              )
+            })
+
+            afterEach(() => {
+              returnCartLinesFromPromotionContextHook = false
+            })
+
+            beforeEach(async () => {
+              percentagePromotion = (
+                await api.post(
+                  `/admin/promotions`,
+                  {
+                    code: "HALF_OFF",
+                    type: PromotionType.STANDARD,
+                    status: PromotionStatus.ACTIVE,
+                    application_method: {
+                      type: "percentage",
+                      target_type: "items",
+                      allocation: "across",
+                      value: 50,
+                      currency_code: "usd",
+                      target_rules: [
+                        {
+                          attribute: "items.product_id",
+                          operator: "in",
+                          values: [product.id],
+                        },
+                      ],
+                    },
+                  },
+                  adminHeaders
+                )
+              ).data.promotion
+            })
+
+            const createCartWithShippingMethod = async (
+              quantity: number,
+              promoCodes: string[] = [percentagePromotion.code]
+            ) => {
+              const newCart = (
+                await api.post(
+                  `/store/carts`,
+                  {
+                    currency_code: "usd",
+                    sales_channel_id: salesChannel.id,
+                    region_id: region.id,
+                    items: [{ variant_id: product.variants[0].id, quantity }],
+                    promo_codes: promoCodes,
+                  },
+                  storeHeaders
+                )
+              ).data.cart
+
+              return (
+                await api.post(
+                  `/store/carts/${newCart.id}/shipping-methods`,
+                  { option_id: shippingOption.id },
+                  storeHeaders
+                )
+              ).data.cart
+            }
+
+            it("should price shipping on the discounted item total when quantity increases", async () => {
+              const cartWithShipping = await createCartWithShippingMethod(5)
+
+              expect(cartWithShipping).toEqual(
+                expect.objectContaining({
+                  item_total: expect.closeTo(3750),
+                  shipping_methods: [
+                    expect.objectContaining({
+                      shipping_option_id: shippingOption.id,
+                      amount: 1000,
+                    }),
+                  ],
+                })
+              )
+
+              // Stale adjustment would give 9000 - 3750 = 5250, above the free-shipping threshold
+              const response = await api.post(
+                `/store/carts/${cartWithShipping.id}/line-items/${cartWithShipping.items[0].id}`,
+                { quantity: 6 },
+                storeHeaders
+              )
+
+              expect(response.data.cart).toEqual(
+                expect.objectContaining({
+                  item_total: expect.closeTo(4500),
+                  shipping_methods: [
+                    expect.objectContaining({
+                      shipping_option_id: shippingOption.id,
+                      amount: 1000,
+                    }),
+                  ],
+                })
+              )
+            })
+
+            it("should price shipping on the discounted item total when quantity decreases", async () => {
+              const cartWithShipping = await createCartWithShippingMethod(8)
+
+              expect(cartWithShipping).toEqual(
+                expect.objectContaining({
+                  item_total: expect.closeTo(6000),
+                  shipping_methods: [
+                    expect.objectContaining({
+                      shipping_option_id: shippingOption.id,
+                      amount: 0,
+                    }),
+                  ],
+                })
+              )
+
+              // Stale adjustment would give 10500 - 6000 = 4500, below the free-shipping threshold
+              const response = await api.post(
+                `/store/carts/${cartWithShipping.id}/line-items/${cartWithShipping.items[0].id}`,
+                { quantity: 7 },
+                storeHeaders
+              )
+
+              expect(response.data.cart).toEqual(
+                expect.objectContaining({
+                  item_total: expect.closeTo(5250),
+                  shipping_methods: [
+                    expect.objectContaining({
+                      shipping_option_id: shippingOption.id,
+                      amount: 0,
+                    }),
+                  ],
+                })
+              )
+            })
+            it("should price shipping on the discounted item total when a promotion code is applied", async () => {
+              const cartWithShipping = await createCartWithShippingMethod(5, [])
+
+              expect(cartWithShipping).toEqual(
+                expect.objectContaining({
+                  item_total: expect.closeTo(7500),
+                  shipping_methods: [
+                    expect.objectContaining({
+                      shipping_option_id: shippingOption.id,
+                      amount: 0,
+                    }),
+                  ],
+                })
+              )
+
+              const response = await api.post(
+                `/store/carts/${cartWithShipping.id}/promotions`,
+                { promo_codes: [percentagePromotion.code] },
+                storeHeaders
+              )
+
+              expect(response.data.cart).toEqual(
+                expect.objectContaining({
+                  item_total: expect.closeTo(3750),
+                  shipping_methods: [
+                    expect.objectContaining({
+                      shipping_option_id: shippingOption.id,
+                      amount: 1000,
+                    }),
+                  ],
+                })
+              )
+            })
+
+            it("should apply a promotion once when the setPromotionContext hook returns the cart lines and shipping is re-priced", async () => {
+              const cartWithShipping = await createCartWithShippingMethod(5, [])
+
+              expect(cartWithShipping.shipping_methods).toEqual([
+                expect.objectContaining({ amount: 0 }),
+              ])
+
+              returnCartLinesFromPromotionContextHook = true
+
+              const response = await api.post(
+                `/store/carts/${cartWithShipping.id}/promotions`,
+                { promo_codes: [percentagePromotion.code] },
+                storeHeaders
+              )
+
+              expect(response.data.cart).toEqual(
+                expect.objectContaining({
+                  item_total: expect.closeTo(3750),
+                  items: [
+                    expect.objectContaining({
+                      adjustments: [
+                        expect.objectContaining({
+                          code: percentagePromotion.code,
+                        }),
+                      ],
+                    }),
+                  ],
+                  shipping_methods: [
+                    expect.objectContaining({
+                      shipping_option_id: shippingOption.id,
+                      amount: 1000,
+                    }),
+                  ],
+                })
+              )
+            })
+
+            it("should report promotions skipped after shipping is re-priced", async () => {
+              const campaign = (
+                await api.post(
+                  `/admin/campaigns`,
+                  {
+                    name: "Shipping budget",
+                    campaign_identifier: "shipping-budget",
+                    budget: {
+                      type: "spend",
+                      limit: 500,
+                      currency_code: "usd",
+                    },
+                  },
+                  adminHeaders
+                )
+              ).data.campaign
+
+              const freeShippingPromotion = (
+                await api.post(
+                  `/admin/promotions`,
+                  {
+                    code: "FREE_SHIPPING",
+                    type: PromotionType.STANDARD,
+                    status: PromotionStatus.ACTIVE,
+                    campaign_id: campaign.id,
+                    application_method: {
+                      type: "percentage",
+                      target_type: "shipping_methods",
+                      allocation: "each",
+                      value: 100,
+                      max_quantity: 1,
+                      currency_code: "usd",
+                    },
+                  },
+                  adminHeaders
+                )
+              ).data.promotion
+
+              const cartWithShipping = await createCartWithShippingMethod(5, [])
+
+              expect(cartWithShipping.shipping_methods).toEqual([
+                expect.objectContaining({ amount: 0 }),
+              ])
+
+              // Free shipping costs 0 of the budget until shipping is re-priced to 1000
+              // Pagly: shipping is re-priced by the store promotions route's
+              // workflow, not by updateCartPromotionsWorkflow itself, so the
+              // skip from its second pass is reported from there.
+              const { result } = await updateCartPromotionsAndShippingWorkflow(
+                appContainer
+              ).run({
+                input: {
+                  cart_id: cartWithShipping.id,
+                  promo_codes: [
+                    percentagePromotion.code,
+                    freeShippingPromotion.code,
+                  ],
+                  action: PromotionActions.ADD,
+                },
+              })
+
+              expect(result.skipped_promo_codes).toEqual([
+                { code: "FREE_SHIPPING", reason: "campaign_budget_exceeded" },
+              ])
+
+              const updatedCart = (
+                await api.get(
+                  `/store/carts/${cartWithShipping.id}`,
+                  storeHeaders
+                )
+              ).data.cart
+
+              expect(updatedCart).toEqual(
+                expect.objectContaining({
+                  item_total: expect.closeTo(3750),
+                  shipping_methods: [
+                    expect.objectContaining({
+                      shipping_option_id: shippingOption.id,
+                      amount: 1000,
+                      adjustments: [],
+                    }),
+                  ],
+                })
+              )
+            })
+          })
+
           it("should remove shipping methods when they are no longer valid for the cart", async () => {
             let response = await api.post(
               `/store/carts/${cart.id}/shipping-methods`,
@@ -2305,6 +2616,135 @@ medusaIntegrationTestRunner({
                 quantity: 1,
                 unit_price: 4000,
                 compare_at_unit_price: null,
+              })
+            )
+          })
+        })
+
+        describe("with quantity based prices of different tax inclusivity", () => {
+          let tieredVariantId
+          let tieredCart
+
+          beforeEach(async () => {
+            const tieredProduct = (
+              await api.post(
+                `/admin/products`,
+                {
+                  title: "Medusa T-Shirt with mixed tax inclusivity",
+                  handle: "t-shirt-with-mixed-tax-inclusivity",
+                  status: ProductStatus.PUBLISHED,
+                  options: [{ title: "Size", values: ["S"] }],
+                  variants: [
+                    {
+                      title: "S",
+                      sku: "SHIRT-S-BLACK-w-mixed-tax-inclusivity",
+                      options: { Size: "S" },
+                      manage_inventory: false,
+                      prices: [
+                        {
+                          amount: 4000,
+                          currency_code: "usd",
+                          min_quantity: 1,
+                          max_quantity: 2,
+                        },
+                        {
+                          amount: 3000,
+                          currency_code: "usd",
+                          min_quantity: 3,
+                          rules: { region_id: region.id },
+                        },
+                      ],
+                    },
+                  ],
+                },
+                adminHeaders
+              )
+            ).data.product
+
+            tieredVariantId = tieredProduct.variants[0].id
+
+            tieredCart = (
+              await api.post(
+                `/store/carts`,
+                {
+                  currency_code: "usd",
+                  sales_channel_id: salesChannel.id,
+                  region_id: region.id,
+                  shipping_address: shippingAddressData,
+                },
+                storeHeaders
+              )
+            ).data.cart
+          })
+
+          it("should update is_tax_inclusive of a merged line item with its new price", async () => {
+            let response = await api.post(
+              `/store/carts/${tieredCart.id}/line-items`,
+              { variant_id: tieredVariantId, quantity: 1 },
+              storeHeaders
+            )
+
+            expect(response.data.cart.items[0]).toEqual(
+              expect.objectContaining({
+                quantity: 1,
+                unit_price: 4000,
+                is_tax_inclusive: true,
+              })
+            )
+
+            response = await api.post(
+              `/store/carts/${tieredCart.id}/line-items`,
+              { variant_id: tieredVariantId, quantity: 2 },
+              storeHeaders
+            )
+
+            expect(response.status).toEqual(200)
+            expect(response.data.cart.items).toHaveLength(1)
+            expect(response.data.cart.items[0]).toEqual(
+              expect.objectContaining({
+                quantity: 3,
+                unit_price: 3000,
+                is_tax_inclusive: false,
+              })
+            )
+          })
+
+          it("should update is_tax_inclusive of a line item with its new price when its quantity is updated", async () => {
+            const itemId = (
+              await api.post(
+                `/store/carts/${tieredCart.id}/line-items`,
+                { variant_id: tieredVariantId, quantity: 1 },
+                storeHeaders
+              )
+            ).data.cart.items[0].id
+
+            let response = await api.post(
+              `/store/carts/${tieredCart.id}/line-items/${itemId}`,
+              { quantity: 3 },
+              storeHeaders
+            )
+
+            expect(response.status).toEqual(200)
+            expect(response.data.cart.items[0]).toEqual(
+              expect.objectContaining({
+                quantity: 3,
+                unit_price: 3000,
+                is_tax_inclusive: false,
+              })
+            )
+
+            response = await api.post(
+              `/store/carts/${tieredCart.id}/line-items/${itemId}`,
+              { quantity: 1 },
+              storeHeaders
+            )
+
+            expect(response.status).toEqual(200)
+            expect(response.data.cart.items[0]).toEqual(
+              expect.objectContaining({
+                quantity: 1,
+                unit_price: 4000,
+                is_tax_inclusive: true,
               })
             )
           })
@@ -3070,6 +3510,137 @@ medusaIntegrationTestRunner({
                 }),
               })
             )
+          })
+
+          it("should fail to complete a cart if the promotion's campaign has ended", async () => {
+            const product = (
+              await api.post(
+                `/admin/products`,
+                {
+                  status: ProductStatus.PUBLISHED,
+                  title: "Product for ended campaign",
+                  description: "test",
+                  options: [
+                    {
+                      title: "Type",
+                      values: ["L"],
+                    },
+                  ],
+                  variants: [
+                    {
+                      title: "L",
+                      sku: "ended-campaign-product-l",
+                      options: {
+                        Type: "L",
+                      },
+                      manage_inventory: false,
+                      prices: [
+                        {
+                          amount: 300,
+                          currency_code: "usd",
+                        },
+                      ],
+                    },
+                  ],
+                },
+                adminHeaders
+              )
+            ).data.product
+
+            const campaign = (
+              await api.post(
+                `/admin/campaigns`,
+                {
+                  name: "ENDING-CAMPAIGN",
+                  campaign_identifier: "ENDING_CAMPAIGN",
+                },
+                adminHeaders
+              )
+            ).data.campaign
+
+            const promotion = (
+              await api.post(
+                `/admin/promotions`,
+                {
+                  code: "ENDING_PROMO",
+                  type: PromotionType.STANDARD,
+                  status: PromotionStatus.ACTIVE,
+                  is_automatic: false,
+                  application_method: {
+                    target_type: "items",
+                    type: "fixed",
+                    allocation: "across",
+                    currency_code: "usd",
+                    value: 100,
+                  },
+                  campaign_id: campaign.id,
+                },
+                adminHeaders
+              )
+            ).data.promotion
+
+            const promoCart = (
+              await api.post(
+                `/store/carts`,
+                {
+                  currency_code: "usd",
+                  sales_channel_id: salesChannel.id,
+                  region_id: region.id,
+                  shipping_address: shippingAddressData,
+                  items: [{ variant_id: product.variants[0].id, quantity: 1 }],
+                  promo_codes: [promotion.code],
+                },
+                storeHeadersWithCustomer
+              )
+            ).data.cart
+
+            expect(promoCart.promotions).toEqual([
+              expect.objectContaining({ code: promotion.code }),
+            ])
+
+            const paymentCollection = (
+              await api.post(
+                `/store/payment-collections`,
+                { cart_id: promoCart.id },
+                storeHeaders
+              )
+            ).data.payment_collection
+
+            await api.post(
+              `/store/payment-collections/${paymentCollection.id}/payment-sessions`,
+              { provider_id: "pp_system_default" },
+              storeHeaders
+            )
+
+            await api.post(
+              `/admin/campaigns/${campaign.id}`,
+              { ends_at: new Date(Date.now() - 1000) },
+              adminHeaders
+            )
+
+            const response = await api
+              .post(`/store/carts/${promoCart.id}/complete`, {}, storeHeaders)
+              .catch((e) => e)
+
+            expect(response.response.status).toEqual(400)
+            expect(response.response.data).toEqual(
+              expect.objectContaining({
+                type: "not_allowed",
+                message: `Promotion ${promotion.code} is not active.`,
+              })
+            )
+
+            const [cartAfter, promotionAfter] = await Promise.all([
+              api
+                .get(`/store/carts/${promoCart.id}`, storeHeaders)
+                .then((res) => res.data.cart),
+              api
+                .get(`/admin/promotions/${promotion.id}`, adminHeaders)
+                .then((res) => res.data.promotion),
+            ])
+
+            expect(cartAfter.completed_at).toBeNull()
+            expect(promotionAfter.used).toEqual(0)
           })
 
           it("should successfully complete cart without shipping for digital products", async () => {
@@ -4850,6 +5421,77 @@ medusaIntegrationTestRunner({
           ).data.region
         })
 
+        describe("with a publishable key scoped to sales channels", () => {
+          let otherSalesChannel
+          let scopedStoreHeaders
+
+          beforeEach(async () => {
+            otherSalesChannel = (
+              await api.post(
+                "/admin/sales-channels",
+                { name: "Wholesale", description: "channel" },
+                adminHeaders
+              )
+            ).data.sales_channel
+
+            const scopedKey = await generatePublishableKey(appContainer)
+            scopedStoreHeaders = generateStoreHeaders({
+              publishableKey: scopedKey,
+            })
+
+            await api.post(
+              `/admin/api-keys/${scopedKey.id}/sales-channels`,
+              { add: [salesChannel.id] },
+              adminHeaders
+            )
+          })
+
+          it("should fail to update the sales channel to one that isn't associated with the publishable key", async () => {
+            const response = await api
+              .post(
+                `/store/carts/${cart.id}`,
+                { sales_channel_id: otherSalesChannel.id },
+                scopedStoreHeaders
+              )
+              .catch((e) => e.response)
+
+            expect(response.status).toEqual(400)
+            expect(response.data.errors).toEqual([
+              `Sales channel ID in payload ${otherSalesChannel.id} is not associated with the Publishable API Key in the header.`,
+            ])
+
+            const unchanged = (
+              await api.get(
+                `/store/carts/${cart.id}?fields=+sales_channel_id`,
+                scopedStoreHeaders
+              )
+            ).data.cart
+
+            expect(unchanged.sales_channel_id).toEqual(salesChannel.id)
+          })
+
+          it("should update the cart when the sales channel is associated with the publishable key or isn't passed", async () => {
+            const withChannel = await api.post(
+              `/store/carts/${cart.id}`,
+              { sales_channel_id: salesChannel.id },
+              scopedStoreHeaders
+            )
+
+            expect(withChannel.status).toEqual(200)
+
+            const withoutChannel = await api.post(
+              `/store/carts/${cart.id}`,
+              { email: "tony@stark-industries.com" },
+              scopedStoreHeaders
+            )
+
+            expect(withoutChannel.status).toEqual(200)
+            expect(withoutChannel.data.cart.email).toEqual(
+              "tony@stark-industries.com"
+            )
+          })
+        })
+
         it("should update prices when region is changed", async () => {
           let updated = await api.post(
             `/store/carts/${cart.id}/line-items`,
@@ -5452,6 +6094,92 @@ medusaIntegrationTestRunner({
                 }),
               ]),
             })
+          )
+        })
+
+        it("should refresh the payment collection when recalculating taxes changes the cart total", async () => {
+          // Tax-exclusive prices so a rate change moves the cart total
+          const [usdPreference] = (
+            await api.get(
+              `/admin/price-preferences?attribute=currency_code&value=usd`,
+              adminHeaders
+            )
+          ).data.price_preferences
+          await api.post(
+            `/admin/price-preferences/${usdPreference.id}`,
+            { is_tax_inclusive: false },
+            adminHeaders
+          )
+
+          const taxExclusiveCart = (
+            await api.post(
+              `/store/carts`,
+              {
+                currency_code: "usd",
+                sales_channel_id: salesChannel.id,
+                region_id: region.id,
+                shipping_address: shippingAddressData,
+                items: [{ variant_id: product.variants[0].id, quantity: 1 }],
+              },
+              storeHeaders
+            )
+          ).data.cart
+
+          const paymentCollection = (
+            await api.post(
+              `/store/payment-collections`,
+              { cart_id: taxExclusiveCart.id },
+              storeHeaders
+            )
+          ).data.payment_collection
+          await api.post(
+            `/store/payment-collections/${paymentCollection.id}/payment-sessions`,
+            { provider_id: "pp_system_default" },
+            storeHeaders
+          )
+          expect(paymentCollection.amount).toEqual(taxExclusiveCart.total)
+
+          const caTaxRate = (
+            await api.get(`/admin/tax-rates?q=CADEFAULT`, adminHeaders)
+          ).data.tax_rates.find((rate) => rate.code === "CADEFAULT")
+          await api.post(
+            `/admin/tax-rates/${caTaxRate.id}`,
+            { rate: 10 },
+            adminHeaders
+          )
+
+          const recalculated = (
+            await api.post(
+              `/store/carts/${taxExclusiveCart.id}/taxes`,
+              {},
+              storeHeaders
+            )
+          ).data.cart
+          expect(recalculated.total).not.toEqual(taxExclusiveCart.total)
+
+          const refetched = (
+            await api.get(
+              `/store/carts/${taxExclusiveCart.id}?fields=total,*payment_collection,*payment_collection.payment_sessions`,
+              storeHeaders
+            )
+          ).data.cart
+
+          expect(refetched.payment_collection.amount).toEqual(refetched.total)
+          expect(refetched.payment_collection.payment_sessions).toEqual([])
+        })
+
+        it("should not recalculate taxes for a completed cart", async () => {
+          await appContainer
+            .resolve(Modules.CART)
+            .updateCarts(cart.id, { completed_at: new Date() })
+
+          const { response } = await api
+            .post(`/store/carts/${cart.id}/taxes`, {}, storeHeaders)
+            .catch((e) => e)
+
+          expect(response.status).toEqual(400)
+          expect(response.data.message).toEqual(
+            `Cart ${cart.id} is already completed.`
           )
         })
 
