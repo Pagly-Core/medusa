@@ -190,7 +190,7 @@ These were resolved by hand. Keep these resolutions in a merge:
 | `packages/modules/promotion/src/utils/compute-actions/buy-get.ts` | #17447's `appliedAmountExclTax` sits after Pagly's `recordAttributeBudgetSpend`, which still records the tax-inclusive `amount`. |
 | `packages/core/core-flows/src/cart/workflows/update-line-item-in-cart.ts` | #17867's `is_tax_inclusive` is set next to Pagly's `withUnitPriceAddition` price. |
 | `packages/core/framework/src/http/__tests__/express-loader.spec.ts`, `packages/core/types/src/common/config-module.ts` | #17763 without upstream's `isHealthCheck` tests and `HttpCorsOptions`, which belong to unpicked changes (#17046, #17576). |
-| `integration-tests/http/__tests__/cart/store/cart.spec.ts` | #18077 brought in #17070's test block. #17070 itself isn't picked: Pagly's own port (`afd1804496`, reprice shipping after discounts) covers it. |
+| `integration-tests/http/__tests__/cart/store/cart.spec.ts` | #18077 brought in #17070's test block. #17070 itself isn't picked: Pagly's own port (`afd1804496`, reprice shipping after discounts) covers it, so the block's "skipped after shipping is re-priced" test runs `updateCartPromotionsAndShippingWorkflow`, where Pagly reprices. |
 | `yarn.lock` | #17762's `proxy-addr` 2.0.8 entry is written in this repo's yarn 3 format. |
 
 These were not picked, because Pagly already has an equivalent: #17402 (cart email binds to a guest only, `c95876b549`, plus the loyalty saldo route's owner check), #17813 (store gift card fields, the loyalty C1 fixes), #17965 (`cd87159adb`) and #17446 (`b3fbca14db`).
