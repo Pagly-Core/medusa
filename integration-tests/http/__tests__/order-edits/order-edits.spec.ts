@@ -1537,7 +1537,12 @@ medusaIntegrationTestRunner({
         expect(orderResult2.original_total).toEqual(24.2)
       })
 
-      it("should apply customer group and collection rules on new items", async () => {
+      // Pagly: upstream targets `items.product.collection_id`, which Pagly
+      // retired: collection membership comes from the collection-sources
+      // plugin's `product.collection_memberships` link, which this suite does
+      // not load (its order-edit context has a unit spec). The categories path
+      // is the same list-valued product rule, owned by core.
+      it("should apply customer group and category rules on new items", async () => {
         const customerGroup = (
           await api.post(
             "/admin/customer-groups",
@@ -1566,20 +1571,20 @@ medusaIntegrationTestRunner({
           adminHeaders
         )
 
-        const collection = (
+        const category = (
           await api.post(
-            "/admin/collections",
+            "/admin/product-categories",
             {
-              title: "Promo Collection",
+              name: "Promo Category",
             },
             adminHeaders
           )
-        ).data.collection
+        ).data.product_category
 
         await api.post(
           `/admin/products/${productExtra.id}`,
           {
-            collection_id: collection.id,
+            categories: [{ id: category.id }],
           },
           adminHeaders
         )
@@ -1588,7 +1593,7 @@ medusaIntegrationTestRunner({
           await api.post(
             "/admin/promotions",
             {
-              code: "GROUP_COLLECTION_RULE",
+              code: "GROUP_CATEGORY_RULE",
               type: PromotionType.STANDARD,
               status: PromotionStatus.ACTIVE,
               application_method: {
@@ -1600,9 +1605,9 @@ medusaIntegrationTestRunner({
                 currency_code: "usd",
                 target_rules: [
                   {
-                    attribute: "items.product.collection_id",
+                    attribute: "items.product.categories.id",
                     operator: RuleOperator.IN,
-                    values: [collection.id],
+                    values: [category.id],
                   },
                 ],
               },
@@ -1688,19 +1693,19 @@ medusaIntegrationTestRunner({
           )
         ).data.order_preview
 
-        const collectionItem = result.items.find(
+        const categoryItem = result.items.find(
           (item) => item.variant_id === productExtra.variants[0].id
         )
-        const nonCollectionItem = result.items.find(
+        const nonCategoryItem = result.items.find(
           (item) => item.variant_id === buyRuleProduct.variants[0].id
         )
 
-        expect(collectionItem.adjustments).toEqual([
+        expect(categoryItem.adjustments).toEqual([
           expect.objectContaining({
             amount: 5,
           }),
         ])
-        expect(nonCollectionItem.adjustments).toEqual([])
+        expect(nonCategoryItem.adjustments).toEqual([])
       })
 
       it("should update adjustments when updating an item", async () => {
