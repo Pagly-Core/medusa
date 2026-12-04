@@ -3679,7 +3679,11 @@ moduleIntegrationTestRunner({
                 id: (
                   await service.listPromotions({ campaign_id: campaign.id })
                 )[0].id,
-                application_method: { allocation: "each", value: 200 } as any,
+                application_method: {
+                  allocation: "each",
+                  value: 200,
+                  max_quantity: 10,
+                } as any,
               })
 
               const result = await service.computeActions([], {
