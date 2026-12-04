@@ -1103,14 +1103,17 @@ export default class PromotionModuleService
         }
 
         if (isTargetOrder || isTargetItems) {
+          // Pagly: a capped bank promotion gives out only its capped amount,
+          // so its adjustments are computed without the budget check, capped,
+          // and then checked against the budget once, as a whole.
           const computedActionsForItems =
             ComputeActionUtils.getComputedActionsForItems(
-              promotion,
+              bankCap ? withoutCampaign(promotion) : promotion,
               applicationContext[ApplicationMethodTargetType.ITEMS],
               methodIdPromoValueMap,
               allocationOverride,
-              campaignBudgetUsagePerAttribute,
-              budgetAllottedAmounts
+              bankCap ? undefined : campaignBudgetUsagePerAttribute,
+              bankCap ? undefined : budgetAllottedAmounts
             )
 
           if (bankCap) {
@@ -1119,6 +1122,28 @@ export default class PromotionModuleService
               bankCap.max_amount,
               methodIdPromoValueMap
             )
+
+            const cappedTotal = computedActionsForItems.reduce(
+              (sum, action) =>
+                action.action === ComputedActions.ADD_ITEM_ADJUSTMENT
+                  ? MathBN.add(sum, action.amount)
+                  : sum,
+              MathBN.convert(0)
+            )
+
+            if (MathBN.gt(cappedTotal, 0)) {
+              const budgetExceededAction =
+                ComputeActionUtils.computeActionForBudgetExceeded(
+                  promotion,
+                  cappedTotal,
+                  campaignBudgetUsagePerAttribute,
+                  budgetAllottedAmounts
+                )
+
+              if (budgetExceededAction) {
+                computedActionsForItems.push(budgetExceededAction)
+              }
+            }
           }
 
           promotionActions.push(...computedActionsForItems)
@@ -2310,6 +2335,14 @@ function readBankCap(
     return null
   }
   return { max_amount: maxAmount, currency_code: currencyCode }
+}
+
+// Pagly: the promotion as the compute-actions helpers read it, with no
+// campaign, so they skip the budget check.
+function withoutCampaign<T extends object>(promotion: T): T {
+  return Object.create(promotion, {
+    campaign: { value: undefined, enumerable: true },
+  })
 }
 
 // Pagly: scales item adjustments down so their sum does not exceed the cap.
