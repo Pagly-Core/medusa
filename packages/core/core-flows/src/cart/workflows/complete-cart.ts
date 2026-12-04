@@ -661,7 +661,9 @@ export const completeCartWorkflow = createWorkflow(
           const adjustedCodes = new Set(
             [...(cart.items ?? []), ...(cart.shipping_methods ?? [])].flatMap(
               (object) =>
-                (object?.adjustments ?? []).map((adjustment) => adjustment?.code)
+                (object?.adjustments ?? []).map(
+                  (adjustment) => adjustment?.code
+                )
             )
           )
 
@@ -671,11 +673,11 @@ export const completeCartWorkflow = createWorkflow(
                 adjustedCodes.has(promotion.code)
               )
               .forEach((promotion: PromotionDTO) => {
-              links.push({
-                [Modules.ORDER]: { order_id: createdOrder.id },
-                [Modules.PROMOTION]: { promotion_id: promotion.id },
+                links.push({
+                  [Modules.ORDER]: { order_id: createdOrder.id },
+                  [Modules.PROMOTION]: { promotion_id: promotion.id },
+                })
               })
-            })
           }
 
           if (isDefined(cart.payment_collection?.id)) {
