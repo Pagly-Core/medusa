@@ -377,6 +377,79 @@ medusaIntegrationTestRunner({
             })
           )
         })
+
+        // Pagly: the promotions route reprices the cart's shipping after the
+        // discounts change. A method with no shipping option has no price to
+        // look up, so it keeps its amount and gets the code's discount.
+        it("should keep a shipping method with no shipping option when a code is applied", async () => {
+          const region = await appContainer
+            .resolve(Modules.REGION)
+            .createRegions({ name: "US", currency_code: "usd" })
+          const salesChannel = await appContainer
+            .resolve(Modules.SALES_CHANNEL)
+            .createSalesChannels({ name: "Webshop" })
+
+          const [promotion] = await promotionModuleService.createPromotions([
+            {
+              code: "SHIPPING_OFF",
+              type: PromotionType.STANDARD,
+              status: PromotionStatus.ACTIVE,
+              application_method: {
+                type: "fixed",
+                target_type: "shipping_methods",
+                allocation: "each",
+                value: 200,
+                max_quantity: 1,
+                currency_code: "usd",
+                target_rules: [
+                  {
+                    attribute: "name",
+                    operator: "in",
+                    values: ["custom"],
+                  },
+                ],
+              },
+            },
+          ])
+
+          const cart = await cartModuleService.createCarts({
+            currency_code: "usd",
+            region_id: region.id,
+            sales_channel_id: salesChannel.id,
+            items: [
+              {
+                unit_price: 2000,
+                quantity: 1,
+                title: "Test item",
+                product_id: "prod_mat",
+              } as any,
+            ],
+          })
+
+          const [custom] = await cartModuleService.addShippingMethods(cart.id, [
+            { amount: 500, name: "custom" },
+          ])
+
+          const response = await api.post(
+            `/store/carts/${cart.id}/promotions`,
+            { promo_codes: [promotion.code] },
+            storeHeaders
+          )
+
+          expect(response.status).toEqual(200)
+          expect(response.data.cart.shipping_methods).toEqual([
+            expect.objectContaining({
+              id: custom.id,
+              amount: 500,
+              adjustments: [
+                expect.objectContaining({
+                  amount: 200,
+                  code: promotion.code,
+                }),
+              ],
+            }),
+          ])
+        })
       })
 
       describe("updateCartPromotionsWorkflow compensation", () => {
