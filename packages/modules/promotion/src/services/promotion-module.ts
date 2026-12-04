@@ -948,6 +948,7 @@ export default class PromotionModuleService
       string,
       ComputeActionUtils.EligibleItem[]
     >()
+    const budgetAllottedAmounts = new Map<string, BigNumberInput>()
 
     for (const promotionToApply of sortedPromotionsToApply) {
       const promotion = existingPromotionsMap.get(promotionToApply.code!)!
@@ -971,9 +972,7 @@ export default class PromotionModuleService
 
       // Pagly: spend_by_attribute caps the discount each attribute value gets.
       // Upstream accepted the type but never enforced it.
-      let attributeBudgetSpend:
-        | ComputeActionUtils.AttributeBudgetSpend
-        | undefined
+      let campaignBudgetUsagePerAttribute: CampaignBudgetUsageDTO | undefined
 
       if (
         !skipUsageLimitChecks &&
@@ -1001,7 +1000,7 @@ export default class PromotionModuleService
           continue
         }
 
-        const [campaignBudgetUsagePerAttribute] =
+        ;[campaignBudgetUsagePerAttribute] =
           (await this.campaignBudgetUsageService_.list(
             {
               budget_id: promotion.campaign?.budget?.id,
@@ -1011,15 +1010,13 @@ export default class PromotionModuleService
             sharedContext
           )) as unknown as CampaignBudgetUsageDTO[]
 
+        // A spend_by_attribute budget is checked per adjustment, once the
+        // amounts are known.
         if (
           promotion.campaign?.budget?.type ===
-          CampaignBudgetType.SPEND_BY_ATTRIBUTE
+            CampaignBudgetType.USE_BY_ATTRIBUTE &&
+          campaignBudgetUsagePerAttribute
         ) {
-          // The spend is checked per adjustment, once the amounts are known.
-          attributeBudgetSpend = {
-            used: campaignBudgetUsagePerAttribute?.used ?? 0,
-          }
-        } else if (campaignBudgetUsagePerAttribute) {
           const action = ComputeActionUtils.computeActionForBudgetExceeded(
             promotion,
             1,
@@ -1058,6 +1055,10 @@ export default class PromotionModuleService
         continue
       }
 
+      const promotionActions: PromotionTypes.ComputeActions[] = []
+      const appliedValuesSnapshot = new Map(methodIdPromoValueMap)
+      const budgetAllottedAmountsSnapshot = new Map(budgetAllottedAmounts)
+
       if (promotion.type === PromotionType.BUYGET) {
         const computedActionsForItems =
           ComputeActionUtils.getComputedActionsForBuyGet(
@@ -1066,10 +1067,11 @@ export default class PromotionModuleService
             methodIdPromoValueMap,
             eligibleBuyItemMap,
             eligibleTargetItemMap,
-            attributeBudgetSpend
+            campaignBudgetUsagePerAttribute,
+            budgetAllottedAmounts
           )
 
-        computedActions.push(...computedActionsForItems)
+        promotionActions.push(...computedActionsForItems)
       } else if (
         promotion.type === PromotionType.STANDARD ||
         // Pagly: an applied bank code discounts the same way as a standard promotion.
@@ -1107,7 +1109,8 @@ export default class PromotionModuleService
               applicationContext[ApplicationMethodTargetType.ITEMS],
               methodIdPromoValueMap,
               allocationOverride,
-              attributeBudgetSpend
+              campaignBudgetUsagePerAttribute,
+              budgetAllottedAmounts
             )
 
           if (bankCap) {
@@ -1118,7 +1121,7 @@ export default class PromotionModuleService
             )
           }
 
-          computedActions.push(...computedActionsForItems)
+          promotionActions.push(...computedActionsForItems)
         }
 
         if (isTargetShipping) {
@@ -1127,12 +1130,40 @@ export default class PromotionModuleService
               promotion,
               applicationContext[ApplicationMethodTargetType.SHIPPING_METHODS],
               methodIdPromoValueMap,
-              attributeBudgetSpend
+              campaignBudgetUsagePerAttribute,
+              budgetAllottedAmounts
             )
 
-          computedActions.push(...computedActionsForShippingMethods)
+          promotionActions.push(...computedActionsForShippingMethods)
         }
       }
+
+      const isBudgetExceeded = promotionActions.some(
+        (action) => action.action === ComputedActions.CAMPAIGN_BUDGET_EXCEEDED
+      )
+
+      if (!isBudgetExceeded) {
+        computedActions.push(...promotionActions)
+        continue
+      }
+
+      // The helpers already recorded the adjustments that fit, so undo them
+      // before the next promotion reads these maps.
+      methodIdPromoValueMap.clear()
+      appliedValuesSnapshot.forEach((value, id) =>
+        methodIdPromoValueMap.set(id, value)
+      )
+      budgetAllottedAmounts.clear()
+      budgetAllottedAmountsSnapshot.forEach((value, id) =>
+        budgetAllottedAmounts.set(id, value)
+      )
+      eligibleBuyItemMap.delete(promotion.code!)
+      eligibleTargetItemMap.delete(promotion.code!)
+
+      computedActions.push({
+        action: ComputedActions.CAMPAIGN_BUDGET_EXCEEDED,
+        code: promotion.code!,
+      })
     }
 
     transformPropertiesToBigNumber(computedActions, { include: ["amount"] })
