@@ -87,7 +87,9 @@ describe("prepareOrderComputeActionContextStep", () => {
       .map(([q]) => q)
       .find((q) => q.entity === "product")
 
-    expect(productQuery.fields).toContain("collection_memberships.collection_id")
+    expect(productQuery.fields).toContain(
+      "collection_memberships.collection_id"
+    )
     expect(productQuery.fields).not.toContain("collection_id")
     expect(productQuery.filters).toEqual({
       id: ["prod_winter", "prod_plain"],

@@ -424,10 +424,9 @@ medusaIntegrationTestRunner({
             ],
           })
 
-          const [custom] = await cartModuleService.addShippingMethods(
-            cart.id,
-            [{ amount: 500, name: "custom" }]
-          )
+          const [custom] = await cartModuleService.addShippingMethods(cart.id, [
+            { amount: 500, name: "custom" },
+          ])
 
           const response = await api.post(
             `/store/carts/${cart.id}/promotions`,
