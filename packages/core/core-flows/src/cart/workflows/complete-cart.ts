@@ -657,20 +657,25 @@ export const completeCartWorkflow = createWorkflow(
 
           // Pagly: a typed code waiting for its campaign budget attribute is
           // on the cart with no adjustment. It gave no discount, so the order
-          // is linked only to the promotions an adjustment carries.
+          // is linked only to the promotions an adjustment carries (by id, or
+          // by code for an adjustment saved without one).
+          const adjustments = [
+            ...(cart.items ?? []),
+            ...(cart.shipping_methods ?? []),
+          ].flatMap((object) => object?.adjustments ?? [])
+          const adjustedPromotionIds = new Set(
+            adjustments.map((adjustment) => adjustment?.promotion_id)
+          )
           const adjustedCodes = new Set(
-            [...(cart.items ?? []), ...(cart.shipping_methods ?? [])].flatMap(
-              (object) =>
-                (object?.adjustments ?? []).map(
-                  (adjustment) => adjustment?.code
-                )
-            )
+            adjustments.map((adjustment) => adjustment?.code)
           )
 
           if (cart.promotions?.length) {
             cart.promotions
-              .filter((promotion: PromotionDTO) =>
-                adjustedCodes.has(promotion.code)
+              .filter(
+                (promotion: PromotionDTO) =>
+                  adjustedPromotionIds.has(promotion.id) ||
+                  adjustedCodes.has(promotion.code)
               )
               .forEach((promotion: PromotionDTO) => {
                 links.push({
