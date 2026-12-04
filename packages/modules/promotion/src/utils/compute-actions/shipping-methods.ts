@@ -1,5 +1,6 @@
 import {
   BigNumberInput,
+  CampaignBudgetUsageDTO,
   InferEntityType,
   PromotionTypes,
 } from "@medusajs/framework/types"
@@ -15,17 +16,15 @@ import { Promotion } from "@models"
 import { areRulesValidForContext } from "../validations"
 import { sortShippingLineByPriceAscending } from "./sort-by-price"
 import {
-  AttributeBudgetSpend,
   computeActionForBudgetExceeded,
-  recordAttributeBudgetSpend,
 } from "./usage"
 
 export function getComputedActionsForShippingMethods(
   promotion: PromotionTypes.PromotionDTO | InferEntityType<typeof Promotion>,
   shippingMethodApplicationContext: PromotionTypes.ComputeActionContext[ApplicationMethodTargetType.SHIPPING_METHODS],
   methodIdPromoValueMap: Map<string, number>,
-  // Pagly: set when the campaign budget is spend_by_attribute.
-  attributeBudgetSpend?: AttributeBudgetSpend
+  attributeUsage?: CampaignBudgetUsageDTO,
+  budgetAllottedAmounts?: Map<string, BigNumberInput>
 ): PromotionTypes.ComputeActions[] {
   let applicableShippingItems: PromotionTypes.ComputeActionContext[ApplicationMethodTargetType.SHIPPING_METHODS] =
     []
@@ -62,7 +61,8 @@ export function getComputedActionsForShippingMethods(
     promotion,
     applicableShippingItems,
     methodIdPromoValueMap,
-    attributeBudgetSpend
+    attributeUsage,
+    budgetAllottedAmounts
   )
 }
 
@@ -70,7 +70,8 @@ export function applyPromotionToShippingMethods(
   promotion: PromotionTypes.PromotionDTO | InferEntityType<typeof Promotion>,
   shippingMethods: PromotionTypes.ComputeActionContext[ApplicationMethodTargetType.SHIPPING_METHODS],
   methodIdPromoValueMap: Map<string, BigNumberInput>,
-  attributeBudgetSpend?: AttributeBudgetSpend
+  attributeUsage?: CampaignBudgetUsageDTO,
+  budgetAllottedAmounts?: Map<string, BigNumberInput>
 ): PromotionTypes.ComputeActions[] {
   const { application_method: applicationMethod } = promotion
   const allocation = applicationMethod?.allocation!
@@ -113,7 +114,8 @@ export function applyPromotionToShippingMethods(
       const budgetExceededAction = computeActionForBudgetExceeded(
         promotion,
         amount,
-        attributeBudgetSpend
+        attributeUsage,
+        budgetAllottedAmounts
       )
 
       if (budgetExceededAction) {
@@ -121,8 +123,6 @@ export function applyPromotionToShippingMethods(
 
         continue
       }
-
-      recordAttributeBudgetSpend(attributeBudgetSpend, amount)
 
       methodIdPromoValueMap.set(
         method.id,
@@ -186,7 +186,8 @@ export function applyPromotionToShippingMethods(
       const budgetExceededAction = computeActionForBudgetExceeded(
         promotion,
         amount,
-        attributeBudgetSpend
+        attributeUsage,
+        budgetAllottedAmounts
       )
 
       if (budgetExceededAction) {
@@ -194,8 +195,6 @@ export function applyPromotionToShippingMethods(
 
         continue
       }
-
-      recordAttributeBudgetSpend(attributeBudgetSpend, amount)
 
       methodIdPromoValueMap.set(
         method.id,

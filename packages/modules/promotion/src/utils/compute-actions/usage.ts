@@ -14,25 +14,6 @@ import {
 } from "@medusajs/framework/utils"
 import { Promotion } from "@models"
 
-// Pagly: what one attribute value (for example, one customer email) has
-// already received from a spend_by_attribute budget. computeActions seeds it
-// from campaign_budget_usage and the helpers add each adjustment to it, so the
-// cap counts every line of the cart, not each line on its own.
-export type AttributeBudgetSpend = {
-  used: BigNumberInput
-}
-
-export function recordAttributeBudgetSpend(
-  attributeBudgetSpend: AttributeBudgetSpend | undefined,
-  amount: BigNumberInput
-): void {
-  if (!attributeBudgetSpend) {
-    return
-  }
-
-  attributeBudgetSpend.used = MathBN.add(attributeBudgetSpend.used, amount)
-}
-
 /**
  * Compute the action for a budget exceeded.
  * @param promotion - the promotion being applied
@@ -42,12 +23,15 @@ export function recordAttributeBudgetSpend(
  *  3. number of times the promotion has been used by a specific attribute value in case of use_by_attribute budget
  *  4. discounted amount in case of spend_by_attribute budget
  * @param attributeUsage - the attribute usage in case of use_by_attribute or spend_by_attribute budget
+ * @param budgetAllottedAmounts - the amounts already given out per budget id by earlier adjustments
+ * in the same computeActions call. Updated with `amount` when a spend or spend_by_attribute adjustment fits.
  * @returns the exceeded action if the budget is exceeded, otherwise undefined
  */
 export function computeActionForBudgetExceeded(
   promotion: PromotionDTO | InferEntityType<typeof Promotion>,
   amount: BigNumberInput,
-  attributeUsage?: Pick<CampaignBudgetUsageDTO, "used"> | AttributeBudgetSpend
+  attributeUsage?: CampaignBudgetUsageDTO,
+  budgetAllottedAmounts?: Map<string, BigNumberInput>
 ): CampaignBudgetExceededAction | void {
   const campaignBudget = promotion.campaign?.budget
 
@@ -55,30 +39,44 @@ export function computeActionForBudgetExceeded(
     return
   }
 
-  // Pagly: spend_by_attribute is checked against the attribute value's spend too.
   if (
-    (campaignBudget.type === CampaignBudgetType.USE_BY_ATTRIBUTE ||
-      campaignBudget.type === CampaignBudgetType.SPEND_BY_ATTRIBUTE) &&
+    campaignBudget.type === CampaignBudgetType.USE_BY_ATTRIBUTE &&
     !attributeUsage
   ) {
     return
   }
 
+  const isSpendByAttribute =
+    campaignBudget.type === CampaignBudgetType.SPEND_BY_ATTRIBUTE
+
+  // A spend_by_attribute budget's own `used` is the aggregate across all
+  // attribute values, so it never applies to a single attribute value.
   const campaignBudgetUsed = attributeUsage
     ? attributeUsage.used
-    : campaignBudget.used ?? 0
+    : isSpendByAttribute
+      ? 0
+      : (campaignBudget.used ?? 0)
 
-  const totalUsed =
-    campaignBudget.type === CampaignBudgetType.SPEND ||
-    campaignBudget.type === CampaignBudgetType.SPEND_BY_ATTRIBUTE
-      ? MathBN.add(campaignBudgetUsed, amount)
-      : MathBN.add(campaignBudgetUsed, 1)
+  const isSpend =
+    campaignBudget.type === CampaignBudgetType.SPEND || isSpendByAttribute
+  const allottedAmount = budgetAllottedAmounts?.get(campaignBudget.id) ?? 0
+
+  const totalUsed = isSpend
+    ? MathBN.add(campaignBudgetUsed, allottedAmount, amount)
+    : MathBN.add(campaignBudgetUsed, 1)
 
   if (campaignBudget.limit && MathBN.gt(totalUsed, campaignBudget.limit)) {
     return {
       action: ComputedActions.CAMPAIGN_BUDGET_EXCEEDED,
       code: promotion.code!,
     }
+  }
+
+  if (isSpend && budgetAllottedAmounts) {
+    budgetAllottedAmounts.set(
+      campaignBudget.id,
+      MathBN.add(allottedAmount, amount)
+    )
   }
 }
 

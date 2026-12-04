@@ -242,6 +242,10 @@ export interface AuthContext {
   purpose?: string
   jti?: string
   /**
+   * When the token was issued, in seconds since the epoch.
+   */
+  iat?: number
+  /**
    * Whether the auth identity had an enabled MFA factor when the token was issued.
    */
   mfa_enabled?: boolean
@@ -250,6 +254,11 @@ export interface AuthContext {
    * can require a recent completion to gate elevated actions.
    */
   mfa_challenge_completed_at?: string | null
+  /**
+   * The ID of the MFA challenge created by the login that issued the token.
+   * Only that token can complete the challenge.
+   */
+  mfa_challenge_id?: string
 }
 
 export interface PublishableKeyContext {

@@ -1,5 +1,6 @@
 import {
   BigNumberInput,
+  CampaignBudgetUsageDTO,
   ComputeActionItemLine,
   InferEntityType,
   PromotionTypes,
@@ -14,9 +15,7 @@ import {
 } from "@medusajs/framework/utils"
 import { areRulesValidForContext } from "../validations"
 import {
-  AttributeBudgetSpend,
   computeActionForBudgetExceeded,
-  recordAttributeBudgetSpend,
 } from "./usage"
 import { Promotion } from "@models"
 
@@ -321,7 +320,8 @@ function applyPromotionToTargetItems(
   promotion: PromotionTypes.PromotionDTO | InferEntityType<typeof Promotion>,
   itemsMap: Map<string, ComputeActionItemLine>,
   applicationConfig: PromotionConfig,
-  attributeBudgetSpend?: AttributeBudgetSpend
+  attributeUsage?: CampaignBudgetUsageDTO,
+  budgetAllottedAmounts?: Map<string, BigNumberInput>
 ): {
   computedActions: PromotionTypes.ComputeActions[]
   appliedPromotionQuantity: BigNumberInput
@@ -370,15 +370,14 @@ function applyPromotionToTargetItems(
     const budgetExceededAction = computeActionForBudgetExceeded(
       promotion,
       amount,
-      attributeBudgetSpend
+      attributeUsage,
+      budgetAllottedAmounts
     )
 
     if (budgetExceededAction) {
       computedActions.push(budgetExceededAction)
       continue
     }
-
-    recordAttributeBudgetSpend(attributeBudgetSpend, amount)
 
     const appliedAmountExclTax = promotion.is_tax_inclusive
       ? MathBN.mult(amount, MathBN.div(item.subtotal, item.original_total))
@@ -527,8 +526,8 @@ export function getComputedActionsForBuyGet(
   methodIdPromoValueMap: Map<string, BigNumberInput>,
   eligibleBuyItemMap: Map<string, EligibleItem[]>,
   eligibleTargetItemMap: Map<string, EligibleItem[]>,
-  // Pagly: set when the campaign budget is spend_by_attribute.
-  attributeBudgetSpend?: AttributeBudgetSpend
+  attributeUsage?: CampaignBudgetUsageDTO,
+  budgetAllottedAmounts?: Map<string, BigNumberInput>
 ): PromotionTypes.ComputeActions[] {
   if (!isValidPromotionContext(promotion, itemsContext)) {
     return []
@@ -629,7 +628,8 @@ export function getComputedActionsForBuyGet(
       promotion,
       itemsMap,
       applicationConfig,
-      attributeBudgetSpend
+      attributeUsage,
+      budgetAllottedAmounts
     )
 
     computedActions.push(...application.computedActions)
