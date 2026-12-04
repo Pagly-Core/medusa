@@ -3,6 +3,7 @@ import {
   createCartCreditLinesWorkflow,
   updateCartsStep,
   updateCartPromotionsWorkflow,
+  updateCartPromotionsAndShippingWorkflow,
   createProductsWorkflow,
 } from "@medusajs/core-flows"
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
@@ -1825,7 +1826,10 @@ medusaIntegrationTestRunner({
               ])
 
               // Free shipping costs 0 of the budget until shipping is re-priced to 1000
-              const { result } = await updateCartPromotionsWorkflow(
+              // Pagly: shipping is re-priced by the store promotions route's
+              // workflow, not by updateCartPromotionsWorkflow itself, so the
+              // skip from its second pass is reported from there.
+              const { result } = await updateCartPromotionsAndShippingWorkflow(
                 appContainer
               ).run({
                 input: {
