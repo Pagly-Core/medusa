@@ -126,6 +126,8 @@ export const completeCartFields = [
   "payment_collection.*",
   "payment_collection.payment_sessions.*",
   "promotions.id",
+  // Pagly: complete-cart links the order only to promotions an adjustment carries.
+  "promotions.code",
   "items.variant.id",
   "items.variant.product.id",
   "items.variant.product.is_giftcard",

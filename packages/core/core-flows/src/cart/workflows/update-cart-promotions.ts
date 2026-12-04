@@ -143,11 +143,35 @@ export const updateCartPromotionsWorkflow = createWorkflow(
     )
     const setPromotionContextResult = setPromotionContext.getResult()
 
-    const promotionCodesToApply = getPromotionCodesToApply({
+    const codesFromAdjustments = getPromotionCodesToApply({
       cart: cart,
       promo_codes,
       action: action as PromotionActions,
     })
+
+    // Pagly: a typed code waiting for its campaign budget attribute is on the
+    // cart with no adjustment, so the codes read from adjustments miss it.
+    // Adding or removing another code keeps it, unless it is the one removed.
+    const promotionCodesToApply = transform(
+      { codesFromAdjustments, cart, promo_codes, action },
+      ({ codesFromAdjustments, cart, promo_codes, action }) => {
+        if (action === PromotionActions.REPLACE) {
+          return codesFromAdjustments
+        }
+
+        const removed = new Set(
+          action === PromotionActions.REMOVE ? promo_codes : []
+        )
+        const codes = new Set(codesFromAdjustments)
+        for (const promotion of cart.promotions ?? []) {
+          if (promotion?.code && !removed.has(promotion.code)) {
+            codes.add(promotion.code)
+          }
+        }
+
+        return Array.from(codes)
+      }
+    )
 
     const actions = getActionsToComputeFromPromotionsStep({
       computeActionContext: cart,
@@ -161,8 +185,18 @@ export const updateCartPromotionsWorkflow = createWorkflow(
       shippingMethodAdjustmentsToCreate,
       shippingMethodAdjustmentIdsToRemove,
       computedPromotionCodes,
+      waitingPromoCodes,
       skippedPromoCodes,
     } = prepareAdjustmentsFromPromotionActionsStep({ actions })
+
+    // Pagly: waiting codes stay linked to the cart next to the applied ones.
+    const cartPromoCodes = transform(
+      { computedPromotionCodes, waitingPromoCodes },
+      ({ computedPromotionCodes, waitingPromoCodes }) =>
+        Array.from(
+          new Set([...computedPromotionCodes, ...(waitingPromoCodes ?? [])])
+        )
+    )
 
     parallelize(
       removeLineItemAdjustmentsStep({ lineItemAdjustmentIdsToRemove }),
@@ -175,7 +209,7 @@ export const updateCartPromotionsWorkflow = createWorkflow(
       }),
       updateCartPromotionsStep({
         id: cart.id,
-        promo_codes: computedPromotionCodes,
+        promo_codes: cartPromoCodes,
         action: PromotionActions.REPLACE,
       })
     )
