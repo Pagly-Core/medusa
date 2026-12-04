@@ -1374,7 +1374,8 @@ medusaIntegrationTestRunner({
           })
 
           // Pagly: a code waiting for its budget attribute gave no discount,
-          // so the order placed without the attribute is not linked to it.
+          // so an order placed without the attribute (no email) is not
+          // linked to it.
           it("should not link a code still waiting for its budget attribute to the order", async () => {
             const publishableKey = await generatePublishableKey(appContainer)
             const storeHeaders = generateStoreHeaders({ publishableKey })
@@ -1418,7 +1419,7 @@ medusaIntegrationTestRunner({
                   budget: {
                     type: "use_by_attribute",
                     limit: 1,
-                    attribute: "customer_id",
+                    attribute: "customer_email",
                   },
                   campaign_identifier: "PROMO_CAMPAIGN",
                 },
@@ -1453,7 +1454,6 @@ medusaIntegrationTestRunner({
                   currency_code: "usd",
                   sales_channel_id: salesChannel.id,
                   region_id: region.id,
-                  email: "guest@test.com",
                   items: [{ variant_id: product.variants[0].id, quantity: 1 }],
                   promo_codes: [response.data.promotion.code],
                 },
@@ -1461,7 +1461,7 @@ medusaIntegrationTestRunner({
               )
             ).data.cart
 
-            expect(cart.customer_id).toBeFalsy()
+            expect(cart.email).toBeFalsy()
             expect(cart.promotions).toEqual([
               expect.objectContaining({ code: response.data.promotion.code }),
             ])
