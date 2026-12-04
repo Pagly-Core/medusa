@@ -8416,9 +8416,7 @@ medusaIntegrationTestRunner({
           ])
         })
 
-        // Pagly: a use_by_attribute budget can't count a cart without its
-        // attribute (no email yet), so the code is skipped instead of throwing.
-        it("should return campaign_budget_attribute_missing when the cart lacks the budget attribute", async () => {
+        const createPerEmailPromotion = async () => {
           const campaign = (
             await api.post(
               `/admin/campaigns`,
@@ -8435,7 +8433,7 @@ medusaIntegrationTestRunner({
             )
           ).data.campaign
 
-          const perEmailPromotion = (
+          return (
             await api.post(
               `/admin/promotions`,
               {
@@ -8447,7 +8445,7 @@ medusaIntegrationTestRunner({
                   type: "fixed",
                   target_type: "items",
                   allocation: "across",
-                  value: 500,
+                  value: 5,
                   currency_code: "usd",
                   apply_to_quantity: 1,
                 },
@@ -8455,6 +8453,13 @@ medusaIntegrationTestRunner({
               adminHeaders
             )
           ).data.promotion
+        }
+
+        // Pagly: a use_by_attribute budget can't count a cart without its
+        // attribute (no email yet). The code is reported as skipped and waits
+        // on the cart, with no discount, instead of throwing.
+        it("should return campaign_budget_attribute_missing when the cart lacks the budget attribute", async () => {
+          const perEmailPromotion = await createPerEmailPromotion()
 
           cart = (
             await api.post(
@@ -8483,6 +8488,104 @@ medusaIntegrationTestRunner({
 
           expect(result.skipped_promo_codes).toEqual([
             { code: "PER_EMAIL", reason: "campaign_budget_attribute_missing" },
+          ])
+
+          const waiting = (
+            await api.get(`/store/carts/${cart.id}`, storeHeaders)
+          ).data.cart
+
+          expect(waiting.promotions).toEqual([
+            expect.objectContaining({ code: "PER_EMAIL" }),
+          ])
+          expect(waiting.items).toEqual([
+            expect.objectContaining({ adjustments: [] }),
+          ])
+        })
+
+        // Pagly: the waiting code stays while the shopper adds another code or
+        // an item, and goes when removed.
+        it("should keep a code waiting for its budget attribute through other cart changes", async () => {
+          const perEmailPromotion = await createPerEmailPromotion()
+
+          const ordinaryPromotion = (
+            await api.post(
+              `/admin/promotions`,
+              {
+                code: "ORDINARY",
+                type: PromotionType.STANDARD,
+                status: PromotionStatus.ACTIVE,
+                application_method: {
+                  type: "fixed",
+                  target_type: "items",
+                  allocation: "across",
+                  value: 1,
+                  currency_code: "usd",
+                },
+              },
+              adminHeaders
+            )
+          ).data.promotion
+
+          cart = (
+            await api.post(
+              `/store/carts`,
+              {
+                currency_code: "usd",
+                sales_channel_id: salesChannel.id,
+                region_id: region.id,
+                items: [{ variant_id: product.variants[0].id, quantity: 1 }],
+              },
+              storeHeaders
+            )
+          ).data.cart
+
+          cart = (
+            await api.post(
+              `/store/carts/${cart.id}/promotions`,
+              { promo_codes: [perEmailPromotion.code] },
+              storeHeaders
+            )
+          ).data.cart
+
+          expect(cart.promotions).toEqual([
+            expect.objectContaining({ code: "PER_EMAIL" }),
+          ])
+
+          cart = (
+            await api.post(
+              `/store/carts/${cart.id}/promotions`,
+              { promo_codes: [ordinaryPromotion.code] },
+              storeHeaders
+            )
+          ).data.cart
+
+          expect(cart.promotions).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({ code: "PER_EMAIL" }),
+              expect.objectContaining({ code: "ORDINARY" }),
+            ])
+          )
+          expect(cart.promotions).toHaveLength(2)
+
+          cart = (
+            await api.post(
+              `/store/carts/${cart.id}/line-items`,
+              { variant_id: product.variants[0].id, quantity: 1 },
+              storeHeaders
+            )
+          ).data.cart
+
+          expect(cart.promotions).toHaveLength(2)
+
+          cart = (
+            await api.delete(`/store/carts/${cart.id}/promotions`, {
+              data: { promo_codes: [perEmailPromotion.code] },
+              ...storeHeaders,
+            })
+          ).data.cart
+
+          expect(cart.promotions).toEqual([
+            expect.objectContaining({ code: "ORDINARY" }),
           ])
         })
 

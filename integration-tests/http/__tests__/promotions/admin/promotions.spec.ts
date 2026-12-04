@@ -1,5 +1,6 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
 import {
+  ContainerRegistrationKeys,
   Modules,
   ProductStatus,
   PromotionStatus,
@@ -1245,10 +1246,10 @@ medusaIntegrationTestRunner({
           })
 
           // Pagly: upstream answered 400 here. A use_by_attribute budget can't
-          // count a cart without its attribute, so the code is skipped and the
-          // cart is saved (PAGLY-CORE-DIVERGENCE.md, 2026-10-16). The code is
-          // not kept on the cart; it applies when sent again with the email.
-          it("should skip the code while the cart has no email when campaign budget type is use_by_attribute", async () => {
+          // count a cart without its attribute, so the typed code waits on the
+          // cart with no discount and applies once the email is set
+          // (PAGLY-CORE-DIVERGENCE.md).
+          it("should keep the code on the cart until the email is set when campaign budget type is use_by_attribute", async () => {
             const publishableKey = await generatePublishableKey(appContainer)
             const storeHeaders = generateStoreHeaders({ publishableKey })
 
@@ -1342,7 +1343,9 @@ medusaIntegrationTestRunner({
 
             expect(withoutEmail.status).toEqual(200)
             expect(withoutEmail.data.cart.email).toBeFalsy()
-            expect(withoutEmail.data.cart.promotions).toEqual([])
+            expect(withoutEmail.data.cart.promotions).toEqual([
+              expect.objectContaining({ code: response.data.promotion.code }),
+            ])
             expect(withoutEmail.data.cart.items).toEqual([
               expect.objectContaining({ adjustments: [] }),
             ])
@@ -1351,16 +1354,6 @@ medusaIntegrationTestRunner({
               await api.post(
                 `/store/carts/${cart.id}`,
                 { email: "guest@test.com" },
-                storeHeaders
-              )
-            ).data.cart
-
-            expect(cart.promotions).toEqual([])
-
-            cart = (
-              await api.post(
-                `/store/carts/${cart.id}`,
-                { promo_codes: [response.data.promotion.code] },
                 storeHeaders
               )
             ).data.cart
@@ -1378,6 +1371,138 @@ medusaIntegrationTestRunner({
                 ],
               }),
             ])
+          })
+
+          // Pagly: a code waiting for its budget attribute gave no discount,
+          // so the order placed without the attribute is not linked to it.
+          it("should not link a code still waiting for its budget attribute to the order", async () => {
+            const publishableKey = await generatePublishableKey(appContainer)
+            const storeHeaders = generateStoreHeaders({ publishableKey })
+
+            const salesChannel = (
+              await api.post(
+                "/admin/sales-channels",
+                { name: "Webshop", description: "channel" },
+                adminHeaders
+              )
+            ).data.sales_channel
+
+            const region = (
+              await api.post(
+                "/admin/regions",
+                {
+                  payment_providers: ["pp_system_default"],
+                  name: "US",
+                  currency_code: "usd",
+                  countries: ["us"],
+                },
+                adminHeaders
+              )
+            ).data.region
+
+            const product = (
+              await api.post(
+                "/admin/products",
+                {
+                  ...medusaTshirtProduct,
+                },
+                adminHeaders
+              )
+            ).data.product
+
+            const campaign = (
+              await api.post(
+                `/admin/campaigns`,
+                {
+                  name: "TEST",
+                  budget: {
+                    type: "use_by_attribute",
+                    limit: 1,
+                    attribute: "customer_id",
+                  },
+                  campaign_identifier: "PROMO_CAMPAIGN",
+                },
+                adminHeaders
+              )
+            ).data.campaign
+
+            const response = await api.post(
+              `/admin/promotions`,
+              {
+                code: "TEST_PROMO",
+                type: PromotionType.STANDARD,
+                status: PromotionStatus.ACTIVE,
+                is_automatic: false,
+                application_method: {
+                  target_type: "items",
+                  type: "fixed",
+                  allocation: "each",
+                  currency_code: "usd",
+                  value: 100,
+                  max_quantity: 100,
+                },
+                campaign_id: campaign.id,
+              },
+              adminHeaders
+            )
+
+            let cart = (
+              await api.post(
+                `/store/carts`,
+                {
+                  currency_code: "usd",
+                  sales_channel_id: salesChannel.id,
+                  region_id: region.id,
+                  email: "guest@test.com",
+                  items: [{ variant_id: product.variants[0].id, quantity: 1 }],
+                  promo_codes: [response.data.promotion.code],
+                },
+                storeHeaders
+              )
+            ).data.cart
+
+            expect(cart.customer_id).toBeFalsy()
+            expect(cart.promotions).toEqual([
+              expect.objectContaining({ code: response.data.promotion.code }),
+            ])
+            expect(cart.items).toEqual([
+              expect.objectContaining({ adjustments: [] }),
+            ])
+
+            const paymentCollection = (
+              await api.post(
+                `/store/payment-collections`,
+                { cart_id: cart.id },
+                storeHeaders
+              )
+            ).data.payment_collection
+
+            await api.post(
+              `/store/payment-collections/${paymentCollection.id}/payment-sessions`,
+              { provider_id: "pp_system_default" },
+              storeHeaders
+            )
+
+            const completed = (
+              await api.post(
+                `/store/carts/${cart.id}/complete`,
+                {},
+                storeHeaders
+              )
+            ).data
+
+            expect(completed.type).toEqual("order")
+
+            const query = appContainer.resolve(ContainerRegistrationKeys.QUERY)
+            const {
+              data: [order],
+            } = await query.graph({
+              entity: "order",
+              fields: ["id", "promotions.id"],
+              filters: { id: completed.order.id },
+            })
+
+            expect(order.promotions).toEqual([])
           })
 
           it("should add promotion and remove it from cart using update", async () => {
