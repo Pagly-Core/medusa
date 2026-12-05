@@ -4116,9 +4116,25 @@
                 },
                 "titleWithStore": {
                   "type": "string"
+                },
+                "seoTitle": {
+                  "type": "string"
+                },
+                "seoDescription": {
+                  "type": "string"
+                },
+                "drawerDescription": {
+                  "type": "string"
                 }
               },
-              "required": ["title", "edit", "titleWithStore"],
+              "required": [
+                "title",
+                "edit",
+                "titleWithStore",
+                "seoTitle",
+                "seoDescription",
+                "drawerDescription"
+              ],
               "additionalProperties": false
             }
           },

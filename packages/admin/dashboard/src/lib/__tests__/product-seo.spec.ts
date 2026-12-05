@@ -84,10 +84,16 @@ describe("productSearchTexts", () => {
       productSearchTexts({
         ...product,
         metadata: {
-          seo: { title: "Remera de algodón", description: "La de todos los días" },
+          seo: {
+            title: "Remera de algodón",
+            description: "La de todos los días",
+          },
         },
       })
-    ).toEqual({ title: "Remera de algodón", description: "La de todos los días" })
+    ).toEqual({
+      title: "Remera de algodón",
+      description: "La de todos los días",
+    })
   })
 
   it("falls back to the name, then the subtitle", () => {

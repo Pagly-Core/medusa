@@ -114,7 +114,9 @@ describe("the product's search preview", () => {
   it("has no description line when the product says nothing", () => {
     const { container } = renderCard({ subtitle: null, description: null })
 
-    expect(container.querySelectorAll("[data-part=search-result] > *")).toHaveLength(2)
+    expect(
+      container.querySelectorAll("[data-part=search-result] > *")
+    ).toHaveLength(2)
   })
 
   it("opens the SEO drawer from its pencil", () => {

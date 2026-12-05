@@ -156,7 +156,11 @@ describe("the product SEO drawer", () => {
     renderForm()
 
     expect(screen.getByText(resultTitle("Remera lino"))).toBeTruthy()
-    expect(screen.getByText("Lino 100 %, corte recto", { selector: "[data-part=search-result] *" })).toBeTruthy()
+    expect(
+      screen.getByText("Lino 100 %, corte recto", {
+        selector: "[data-part=search-result] *",
+      })
+    ).toBeTruthy()
 
     type(titleInput(), SEO.title)
     type(descriptionInput(), SEO.description)
@@ -236,7 +240,9 @@ describe("the product SEO drawer", () => {
 
     type(titleInput(), "a".repeat(70))
     type(descriptionInput(), "b".repeat(320))
-    expect(screen.getByText("70/70").className).not.toContain("text-ui-fg-error")
+    expect(screen.getByText("70/70").className).not.toContain(
+      "text-ui-fg-error"
+    )
     save()
 
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))

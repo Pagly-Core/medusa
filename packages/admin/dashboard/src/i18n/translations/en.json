@@ -1033,8 +1033,11 @@
       },
       "search": {
         "title": "How it looks on Google",
-        "edit": "Edit name and description",
-        "titleWithStore": "{{product}} | {{store}}"
+        "edit": "Edit search texts",
+        "titleWithStore": "{{product}} | {{store}}",
+        "seoTitle": "Title",
+        "seoDescription": "Description",
+        "drawerDescription": "Edit the title and description search engines show."
       }
     }
   },

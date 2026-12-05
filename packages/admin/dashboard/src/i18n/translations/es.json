@@ -1080,8 +1080,11 @@
       },
       "search": {
         "title": "Cómo se ve en Google",
-        "edit": "Editar nombre y descripción",
-        "titleWithStore": "{{product}} | {{store}}"
+        "edit": "Editar textos para Google",
+        "titleWithStore": "{{product}} | {{store}}",
+        "seoTitle": "Título",
+        "seoDescription": "Descripción",
+        "drawerDescription": "Editá el título y la descripción que muestran los buscadores."
       }
     }
   },

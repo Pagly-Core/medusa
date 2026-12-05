@@ -161,7 +161,9 @@ describe("product page parts", () => {
   })
 
   it("names the SEO drawer's texts in Spanish", () => {
-    expect(read(es, "products.page.search.edit")).toBe("Editar textos para Google")
+    expect(read(es, "products.page.search.edit")).toBe(
+      "Editar textos para Google"
+    )
     expect(read(es, "products.page.search.seoTitle")).toBe("Título")
     expect(read(es, "products.page.search.seoDescription")).toBe("Descripción")
   })
