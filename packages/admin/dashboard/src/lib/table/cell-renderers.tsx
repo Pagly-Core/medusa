@@ -568,6 +568,7 @@ const ImageRenderer: CellRenderer = (value, _row, _column, _t) => {
     return "-"
   }
 
+  // Pagly: the whole photo, never a cropped part (a tall can showed a strip).
   return (
     <img
       src={value}

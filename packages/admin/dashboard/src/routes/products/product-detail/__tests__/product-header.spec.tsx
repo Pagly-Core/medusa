@@ -71,7 +71,6 @@ const renderIn = (node: React.ReactNode) =>
   )
 
 describe("ProductHeader", () => {
-
   // Pagly: a tall can in the 50px square showed only a strip of its middle.
   it("shows the main photo whole", () => {
     const { container } = renderIn(

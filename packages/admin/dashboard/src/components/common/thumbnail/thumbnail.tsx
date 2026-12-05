@@ -9,6 +9,7 @@ type ThumbnailProps = {
 }
 
 export const Thumbnail = ({ src, alt, size = "base" }: ThumbnailProps) => {
+  // Pagly: the whole photo, never a cropped part (a tall can showed a strip).
   return (
     <div
       className={clx(

@@ -481,6 +481,7 @@ const MediaGridItem = ({
             onCheckedChange={handleToggle}
           />
         </div>
+        {/* Pagly: the whole photo, never a cropped part (a tall can showed a strip). */}
         {isVideoUrl(media.url) ? (
           <ProductMediaPreview
             url={media.url}
@@ -524,6 +525,7 @@ export const MediaGridItemOverlay = ({
       >
         <Checkbox checked={checked} />
       </div>
+      {/* Pagly: the whole photo, never a cropped part (a tall can showed a strip). */}
       <img
         src={media.url}
         alt={alt?.trim() ?? ""}

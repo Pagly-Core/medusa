@@ -54,6 +54,7 @@ export const VariantMediaSection = ({ variant }: VariantMediaSectionProps) => {
                     </Tooltip>
                   </div>
                 )}
+                {/* Pagly: the whole photo, never a cropped part (a tall can showed a strip). */}
                 <img src={i.url} className="size-full object-contain" />
               </div>
             )
