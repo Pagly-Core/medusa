@@ -397,7 +397,8 @@ const MediaGridItem = ({
           onCheckedChange={handleToggle}
         />
       </div>
-      <img src={media.url} className="size-full object-cover object-center" />
+      {/* Pagly: the whole photo, never a cropped part (a tall can showed a strip). */}
+      <img src={media.url} className="size-full object-contain object-center" />
     </div>
   )
 }
@@ -431,7 +432,8 @@ const UnassociatedImageItem = ({
           <Plus />
         </div>
       </div>
-      <img src={media.url} className="size-full object-cover object-center" />
+      {/* Pagly: the whole photo, never a cropped part (a tall can showed a strip). */}
+      <img src={media.url} className="size-full object-contain object-center" />
     </div>
   )
 }

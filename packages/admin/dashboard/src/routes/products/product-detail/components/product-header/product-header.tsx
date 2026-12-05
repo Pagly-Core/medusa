@@ -126,7 +126,7 @@ export const ProductHeader = ({
           <img
             src={product.thumbnail}
             alt=""
-            className="size-full object-cover"
+            className="size-full object-contain"
           />
         ) : (
           <Photo className="text-ui-fg-muted" />

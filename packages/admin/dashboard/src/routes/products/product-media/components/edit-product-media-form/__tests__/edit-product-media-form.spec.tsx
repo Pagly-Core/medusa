@@ -125,6 +125,17 @@ afterEach(() => {
 })
 
 describe("EditProductMediaForm alt text", () => {
+  // Pagly: a tall can (148×370) in the square tile showed only a strip.
+  it("shows every photo whole in its tile", () => {
+    const { container } = render(<EditProductMediaForm product={product} />)
+    const imgs = [...container.querySelectorAll("img")]
+    expect(imgs.length).toBeGreaterThan(0)
+    for (const img of imgs) {
+      expect(img.className).toContain("object-contain")
+      expect(img.className).not.toContain("object-cover")
+    }
+  })
+
   it("shows no alt field without a media library", () => {
     render(<EditProductMediaForm product={product} />)
 
