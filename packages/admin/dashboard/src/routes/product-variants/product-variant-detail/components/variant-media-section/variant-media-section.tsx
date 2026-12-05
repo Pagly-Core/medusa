@@ -54,7 +54,7 @@ export const VariantMediaSection = ({ variant }: VariantMediaSectionProps) => {
                     </Tooltip>
                   </div>
                 )}
-                <img src={i.url} className="size-full object-cover" />
+                <img src={i.url} className="size-full object-contain" />
               </div>
             )
           })}

@@ -397,7 +397,7 @@ const MediaGridItem = ({
           onCheckedChange={handleToggle}
         />
       </div>
-      <img src={media.url} className="size-full object-cover object-center" />
+      <img src={media.url} className="size-full object-contain object-center" />
     </div>
   )
 }
@@ -431,7 +431,7 @@ const UnassociatedImageItem = ({
           <Plus />
         </div>
       </div>
-      <img src={media.url} className="size-full object-cover object-center" />
+      <img src={media.url} className="size-full object-contain object-center" />
     </div>
   )
 }

@@ -572,7 +572,7 @@ const ImageRenderer: CellRenderer = (value, _row, _column, _t) => {
     <img
       src={value}
       alt=""
-      className="h-8 w-8 rounded object-cover"
+      className="h-8 w-8 rounded object-contain"
       onError={(e) => {
         ;(e.target as HTMLImageElement).style.display = "none"
       }}

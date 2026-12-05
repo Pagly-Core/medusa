@@ -410,7 +410,7 @@ const ThumbnailPreview = ({
     <img
       src={url}
       alt={alt?.trim() ?? ""}
-      className="size-full object-cover object-center"
+      className="size-full object-contain object-center"
     />
   )
 }

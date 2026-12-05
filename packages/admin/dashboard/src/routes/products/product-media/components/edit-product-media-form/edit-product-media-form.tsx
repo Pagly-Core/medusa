@@ -484,13 +484,13 @@ const MediaGridItem = ({
         {isVideoUrl(media.url) ? (
           <ProductMediaPreview
             url={media.url}
-            className="size-full object-cover object-center"
+            className="size-full object-contain object-center"
           />
         ) : (
           <img
             src={media.url}
             alt={alt?.trim() ?? ""}
-            className="size-full object-cover object-center"
+            className="size-full object-contain object-center"
           />
         )}
       </div>
@@ -527,7 +527,7 @@ export const MediaGridItemOverlay = ({
       <img
         src={media.url}
         alt={alt?.trim() ?? ""}
-        className="size-full object-cover object-center"
+        className="size-full object-contain object-center"
       />
     </div>
   )

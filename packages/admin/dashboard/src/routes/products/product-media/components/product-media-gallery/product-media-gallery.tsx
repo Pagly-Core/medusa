@@ -303,7 +303,7 @@ const Preview = ({
               )}
               key={item.id}
             >
-              <ProductMediaPreview url={item.url} className="size-full object-cover" />
+              <ProductMediaPreview url={item.url} className="size-full object-contain" />
             </button>
           )
         })}

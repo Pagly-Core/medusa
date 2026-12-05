@@ -25,7 +25,7 @@ export const Thumbnail = ({ src, alt, size = "base" }: ThumbnailProps) => {
         <img
           src={src}
           alt={alt}
-          className="h-full w-full object-cover object-center"
+          className="h-full w-full object-contain object-center"
         />
       ) : (
         <Photo className="text-ui-fg-subtle" />
