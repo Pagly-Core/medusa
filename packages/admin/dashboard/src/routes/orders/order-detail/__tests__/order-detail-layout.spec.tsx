@@ -30,6 +30,19 @@ vi.mock("../../../../hooks/api/plugins", () => ({
   usePlugins: () => ({ plugins: [] }),
 }))
 
+const parts = vi.hoisted(() => ({
+  current: {} as Record<string, unknown[]>,
+}))
+
+vi.mock("../../../../providers/extension-provider", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useExtension: () => ({
+    getWidgets: (zone: string) => parts.current[zone] ?? [],
+    getDisplays: () => [],
+    getMenu: () => [],
+  }),
+}))
+
 vi.mock("../../../../components/layout-composer", () => ({
   LayoutComposer: () => <div data-testid="layout-composer" />,
   detailPageDefaultEntries: () => null,
@@ -52,6 +65,7 @@ vi.mock("../components/order-activity-section", markerModule("OrderActivitySecti
 
 afterEach(() => {
   cleanup()
+  parts.current = {}
 })
 
 const order = (ids: string[]) => {
@@ -75,6 +89,22 @@ describe("OrderDetail", () => {
 
     const ids = screen.getAllByTestId(/.+/).map((el) => el.dataset.testid)
     expect(ids.indexOf("products")).toBeLessThan(ids.indexOf("customer"))
+  })
+
+  it("ends the side column with the plugin cards placed in order.details.side", () => {
+    const Card = ({ data }: { data: { id: string } }) => (
+      <div data-testid="side-card">{data.id}</div>
+    )
+    parts.current = { "order.details.side": [Card] }
+
+    render(<OrderDetail />)
+
+    expect(order(["customer", "shipping", "side-card"])).toEqual([
+      "customer",
+      "shipping",
+      "side-card",
+    ])
+    expect(screen.getByTestId("side-card").textContent).toBe("order_1")
   })
 
   it("keeps the outlet for the order's drawers", () => {
