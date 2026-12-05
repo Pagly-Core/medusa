@@ -286,16 +286,19 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
         updateShippingMethodsStep(shippingMethodsData.shippingMethodsToUpdate)
       )
 
-      releaseLockStep({
-        key: cart.id,
-      })
-
       return shippingMethodsData
     })
 
-    // Pagly: `changed` says whether a shipping method was removed or repriced.
+    releaseLockStep({
+      key: cart.id,
+    })
+
+    // Pagly: `changed` says whether a shipping method was removed or repriced,
+    // and `shipping_methods` carries the surviving methods with their updated
+    // amounts so callers can update shipping tax lines without stale inputs.
     const result = transform({ prepared }, ({ prepared }) => ({
       changed: !!prepared?.changed,
+      shipping_methods: prepared?.shippingMethodsToUpdate ?? [],
     }))
 
     return new WorkflowResponse(result, {
