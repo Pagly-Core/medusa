@@ -32,8 +32,16 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("react-router-dom", () => ({
-  Link: ({ children }: { children: React.ReactNode }) => (
-    <a href="#">{children}</a>
+  Link: ({
+    children,
+    className,
+  }: {
+    children: React.ReactNode
+    className?: string
+  }) => (
+    <a href="#" className={className}>
+      {children}
+    </a>
   ),
   useNavigate: () => vi.fn(),
 }))
@@ -198,6 +206,40 @@ describe("ProductMediaSection as Fotos", () => {
     })
     await new Promise((r) => setTimeout(r, 0))
     expect(upload).not.toHaveBeenCalled()
+  })
+
+  // A tall can (148×370, the "monster" store on staging, 2026-12-05) showed
+  // only a zoomed strip of its middle in the square tiles: every photo, and
+  // every video's first frame, shows whole.
+  it("shows every photo whole in its tile, never cropped", () => {
+    const V = "http://localhost:9000/static/1-c.mp4"
+    const { container } = render(
+      <ProductMediaSection
+        product={
+          {
+            id: "prod_1",
+            title: "Taza",
+            thumbnail: A,
+            images: [
+              { id: "img_a", url: A },
+              { id: "img_b", url: B },
+              { id: "img_c", url: V },
+            ],
+          } as never
+        }
+      />
+    )
+
+    const shown = [...container.querySelectorAll<HTMLElement>("img, video")]
+    expect(shown).toHaveLength(3)
+    for (const media of shown) {
+      expect(media.className).toContain("object-contain")
+      expect(media.className).not.toContain("object-cover")
+      // The link around it fills the tile, so the photo is sized by the tile.
+      const link = media.closest("a")!
+      expect(link.className).toContain("block")
+      expect(link.className).toContain("size-full")
+    }
   })
 
   it("says the first photo is the one the store shows when there are none", () => {
