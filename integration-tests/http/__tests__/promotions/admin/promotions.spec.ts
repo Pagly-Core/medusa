@@ -1,5 +1,6 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
 import {
+  ContainerRegistrationKeys,
   Modules,
   ProductStatus,
   PromotionStatus,
@@ -1244,7 +1245,11 @@ medusaIntegrationTestRunner({
             expect(cart.promotions.length).toEqual(0) // prmotion is removed
           })
 
-          it("should throw if email is not provided when campaign budget type is use_by_attribute", async () => {
+          // Pagly: upstream answered 400 here. A use_by_attribute budget can't
+          // count a cart without its attribute, so the typed code waits on the
+          // cart with no discount and applies once the email is set
+          // (PAGLY-CORE-DIVERGENCE.md).
+          it("should keep the code on the cart until the email is set when campaign budget type is use_by_attribute", async () => {
             const publishableKey = await generatePublishableKey(appContainer)
             const storeHeaders = generateStoreHeaders({ publishableKey })
 
@@ -1328,21 +1333,176 @@ medusaIntegrationTestRunner({
               )
             ).data.cart
 
-            const err = await api
-              .post(
+            const withoutEmail = await api.post(
+              `/store/carts/${cart.id}`,
+              {
+                promo_codes: [response.data.promotion.code],
+              },
+              storeHeaders
+            )
+
+            expect(withoutEmail.status).toEqual(200)
+            expect(withoutEmail.data.cart.email).toBeFalsy()
+            expect(withoutEmail.data.cart.promotions).toEqual([
+              expect.objectContaining({ code: response.data.promotion.code }),
+            ])
+            expect(withoutEmail.data.cart.items).toEqual([
+              expect.objectContaining({ adjustments: [] }),
+            ])
+
+            cart = (
+              await api.post(
                 `/store/carts/${cart.id}`,
+                { email: "guest@test.com" },
+                storeHeaders
+              )
+            ).data.cart
+
+            expect(cart.promotions).toEqual([
+              expect.objectContaining({ code: response.data.promotion.code }),
+            ])
+            expect(cart.items).toEqual([
+              expect.objectContaining({
+                adjustments: [
+                  expect.objectContaining({
+                    code: response.data.promotion.code,
+                    amount: 100,
+                  }),
+                ],
+              }),
+            ])
+          })
+
+          // Pagly: a code waiting for its budget attribute gave no discount,
+          // so an order placed without the attribute (no email) is not
+          // linked to it.
+          it("should not link a code still waiting for its budget attribute to the order", async () => {
+            const publishableKey = await generatePublishableKey(appContainer)
+            const storeHeaders = generateStoreHeaders({ publishableKey })
+
+            const salesChannel = (
+              await api.post(
+                "/admin/sales-channels",
+                { name: "Webshop", description: "channel" },
+                adminHeaders
+              )
+            ).data.sales_channel
+
+            const region = (
+              await api.post(
+                "/admin/regions",
                 {
+                  payment_providers: ["pp_system_default"],
+                  name: "US",
+                  currency_code: "usd",
+                  countries: ["us"],
+                },
+                adminHeaders
+              )
+            ).data.region
+
+            const product = (
+              await api.post(
+                "/admin/products",
+                {
+                  ...medusaTshirtProduct,
+                },
+                adminHeaders
+              )
+            ).data.product
+
+            const campaign = (
+              await api.post(
+                `/admin/campaigns`,
+                {
+                  name: "TEST",
+                  budget: {
+                    type: "use_by_attribute",
+                    limit: 1,
+                    attribute: "customer_email",
+                  },
+                  campaign_identifier: "PROMO_CAMPAIGN",
+                },
+                adminHeaders
+              )
+            ).data.campaign
+
+            const response = await api.post(
+              `/admin/promotions`,
+              {
+                code: "TEST_PROMO",
+                type: PromotionType.STANDARD,
+                status: PromotionStatus.ACTIVE,
+                is_automatic: false,
+                application_method: {
+                  target_type: "items",
+                  type: "fixed",
+                  allocation: "each",
+                  currency_code: "usd",
+                  value: 100,
+                  max_quantity: 100,
+                },
+                campaign_id: campaign.id,
+              },
+              adminHeaders
+            )
+
+            let cart = (
+              await api.post(
+                `/store/carts`,
+                {
+                  currency_code: "usd",
+                  sales_channel_id: salesChannel.id,
+                  region_id: region.id,
+                  items: [{ variant_id: product.variants[0].id, quantity: 1 }],
                   promo_codes: [response.data.promotion.code],
                 },
                 storeHeaders
               )
-              .catch((e) => e)
+            ).data.cart
 
-            expect(err.response.status).toEqual(400)
-            expect(err.response.data).toEqual({
-              type: "invalid_data",
-              message: `Attribute value for "customer_email" is required by promotion campaing budget`,
+            expect(cart.email).toBeFalsy()
+            expect(cart.promotions).toEqual([
+              expect.objectContaining({ code: response.data.promotion.code }),
+            ])
+            expect(cart.items).toEqual([
+              expect.objectContaining({ adjustments: [] }),
+            ])
+
+            const paymentCollection = (
+              await api.post(
+                `/store/payment-collections`,
+                { cart_id: cart.id },
+                storeHeaders
+              )
+            ).data.payment_collection
+
+            await api.post(
+              `/store/payment-collections/${paymentCollection.id}/payment-sessions`,
+              { provider_id: "pp_system_default" },
+              storeHeaders
+            )
+
+            const completed = (
+              await api.post(
+                `/store/carts/${cart.id}/complete`,
+                {},
+                storeHeaders
+              )
+            ).data
+
+            expect(completed.type).toEqual("order")
+
+            const query = appContainer.resolve(ContainerRegistrationKeys.QUERY)
+            const {
+              data: [order],
+            } = await query.graph({
+              entity: "order",
+              fields: ["id", "promotions.id"],
+              filters: { id: completed.order.id },
             })
+
+            expect(order.promotions).toEqual([])
           })
 
           it("should add promotion and remove it from cart using update", async () => {

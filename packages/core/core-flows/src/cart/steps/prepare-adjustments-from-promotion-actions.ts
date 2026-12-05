@@ -84,6 +84,12 @@ export interface PrepareAdjustmentsFromPromotionActionsStepOutput {
    */
   computedPromotionCodes: string[]
   /**
+   * Pagly: the codes of promotions that are not automatic and wait for their
+   * campaign budget attribute (for example, the cart's email). They stay on
+   * the cart with no adjustment and apply once the cart has the attribute.
+   */
+  waitingPromoCodes: string[]
+  /**
    * The promotion codes that could not be applied, along with the reason.
    */
   skippedPromoCodes: {
@@ -137,6 +143,7 @@ export const prepareAdjustmentsFromPromotionActionsStep = createStep(
         shippingMethodAdjustmentsToCreate: [],
         shippingMethodAdjustmentIdsToRemove: [],
         computedPromotionCodes: [],
+        waitingPromoCodes: [],
         skippedPromoCodes: [],
       } as PrepareAdjustmentsFromPromotionActionsStepOutput)
     }
@@ -144,7 +151,7 @@ export const prepareAdjustmentsFromPromotionActionsStep = createStep(
     const { data: promotions } = await query.graph(
       {
         entity: "promotion",
-        fields: ["id", "code"],
+        fields: ["id", "code", "is_automatic"],
         filters: { code: actions.map((a) => a.code) },
       },
       { cache: { enable: true } }
@@ -162,6 +169,7 @@ export const prepareAdjustmentsFromPromotionActionsStep = createStep(
     const shippingMethodAdjustmentIdsToRemove: string[] = []
     const skippedPromoCodes: PrepareAdjustmentsFromPromotionActionsStepOutput["skippedPromoCodes"] =
       []
+    const waitingPromoCodes: string[] = []
 
     for (const action of actions) {
       switch (action.action) {
@@ -206,12 +214,22 @@ export const prepareAdjustmentsFromPromotionActionsStep = createStep(
             reason: "campaign_budget_exceeded",
           })
           break
-        // Pagly: the promotion stays off the cart until it has the budget attribute.
+        // Pagly: the promotion gives no discount until the cart has the budget
+        // attribute. A typed code waits on the cart; an automatic one is
+        // found again by the next refresh.
         case ComputedActions.CAMPAIGN_BUDGET_ATTRIBUTE_MISSING:
+          const missingCode = (action as CampaignBudgetAttributeMissingAction)
+            .code
           skippedPromoCodes.push({
-            code: (action as CampaignBudgetAttributeMissingAction).code,
+            code: missingCode,
             reason: "campaign_budget_attribute_missing",
           })
+          if (
+            promotionsMap.has(missingCode) &&
+            !promotionsMap.get(missingCode)!.is_automatic
+          ) {
+            waitingPromoCodes.push(missingCode)
+          }
           break
       }
     }
@@ -227,6 +245,7 @@ export const prepareAdjustmentsFromPromotionActionsStep = createStep(
       shippingMethodAdjustmentsToCreate,
       shippingMethodAdjustmentIdsToRemove,
       computedPromotionCodes,
+      waitingPromoCodes,
       skippedPromoCodes,
     } as PrepareAdjustmentsFromPromotionActionsStepOutput)
   }
