@@ -16,6 +16,7 @@ type ShippingMethodFixture = {
   name: string
   shipping_option_id: string | null
   amount: number
+  subtotal?: number
   is_tax_inclusive?: boolean
   data?: Record<string, unknown>
   adjustments?: { id: string; code: string; amount: number }[]
@@ -62,8 +63,12 @@ function buildRefreshTestHarness(opts: {
   activePromotions?: PromotionFixture[]
   automaticTaxes?: boolean
   paymentCollection?: CartState["payment_collection"]
-  /** Threshold at or above which shipping is free (0), otherwise 1000. */
+  /** Threshold at or above which shipping is free (0), otherwise paidShippingAmount. */
   freeShippingThreshold?: number
+  /** Paid shipping price when item_total < freeShippingThreshold. */
+  paidShippingAmount?: number
+  /** Whether the shipping option's calculated price is tax-inclusive. */
+  shippingTaxInclusive?: boolean
   /** Item discount applied by computeActions when an item promo is present. */
   itemPromoDiscount?: number
   /** Whether the shipping option is valid in the store. */
@@ -76,6 +81,8 @@ function buildRefreshTestHarness(opts: {
     automaticTaxes = true,
     paymentCollection = null,
     freeShippingThreshold = 5000,
+    paidShippingAmount = 1000,
+    shippingTaxInclusive = false,
     itemPromoDiscount = 1500,
     shippingOptionValid = true,
   } = opts
@@ -139,6 +146,17 @@ function buildRefreshTestHarness(opts: {
       5500 + initialShippingMethods.reduce((sum, m) => sum + m.amount, 0),
   }
 
+  const computeShippingSubtotal = (sm: ShippingMethodFixture) => {
+    const rateSum = (sm.tax_lines ?? []).reduce(
+      (sum: number, tl: any) => sum + Number(tl.rate ?? 0),
+      0
+    )
+    if (sm.is_tax_inclusive && rateSum > 0) {
+      return Math.round(sm.amount / (1 + rateSum / 100))
+    }
+    return sm.amount
+  }
+
   const recomputeCartTotals = () => {
     const itemDiscount = cartState.items.reduce(
       (sum, item) =>
@@ -154,6 +172,7 @@ function buildRefreshTestHarness(opts: {
     cartState.item_total = itemTotal
 
     const shippingTotal = cartState.shipping_methods.reduce((sum, method) => {
+      method.subtotal = computeShippingSubtotal(method)
       const adjTotal = (method.adjustments ?? []).reduce(
         (aSum, adj) => aSum + Number(adj.amount),
         0
@@ -164,6 +183,8 @@ function buildRefreshTestHarness(opts: {
     cartState.total = itemTotal + shippingTotal
     cartState.raw_total = cartState.total
   }
+
+  recomputeCartTotals()
 
   const cloneCart = () => JSON.parse(JSON.stringify(cartState))
 
@@ -247,6 +268,26 @@ function buildRefreshTestHarness(opts: {
             },
           ],
         }
+      case "variants":
+      case "variant":
+        return {
+          data: [
+            {
+              id: "var_1",
+              title: "Default",
+              manage_inventory: false,
+              allow_backorder: false,
+              price_set: { id: "ps_1" },
+              inventory_items: [],
+              product: {
+                id: "prod_1",
+                title: "Lamp",
+                status: "published",
+                shipping_profile: { id: "sp_default" },
+              },
+            },
+          ],
+        }
       default:
         return { data: [] }
     }
@@ -262,7 +303,8 @@ function buildRefreshTestHarness(opts: {
     }
     const variables = queryObj?.variables ?? {}
     const itemTotal = variables?.calculated_price?.context?.item_total ?? 0
-    const calculatedAmount = itemTotal >= freeShippingThreshold ? 0 : 1000
+    const calculatedAmount =
+      itemTotal >= freeShippingThreshold ? 0 : paidShippingAmount
     return [
       {
         id: "so_standard",
@@ -279,17 +321,34 @@ function buildRefreshTestHarness(opts: {
         },
         calculated_price: {
           calculated_amount: calculatedAmount,
-          is_calculated_price_tax_inclusive: false,
+          is_calculated_price_tax_inclusive: shippingTaxInclusive,
         },
       },
     ]
   })
 
   const cartService = {
+    listLineItems: jest.fn(async () => cartState.items.map((i) => ({ ...i }))),
+    updateLineItems: jest.fn(async (updates: any[]) => updates),
+    setLineItemTaxLines: jest.fn(async (_cartId: string, lines: any[]) => {
+      cartState.items[0].tax_lines = lines
+      recomputeCartTotals()
+      return lines
+    }),
+    setShippingMethodTaxLines: jest.fn(
+      async (_cartId: string, lines: any[]) => {
+        for (const sm of cartState.shipping_methods) {
+          sm.tax_lines = lines.filter((l) => l.shipping_method_id === sm.id)
+        }
+        recomputeCartTotals()
+        return lines
+      }
+    ),
     listLineItemTaxLines: jest.fn(async () => []),
     listShippingMethodTaxLines: jest.fn(async () => []),
     upsertLineItemTaxLines: jest.fn(async (lines: any[]) => {
       cartState.items[0].tax_lines = lines
+      recomputeCartTotals()
       return lines
     }),
     upsertShippingMethodTaxLines: jest.fn(async (lines: any[]) => {
@@ -301,6 +360,7 @@ function buildRefreshTestHarness(opts: {
           sm.tax_lines = [taxLine]
         }
       }
+      recomputeCartTotals()
       return lines
     }),
     listLineItemAdjustments: jest.fn(async () => []),
@@ -411,6 +471,9 @@ function buildRefreshTestHarness(opts: {
         shippingAmounts: (context.shipping_methods ?? []).map(
           (m: any) => m.amount
         ),
+        shippingSubtotals: (context.shipping_methods ?? []).map(
+          (m: any) => m.subtotal ?? m.amount
+        ),
       })
 
       const actions: any[] = []
@@ -450,11 +513,12 @@ function buildRefreshTestHarness(opts: {
             code: existing.code,
           })
         }
-        if (shippingPromo && sm.amount > 0) {
+        const methodSubtotal = sm.subtotal ?? sm.amount
+        if (shippingPromo && methodSubtotal > 0) {
           actions.push({
             action: ComputedActions.ADD_SHIPPING_METHOD_ADJUSTMENT,
             shipping_method_id: sm.id,
-            amount: sm.amount,
+            amount: methodSubtotal,
             code: shippingPromo.code,
           })
         }
@@ -514,6 +578,15 @@ function buildRefreshTestHarness(opts: {
     [Modules.LOCKING]: asValue(lockingService),
     [Modules.FULFILLMENT]: asValue({
       calculateShippingOptionsPrices: jest.fn(async () => []),
+    }),
+    [Modules.PRICING]: asValue({
+      calculatePrices: jest.fn(async ({ id }: { id: string[] }) =>
+        id.map((priceSetId) => ({
+          id: priceSetId,
+          calculated_amount: 5500,
+          is_calculated_price_tax_inclusive: false,
+        }))
+      ),
     }),
   })
 
@@ -733,8 +806,9 @@ describe("refreshCartItemsWorkflow ordering and shipping deduplication", () => {
     ])
   })
 
-  it("skips the second promotion pass when shipping price does not change even if a shipping-targeted promo exists", async () => {
+  it("skips the second promotion pass when shipping price does not change and no shipping taxes apply", async () => {
     const harness = buildRefreshTestHarness({
+      automaticTaxes: false,
       initialShippingMethods: [
         {
           id: "sm_1",
@@ -771,12 +845,205 @@ describe("refreshCartItemsWorkflow ordering and shipping deduplication", () => {
       },
     })
 
+    expect(harness.trace).toEqual(["promo:computeActions", "shipping:update"])
+    expect(harness.captured.computeActionsCalls).toHaveLength(1)
+  })
+
+  it("recomputes shipping promo against post-tax subtotal when newly added tax-inclusive shipping lands tax lines", async () => {
+    const harness = buildRefreshTestHarness({
+      automaticTaxes: true,
+      shippingTaxInclusive: true,
+      paidShippingAmount: 1220,
+      freeShippingThreshold: 5000,
+      itemPromoDiscount: 1500,
+      initialShippingMethods: [
+        {
+          id: "sm_1",
+          name: "Standard Shipping",
+          shipping_option_id: "so_standard",
+          amount: 1220,
+          is_tax_inclusive: true,
+          tax_lines: [],
+        },
+      ],
+      activePromotions: [
+        {
+          id: "promo_item",
+          code: "ITEM1500",
+          application_method: {
+            target_type: ApplicationMethodTargetType.ITEMS,
+          },
+        },
+        {
+          id: "promo_ship",
+          code: "FREESHIP",
+          application_method: {
+            target_type: ApplicationMethodTargetType.SHIPPING_METHODS,
+          },
+        },
+      ],
+    })
+
+    await refreshCartItemsWorkflow(harness.container).run({
+      input: {
+        cart_id: "cart_1",
+        shipping_methods: [harness.cartState.shipping_methods[0]],
+        promo_codes: ["ITEM1500", "FREESHIP"],
+      },
+    })
+
+    // Pass 1 ran before tax lines landed (gross subtotal 1220); shipping price
+    // did not move (1220 -> 1220), then upsert-shipping-tax-lines landed 22%
+    // IVA (subtotal 1000), and pass 2 recomputed the shipping discount to 1000.
     expect(harness.trace).toEqual([
       "promo:computeActions",
       "shipping:update",
       "tax:shipping",
+      "promo:computeActions",
     ])
+    expect(harness.captured.computeActionsCalls[0].shippingSubtotals).toEqual([
+      1220,
+    ])
+    expect(harness.captured.computeActionsCalls[1].shippingSubtotals).toEqual([
+      1000,
+    ])
+    expect(harness.cartState.shipping_methods[0].adjustments).toEqual([
+      expect.objectContaining({ code: "FREESHIP", amount: 1000 }),
+    ])
+  })
+
+  it("re-runs promotions when existing shipping adjustments exist and shipping drops to 0 without querying promotion table", async () => {
+    const harness = buildRefreshTestHarness({
+      freeShippingThreshold: 5000,
+      initialShippingMethods: [
+        {
+          id: "sm_1",
+          name: "Standard Shipping",
+          shipping_option_id: "so_standard",
+          amount: 1000,
+          adjustments: [{ id: "smadj_old", code: "FREESHIP", amount: 1000 }],
+        },
+      ],
+      activePromotions: [
+        {
+          id: "promo_ship",
+          code: "FREESHIP",
+          application_method: {
+            target_type: ApplicationMethodTargetType.SHIPPING_METHODS,
+          },
+        },
+      ],
+    })
+
+    await refreshCartItemsWorkflow(harness.container).run({
+      input: {
+        cart_id: "cart_1",
+        promo_codes: ["FREESHIP"],
+      },
+    })
+
+    expect(harness.trace).toEqual([
+      "promo:computeActions",
+      "shipping:update",
+      "tax:shipping",
+      "promo:computeActions",
+    ])
+    // Shipping dropped 1000 -> 0 and stale adjustment was removed on pass 2.
+    expect(harness.cartState.shipping_methods[0].amount).toBe(0)
+    expect(harness.cartState.shipping_methods[0].adjustments).toEqual([])
+    // Because hasExistingShippingAdjustments was true, get-shipping-targeted-promotions
+    // did not need to query the promotion table with $or.
+    expect(
+      harness.captured.promotionQueries.filter((f) => Boolean(f?.$or))
+    ).toHaveLength(0)
+  })
+
+  it("handles force_refresh + force_tax_calculation and upserts repriced shipping tax lines", async () => {
+    const harness = buildRefreshTestHarness({
+      automaticTaxes: false,
+      freeShippingThreshold: 5000,
+      itemPromoDiscount: 1500,
+      initialShippingMethods: [
+        {
+          id: "sm_1",
+          name: "Standard Shipping",
+          shipping_option_id: "so_standard",
+          amount: 0,
+        },
+      ],
+      activePromotions: [
+        {
+          id: "promo_item",
+          code: "ITEM1500",
+          application_method: {
+            target_type: ApplicationMethodTargetType.ITEMS,
+          },
+        },
+      ],
+    })
+
+    await refreshCartItemsWorkflow(harness.container).run({
+      input: {
+        cart_id: "cart_1",
+        force_refresh: true,
+        force_tax_calculation: true,
+        promo_codes: ["ITEM1500"],
+      },
+    })
+
+    // Shipping repriced 0 -> 1000, so shipping tax lines were upserted with
+    // force_tax_calculation: true and unit_price: 1000.
+    expect(harness.captured.shippingUpdates).toHaveLength(1)
+    expect(harness.captured.taxShippingCalls).toHaveLength(1)
+    expect(harness.captured.taxShippingCalls[0][0].unit_price).toBe(1000)
     expect(harness.captured.computeActionsCalls).toHaveLength(1)
+  })
+
+  it("upserts shipping tax lines only for surviving methods when one method is removed and another survives", async () => {
+    const harness = buildRefreshTestHarness({
+      freeShippingThreshold: 5000,
+      itemPromoDiscount: 1500,
+      initialShippingMethods: [
+        {
+          id: "sm_invalid",
+          name: "Removed Option",
+          shipping_option_id: "so_deleted",
+          amount: 500,
+        },
+        {
+          id: "sm_valid",
+          name: "Standard Shipping",
+          shipping_option_id: "so_standard",
+          amount: 0,
+        },
+      ],
+      activePromotions: [
+        {
+          id: "promo_item",
+          code: "ITEM1500",
+          application_method: {
+            target_type: ApplicationMethodTargetType.ITEMS,
+          },
+        },
+      ],
+    })
+
+    await refreshCartItemsWorkflow(harness.container).run({
+      input: {
+        cart_id: "cart_1",
+        promo_codes: ["ITEM1500"],
+      },
+    })
+
+    expect(harness.captured.shippingDeletes).toEqual([["sm_invalid"]])
+    expect(harness.captured.shippingUpdates).toHaveLength(1)
+    expect(harness.captured.shippingUpdates[0]).toEqual([
+      expect.objectContaining({ id: "sm_valid", amount: 1000 }),
+    ])
+    expect(harness.captured.taxShippingCalls).toHaveLength(1)
+    expect(harness.captured.taxShippingCalls[0]).toEqual([
+      expect.objectContaining({ id: "sm_valid", unit_price: 1000 }),
+    ])
   })
 
   it("skips shipping tax upsert when refreshCartShippingMethodsWorkflow removes an invalid shipping method", async () => {
@@ -976,5 +1243,40 @@ describe("repriceCartShippingAfterPromotionsWorkflow", () => {
 
     expect(result).toEqual({ changed: false, skipped_promo_codes: [] })
     expect(harness.trace).toEqual([])
+  })
+
+  it("runs 2nd promo pass when existing shipping adjustments exist even without shipping promo in input.promo_codes", async () => {
+    const harness = buildRefreshTestHarness({
+      freeShippingThreshold: 5000,
+      initialShippingMethods: [
+        {
+          id: "sm_1",
+          name: "Standard Shipping",
+          shipping_option_id: "so_standard",
+          amount: 1000,
+          adjustments: [{ id: "smadj_old", code: "FREESHIP", amount: 1000 }],
+        },
+      ],
+      activePromotions: [],
+    })
+
+    const { result } = await repriceCartShippingAfterPromotionsWorkflow(
+      harness.container
+    ).run({
+      input: {
+        cart_id: "cart_1",
+        promo_codes: [],
+        action: PromotionActions.REMOVE,
+      },
+    })
+
+    expect(result.changed).toBe(true)
+    expect(harness.trace).toEqual([
+      "shipping:update",
+      "tax:shipping",
+      "promo:computeActions",
+    ])
+    expect(harness.cartState.shipping_methods[0].amount).toBe(0)
+    expect(harness.cartState.shipping_methods[0].adjustments).toEqual([])
   })
 })

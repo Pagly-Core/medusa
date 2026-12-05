@@ -31,7 +31,7 @@ function buildBatchUpdateHarness(opts: {
     priceSetId: string,
     context: Record<string, any>
   ) => {
-    calculated_amount: number
+    calculated_amount?: number | null
     original_amount?: number
     is_calculated_price_tax_inclusive?: boolean
     calculated_price?: { price_list_type?: string }
@@ -460,6 +460,187 @@ describe("updateLineItemsInCartWorkflow", () => {
     expect(harness.captured.lockReleases).toEqual(["cart_1"])
   })
 
+  it("includes untouched same-variant cart lines in combined inventory check, rejecting over-stock and allowing within-stock", async () => {
+    const makeHarness = (untouchedQty: number) =>
+      buildBatchUpdateHarness({
+        items: [
+          {
+            id: "li_untouched",
+            title: "Standalone same variant",
+            variant_id: "var_shared",
+            quantity: untouchedQty,
+            unit_price: 1000,
+            is_custom_price: false,
+            is_tax_inclusive: false,
+          },
+          {
+            id: "li_bundle",
+            title: "Bundle line same variant",
+            variant_id: "var_shared",
+            quantity: 1,
+            unit_price: 1000,
+            is_custom_price: false,
+            is_tax_inclusive: false,
+          },
+          {
+            id: "li_removed_same",
+            title: "Removed same variant",
+            variant_id: "var_shared",
+            quantity: 2,
+            unit_price: 1000,
+            is_custom_price: false,
+            is_tax_inclusive: false,
+          },
+        ],
+        variants: [
+          {
+            id: "var_shared",
+            priceSetId: "ps_shared",
+            manageInventory: true,
+            inventoryItemId: "iitem_shared",
+            stockedQuantity: 5,
+            reservedQuantity: 0,
+          },
+        ],
+        priceResolver: () => ({ calculated_amount: 1000 }),
+      })
+
+    // untouched(3) + updated(3) = 6 > 5 stocked (removed line excluded) -> rejected!
+    const hOver = makeHarness(3)
+    await expect(
+      updateLineItemsInCartWorkflow(hOver.container).run({
+        input: {
+          cart_id: "cart_1",
+          items: [
+            { item_id: "li_bundle", update: { quantity: 3 } },
+            { item_id: "li_removed_same", update: { quantity: 0 } },
+          ],
+        },
+      })
+    ).rejects.toMatchObject({
+      type: MedusaError.Types.NOT_ALLOWED,
+      code: MedusaError.Codes.INSUFFICIENT_INVENTORY,
+    })
+    expect(hOver.captured.updatedBatches).toHaveLength(0)
+    expect(hOver.captured.deletedBatches).toHaveLength(0)
+    expect(hOver.captured.cartRefreshQueries).toBe(0)
+    expect(hOver.captured.lockAcquires).toEqual(["cart_1"])
+    expect(hOver.captured.lockReleases).toEqual(["cart_1"])
+
+    // untouched(2) + updated(3) = 5 <= 5 stocked (removed line excluded!) -> succeeds!
+    const hOk = makeHarness(2)
+    await updateLineItemsInCartWorkflow(hOk.container).run({
+      input: {
+        cart_id: "cart_1",
+        items: [
+          { item_id: "li_bundle", update: { quantity: 3 } },
+          { item_id: "li_removed_same", update: { quantity: 0 } },
+        ],
+      },
+    })
+    expect(hOk.captured.confirmInventoryCalls).toEqual([
+      { inventoryItemId: "iitem_shared", qty: 5 },
+    ])
+    expect(hOk.captured.deletedBatches).toEqual([["li_removed_same"]])
+    expect(hOk.captured.updatedBatches).toHaveLength(1)
+    expect(hOk.captured.cartRefreshQueries).toBe(1)
+  })
+
+  it("preserves explicit unit_price and compare_at_unit_price overrides and rejects missing variant price", async () => {
+    const hOverride = buildBatchUpdateHarness({
+      items: [
+        {
+          id: "li_1",
+          title: "Item 1",
+          variant_id: "var_1",
+          quantity: 1,
+          unit_price: 1000,
+          is_custom_price: false,
+          is_tax_inclusive: false,
+        },
+        {
+          id: "li_2",
+          title: "Item 2",
+          variant_id: "var_1",
+          quantity: 1,
+          unit_price: 1000,
+          is_custom_price: false,
+          is_tax_inclusive: false,
+        },
+      ],
+      variants: [{ id: "var_1", priceSetId: "ps_1" }],
+      priceResolver: () => ({
+        calculated_amount: 800,
+        original_amount: 1000,
+        calculated_price: { price_list_type: PriceListType.SALE },
+      }),
+    })
+
+    unitPriceAdditionsHandler = async () => new StepResponse([500, 100])
+
+    await updateLineItemsInCartWorkflow(hOverride.container).run({
+      input: {
+        cart_id: "cart_1",
+        items: [
+          {
+            item_id: "li_1",
+            update: {
+              quantity: 2,
+              unit_price: 777,
+              compare_at_unit_price: 999,
+            },
+          },
+          {
+            item_id: "li_2",
+            update: { quantity: 2, compare_at_unit_price: 1200 },
+          },
+        ],
+      },
+    })
+
+    const [u1, u2] = hOverride.captured.updatedBatches[0]
+    // Explicit unit_price sets is_custom_price=true, keeps explicit values, ignores addition 500
+    expect(Number(u1.data.unit_price)).toBe(777)
+    expect(Number(u1.data.compare_at_unit_price)).toBe(999)
+    expect(u1.data.is_custom_price).toBe(true)
+    // Explicit compare_at_unit_price on non-custom line preserved while unit_price gets addition 100
+    expect(Number(u2.data.unit_price)).toBe(900)
+    expect(Number(u2.data.compare_at_unit_price)).toBe(1200)
+
+    // Missing variant price (calculated_amount: null) throws INVALID_DATA before mutating
+    const hMissingPrice = buildBatchUpdateHarness({
+      items: [
+        {
+          id: "li_1",
+          title: "Item 1",
+          variant_id: "var_1",
+          quantity: 1,
+          unit_price: 1000,
+          is_custom_price: false,
+          is_tax_inclusive: false,
+        },
+      ],
+      variants: [{ id: "var_1", priceSetId: "ps_1" }],
+      priceResolver: () => ({ calculated_amount: null }),
+    })
+
+    await expect(
+      updateLineItemsInCartWorkflow(hMissingPrice.container).run({
+        input: {
+          cart_id: "cart_1",
+          items: [{ item_id: "li_1", update: { quantity: 2 } }],
+        },
+      })
+    ).rejects.toMatchObject({
+      type: MedusaError.Types.INVALID_DATA,
+      message: expect.stringMatching(/does not have a price/i),
+    })
+    expect(hMissingPrice.captured.updatedBatches).toHaveLength(0)
+    expect(hMissingPrice.captured.cartRefreshQueries).toBe(0)
+    expect(hMissingPrice.captured.lockAcquires).toEqual(["cart_1"])
+    expect(hMissingPrice.captured.lockReleases).toEqual(["cart_1"])
+  })
+
   it("handles mixed updates and zero-quantity removals in one locked batch and skips pricing removed lines", async () => {
     const harness = buildBatchUpdateHarness({
       items: [
@@ -575,6 +756,11 @@ describe("updateLineItemsInCartWorkflow", () => {
       type: MedusaError.Types.NOT_FOUND,
       message: expect.stringMatching(/not found/i),
     })
+    expect(hMissing.captured.updatedBatches).toHaveLength(0)
+    expect(hMissing.captured.deletedBatches).toHaveLength(0)
+    expect(hMissing.captured.cartRefreshQueries).toBe(0)
+    expect(hMissing.captured.lockAcquires).toEqual(["cart_1"])
+    expect(hMissing.captured.lockReleases).toEqual(["cart_1"])
 
     const hDup = buildBatchUpdateHarness({
       items: baseItems,
@@ -595,6 +781,11 @@ describe("updateLineItemsInCartWorkflow", () => {
       type: MedusaError.Types.INVALID_DATA,
       message: expect.stringMatching(/duplicate/i),
     })
+    expect(hDup.captured.updatedBatches).toHaveLength(0)
+    expect(hDup.captured.deletedBatches).toHaveLength(0)
+    expect(hDup.captured.cartRefreshQueries).toBe(0)
+    expect(hDup.captured.lockAcquires).toEqual(["cart_1"])
+    expect(hDup.captured.lockReleases).toEqual(["cart_1"])
 
     const hNeg = buildBatchUpdateHarness({
       items: baseItems,
@@ -612,5 +803,10 @@ describe("updateLineItemsInCartWorkflow", () => {
       type: MedusaError.Types.INVALID_DATA,
       message: expect.stringMatching(/greater than or equal to 0/i),
     })
+    expect(hNeg.captured.updatedBatches).toHaveLength(0)
+    expect(hNeg.captured.deletedBatches).toHaveLength(0)
+    expect(hNeg.captured.cartRefreshQueries).toBe(0)
+    expect(hNeg.captured.lockAcquires).toEqual(["cart_1"])
+    expect(hNeg.captured.lockReleases).toEqual(["cart_1"])
   })
 })

@@ -459,17 +459,24 @@ export const updateLineItemsInCartWorkflow = createWorkflow(
       ({ itemsToUpdate, variantIds }) =>
         !!itemsToUpdate.length && !!variantIds.length
     ).then(() => {
-      // Aggregate quantities per variant_id so multiple updated lines of the
-      // same variant (e.g. bundle lines) are checked against combined stock.
+      // Aggregate quantities per variant_id across both updated lines AND any
+      // untouched cart lines sharing the same variant (excluding lines being
+      // removed in this batch) so combined stock is enforced accurately.
       const itemsForInventory = transform(
-        { itemsToUpdate },
-        ({ itemsToUpdate }) => {
+        { cart, itemsToUpdate, itemsToRemove },
+        ({ cart, itemsToUpdate, itemsToRemove }) => {
           const byVariant = new Map<
             string,
             { variant_id: string; quantity: any; allow_backorder?: boolean }
           >()
+          const touchedItemIds = new Set<string>()
 
-          for (const { item, update } of itemsToUpdate) {
+          for (const { item_id } of itemsToRemove) {
+            touchedItemIds.add(item_id)
+          }
+
+          for (const { item_id, item, update } of itemsToUpdate) {
+            touchedItemIds.add(item_id)
             if (!item.variant_id) {
               continue
             }
@@ -483,6 +490,18 @@ export const updateLineItemsInCartWorkflow = createWorkflow(
                 quantity: qty,
               })
             }
+          }
+
+          for (const cartItem of cart.items ?? []) {
+            if (
+              touchedItemIds.has(cartItem.id) ||
+              !cartItem.variant_id ||
+              !byVariant.has(cartItem.variant_id)
+            ) {
+              continue
+            }
+            const existing = byVariant.get(cartItem.variant_id)!
+            existing.quantity = MathBN.add(existing.quantity, cartItem.quantity)
           }
 
           return Array.from(byVariant.values())

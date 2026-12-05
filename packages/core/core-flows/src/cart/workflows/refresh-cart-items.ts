@@ -354,25 +354,23 @@ export const refreshCartItemsWorkflow = createWorkflow(
       ({ input, repricedShipping, shippingChanged }) => {
         const survivingMethods = repricedShipping?.shipping_methods
 
+        if (!survivingMethods?.length) {
+          return []
+        }
+
         if (shippingChanged) {
-          return survivingMethods ?? []
+          return survivingMethods
         }
 
         if (input.force_refresh || !input.shipping_methods?.length) {
           return []
         }
 
-        if (survivingMethods) {
-          const requestedIds = new Set(
-            input.shipping_methods.map((method) => method?.id).filter(Boolean)
-          )
+        const requestedIds = new Set(
+          input.shipping_methods.map((method) => method?.id).filter(Boolean)
+        )
 
-          return survivingMethods.filter((method) =>
-            requestedIds.has(method.id)
-          )
-        }
-
-        return input.shipping_methods
+        return survivingMethods.filter((method) => requestedIds.has(method.id))
       }
     )
 
@@ -398,6 +396,20 @@ export const refreshCartItemsWorkflow = createWorkflow(
       ).config({ name: "upsert-shipping-tax-lines" })
     })
 
+    // Pagly: a second promotion pass is needed when a shipping price moved OR
+    // when shipping tax lines were just upserted on an automatic/forced-tax
+    // cart (e.g. newly added tax-inclusive shipping whose subtotal drops once
+    // tax lines land), provided a shipping adjustment or shipping-targeted
+    // promotion applies.
+    const shippingPriceOrTaxUpdated = transform(
+      { input, refetchedCart, shippingChanged, shippingMethodsForTax },
+      ({ input, refetchedCart, shippingChanged, shippingMethodsForTax }) =>
+        shippingChanged ||
+        (!!shippingMethodsForTax.length &&
+          (!!input.force_tax_calculation ||
+            !!refetchedCart.region?.automatic_taxes))
+    )
+
     const hasExistingShippingAdjustments = transform(
       { refetchedCart },
       ({ refetchedCart }) =>
@@ -410,16 +422,16 @@ export const refreshCartItemsWorkflow = createWorkflow(
       "should-check-shipping-targeted-promotions",
       {
         shouldUpdatePromotions,
-        shippingChanged,
+        shippingPriceOrTaxUpdated,
         hasExistingShippingAdjustments,
       },
       ({
         shouldUpdatePromotions,
-        shippingChanged,
+        shippingPriceOrTaxUpdated,
         hasExistingShippingAdjustments,
       }) =>
         shouldUpdatePromotions &&
-        shippingChanged &&
+        shippingPriceOrTaxUpdated &&
         !hasExistingShippingAdjustments
     ).then(() => {
       const promotionFilters = transform(
@@ -445,18 +457,18 @@ export const refreshCartItemsWorkflow = createWorkflow(
       "should-rerun-shipping-promotions",
       {
         shouldUpdatePromotions,
-        shippingChanged,
+        shippingPriceOrTaxUpdated,
         hasExistingShippingAdjustments,
         shippingTargetedPromotions,
       },
       ({
         shouldUpdatePromotions,
-        shippingChanged,
+        shippingPriceOrTaxUpdated,
         hasExistingShippingAdjustments,
         shippingTargetedPromotions,
       }) =>
         shouldUpdatePromotions &&
-        shippingChanged &&
+        shippingPriceOrTaxUpdated &&
         (hasExistingShippingAdjustments ||
           !!shippingTargetedPromotions?.some(
             (promotion) =>
