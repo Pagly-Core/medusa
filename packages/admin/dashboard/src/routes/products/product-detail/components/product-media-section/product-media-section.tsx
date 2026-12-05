@@ -177,17 +177,23 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
                       {t("products.page.photos.main")}
                     </span>
                   )}
-                  <Link to={`media`} state={{ curr: index }}>
+                  {/* Pagly: the whole photo, whatever its shape; a tall can in
+                      the square tile showed only a strip of its middle. */}
+                  <Link
+                    to={`media`}
+                    state={{ curr: index }}
+                    className="block size-full"
+                  >
                     {isVideoUrl(i.url) ? (
                       <ProductMediaPreview
                         url={i.url}
-                        className="size-full object-cover"
+                        className="size-full object-contain"
                       />
                     ) : (
                       <img
                         src={i.url}
                         alt={alts[i.url]?.trim() || `${product.title} image`}
-                        className="size-full object-cover"
+                        className="size-full object-contain"
                       />
                     )}
                   </Link>
