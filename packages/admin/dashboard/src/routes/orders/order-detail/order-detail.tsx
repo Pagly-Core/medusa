@@ -1,9 +1,12 @@
+import { HttpTypes } from "@medusajs/types"
+import { ComponentType } from "react"
 import { useLoaderData, useParams } from "react-router-dom"
 
 import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
 import { TwoColumnPage } from "../../../components/layout/pages"
 import { useOrder, useOrderPreview } from "../../../hooks/api/orders"
 import { usePlugins } from "../../../hooks/api/plugins"
+import { useExtension } from "../../../providers/extension-provider"
 import { OrderActivitySection } from "./components/order-activity-section"
 import { OrderCustomerSection } from "./components/order-customer-section"
 import { OrderFulfillmentSection } from "./components/order-fulfillment-section"
@@ -14,11 +17,18 @@ import { OrderSummarySection } from "./components/order-summary-section"
 import { DEFAULT_FIELDS, ExtendedOrder } from "./constants"
 import { orderLoader } from "./loader"
 
+/** What a plugin card in `order.details.side` receives. */
+type SideCardProps = { data: HttpTypes.AdminOrder }
+
 export const OrderDetail = () => {
   const initialData = useLoaderData() as Awaited<ReturnType<typeof orderLoader>>
 
   const { id } = useParams()
   const { plugins = [] } = usePlugins()
+  const { getWidgets } = useExtension()
+  const sideCards = getWidgets(
+    "order.details.side" as any
+  ) as ComponentType<SideCardProps>[]
 
   const { order, isLoading, isError, error } = useOrder(
     id!,
@@ -62,8 +72,9 @@ export const OrderDetail = () => {
   // Pagly: a fixed page (Companion App Figma). The header and where the
   // order stands, with its next step, span both columns; then what happened
   // and the money, and on the side the customer and the shipping. Plugin
-  // parts go in the five order zones (next, line, shipping, payment,
-  // customer), never at the end. Below 1280px the side column follows.
+  // parts go in the order zones (next, line, shipping, payment, customer,
+  // discount), and whole plugin cards end the side column (side). Below
+  // 1280px the side column follows.
   return (
     <div className="flex flex-col gap-y-5">
       <OrderGeneralSection order={order as ExtendedOrder} />
@@ -83,6 +94,9 @@ export const OrderDetail = () => {
         <TwoColumnPage.Sidebar>
           <OrderCustomerSection order={order} />
           <OrderFulfillmentSection order={order as ExtendedOrder} />
+          {sideCards.map((Card, index) => (
+            <Card key={index} data={order} />
+          ))}
         </TwoColumnPage.Sidebar>
       </TwoColumnPage>
     </div>

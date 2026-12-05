@@ -18,7 +18,9 @@ const ORDER_INJECTION_ZONES = [
 // the end of the page. `next` parts also get `claim(active)`, and an active
 // claim outranks the page's own next step; `line` parts get the line as
 // `item`; `discount` parts go before each named discount in the summary and
-// get it as `discount`. See PAGLY-CORE-DIVERGENCE.md.
+// get it as `discount`. Whole cards go at the end of the side column through
+// `order.details.side`, which keeps its old meaning. See
+// PAGLY-CORE-DIVERGENCE.md.
 const PAGLY_ORDER_PART_INJECTION_ZONES = [
   "order.details.next",
   "order.details.line",
