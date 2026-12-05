@@ -116,6 +116,10 @@ const NEW_KEYS = [
   "products.page.ready.items.alt",
   "products.page.photos.altSummary_other",
   "products.page.search.title",
+  "products.page.search.edit",
+  "products.page.search.seoTitle",
+  "products.page.search.seoDescription",
+  "products.page.search.drawerDescription",
   "products.page.variants.groupBy",
   "products.page.variants.lowStock",
   "products.page.variants.bulk.price",
@@ -154,5 +158,11 @@ describe("product page parts", () => {
       "Sin control de stock"
     )
     expect(read(es, "products.page.photos.main")).toBe("Principal")
+  })
+
+  it("names the SEO drawer's texts in Spanish", () => {
+    expect(read(es, "products.page.search.edit")).toBe("Editar textos para Google")
+    expect(read(es, "products.page.search.seoTitle")).toBe("Título")
+    expect(read(es, "products.page.search.seoDescription")).toBe("Descripción")
   })
 })
