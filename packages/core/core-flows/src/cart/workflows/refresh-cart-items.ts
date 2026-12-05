@@ -1,5 +1,6 @@
 import type { AdditionalData } from "@medusajs/framework/types"
 import {
+  ApplicationMethodTargetType,
   isDefined,
   PromotionActions,
   PromotionStatus,
@@ -24,7 +25,6 @@ import { pricingContextResult } from "../utils/schemas"
 import { getVariantsAndItemsWithPrices } from "./get-variants-and-items-with-prices"
 import { refreshCartShippingMethodsWorkflow } from "./refresh-cart-shipping-methods"
 import { refreshPaymentCollectionForCartWorkflow } from "./refresh-payment-collection"
-import { repriceCartShippingAfterPromotionsWorkflow } from "./reprice-cart-shipping-after-promotions"
 import { updateCartPromotionsWorkflow } from "./update-cart-promotions"
 import { updateTaxLinesWorkflow } from "./update-tax-lines"
 import { upsertTaxLinesWorkflow } from "./upsert-tax-lines"
@@ -73,7 +73,7 @@ export type RefreshCartItemsWorkflowInput = {
 
 /**
  * The ID of the {@link refreshCartItemsWorkflow}.
- * 
+ *
  * @since 2.13.7
  */
 export const refreshCartItemsWorkflowId = "refresh-cart-items"
@@ -197,13 +197,9 @@ export const refreshCartItemsWorkflow = createWorkflow(
       options: { isList: false },
     }).config({ name: "refetch-cart" })
 
-    refreshCartShippingMethodsWorkflow.runAsStep({
-      input: {
-        cart: refetchedCart, // Pass cart to avoid refetch
-        additional_data: input.additional_data,
-      },
-    })
-
+    // Pagly: keep item tax lines current before promotions so item subtotal /
+    // original_total reflect any newly added items or region/address changes.
+    // Shipping tax lines run after the single post-promotion shipping refresh.
     when("force-refresh-update-tax-lines", { input }, ({ input }) => {
       return !!input.force_refresh
     }).then(() => {
@@ -212,11 +208,8 @@ export const refreshCartItemsWorkflow = createWorkflow(
       })
     })
 
-    when("force-refresh-upsert-tax-lines", { input }, ({ input }) => {
-      return (
-        !input.force_refresh &&
-        (!!input.items?.length || !!input.shipping_methods?.length)
-      )
+    when("force-refresh-upsert-item-tax-lines", { input }, ({ input }) => {
+      return !input.force_refresh && !!input.items?.length
     }).then(() => {
       upsertTaxLinesWorkflow.runAsStep({
         input: transform(
@@ -225,7 +218,7 @@ export const refreshCartItemsWorkflow = createWorkflow(
             return {
               cart: refetchedCart,
               items: input.items ?? [],
-              shipping_methods: input.shipping_methods ?? [],
+              shipping_methods: [],
               force_tax_calculation: input.force_tax_calculation,
             }
           }
@@ -239,7 +232,9 @@ export const refreshCartItemsWorkflow = createWorkflow(
         if (isDefined(input.promo_codes)) {
           return input.promo_codes
         } else {
-          return refetchedCart.promotions.map((p) => p?.code).filter(Boolean)
+          return (refetchedCart.promotions ?? [])
+            .map((p) => p?.code)
+            .filter(Boolean)
         }
       }
     )
@@ -278,31 +273,207 @@ export const refreshCartItemsWorkflow = createWorkflow(
       return data
     })
 
-    when(
-      "should-update-cart-promotions",
+    const shouldUpdatePromotions = transform(
       { cartHoldsPromotions, automaticPromotions },
       ({ cartHoldsPromotions, automaticPromotions }) =>
         cartHoldsPromotions || !!automaticPromotions?.length
-    ).then(() => {
-      updateCartPromotionsWorkflow.runAsStep({
-        input: {
-          cart_id: input.cart_id,
-          promo_codes: cartPromoCodes,
-          action: PromotionActions.REPLACE,
-          force_refresh_payment_collection: false,
-        },
-      })
+    )
 
-      // Pagly: shipping was priced above with the lines' old discounts; a
-      // free-over price reads the items total after the new ones.
-      repriceCartShippingAfterPromotionsWorkflow.runAsStep({
-        input: {
-          cart_id: input.cart_id,
-          promo_codes: cartPromoCodes,
-          action: PromotionActions.REPLACE,
-          force_refresh_payment_collection: false,
-        },
+    when(
+      "should-update-cart-promotions",
+      { shouldUpdatePromotions },
+      ({ shouldUpdatePromotions }) => shouldUpdatePromotions
+    ).then(() => {
+      const updatePromotionsInput = transform(
+        { input, refetchedCart, cartPromoCodes },
+        ({ input, refetchedCart, cartPromoCodes }) => {
+          const itemsTaxUpdated = !!input.force_refresh || !!input.items?.length
+
+          return {
+            cart_id: input.cart_id,
+            ...(itemsTaxUpdated ? {} : { cart: refetchedCart }),
+            promo_codes: cartPromoCodes,
+            action: PromotionActions.REPLACE,
+            force_refresh_payment_collection: false,
+          }
+        }
+      )
+
+      updateCartPromotionsWorkflow.runAsStep({
+        input: updatePromotionsInput,
       })
+    })
+
+    // Pagly: skip shipping refresh completely when the cart has no shipping
+    // methods (CART-H1). When methods exist, run once after promotions so
+    // free-over shipping reads post-discount item totals, then upsert shipping
+    // tax lines and re-run promotions only if shipping changed and a
+    // shipping-targeted promotion exists.
+    const hasShippingMethods = transform(
+      { refetchedCart },
+      ({ refetchedCart }) => !!refetchedCart.shipping_methods?.length
+    )
+
+    const repricedShipping = when(
+      "should-refresh-cart-shipping-methods",
+      { hasShippingMethods },
+      ({ hasShippingMethods }) => hasShippingMethods
+    ).then(() => {
+      const refreshShippingInput = transform(
+        { input, refetchedCart, shouldUpdatePromotions },
+        ({ input, refetchedCart, shouldUpdatePromotions }) => {
+          const cartTotalsMayHaveChanged =
+            shouldUpdatePromotions ||
+            !!input.force_refresh ||
+            !!input.items?.length
+
+          return cartTotalsMayHaveChanged
+            ? {
+                cart_id: input.cart_id,
+                additional_data: input.additional_data,
+              }
+            : {
+                cart: refetchedCart,
+                additional_data: input.additional_data,
+              }
+        }
+      )
+
+      return refreshCartShippingMethodsWorkflow.runAsStep({
+        input: refreshShippingInput,
+      })
+    })
+
+    const shippingChanged = transform(
+      { repricedShipping },
+      ({ repricedShipping }) => !!repricedShipping?.changed
+    )
+
+    const shippingMethodsForTax = transform(
+      { input, repricedShipping, shippingChanged },
+      ({ input, repricedShipping, shippingChanged }) => {
+        const survivingMethods = repricedShipping?.shipping_methods
+
+        if (shippingChanged) {
+          return survivingMethods ?? []
+        }
+
+        if (input.force_refresh || !input.shipping_methods?.length) {
+          return []
+        }
+
+        if (survivingMethods) {
+          const requestedIds = new Set(
+            input.shipping_methods.map((method) => method?.id).filter(Boolean)
+          )
+
+          return survivingMethods.filter((method) =>
+            requestedIds.has(method.id)
+          )
+        }
+
+        return input.shipping_methods
+      }
+    )
+
+    when(
+      "should-upsert-shipping-tax-lines",
+      { shippingMethodsForTax },
+      ({ shippingMethodsForTax }) => !!shippingMethodsForTax.length
+    ).then(() => {
+      // `upsertTaxLinesWorkflow` returns void, whose `WorkflowData<void>` type
+      // omits `.config`, even though the step proxy supports it at runtime.
+      ;(
+        upsertTaxLinesWorkflow.runAsStep({
+          input: transform(
+            { input, shippingMethodsForTax },
+            ({ input, shippingMethodsForTax }) => ({
+              cart_id: input.cart_id,
+              items: [],
+              shipping_methods: shippingMethodsForTax,
+              force_tax_calculation: input.force_tax_calculation,
+            })
+          ),
+        }) as any
+      ).config({ name: "upsert-shipping-tax-lines" })
+    })
+
+    const hasExistingShippingAdjustments = transform(
+      { refetchedCart },
+      ({ refetchedCart }) =>
+        !!refetchedCart.shipping_methods?.some(
+          (method) => !!method?.adjustments?.length
+        )
+    )
+
+    const shippingTargetedPromotions = when(
+      "should-check-shipping-targeted-promotions",
+      {
+        shouldUpdatePromotions,
+        shippingChanged,
+        hasExistingShippingAdjustments,
+      },
+      ({
+        shouldUpdatePromotions,
+        shippingChanged,
+        hasExistingShippingAdjustments,
+      }) =>
+        shouldUpdatePromotions &&
+        shippingChanged &&
+        !hasExistingShippingAdjustments
+    ).then(() => {
+      const promotionFilters = transform(
+        { cartPromoCodes },
+        ({ cartPromoCodes }) => ({
+          status: PromotionStatus.ACTIVE,
+          ...(cartPromoCodes?.length
+            ? { $or: [{ is_automatic: true }, { code: cartPromoCodes }] }
+            : { is_automatic: true }),
+        })
+      )
+
+      const { data } = useQueryGraphStep({
+        entity: "promotion",
+        fields: ["id", "application_method.target_type"],
+        filters: promotionFilters,
+      }).config({ name: "get-shipping-targeted-promotions" })
+
+      return data
+    })
+
+    when(
+      "should-rerun-shipping-promotions",
+      {
+        shouldUpdatePromotions,
+        shippingChanged,
+        hasExistingShippingAdjustments,
+        shippingTargetedPromotions,
+      },
+      ({
+        shouldUpdatePromotions,
+        shippingChanged,
+        hasExistingShippingAdjustments,
+        shippingTargetedPromotions,
+      }) =>
+        shouldUpdatePromotions &&
+        shippingChanged &&
+        (hasExistingShippingAdjustments ||
+          !!shippingTargetedPromotions?.some(
+            (promotion) =>
+              promotion?.application_method?.target_type ===
+              ApplicationMethodTargetType.SHIPPING_METHODS
+          ))
+    ).then(() => {
+      updateCartPromotionsWorkflow
+        .runAsStep({
+          input: {
+            cart_id: input.cart_id,
+            promo_codes: cartPromoCodes,
+            action: PromotionActions.REPLACE,
+            force_refresh_payment_collection: false,
+          },
+        })
+        .config({ name: "update-cart-shipping-promotions" })
     })
 
     when("should-update-item-translations", { input }, ({ input }) => {
@@ -320,8 +491,17 @@ export const refreshCartItemsWorkflow = createWorkflow(
       { input }
     )
 
-    refreshPaymentCollectionForCartWorkflow.runAsStep({
-      input: { cart: refetchedCart },
+    // Pagly: pass cart_id rather than the pre-promotion refetchedCart so
+    // payment-collection amount math always reads final post-promotion,
+    // post-shipping, post-tax, and post-loyalty totals from the database.
+    when(
+      "should-refresh-payment-collection",
+      { refetchedCart },
+      ({ refetchedCart }) => !!refetchedCart.payment_collection
+    ).then(() => {
+      refreshPaymentCollectionForCartWorkflow.runAsStep({
+        input: { cart_id: input.cart_id },
+      })
     })
 
     releaseLockStep({

@@ -1,4 +1,9 @@
 import {
+  ApplicationMethodTargetType,
+  deduplicate,
+  PromotionStatus,
+} from "@medusajs/framework/utils"
+import {
   createWorkflow,
   transform,
   when,
@@ -13,6 +18,7 @@ import {
   updateCartPromotionsWorkflow,
   UpdateCartPromotionsWorkflowInput,
 } from "./update-cart-promotions"
+import { upsertTaxLinesWorkflow } from "./upsert-tax-lines"
 
 /**
  * The promotion update that just ran on the cart, run again when the cart's
@@ -63,6 +69,8 @@ export const repriceCartShippingAfterPromotionsWorkflow = createWorkflow(
         "id",
         "shipping_methods.id",
         "shipping_methods.shipping_option_id",
+        "shipping_methods.adjustments.id",
+        "promotions.code",
       ],
       filters: { id: input.cart_id },
       options: { isList: false, throwIfKeyNotFound: true },
@@ -89,10 +97,81 @@ export const repriceCartShippingAfterPromotionsWorkflow = createWorkflow(
       ({ repriced }) => !!repriced?.changed
     )
 
+    // Pagly: shipping tax lines depend on repriced shipping methods, so upsert
+    // them before any second promotion pass reads shipping_method.subtotal.
+    when(
+      "should-upsert-repriced-shipping-tax-lines",
+      { changed, repriced },
+      ({ changed, repriced }) => changed && !!repriced?.shipping_methods?.length
+    ).then(() => {
+      upsertTaxLinesWorkflow.runAsStep({
+        input: transform({ input, repriced }, ({ input, repriced }) => ({
+          cart_id: input.cart_id,
+          items: [],
+          shipping_methods: repriced?.shipping_methods ?? [],
+        })),
+      })
+    })
+
+    const hasExistingShippingAdjustments = transform(
+      { cart },
+      ({ cart }) =>
+        !!cart.shipping_methods?.some((method) => !!method?.adjustments?.length)
+    )
+
+    // Pagly: only re-run promotions after a shipping price move when an
+    // existing shipping adjustment or an active shipping-targeted promotion
+    // (automatic or among the cart/input promo codes) can react to it.
+    const shippingTargetedPromotions = when(
+      "should-check-shipping-targeted-promotions",
+      { changed, hasExistingShippingAdjustments },
+      ({ changed, hasExistingShippingAdjustments }) =>
+        changed && !hasExistingShippingAdjustments
+    ).then(() => {
+      const promotionFilters = transform({ input, cart }, ({ input, cart }) => {
+        const candidateCodes = deduplicate([
+          ...(input.promo_codes ?? []),
+          ...((cart.promotions ?? [])
+            .map((promotion) => promotion?.code)
+            .filter(Boolean) as string[]),
+        ])
+
+        return {
+          status: PromotionStatus.ACTIVE,
+          ...(candidateCodes.length
+            ? { $or: [{ is_automatic: true }, { code: candidateCodes }] }
+            : { is_automatic: true }),
+        }
+      })
+
+      const { data } = useQueryGraphStep({
+        entity: "promotion",
+        fields: ["id", "application_method.target_type"],
+        filters: promotionFilters,
+      }).config({ name: "get-shipping-targeted-promotions" })
+
+      return data
+    })
+
     const secondPass = when(
       "shipping-price-moved",
-      { changed },
-      ({ changed }) => changed
+      {
+        changed,
+        hasExistingShippingAdjustments,
+        shippingTargetedPromotions,
+      },
+      ({
+        changed,
+        hasExistingShippingAdjustments,
+        shippingTargetedPromotions,
+      }) =>
+        changed &&
+        (hasExistingShippingAdjustments ||
+          !!shippingTargetedPromotions?.some(
+            (promotion) =>
+              promotion?.application_method?.target_type ===
+              ApplicationMethodTargetType.SHIPPING_METHODS
+          ))
     ).then(() =>
       updateCartPromotionsWorkflow.runAsStep({
         input: {
