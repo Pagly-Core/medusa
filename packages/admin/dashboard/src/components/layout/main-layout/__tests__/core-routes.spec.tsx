@@ -11,7 +11,7 @@ import { useCoreRoutes } from "../core-routes"
 const routes = () => renderHook(() => useCoreRoutes()).result.current
 
 describe("core sidebar routes", () => {
-  it("lists price lists under Products, not as a main entry", () => {
+  it("lists price lists under Promotions, not under Products or as a main entry", () => {
     const all = routes()
 
     expect(all.map((route) => route.to)).not.toContain("/price-lists")
@@ -20,8 +20,13 @@ describe("core sidebar routes", () => {
     expect(products?.items?.map((item) => item.to)).toEqual([
       "/collections",
       "/categories",
+    ])
+
+    const promotions = all.find((route) => route.to === "/promotions")
+    expect(promotions?.items?.map((item) => item.to)).toEqual([
+      "/campaigns",
       "/price-lists",
     ])
-    expect(products?.items?.at(-1)?.label).toBe("priceLists.domain")
+    expect(promotions?.items?.at(-1)?.label).toBe("priceLists.domain")
   })
 })

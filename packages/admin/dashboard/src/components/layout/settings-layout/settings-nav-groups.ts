@@ -32,7 +32,8 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
     label: "app.nav.settings.store",
     items: [
       { to: "/settings/store", label: "app.nav.settings.storeGeneral" },
-      { to: "/settings/users" },
+      // The store's team page (members, roles, approvals), named Usuarios.
+      { to: "/settings/equipo", label: "users.domain" },
       { to: "/settings/roles" },
       { to: "/settings/policies" },
       { to: "/settings/domains" },
@@ -96,6 +97,9 @@ const LISTED = new Set(
   SETTINGS_NAV_GROUPS.flatMap((group) => group.items.map((item) => item.to))
 )
 
+/** Core pages a store never sees: Usuarios is its team page instead. */
+const NEVER_LISTED = new Set(["/settings/users"])
+
 /** The sidebar label of a listed page: its override, else its group's, else its own. */
 const labelFor = (
   item: SettingsNavGroupItem,
@@ -128,7 +132,10 @@ export const groupSettingsRoutes = (
     label: t("app.nav.common.extensions"),
     collapsed: false,
     items: routes.filter(
-      (route) => !LISTED.has(route.to) && !isFollowerTab(route.to)
+      (route) =>
+        !LISTED.has(route.to) &&
+        !NEVER_LISTED.has(route.to) &&
+        !isFollowerTab(route.to)
     ),
   })
 
