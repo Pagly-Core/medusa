@@ -90,6 +90,12 @@ export function getRouteMap({
                           lazy: () =>
                             import("../../routes/products/product-edit"),
                         },
+                        // Pagly: the product's SEO texts, from its "Cómo se ve en Google" card.
+                        {
+                          path: "seo",
+                          lazy: () =>
+                            import("../../routes/products/product-seo"),
+                        },
                         {
                           path: "edit-variant",
                           lazy: () =>

@@ -163,6 +163,7 @@ const KEPT_CAPITALS: Record<string, string[]> = {
   "products.page.variants.seeOffers": ["Ofertas"],
   // The product page's search preview names the search engine.
   "products.page.search.title": ["Google"],
+  "products.page.search.edit": ["Google"],
 }
 
 /** A capitalized word that follows another word, not a sentence's end. */
