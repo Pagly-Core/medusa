@@ -178,7 +178,7 @@ export const DEFAULT_SEARCH_ENTITIES: Record<string, SearchEntityDefinition> = {
       keys: { Mac: ["G", ",", "U"] },
       label: (t) => t("app.keyboardShortcuts.settings.goToUsers"),
       type: "settingShortcut",
-      to: "/settings/users",
+      to: "/settings/equipo",
     },
     transform: (user: HttpTypes.AdminUser) => ({
       id: user.id,

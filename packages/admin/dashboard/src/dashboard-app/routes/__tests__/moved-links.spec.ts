@@ -67,8 +67,13 @@ describe("the users list", () => {
   })
 
   test("is linked from nowhere but the route map", () => {
+    // The nav groups name it once, to keep it out of the sidebar.
+    const allowed = [
+      ...ALLOWED,
+      path.join("components", "layout", "settings-layout", "settings-nav-groups.ts"),
+    ]
     const stale = sourceFiles(SRC)
-      .filter((file) => !ALLOWED.includes(path.relative(SRC, file)))
+      .filter((file) => !allowed.includes(path.relative(SRC, file)))
       .filter((file) => /["`]\/settings\/users["`]/.test(fs.readFileSync(file, "utf8")))
       .map((file) => path.relative(SRC, file))
     expect(stale).toEqual([])

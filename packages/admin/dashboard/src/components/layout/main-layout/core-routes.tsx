@@ -48,10 +48,6 @@ export const useCoreRoutes = (): Omit<INavItem, "pathname">[] => {
           label: t("app.nav.tabs.organization"),
           to: "/categories",
         },
-        {
-          label: t("priceLists.domain"),
-          to: "/price-lists",
-        },
         // TODO: Enable when domin is introduced
         // {
         //   label: t("giftCards.domain"),
@@ -89,6 +85,11 @@ export const useCoreRoutes = (): Omit<INavItem, "pathname">[] => {
         {
           label: t("campaigns.domain"),
           to: "/campaigns",
+        },
+        // Pagly: price lists are sale prices, so they sit with promotions.
+        {
+          label: t("priceLists.domain"),
+          to: "/price-lists",
         },
       ],
     },

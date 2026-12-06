@@ -28,6 +28,7 @@ vi.mock("../../../../providers/permissions-provider", () => ({
 }))
 
 const pluginPages = [
+  { label: "Equipo", to: "/settings/equipo" },
   { label: "Pagos", to: "/settings/pagos" },
   { label: "Checkout", to: "/settings/checkout" },
   { label: "Cuentas de clientes", to: "/settings/customer-accounts" },

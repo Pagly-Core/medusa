@@ -1300,24 +1300,19 @@ export function getRouteMap({
                 breadcrumb: () => t("users.domain"),
               },
               children: [
+                // Pagly: the list (and its invite) is the store's team page,
+                // Usuarios in the sidebar; a user's own page stays here.
                 {
                   path: "",
-                  lazy: () => import("../../routes/users/user-list"),
-                  children: [
-                    {
-                      path: "invite",
-                      element: <RoutePermissionGuard />,
-                      handle: {
-                        permissions: ["invite:create", "invite:read"],
-                      },
-                      children: [
-                        {
-                          path: "",
-                          lazy: () => import("../../routes/users/user-invite"),
-                        },
-                      ],
-                    },
-                  ],
+                  element: (
+                    <MovedRoute from="/settings/users" to="/settings/equipo" />
+                  ),
+                },
+                {
+                  path: "invite",
+                  element: (
+                    <MovedRoute from="/settings/users/invite" to="/settings/equipo" />
+                  ),
                 },
                 {
                   path: ":id",

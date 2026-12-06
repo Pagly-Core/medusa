@@ -56,7 +56,6 @@ const useCoreSettingRoutes = (): INavItem[] => {
   return useMemo(
     () => [
       { label: t("store.domain"), to: "/settings/store" },
-      { label: t("users.domain"), to: "/settings/users" },
       ...(canReadRoles
         ? [{ label: t("roles.domain"), to: "/settings/roles" }]
         : []),
