@@ -14,6 +14,10 @@ export const CreateShippingOptionDetailsSchema = z.object({
   provider_id: z.string().min(1),
   fulfillment_option_id: z.string().min(1),
   shipping_option_type_id: z.string().min(1),
+  // Pagly: the delivery time, checked by checkDeliveryEstimate.
+  delivery_min_days: z.string(),
+  delivery_max_days: z.string(),
+  delivery_cutoff: z.string(),
 })
 
 export const ShippingOptionConditionalPriceSchema = z.object({

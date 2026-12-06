@@ -2357,7 +2357,21 @@
         "fulfillmentOption": "Opción de cumplimiento",
         "free": "Gratis",
         "carrierRate": "Tarifa {{name}}",
-        "hiddenInStore": "Oculta en la tienda"
+        "hiddenInStore": "Oculta en la tienda",
+        "delivery": {
+          "label": "Tiempo de entrega",
+          "from": "Primer día hábil",
+          "to": "a",
+          "until": "Último día hábil",
+          "businessDays": "días hábiles",
+          "cutoff": "Pedidos hasta",
+          "errors": {
+            "days": "Un número de 0 a 60",
+            "order": "No puede ser antes del primero",
+            "cutoff": "Una hora como 14:00",
+            "cutoffWithoutDays": "Indicá los días primero"
+          }
+        }
       }
     },
     "serviceZones": {

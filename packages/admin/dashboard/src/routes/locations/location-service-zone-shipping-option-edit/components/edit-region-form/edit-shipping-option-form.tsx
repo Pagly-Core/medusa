@@ -22,6 +22,15 @@ import {
 import { formatProvider } from "../../../../../lib/format-provider"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
 import { seededName, shippingOptionTypeLabel } from "../../../../../lib/seeded-names"
+import {
+  deliveryEstimateFormValues,
+  deliveryEstimateFromForm,
+  deliveryEstimateMetadata,
+} from "../../../../../lib/delivery-estimate"
+import {
+  DeliveryEstimateFields,
+  checkDeliveryEstimate,
+} from "../../../common/components/delivery-estimate-fields"
 
 type EditShippingOptionFormProps = {
   locationId: string
@@ -36,6 +45,10 @@ const EditShippingOptionSchema = zod.object({
   shipping_profile_id: zod.string(),
   shipping_option_type_id: zod.string(),
   provider_id: zod.string().optional(), // just for UI purposes
+  // Pagly: the delivery time, checked by checkDeliveryEstimate on save.
+  delivery_min_days: zod.string(),
+  delivery_max_days: zod.string(),
+  delivery_cutoff: zod.string(),
 })
 
 export const EditShippingOptionForm = ({
@@ -47,6 +60,10 @@ export const EditShippingOptionForm = ({
   const { handleSuccess } = useRouteModal()
   const direction = useDocumentDirection()
   const isPickup = type === FulfillmentSetType.Pickup
+  // Pagly: a return option has no delivery time to promise.
+  const isReturn = shippingOption.rules.some(
+    (rule) => rule.attribute === "is_return" && rule.value === "true"
+  )
 
   const shippingProfiles = useComboboxData({
     queryFn: (params) => sdk.admin.shippingProfile.list(params),
@@ -78,6 +95,7 @@ export const EditShippingOptionForm = ({
       shipping_profile_id: shippingOption.shipping_profile_id,
       shipping_option_type_id: shippingOption.type.id,
       provider_id: shippingOption.provider_id,
+      ...deliveryEstimateFormValues(shippingOption.metadata),
     },
     resolver: zodResolver(EditShippingOptionSchema),
   })
@@ -87,6 +105,10 @@ export const EditShippingOptionForm = ({
   )
 
   const handleSubmit = form.handleSubmit(async (values) => {
+    if (!isReturn && !checkDeliveryEstimate(values, form.setError)) {
+      return
+    }
+
     const rules = shippingOption.rules.map((r) => ({
       ...pick(r, ["id", "attribute", "operator", "value"]),
     })) as (Omit<HttpTypes.AdminUpdateShippingOptionRule, "id"> & {
@@ -115,6 +137,10 @@ export const EditShippingOptionForm = ({
         shipping_profile_id: values.shipping_profile_id,
         rules,
         type_id: values.shipping_option_type_id,
+        // Pagly: metadata merges key by key, so only the estimate is sent.
+        ...(!isReturn && {
+          metadata: deliveryEstimateMetadata(deliveryEstimateFromForm(values)),
+        }),
       },
       {
         onSuccess: ({ shipping_option }) => {
@@ -287,6 +313,13 @@ export const EditShippingOptionForm = ({
                   }}
                 />
               </div>
+
+              {!isReturn && (
+                <>
+                  <Divider />
+                  <DeliveryEstimateFields control={form.control} />
+                </>
+              )}
 
               <Divider />
               <SwitchBox

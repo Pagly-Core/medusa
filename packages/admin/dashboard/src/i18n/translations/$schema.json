@@ -9135,6 +9135,63 @@
                 },
                 "hiddenInStore": {
                   "type": "string"
+                },
+                "delivery": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "until": {
+                      "type": "string"
+                    },
+                    "businessDays": {
+                      "type": "string"
+                    },
+                    "cutoff": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "object",
+                      "properties": {
+                        "days": {
+                          "type": "string"
+                        },
+                        "order": {
+                          "type": "string"
+                        },
+                        "cutoff": {
+                          "type": "string"
+                        },
+                        "cutoffWithoutDays": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "days",
+                        "order",
+                        "cutoff",
+                        "cutoffWithoutDays"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "from",
+                    "to",
+                    "until",
+                    "businessDays",
+                    "cutoff",
+                    "errors"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -9147,7 +9204,8 @@
                 "fulfillmentOption",
                 "free",
                 "carrierRate",
-                "hiddenInStore"
+                "hiddenInStore",
+                "delivery"
               ],
               "additionalProperties": false
             }

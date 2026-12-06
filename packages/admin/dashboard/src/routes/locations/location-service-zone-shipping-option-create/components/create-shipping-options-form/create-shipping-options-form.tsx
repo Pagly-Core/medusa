@@ -29,6 +29,8 @@ import {
 } from "./schema"
 import { useFulfillmentProviderOptions } from "../../../../../hooks/api"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
+import { deliveryEstimateCreateMetadata } from "../../../../../lib/delivery-estimate"
+import { checkDeliveryEstimate } from "../../../common/components/delivery-estimate-fields"
 
 enum Tab {
   DETAILS = "details",
@@ -66,6 +68,9 @@ export function CreateShippingOptionsForm({
       currency_prices: {},
       conditional_region_prices: {},
       conditional_currency_prices: {},
+      delivery_min_days: "",
+      delivery_max_days: "",
+      delivery_cutoff: "",
     },
     resolver: zodResolver(CreateShippingOptionSchema),
   })
@@ -86,6 +91,12 @@ export function CreateShippingOptionsForm({
   const { mutateAsync, isPending: isLoading } = useCreateShippingOptions()
 
   const handleSubmit = form.handleSubmit(async (data) => {
+    // Pagly: the delivery time is on the details tab; go back to it to fix it.
+    if (!isReturn && !checkDeliveryEstimate(data, form.setError)) {
+      setActiveTab(Tab.DETAILS)
+      return
+    }
+
     const currencyPrices = Object.entries(data.currency_prices)
       .map(([code, value]) => {
         if (value === undefined || value === "") {
@@ -171,6 +182,8 @@ export function CreateShippingOptionsForm({
           },
         ],
         type_id: data.shipping_option_type_id,
+        // Pagly: the delivery time, when the merchant gave one.
+        ...(!isReturn && { metadata: deliveryEstimateCreateMetadata(data) }),
       },
       {
         onSuccess: ({ shipping_option }) => {
@@ -223,6 +236,15 @@ export function CreateShippingOptionsForm({
           }
         )
 
+        setValidDetails(false)
+        return
+      }
+
+      // Pagly: the delivery time's own checks, before the prices.
+      if (
+        !isReturn &&
+        !checkDeliveryEstimate(form.getValues(), form.setError)
+      ) {
         setValidDetails(false)
         return
       }
