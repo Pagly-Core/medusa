@@ -8,9 +8,13 @@ import { ImportSummary } from "./components/import-summary"
 import { Trash } from "@medusajs/icons"
 import { FilePreview } from "../../../components/common/file-preview"
 import { getProductImportCsvTemplate } from "./helpers/import-template"
+import { productsQueryKeys } from "../../../hooks/api/products"
+import { queryClient } from "../../../lib/query-client"
+import { registeredProductImport } from "../../../lib/product-import"
 
 export const ProductImport = () => {
   const { t } = useTranslation()
+  const Registered = registeredProductImport()
 
   return (
     <RouteDrawer>
@@ -22,8 +26,30 @@ export const ProductImport = () => {
           {t("products.import.description")}
         </RouteDrawer.Description>
       </RouteDrawer.Header>
-      <ProductImportContent />
+      {Registered ? (
+        <RegisteredImportContent Import={Registered} />
+      ) : (
+        <ProductImportContent />
+      )}
     </RouteDrawer>
+  )
+}
+
+/** Pagly: the import @pagly/storefront registers, with the drawer's close and the product list's refresh. */
+const RegisteredImportContent = ({
+  Import,
+}: {
+  Import: NonNullable<ReturnType<typeof registeredProductImport>>
+}) => {
+  const { handleSuccess } = useRouteModal()
+
+  return (
+    <Import
+      onClose={() => handleSuccess()}
+      onProductsChanged={() =>
+        queryClient.invalidateQueries({ queryKey: productsQueryKeys.lists() })
+      }
+    />
   )
 }
 

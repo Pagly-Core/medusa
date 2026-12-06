@@ -17,4 +17,10 @@ export type ProductImportProps = {
 /** The registered import, or undefined while none is. */
 export const registeredProductImport = ():
   | ComponentType<ProductImportProps>
-  | undefined => undefined
+  | undefined => {
+  const registered = (globalThis as Record<string, unknown>)[PRODUCT_IMPORT_KEY]
+
+  return typeof registered === "function"
+    ? (registered as ComponentType<ProductImportProps>)
+    : undefined
+}
