@@ -55,6 +55,7 @@ export const productSeoMetadata = (
   return { [PRODUCT_SEO_KEY]: Object.keys(kept).length > 0 ? kept : "" }
 }
 
+/** Named entities a shop's editor writes, beyond the accented letters `namedEntity` builds. */
 const ENTITIES: Record<string, string> = {
   amp: "&",
   lt: "<",
@@ -62,16 +63,70 @@ const ENTITIES: Record<string, string> = {
   quot: '"',
   apos: "'",
   nbsp: " ",
+  iexcl: "¡",
+  iquest: "¿",
+  ordf: "ª",
+  ordm: "º",
+  deg: "°",
+  middot: "·",
+  bull: "•",
+  hellip: "…",
+  ndash: "–",
+  mdash: "—",
+  lsquo: "‘",
+  rsquo: "’",
+  ldquo: "“",
+  rdquo: "”",
+  laquo: "«",
+  raquo: "»",
+  copy: "©",
+  reg: "®",
+  trade: "™",
+  euro: "€",
+  szlig: "ß",
 }
+
+const MARKS: Record<string, string> = {
+  acute: "\u0301",
+  grave: "\u0300",
+  circ: "\u0302",
+  uml: "\u0308",
+  tilde: "\u0303",
+  cedil: "\u0327",
+  ring: "\u030a",
+}
+
+/** What a named entity stands for (`&oacute;` is ó, `&Ntilde;` is Ñ), or undefined for one it doesn't know. */
+const namedEntity = (name: string): string | undefined => {
+  // Own keys only: `&constructor;` is no entity.
+  const key = [name, name.toLowerCase()].find((candidate) =>
+    Object.prototype.hasOwnProperty.call(ENTITIES, candidate)
+  )
+  if (key) {
+    return ENTITIES[key]
+  }
+  const accented = /^([a-zA-Z])(acute|grave|circ|uml|tilde|cedil|ring)$/.exec(
+    name
+  )
+  const letter = accented
+    ? (accented[1] + MARKS[accented[2]]).normalize("NFC")
+    : ""
+  return letter.length === 1 ? letter : undefined
+}
+
+// Tags that end a block of text part the words around them; inline ones (b, em, a) don't.
+const BLOCK_TAG =
+  /<\/?(?:p|div|br|hr|li|ul|ol|h[1-6]|tr|td|th|table|thead|tbody|section|article|header|footer|blockquote|pre|figure|figcaption|dl|dt|dd)\b[^>]*>/gi
 
 /** HTML as the text a search result shows: no scripts, styles, tags or entities, whitespace collapsed. */
 const plainText = (html: string): string =>
   html
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, " ")
+    .replace(BLOCK_TAG, " ")
+    .replace(/<[^>]+>/g, "")
     .replace(/&(#\d+|#x[\da-f]+|\w+);/gi, (entity, name: string) => {
       if (name[0] !== "#") {
-        return ENTITIES[name.toLowerCase()] ?? entity
+        return namedEntity(name) ?? entity
       }
       const code =
         name[1] === "x" || name[1] === "X"

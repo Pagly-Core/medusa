@@ -120,6 +120,35 @@ describe("productSearchTexts", () => {
     ).toBe('Taza de 350 ml <3 — "linda"')
   })
 
+  it("reads the accented letters and punctuation a shop's editor writes as entities", () => {
+    expect(
+      productSearchTexts({
+        title: "Remera",
+        description:
+          "<p>Algod&oacute;n &amp; lana de &Ntilde;and&uacute; &iexcl;Nueva! &hellip; &constructor;</p>",
+      }).description
+    ).toBe("Algodón & lana de Ñandú ¡Nueva! … &constructor;")
+  })
+
+  it("keeps a word whole across inline markup, and parts words at a block's end", () => {
+    expect(
+      productSearchTexts({
+        title: "Taza",
+        description:
+          "<p>Taza <strong>XL</strong>ita</p><p>Nueva<br>de 350 ml</p>",
+      }).description
+    ).toBe("Taza XLita Nueva de 350 ml")
+  })
+
+  it("drops a script or style left open", () => {
+    expect(
+      productSearchTexts({
+        title: "Taza",
+        description: "<p>Hola</p><style>p{color:red}",
+      }).description
+    ).toBe("Hola")
+  })
+
   it("has no description when the product says nothing", () => {
     expect(productSearchTexts({ title: "Taza" })).toEqual({
       title: "Taza",
