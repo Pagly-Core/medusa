@@ -50,6 +50,7 @@ const Details = ({
       delivery_min_days: "",
       delivery_max_days: "",
       delivery_cutoff: "",
+      delivery_saturday: false,
     },
   })
   return (
@@ -77,6 +78,13 @@ describe("the delivery time, when an option is created", () => {
     expect(screen.getByLabelText(`${FIELDS}.from`)).toBeTruthy()
     expect(screen.getByLabelText(`${FIELDS}.until`)).toBeTruthy()
     expect(screen.getByLabelText(`${FIELDS}.cutoff`)).toBeTruthy()
+    expect(
+      (
+        screen.getByRole("switch", {
+          name: `${FIELDS}.saturday`,
+        }) as HTMLElement
+      ).getAttribute("aria-checked")
+    ).toBe("false")
   })
 
   it("is asked for a pickup option, when it's ready", () => {

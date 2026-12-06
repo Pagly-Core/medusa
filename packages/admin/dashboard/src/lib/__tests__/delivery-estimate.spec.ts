@@ -238,4 +238,11 @@ describe("an option that delivers on Saturdays", () => {
       deliveryEstimateChanged(values("1", "2", "", true), values("1", "2"))
     ).toBe(true)
   })
+
+  // Code review of #133: the switch alone, with no days, erased an estimate the form couldn't read.
+  it("is no change with no days to go with it", () => {
+    expect(
+      deliveryEstimateChanged(values("", "", "", true), values("", ""))
+    ).toBe(false)
+  })
 })
