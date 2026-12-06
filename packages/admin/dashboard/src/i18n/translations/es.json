@@ -2365,6 +2365,7 @@
           "until": "Último día hábil",
           "businessDays": "días hábiles",
           "cutoff": "Pedidos hasta",
+          "saturday": "Entrega los sábados",
           "errors": {
             "days": "Un número entero de 0 a 60",
             "order": "No puede ser antes del primero",

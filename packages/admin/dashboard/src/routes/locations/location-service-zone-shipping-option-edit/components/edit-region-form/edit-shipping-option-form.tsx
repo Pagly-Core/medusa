@@ -53,6 +53,7 @@ const EditShippingOptionSchema = zod.object({
   delivery_min_days: zod.string(),
   delivery_max_days: zod.string(),
   delivery_cutoff: zod.string(),
+  delivery_saturday: zod.boolean(),
 })
 
 export const EditShippingOptionForm = ({

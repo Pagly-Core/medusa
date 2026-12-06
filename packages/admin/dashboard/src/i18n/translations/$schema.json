@@ -9157,6 +9157,9 @@
                     "cutoff": {
                       "type": "string"
                     },
+                    "saturday": {
+                      "type": "string"
+                    },
                     "errors": {
                       "type": "object",
                       "properties": {
@@ -9193,6 +9196,7 @@
                     "until",
                     "businessDays",
                     "cutoff",
+                    "saturday",
                     "errors"
                   ],
                   "additionalProperties": false

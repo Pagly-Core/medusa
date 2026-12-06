@@ -1,4 +1,4 @@
-import { Input, Label, Text } from "@medusajs/ui"
+import { Input, Label, Switch, Text } from "@medusajs/ui"
 import { ChangeEvent, useId } from "react"
 import {
   Control,
@@ -67,6 +67,10 @@ export const DeliveryEstimateFields = <TFieldValues extends FieldValues>({
   const cutoff = useController({
     control,
     name: "delivery_cutoff" as FieldPath<TFieldValues>,
+  })
+  const saturday = useController({
+    control,
+    name: "delivery_saturday" as FieldPath<TFieldValues>,
   })
   const daysError =
     min.fieldState.error?.message ?? max.fieldState.error?.message
@@ -138,6 +142,16 @@ export const DeliveryEstimateFields = <TFieldValues extends FieldValues>({
           className="w-32"
         />
         <FieldError message={cutoff.fieldState.error?.message} />
+      </div>
+      <div className="flex items-center gap-x-2">
+        <Switch
+          id={`${id}-saturday`}
+          checked={!!saturday.field.value}
+          onCheckedChange={saturday.field.onChange}
+        />
+        <Label size="small" weight="plus" htmlFor={`${id}-saturday`}>
+          {t(`${FIELDS}.saturday`)}
+        </Label>
       </div>
     </div>
   )

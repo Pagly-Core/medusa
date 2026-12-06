@@ -17,6 +17,8 @@ export type DeliveryEstimate = {
   min_days: number
   max_days: number
   cutoff?: string
+  /** Saturdays count as business days for it. */
+  saturday?: true
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -59,6 +61,7 @@ export const deliveryEstimateOf = (
     min_days: kept.min_days,
     max_days: kept.max_days,
     ...(isCutoff(kept.cutoff) && { cutoff: kept.cutoff }),
+    ...(kept.saturday === true && { saturday: true as const }),
   }
 }
 
@@ -90,16 +93,23 @@ export const deliveryEstimateMetadata = (
   return { [DELIVERY_ESTIMATE_KEY]: kept }
 }
 
-/** The form's three fields: text as typed, "" when empty. */
+/** The form's fields: the days and time as typed ("" when empty), and the Saturday switch. */
 export type DeliveryEstimateFormValues = {
   delivery_min_days: string
   delivery_max_days: string
   delivery_cutoff: string
+  delivery_saturday: boolean
 }
 
 /** What is wrong with the fields, as i18n keys by field. */
 export type DeliveryEstimateProblems = Partial<
-  Record<keyof DeliveryEstimateFormValues, string>
+  Record<DeliveryEstimateTextField, string>
+>
+
+/** The text fields, which can have problems. */
+type DeliveryEstimateTextField = Exclude<
+  keyof DeliveryEstimateFormValues,
+  "delivery_saturday"
 >
 
 const ERRORS = "stockLocations.shippingOptions.fields.delivery.errors"
@@ -113,6 +123,7 @@ export const deliveryEstimateFormValues = (
     delivery_min_days: estimate ? String(estimate.min_days) : "",
     delivery_max_days: estimate ? String(estimate.max_days) : "",
     delivery_cutoff: estimate?.cutoff ?? "",
+    delivery_saturday: estimate?.saturday === true,
   }
 }
 
@@ -186,6 +197,7 @@ export const deliveryEstimateFromForm = (
     min_days: first,
     max_days: last,
     ...(isCutoff(cutoff) && { cutoff }),
+    ...(values.delivery_saturday && { saturday: true as const }),
   }
 }
 
@@ -196,7 +208,7 @@ export const deliveryEstimateChanged = (
 ): boolean =>
   (["delivery_min_days", "delivery_max_days", "delivery_cutoff"] as const).some(
     (field) => values[field].trim() !== initial[field].trim()
-  )
+  ) || Boolean(values.delivery_saturday) !== Boolean(initial.delivery_saturday)
 
 /** The metadata a new option is created with: its estimate, or none (nothing to remove yet). */
 export const deliveryEstimateCreateMetadata = (

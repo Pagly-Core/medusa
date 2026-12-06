@@ -18,6 +18,7 @@ export const CreateShippingOptionDetailsSchema = z.object({
   delivery_min_days: z.string(),
   delivery_max_days: z.string(),
   delivery_cutoff: z.string(),
+  delivery_saturday: z.boolean(),
 })
 
 export const ShippingOptionConditionalPriceSchema = z.object({

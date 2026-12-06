@@ -2318,6 +2318,7 @@
           "until": "Last business day",
           "businessDays": "business days",
           "cutoff": "Order by",
+          "saturday": "Delivers on Saturdays",
           "errors": {
             "days": "A whole number from 0 to 60",
             "order": "Can't be before the first",
