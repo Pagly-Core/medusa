@@ -16,7 +16,11 @@ import {
 } from "../../../common/constants"
 import { CreateShippingOptionSchema } from "./schema"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
-import { seededName, shippingOptionTypeLabel } from "../../../../../lib/seeded-names"
+import {
+  seededName,
+  shippingOptionTypeLabel,
+} from "../../../../../lib/seeded-names"
+import { DeliveryEstimateFields } from "../../../common/components/delivery-estimate-fields"
 
 type CreateShippingOptionDetailsFormProps = {
   form: UseFormReturn<CreateShippingOptionSchema>
@@ -285,6 +289,17 @@ export const CreateShippingOptionDetailsForm = ({
             }}
           />
         </div>
+
+        {/* Pagly: how long it takes, for the checkout to say when it arrives. A return promises nothing. */}
+        {!isReturn && (
+          <>
+            <Divider />
+            <DeliveryEstimateFields
+              control={form.control}
+              clearErrors={form.clearErrors}
+            />
+          </>
+        )}
 
         <Divider />
         <SwitchBox
