@@ -201,14 +201,20 @@ export const deliveryEstimateFromForm = (
   }
 }
 
-/** Whether the fields differ from what they started as, spaces aside. */
+/**
+ * Whether the fields differ from what they started as, spaces aside. The
+ * Saturday switch counts only with days to go with: alone it makes no
+ * estimate, and saving would erase one the form couldn't read.
+ */
 export const deliveryEstimateChanged = (
   values: DeliveryEstimateFormValues,
   initial: DeliveryEstimateFormValues
 ): boolean =>
   (["delivery_min_days", "delivery_max_days", "delivery_cutoff"] as const).some(
     (field) => values[field].trim() !== initial[field].trim()
-  ) || Boolean(values.delivery_saturday) !== Boolean(initial.delivery_saturday)
+  ) ||
+  (deliveryEstimateFromForm(values) !== null &&
+    Boolean(values.delivery_saturday) !== Boolean(initial.delivery_saturday))
 
 /** The metadata a new option is created with: its estimate, or none (nothing to remove yet). */
 export const deliveryEstimateCreateMetadata = (
