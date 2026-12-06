@@ -9171,13 +9171,17 @@
                         },
                         "cutoffWithoutDays": {
                           "type": "string"
+                        },
+                        "sameDayCutoff": {
+                          "type": "string"
                         }
                       },
                       "required": [
                         "days",
                         "order",
                         "cutoff",
-                        "cutoffWithoutDays"
+                        "cutoffWithoutDays",
+                        "sameDayCutoff"
                       ],
                       "additionalProperties": false
                     }

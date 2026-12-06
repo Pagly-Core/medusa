@@ -16,7 +16,10 @@ import {
 } from "../../../common/constants"
 import { CreateShippingOptionSchema } from "./schema"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
-import { seededName, shippingOptionTypeLabel } from "../../../../../lib/seeded-names"
+import {
+  seededName,
+  shippingOptionTypeLabel,
+} from "../../../../../lib/seeded-names"
 import { DeliveryEstimateFields } from "../../../common/components/delivery-estimate-fields"
 
 type CreateShippingOptionDetailsFormProps = {
@@ -291,7 +294,10 @@ export const CreateShippingOptionDetailsForm = ({
         {!isReturn && (
           <>
             <Divider />
-            <DeliveryEstimateFields control={form.control} />
+            <DeliveryEstimateFields
+              control={form.control}
+              clearErrors={form.clearErrors}
+            />
           </>
         )}
 

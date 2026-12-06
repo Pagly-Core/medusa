@@ -2322,7 +2322,8 @@
             "days": "A whole number from 0 to 60",
             "order": "Can't be before the first",
             "cutoff": "A time like 14:00",
-            "cutoffWithoutDays": "Add the days first"
+            "cutoffWithoutDays": "Add the days first",
+            "sameDayCutoff": "For the same day, add the time to order by"
           }
         }
       }

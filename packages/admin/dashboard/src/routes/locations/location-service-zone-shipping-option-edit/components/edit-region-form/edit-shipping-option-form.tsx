@@ -21,8 +21,12 @@ import {
 } from "../../../common/constants"
 import { formatProvider } from "../../../../../lib/format-provider"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
-import { seededName, shippingOptionTypeLabel } from "../../../../../lib/seeded-names"
 import {
+  seededName,
+  shippingOptionTypeLabel,
+} from "../../../../../lib/seeded-names"
+import {
+  deliveryEstimateChanged,
   deliveryEstimateFormValues,
   deliveryEstimateFromForm,
   deliveryEstimateMetadata,
@@ -137,10 +141,17 @@ export const EditShippingOptionForm = ({
         shipping_profile_id: values.shipping_profile_id,
         rules,
         type_id: values.shipping_option_type_id,
-        // Pagly: metadata merges key by key, so only the estimate is sent.
-        ...(!isReturn && {
-          metadata: deliveryEstimateMetadata(deliveryEstimateFromForm(values)),
-        }),
+        // Pagly: metadata merges key by key, so only the estimate is sent,
+        // and only when its fields changed: one they couldn't read stays.
+        ...(!isReturn &&
+          deliveryEstimateChanged(
+            values,
+            deliveryEstimateFormValues(shippingOption.metadata)
+          ) && {
+            metadata: deliveryEstimateMetadata(
+              deliveryEstimateFromForm(values)
+            ),
+          }),
       },
       {
         onSuccess: ({ shipping_option }) => {
@@ -317,7 +328,10 @@ export const EditShippingOptionForm = ({
               {!isReturn && (
                 <>
                   <Divider />
-                  <DeliveryEstimateFields control={form.control} />
+                  <DeliveryEstimateFields
+                    control={form.control}
+                    clearErrors={form.clearErrors}
+                  />
                 </>
               )}
 

@@ -1,9 +1,10 @@
 import { Input, Label, Text } from "@medusajs/ui"
-import { useId } from "react"
+import { ChangeEvent, useId } from "react"
 import {
   Control,
   FieldPath,
   FieldValues,
+  UseFormClearErrors,
   UseFormSetError,
   useController,
 } from "react-hook-form"
@@ -48,8 +49,10 @@ const FieldError = ({ message }: { message?: string }) => {
  */
 export const DeliveryEstimateFields = <TFieldValues extends FieldValues>({
   control,
+  clearErrors,
 }: {
   control: Control<TFieldValues>
+  clearErrors: UseFormClearErrors<TFieldValues>
 }) => {
   const { t } = useTranslation()
   const id = useId()
@@ -67,6 +70,15 @@ export const DeliveryEstimateFields = <TFieldValues extends FieldValues>({
   })
   const daysError =
     min.fieldState.error?.message ?? max.fieldState.error?.message
+  // The days are checked together ("the last no earlier than the first"): either one changing clears both.
+  const dayChange =
+    (field: typeof min.field) => (event: ChangeEvent<HTMLInputElement>) => {
+      clearErrors([
+        "delivery_min_days",
+        "delivery_max_days",
+      ] as FieldPath<TFieldValues>[])
+      field.onChange(event)
+    }
 
   return (
     <div
@@ -84,6 +96,7 @@ export const DeliveryEstimateFields = <TFieldValues extends FieldValues>({
         >
           <Input
             {...min.field}
+            onChange={dayChange(min.field)}
             value={min.field.value ?? ""}
             aria-label={t(`${FIELDS}.from`)}
             aria-invalid={!!min.fieldState.error}
@@ -96,6 +109,7 @@ export const DeliveryEstimateFields = <TFieldValues extends FieldValues>({
           </Text>
           <Input
             {...max.field}
+            onChange={dayChange(max.field)}
             value={max.field.value ?? ""}
             aria-label={t(`${FIELDS}.until`)}
             aria-invalid={!!max.fieldState.error}
@@ -117,7 +131,9 @@ export const DeliveryEstimateFields = <TFieldValues extends FieldValues>({
           {...cutoff.field}
           value={cutoff.field.value ?? ""}
           id={`${id}-cutoff`}
-          type="time"
+          placeholder="14:00"
+          inputMode="numeric"
+          autoComplete="off"
           aria-invalid={!!cutoff.fieldState.error}
           className="w-32"
         />

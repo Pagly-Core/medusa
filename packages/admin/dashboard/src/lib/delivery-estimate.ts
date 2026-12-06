@@ -34,7 +34,12 @@ const CUTOFF = /^([01]\d|2[0-3]):[0-5]\d$/
 const isCutoff = (value: unknown): value is string =>
   typeof value === "string" && CUTOFF.test(value)
 
-/** The estimate an option's metadata holds, or null. A time to order by that is not one is left out. */
+/**
+ * The estimate an option's metadata holds, or null. A time to order by that
+ * is not one is left out. One that may arrive the same day (0 days) is read
+ * only with a time to order by: without one, "arrives today" would hold
+ * until midnight.
+ */
 export const deliveryEstimateOf = (
   metadata: unknown
 ): DeliveryEstimate | null => {
@@ -45,6 +50,9 @@ export const deliveryEstimateOf = (
     !isDays(kept.max_days) ||
     kept.min_days > kept.max_days
   ) {
+    return null
+  }
+  if (kept.min_days === 0 && !isCutoff(kept.cutoff)) {
     return null
   }
   return {
@@ -64,6 +72,11 @@ export const deliveryEstimateMetadata = (
 ): Record<string, DeliveryEstimate | ""> => {
   if (!estimate) {
     return { [DELIVERY_ESTIMATE_KEY]: "" }
+  }
+  if (estimate.min_days === 0 && !isCutoff(estimate.cutoff)) {
+    throw new RangeError(
+      "A delivery estimate that may arrive the same day needs a time to order by."
+    )
   }
   const kept = deliveryEstimateOf({ [DELIVERY_ESTIMATE_KEY]: estimate })
   if (
@@ -116,6 +129,12 @@ const daysIn = (text: string): number | "" | "invalid" => {
   return isDays(days) ? days : "invalid"
 }
 
+/** A time to order by as typed, "9:30" as "09:30"; anything else as it is. */
+const cutoffIn = (text: string): string => {
+  const trimmed = text.trim()
+  return /^\d:[0-5]\d$/.test(trimmed) ? `0${trimmed}` : trimmed
+}
+
 /** What is wrong with the fields, by field; empty when they make an estimate or none. */
 export const deliveryEstimateProblems = (
   values: DeliveryEstimateFormValues
@@ -123,7 +142,8 @@ export const deliveryEstimateProblems = (
   const problems: DeliveryEstimateProblems = {}
   const min = daysIn(values.delivery_min_days)
   const max = daysIn(values.delivery_max_days)
-  const cutoff = values.delivery_cutoff.trim()
+  const cutoff = cutoffIn(values.delivery_cutoff)
+  const first = typeof min === "number" ? min : max
 
   if (min === "invalid") {
     problems.delivery_min_days = `${ERRORS}.days`
@@ -138,6 +158,8 @@ export const deliveryEstimateProblems = (
     problems.delivery_cutoff = `${ERRORS}.cutoff`
   } else if (cutoff && min === "" && max === "") {
     problems.delivery_cutoff = `${ERRORS}.cutoffWithoutDays`
+  } else if (first === 0 && !cutoff) {
+    problems.delivery_cutoff = `${ERRORS}.sameDayCutoff`
   }
 
   return problems
@@ -159,13 +181,22 @@ export const deliveryEstimateFromForm = (
   if (first === null || last === null) {
     return null
   }
-  const cutoff = values.delivery_cutoff.trim()
+  const cutoff = cutoffIn(values.delivery_cutoff)
   return {
     min_days: first,
     max_days: last,
     ...(isCutoff(cutoff) && { cutoff }),
   }
 }
+
+/** Whether the fields differ from what they started as, spaces aside. */
+export const deliveryEstimateChanged = (
+  values: DeliveryEstimateFormValues,
+  initial: DeliveryEstimateFormValues
+): boolean =>
+  (["delivery_min_days", "delivery_max_days", "delivery_cutoff"] as const).some(
+    (field) => values[field].trim() !== initial[field].trim()
+  )
 
 /** The metadata a new option is created with: its estimate, or none (nothing to remove yet). */
 export const deliveryEstimateCreateMetadata = (
