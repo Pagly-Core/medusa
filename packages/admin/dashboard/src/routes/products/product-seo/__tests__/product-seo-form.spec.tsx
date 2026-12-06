@@ -142,6 +142,15 @@ describe("the product SEO drawer", () => {
     )
   })
 
+  it("cuts a long description placeholder where a result does", () => {
+    const words = Array.from({ length: 60 }, (_, i) => `palabra${i}`)
+    renderForm({ subtitle: null, description: `<p>${words.join(" ")}</p>` })
+
+    const placeholder = descriptionInput().placeholder
+    expect(placeholder.endsWith("...")).toBe(true)
+    expect(placeholder.length).toBeLessThanOrEqual(158)
+  })
+
   it("counts each text against its limit", () => {
     renderForm({ metadata: { seo: { title: SEO.title } } })
 

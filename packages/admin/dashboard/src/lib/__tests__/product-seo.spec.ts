@@ -149,6 +149,15 @@ describe("productSearchTexts", () => {
     ).toBe("Hola")
   })
 
+  it("reads a control character as a space", () => {
+    expect(
+      productSearchTexts({
+        title: "Taza",
+        description: "Taza&#0;de&#x1b;350\u0007ml",
+      }).description
+    ).toBe("Taza de 350 ml")
+  })
+
   it("has no description when the product says nothing", () => {
     expect(productSearchTexts({ title: "Taza" })).toEqual({
       title: "Taza",

@@ -139,6 +139,8 @@ const plainText = (html: string): string =>
         ? String.fromCodePoint(code)
         : entity
     })
+    // A control character, written raw or as an entity, is no text a result shows.
+    .replace(/\p{Cc}/gu, " ")
     .replace(/\s+/g, " ")
     .trim()
 

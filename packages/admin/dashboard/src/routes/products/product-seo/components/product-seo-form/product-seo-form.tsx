@@ -18,6 +18,7 @@ import {
 } from "../../../../../lib/product-seo"
 import {
   SearchResult,
+  searchSnippet,
   useProductSearchResult,
 } from "../../../product-detail/components/product-search-preview"
 
@@ -138,7 +139,11 @@ export const ProductSeoForm = ({
                   />
                 </div>
                 <Form.Control>
-                  <Textarea {...field} rows={5} placeholder={own.description} />
+                  <Textarea
+                    {...field}
+                    rows={5}
+                    placeholder={searchSnippet(own.description)}
+                  />
                 </Form.Control>
                 <Form.ErrorMessage />
               </Form.Item>
