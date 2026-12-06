@@ -48,3 +48,29 @@ describe("links to moved pages", () => {
     )
   })
 })
+
+/**
+ * Pagly: Usuarios is the store's team page, `/settings/equipo` (members,
+ * roles and approvals). Core's users list sends there; a user's own page stays.
+ */
+describe("the users list", () => {
+  test("sends the old list URL to the team page", () => {
+    const map = fs.readFileSync(
+      path.join(SRC, "dashboard-app", "routes", "get-route.map.tsx"),
+      "utf8"
+    )
+    expect(map).toContain(
+      '<MovedRoute from="/settings/users" to="/settings/equipo" />'
+    )
+    expect(map).not.toContain('import("../../routes/users/user-list")')
+    expect(map).not.toContain('import("../../routes/users/user-invite")')
+  })
+
+  test("is linked from nowhere but the route map", () => {
+    const stale = sourceFiles(SRC)
+      .filter((file) => !ALLOWED.includes(path.relative(SRC, file)))
+      .filter((file) => /["`]\/settings\/users["`]/.test(fs.readFileSync(file, "utf8")))
+      .map((file) => path.relative(SRC, file))
+    expect(stale).toEqual([])
+  })
+})
