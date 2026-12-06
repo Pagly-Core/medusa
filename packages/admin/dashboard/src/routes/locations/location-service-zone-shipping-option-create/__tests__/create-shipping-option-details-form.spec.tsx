@@ -20,7 +20,12 @@ vi.mock("../../../../components/inputs/combobox", () => ({
 }))
 
 vi.mock("../../../../hooks/use-combobox-data", () => ({
-  useComboboxData: () => ({ options: [], searchValue: "", onSearchValueChange: vi.fn(), disabled: false }),
+  useComboboxData: () => ({
+    options: [],
+    searchValue: "",
+    onSearchValueChange: vi.fn(),
+    disabled: false,
+  }),
 }))
 
 import { TooltipProvider } from "@medusajs/ui"
@@ -33,22 +38,32 @@ afterEach(cleanup)
 
 const FIELDS = "stockLocations.shippingOptions.fields.delivery"
 
-const Details = ({ isReturn = false, type = FulfillmentSetType.Shipping }: { isReturn?: boolean; type?: FulfillmentSetType }) => {
+const Details = ({
+  isReturn = false,
+  type = FulfillmentSetType.Shipping,
+}: {
+  isReturn?: boolean
+  type?: FulfillmentSetType
+}) => {
   const form = useForm<any>({
-    defaultValues: { delivery_min_days: "", delivery_max_days: "", delivery_cutoff: "" },
+    defaultValues: {
+      delivery_min_days: "",
+      delivery_max_days: "",
+      delivery_cutoff: "",
+    },
   })
   return (
     <TooltipProvider>
-    <Form {...form}>
-      <CreateShippingOptionDetailsForm
-        form={form}
-        isReturn={isReturn}
-        zone={{ id: "serzo_1", name: "Montevideo" } as any}
-        locationId="sloc_1"
-        fulfillmentProviderOptions={[]}
-        type={type}
-      />
-    </Form>
+      <Form {...form}>
+        <CreateShippingOptionDetailsForm
+          form={form}
+          isReturn={isReturn}
+          zone={{ id: "serzo_1", name: "Montevideo" } as any}
+          locationId="sloc_1"
+          fulfillmentProviderOptions={[]}
+          type={type}
+        />
+      </Form>
     </TooltipProvider>
   )
 }

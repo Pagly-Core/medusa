@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -20,7 +26,10 @@ const mocks = vi.hoisted(() => {
     update: vi.fn(
       async (
         _body: unknown,
-        opts?: { onSuccess?: (r: unknown) => void; onError?: (e: Error) => void }
+        opts?: {
+          onSuccess?: (r: unknown) => void
+          onError?: (e: Error) => void
+        }
       ) => {
         opts?.onSuccess?.({ shipping_option: { name: "Envío a domicilio" } })
         return {}
@@ -65,11 +74,19 @@ vi.mock("../../../../components/inputs/combobox", () => ({
 }))
 
 vi.mock("../../../../hooks/use-combobox-data", () => ({
-  useComboboxData: () => ({ options: [], searchValue: "", onSearchValueChange: vi.fn(), disabled: false }),
+  useComboboxData: () => ({
+    options: [],
+    searchValue: "",
+    onSearchValueChange: vi.fn(),
+    disabled: false,
+  }),
 }))
 
 vi.mock("../../../../hooks/api/shipping-options", () => ({
-  useUpdateShippingOptions: () => ({ mutateAsync: mocks.update, isPending: false }),
+  useUpdateShippingOptions: () => ({
+    mutateAsync: mocks.update,
+    isPending: false,
+  }),
 }))
 
 import { TooltipProvider } from "@medusajs/ui"
@@ -96,12 +113,25 @@ const option = (metadata: Record<string, unknown> | null, isReturn = false) =>
     data: { id: "manual-fulfillment" },
     metadata,
     rules: [
-      { id: "rule_return", attribute: "is_return", operator: "eq", value: isReturn ? "true" : "false" },
-      { id: "rule_store", attribute: "enabled_in_store", operator: "eq", value: "true" },
+      {
+        id: "rule_return",
+        attribute: "is_return",
+        operator: "eq",
+        value: isReturn ? "true" : "false",
+      },
+      {
+        id: "rule_store",
+        attribute: "enabled_in_store",
+        operator: "eq",
+        value: "true",
+      },
     ],
-  }) as any
+  } as any)
 
-const renderForm = (metadata: Record<string, unknown> | null, isReturn = false) =>
+const renderForm = (
+  metadata: Record<string, unknown> | null,
+  isReturn = false
+) =>
   render(
     <TooltipProvider>
       <EditShippingOptionForm
@@ -114,13 +144,19 @@ const renderForm = (metadata: Record<string, unknown> | null, isReturn = false) 
 
 const first = () => screen.getByLabelText(`${FIELDS}.from`) as HTMLInputElement
 const last = () => screen.getByLabelText(`${FIELDS}.until`) as HTMLInputElement
-const cutoff = () => screen.getByLabelText(`${FIELDS}.cutoff`) as HTMLInputElement
+const cutoff = () =>
+  screen.getByLabelText(`${FIELDS}.cutoff`) as HTMLInputElement
 
-const type = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } })
+const type = (input: HTMLElement, value: string) =>
+  fireEvent.change(input, { target: { value } })
 
-const save = () => fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+const save = () =>
+  fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
 
-const sent = () => mocks.update.mock.calls[0]?.[0] as { metadata?: Record<string, unknown> } | undefined
+const sent = () =>
+  mocks.update.mock.calls[0]?.[0] as
+    | { metadata?: Record<string, unknown> }
+    | undefined
 
 /**
  * Pagly: an option's "Tiempo de entrega", the business days it takes and the
@@ -145,7 +181,9 @@ describe("the delivery time of a shipping option, in its edit drawer", () => {
     save()
 
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
-    expect(sent()?.metadata).toEqual({ delivery: { min_days: 2, max_days: 4, cutoff: "13:30" } })
+    expect(sent()?.metadata).toEqual({
+      delivery: { min_days: 2, max_days: 4, cutoff: "13:30" },
+    })
   })
 
   it("removes the estimate when the days are cleared", async () => {
@@ -168,6 +206,42 @@ describe("the delivery time of a shipping option, in its edit drawer", () => {
 
     expect(await screen.findByText(`${FIELDS}.errors.order`)).toBeTruthy()
     expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  // Pagly code review: an estimate the form couldn't read was removed by a rename.
+  it("leaves the estimate alone when a save changes only other fields", async () => {
+    renderForm({ delivery: { min_days: 1, max_days: 3, cutoff: "9:00" } })
+
+    save()
+
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
+    expect(sent()?.metadata).toBeUndefined()
+  })
+
+  it("won't save an hour typed without its minutes", async () => {
+    renderForm(null)
+
+    type(first(), "1")
+    type(cutoff(), "14")
+    save()
+
+    expect(await screen.findByText(`${FIELDS}.errors.cutoff`)).toBeTruthy()
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it("drops the order error once either day is put right", async () => {
+    renderForm(null)
+
+    type(first(), "5")
+    type(last(), "3")
+    save()
+    expect(await screen.findByText(`${FIELDS}.errors.order`)).toBeTruthy()
+
+    type(first(), "2")
+
+    await waitFor(() =>
+      expect(screen.queryByText(`${FIELDS}.errors.order`)).toBeNull()
+    )
   })
 
   it("isn't asked for a return option, and a save leaves its metadata alone", async () => {
