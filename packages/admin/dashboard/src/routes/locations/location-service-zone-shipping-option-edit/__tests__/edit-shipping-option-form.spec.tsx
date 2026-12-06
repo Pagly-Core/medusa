@@ -254,3 +254,26 @@ describe("the delivery time of a shipping option, in its edit drawer", () => {
     expect(sent()?.metadata).toBeUndefined()
   })
 })
+
+describe("Saturday delivery, in the edit drawer", () => {
+  const saturday = () =>
+    screen.getByRole("switch", { name: `${FIELDS}.saturday` })
+
+  it("starts as the option keeps it", () => {
+    renderForm({ delivery: { min_days: 1, max_days: 2, saturday: true } })
+
+    expect(saturday().getAttribute("aria-checked")).toBe("true")
+  })
+
+  it("saves the switch into the estimate", async () => {
+    renderForm({ delivery: { min_days: 1, max_days: 2 } })
+
+    fireEvent.click(saturday())
+    save()
+
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1))
+    expect(sent()?.metadata).toEqual({
+      delivery: { min_days: 1, max_days: 2, saturday: true },
+    })
+  })
+})

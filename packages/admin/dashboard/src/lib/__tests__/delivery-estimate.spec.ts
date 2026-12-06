@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   DELIVERY_ESTIMATE_KEY,
   DELIVERY_ESTIMATE_LIMITS,
+  deliveryEstimateChanged,
   deliveryEstimateCreateMetadata,
   deliveryEstimateFormValues,
   deliveryEstimateFromForm,
@@ -18,10 +19,11 @@ import {
  */
 const ERRORS = "stockLocations.shippingOptions.fields.delivery.errors"
 
-const values = (min = "", max = "", cutoff = "") => ({
+const values = (min = "", max = "", cutoff = "", saturday = false) => ({
   delivery_min_days: min,
   delivery_max_days: max,
   delivery_cutoff: cutoff,
+  delivery_saturday: saturday,
 })
 
 describe("the delivery estimate copy", () => {
@@ -187,5 +189,53 @@ describe("a new option's metadata", () => {
 
   it("is left out when the fields are empty", () => {
     expect(deliveryEstimateCreateMetadata(values())).toBeUndefined()
+  })
+})
+
+describe("an option that delivers on Saturdays", () => {
+  it("is read and written as the contract keeps it", () => {
+    expect(
+      deliveryEstimateOf({
+        delivery: { min_days: 1, max_days: 2, saturday: true },
+      })
+    ).toEqual({ min_days: 1, max_days: 2, saturday: true })
+    expect(
+      deliveryEstimateOf({
+        delivery: { min_days: 1, max_days: 2, saturday: "yes" },
+      })
+    ).toEqual({ min_days: 1, max_days: 2 })
+    expect(
+      deliveryEstimateMetadata({ min_days: 1, max_days: 2, saturday: true })
+    ).toEqual({ delivery: { min_days: 1, max_days: 2, saturday: true } })
+  })
+
+  it("starts the switch on, and makes it part of the estimate", () => {
+    expect(
+      deliveryEstimateFormValues({
+        delivery: { min_days: 1, max_days: 2, saturday: true },
+      })
+    ).toEqual(values("1", "2", "", true))
+    expect(deliveryEstimateFromForm(values("1", "2", "", true))).toEqual({
+      min_days: 1,
+      max_days: 2,
+      saturday: true,
+    })
+  })
+
+  it("goes into a new option's metadata", () => {
+    expect(deliveryEstimateCreateMetadata(values("1", "2", "", true))).toEqual({
+      delivery: { min_days: 1, max_days: 2, saturday: true },
+    })
+  })
+
+  it("makes no estimate with the switch on but no days", () => {
+    expect(deliveryEstimateFromForm(values("", "", "", true))).toBeNull()
+    expect(deliveryEstimateProblems(values("", "", "", true))).toEqual({})
+  })
+
+  it("counts as a change", () => {
+    expect(
+      deliveryEstimateChanged(values("1", "2", "", true), values("1", "2"))
+    ).toBe(true)
   })
 })
