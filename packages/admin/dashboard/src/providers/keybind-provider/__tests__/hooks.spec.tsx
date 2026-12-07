@@ -3,7 +3,7 @@ import { renderHook } from "@testing-library/react"
 import i18next from "i18next"
 import { ReactNode } from "react"
 import { I18nextProvider, initReactI18next } from "react-i18next"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 type MenuItem = {
   label: string
@@ -95,14 +95,14 @@ describe("useGlobalShortcuts", () => {
     )
   })
 
-  it("lists a plugin page's child pages", () => {
+  it("lists a plugin page's child pages under their parent's name", () => {
     const list = shortcuts()
     expect(list).toContainEqual(
       expect.objectContaining({ label: "Finanzas", to: "/finances" })
     )
     expect(list).toContainEqual(
       expect.objectContaining({
-        label: "Transacciones",
+        label: "Finanzas › Transacciones",
         to: "/finances/transactions",
       })
     )
@@ -130,5 +130,28 @@ describe("useGlobalShortcuts", () => {
       .filter(Boolean)
     expect(paths.filter((to) => to === "/orders")).toHaveLength(1)
     expect(new Set(paths).size).toBe(paths.length)
+  })
+
+  it("keeps the registry's entry when a plugin page repeats its path", () => {
+    const orders = shortcuts().find((shortcut) => shortcut.to === "/orders")
+    expect(orders?.label).not.toBe("Pedidos del plugin")
+    expect(orders?.type).toBe("pageShortcut")
+  })
+
+  describe("with entries the plugin hides", () => {
+    afterEach(() => {
+      delete (globalThis as Record<string, unknown>).__paglyUseHiddenNav
+    })
+
+    it("leaves them out, children included, as the sidebars do", () => {
+      ;(globalThis as Record<string, unknown>).__paglyUseHiddenNav = () =>
+        new Set(["/finances", "/settings/checkout"])
+
+      const paths = shortcuts().map((shortcut) => shortcut.to)
+      expect(paths).not.toContain("/finances")
+      expect(paths).not.toContain("/finances/transactions")
+      expect(paths).not.toContain("/settings/checkout")
+      expect(paths).toContain("/gift-cards")
+    })
   })
 })
