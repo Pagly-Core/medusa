@@ -88,12 +88,12 @@ describe("OrderFulfillmentSection as Envío", () => {
     ).toHaveLength(1)
   })
 
-  it("says how it ships and where to", () => {
+  it("says how it ships in one line, and leaves the address to the side column", () => {
     renderShipping()
-    expect(screen.getByText("orders.shipping.method")).toBeTruthy()
     expect(screen.getByText("UES a domicilio")).toBeTruthy()
-    expect(screen.getByText("orders.shipping.recipient")).toBeTruthy()
-    expect(screen.getByText(/Av\. 18 de Julio 1234/)).toBeTruthy()
+    expect(screen.queryByText("orders.shipping.method")).toBeNull()
+    expect(screen.queryByText("orders.shipping.recipient")).toBeNull()
+    expect(screen.queryByText(/Av\. 18 de Julio 1234/)).toBeNull()
   })
 
   it("doesn't list the products again while nothing has left", () => {

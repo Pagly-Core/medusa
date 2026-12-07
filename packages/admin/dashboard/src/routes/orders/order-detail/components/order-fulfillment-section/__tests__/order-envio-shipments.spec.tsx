@@ -1,0 +1,187 @@
+// @vitest-environment jsdom
+import { TooltipProvider } from "@medusajs/ui"
+import { cleanup, render, screen, within } from "@testing-library/react"
+import { MemoryRouter } from "react-router-dom"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { fulfillment, makeOrder, orderItem } from "../../../__fixtures__/order"
+import { OrderFulfillmentSection } from "../order-fulfillment-section"
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, values?: Record<string, unknown>) =>
+      values ? `${key} ${JSON.stringify(values)}` : key,
+  }),
+}))
+
+vi.mock("../../../../../../providers/extension-provider", () => ({
+  useExtension: () => ({ getWidgets: () => [] }),
+}))
+
+vi.mock("../../../../../../hooks/api/orders", () => ({
+  useCancelOrderFulfillment: () => ({ mutateAsync: vi.fn() }),
+  useMarkOrderFulfillmentAsDelivered: () => ({ mutateAsync: vi.fn() }),
+}))
+
+vi.mock("../../../../../../hooks/api/stock-locations", () => ({
+  useStockLocation: () => ({
+    stock_location: { id: "sloc_1", name: "Depósito Cordón" },
+    isError: false,
+  }),
+}))
+
+afterEach(() => {
+  cleanup()
+})
+
+const LABEL = {
+  tracking_number: "UES1796620627684",
+  tracking_url: "https://ues.com.uy/rastreo/UES1796620627684",
+  label_url: "https://ues.com.uy/etiquetas/UES1796620627684.pdf",
+}
+
+/** The screenshot's order: one UES label made, nothing shipped yet. */
+const labelled = (over: Record<string, unknown> = {}) =>
+  makeOrder({
+    fulfillment_status: "fulfilled",
+    items: [
+      orderItem("item_mug", {
+        detail: { fulfilled_quantity: 2, shipped_quantity: 0 },
+      }),
+    ],
+    fulfillments: [
+      fulfillment("ful_1", {
+        location_id: "sloc_1",
+        provider_id: "ues_ues",
+        labels: [LABEL],
+        items: [{ line_item_id: "item_mug", title: "Blanca", quantity: 2 }],
+        ...over,
+      }),
+    ],
+  })
+
+const renderEnvio = (order: any) =>
+  render(
+    <MemoryRouter>
+      <TooltipProvider>
+        <OrderFulfillmentSection order={order} />
+      </TooltipProvider>
+    </MemoryRouter>
+  )
+
+describe("Envío: one shipment said once", () => {
+  it("shows the guía once, as the tracking link", () => {
+    renderEnvio(labelled())
+    const guides = screen.getAllByText("UES1796620627684")
+    expect(guides).toHaveLength(1)
+    expect(guides[0].closest("a")?.getAttribute("href")).toBe(LABEL.tracking_url)
+  })
+
+  it("prints the label from a named button, with no bare 'Label' link", () => {
+    renderEnvio(labelled())
+    const print = screen.getByRole("link", { name: "orders.shipping.printLabel" })
+    expect(print.getAttribute("href")).toBe(LABEL.label_url)
+    expect(screen.queryByText("Label")).toBeNull()
+  })
+
+  it("doesn't name the provider again: the method already says it", () => {
+    renderEnvio(labelled())
+    expect(screen.queryByText("fields.provider")).toBeNull()
+  })
+
+  it("has one status for the shipment", () => {
+    renderEnvio(labelled())
+    expect(
+      screen.getAllByText("orders.fulfillment.status.awaitingShipping")
+    ).toHaveLength(1)
+  })
+
+  it("offers Marcar como enviado on a shipment that hasn't left", () => {
+    renderEnvio(labelled())
+    expect(
+      screen.getByRole("button", { name: "orders.fulfillment.markAsShipped" })
+    ).toBeTruthy()
+  })
+
+  it("doesn't list the items or where they leave from when one shipment carries the whole order", () => {
+    renderEnvio(labelled())
+    expect(screen.queryByText("orders.fulfillment.itemsLabel")).toBeNull()
+    expect(screen.queryByText(/2x Taza/)).toBeNull()
+    expect(screen.queryByText("Depósito Cordón")).toBeNull()
+  })
+
+  it("lists the items and where they leave from when a shipment carries part of the order", () => {
+    const order = labelled()
+    order.items = [
+      orderItem("item_mug", { quantity: 3, detail: { fulfilled_quantity: 2 } }),
+    ]
+    renderEnvio(order)
+    expect(screen.getByText(/2x/)).toBeTruthy()
+    expect(screen.getByText(/Depósito Cordón/)).toBeTruthy()
+  })
+
+  it("keeps a canceled shipment's guía as plain text, with no buttons", () => {
+    renderEnvio(labelled({ canceled_at: "2026-12-07T10:00:00.000Z" }))
+    const guide = screen.getByText("UES1796620627684")
+    expect(guide.closest("a")).toBeNull()
+    expect(
+      screen.queryByRole("link", { name: "orders.shipping.printLabel" })
+    ).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "orders.fulfillment.markAsShipped" })
+    ).toBeNull()
+  })
+})
+
+describe("Envío: several shipments", () => {
+  const two = () => {
+    const order = labelled()
+    order.items = [
+      orderItem("item_mug", { detail: { fulfilled_quantity: 2 } }),
+      orderItem("item_apron", {
+        title: "Delantal de lino",
+        product_title: "Delantal de lino",
+        quantity: 1,
+        detail: { fulfilled_quantity: 1 },
+      }),
+    ]
+    order.fulfillments = [
+      ...order.fulfillments,
+      fulfillment("ful_2", {
+        location_id: "sloc_1",
+        shipped_at: "2026-12-07T11:00:00.000Z",
+        labels: [{ ...LABEL, tracking_number: "UES1796620630011" }],
+        items: [{ line_item_id: "item_apron", title: "Arena · M", quantity: 1 }],
+      }),
+    ]
+    return order
+  }
+
+  it("gives each shipment its own status, items, origin and guía", () => {
+    renderEnvio(two())
+    const first = screen.getByTestId("shipment-ful_1")
+    const second = screen.getByTestId("shipment-ful_2")
+    expect(
+      within(first).getByText("orders.fulfillment.status.awaitingShipping")
+    ).toBeTruthy()
+    expect(within(second).getByText("orders.fulfillment.status.shipped")).toBeTruthy()
+    expect(within(first).getByText("UES1796620627684")).toBeTruthy()
+    expect(within(second).getByText("UES1796620630011")).toBeTruthy()
+    expect(within(second).getByText(/1x Arena · M/)).toBeTruthy()
+    expect(within(second).getByText(/Depósito Cordón/)).toBeTruthy()
+  })
+
+  it("offers Marcar como enviado only on the shipment that hasn't left", () => {
+    renderEnvio(two())
+    expect(
+      within(screen.getByTestId("shipment-ful_1")).getByRole("button", {
+        name: "orders.fulfillment.markAsShipped",
+      })
+    ).toBeTruthy()
+    expect(
+      within(screen.getByTestId("shipment-ful_2")).queryByRole("button", {
+        name: "orders.fulfillment.markAsShipped",
+      })
+    ).toBeNull()
+  })
+})

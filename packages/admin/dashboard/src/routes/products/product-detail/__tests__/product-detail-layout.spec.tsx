@@ -174,6 +174,18 @@ describe("ProductDetail", () => {
     ).toEqual(["where", "organization", "shipping", "selling", "reviews"])
   })
 
+  it("draws the side column plain, plugin cards too, without a card per section", () => {
+    parts.current["product.details.side"] = [
+      () => <div data-testid="reviews" />,
+    ]
+    render(<ProductDetail />)
+
+    const side = screen.getByTestId("where").closest("[data-side]")!
+    expect(side.getAttribute("data-side")).toBe("plain")
+    expect(side.contains(screen.getByTestId("reviews"))).toBe(true)
+    expect(side.contains(screen.getByTestId("photos"))).toBe(false)
+  })
+
   it("spans the header and a draft's checklist over both columns", () => {
     render(<ProductDetail />)
     const grid = screen.getByTestId("photos").closest('[class*="360px"]')!
