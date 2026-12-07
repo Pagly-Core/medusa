@@ -84,9 +84,14 @@ describe("OrderCustomerSection as Cliente", () => {
     expect(edit.getAttribute("href")).toMatch(/shipping-address$/)
   })
 
-  it("leaves the address out when the order has none", () => {
+  it("keeps the section and its pencil when the order has no address, so one can be added", () => {
     renderCustomer(makeOrder({ shipping_address: null }))
-    expect(screen.queryByText("orders.customer.shippingAddress")).toBeNull()
+    expect(screen.getByText("orders.customer.shippingAddress")).toBeTruthy()
+    expect(screen.getByText("orders.customer.noShippingAddress")).toBeTruthy()
+    const edit = screen.getByRole("link", {
+      name: "addresses.shippingAddress.editLabel",
+    })
+    expect(edit.getAttribute("href")).toMatch(/shipping-address$/)
   })
 
   it("says the invoice goes like the shipping when there is no billing address", () => {

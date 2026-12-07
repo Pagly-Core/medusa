@@ -184,6 +184,9 @@ describe("ProductDetail", () => {
     expect(side.getAttribute("data-side")).toBe("plain")
     expect(side.contains(screen.getByTestId("reviews"))).toBe(true)
     expect(side.contains(screen.getByTestId("photos"))).toBe(false)
+    // Only the lines between a section's rows go: a part's own first border stays.
+    expect(side.className).toContain("[&>*>*+*]:!border-t-0")
+    expect(side.className).not.toContain("[&>*>*]:!border-t-0")
   })
 
   it("spans the header and a draft's checklist over both columns", () => {

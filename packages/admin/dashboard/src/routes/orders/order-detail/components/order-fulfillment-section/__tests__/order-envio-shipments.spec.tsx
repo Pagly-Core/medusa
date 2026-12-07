@@ -70,6 +70,33 @@ const renderEnvio = (order: any) =>
   )
 
 describe("Envío: one shipment said once", () => {
+  it("names each print button by its guía when a shipment has several labels", () => {
+    const second = {
+      ...LABEL,
+      tracking_number: "UES2",
+      label_url: "https://ues.com.uy/etiquetas/UES2.pdf",
+    }
+    renderEnvio(labelled({ labels: [LABEL, second] }))
+    const prints = screen.getAllByRole("link", {
+      name: /orders\.shipping\.printLabel/,
+    })
+    expect(prints.map((print) => print.textContent)).toEqual([
+      "orders.shipping.printLabel UES1796620627684",
+      "orders.shipping.printLabel UES2",
+    ])
+  })
+
+  it("draws no card when there is nothing to ship, prepare or say", () => {
+    const { container } = renderEnvio(
+      makeOrder({
+        shipping_methods: [],
+        fulfillments: [],
+        items: [orderItem("item_mug", { detail: { fulfilled_quantity: 1 } })],
+      })
+    )
+    expect(container.textContent).toBe("")
+  })
+
   it("shows the guía once, as the tracking link", () => {
     renderEnvio(labelled())
     const guides = screen.getAllByText("UES1796620627684")
