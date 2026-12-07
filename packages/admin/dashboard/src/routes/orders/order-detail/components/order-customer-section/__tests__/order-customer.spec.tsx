@@ -94,6 +94,12 @@ describe("OrderCustomerSection as Cliente", () => {
     expect(edit.getAttribute("href")).toMatch(/shipping-address$/)
   })
 
+  it("doesn't say the invoice goes like the shipping when there's no address at all", () => {
+    renderCustomer(makeOrder({ shipping_address: null, billing_address: null }))
+    expect(screen.queryByText("orders.customer.billingSameAsShipping")).toBeNull()
+    expect(screen.getByText("orders.customer.noBillingAddress")).toBeTruthy()
+  })
+
   it("says the invoice goes like the shipping when there is no billing address", () => {
     renderCustomer()
     expect(screen.getByText("orders.customer.billing")).toBeTruthy()

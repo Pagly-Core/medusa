@@ -14,8 +14,10 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
+const zones = vi.hoisted(() => ({ parts: [] as unknown[] }))
+
 vi.mock("../../../../../../providers/extension-provider", () => ({
-  useExtension: () => ({ getWidgets: () => [] }),
+  useExtension: () => ({ getWidgets: () => zones.parts }),
 }))
 
 vi.mock("../../../../../../hooks/api/orders", () => ({
@@ -32,6 +34,7 @@ vi.mock("../../../../../../hooks/api/stock-locations", () => ({
 
 afterEach(() => {
   cleanup()
+  zones.parts = []
 })
 
 const LABEL = {
@@ -145,6 +148,52 @@ describe("Envío: one shipment said once", () => {
     renderEnvio(order)
     expect(screen.getByText(/2x/)).toBeTruthy()
     expect(screen.getByText(/Depósito Cordón/)).toBeTruthy()
+  })
+
+  it("doesn't count an item an order edit removed (quantity 0) as missing from the shipment", () => {
+    const order = labelled()
+    order.items = [
+      orderItem("item_mug", { detail: { fulfilled_quantity: 2 } }),
+      orderItem("item_gone", { quantity: 0, detail: { fulfilled_quantity: 0 } }),
+    ]
+    renderEnvio(order)
+    expect(screen.queryByText(/2x/)).toBeNull()
+    expect(screen.queryByText(/Depósito Cordón/)).toBeNull()
+  })
+
+  it("numbers only live shipments: a canceled one redone in full is one shipment again", () => {
+    const order = labelled({ canceled_at: "2026-12-07T10:00:00.000Z" })
+    order.fulfillments = [
+      ...order.fulfillments,
+      fulfillment("ful_2", {
+        location_id: "sloc_1",
+        labels: [{ ...LABEL, tracking_number: "UES2" }],
+        items: [{ line_item_id: "item_mug", title: "Blanca", quantity: 2 }],
+      }),
+    ]
+    renderEnvio(order)
+    expect(screen.queryByText(/orders\.shipping\.shipmentOf/)).toBeNull()
+    expect(screen.queryByText(/2x/)).toBeNull()
+  })
+
+  it("says no guía for a label without a tracking number", () => {
+    renderEnvio(labelled({ labels: [{ ...LABEL, tracking_number: "" }] }))
+    expect(screen.queryByText("orders.shipping.guide")).toBeNull()
+    expect(
+      screen.getByRole("link", { name: "orders.shipping.printLabel" })
+    ).toBeTruthy()
+  })
+
+  it("draws no card for a canceled order with no method and no shipments, plugin parts or not", () => {
+    zones.parts = [() => null]
+    const { container } = renderEnvio(
+      makeOrder({
+        status: "canceled",
+        shipping_methods: [],
+        fulfillments: [],
+      })
+    )
+    expect(container.textContent).toBe("")
   })
 
   it("keeps a canceled shipment's guía as plain text, with no buttons", () => {
