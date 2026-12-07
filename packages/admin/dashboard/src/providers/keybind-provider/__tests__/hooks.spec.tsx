@@ -78,7 +78,7 @@ i18n.use(initReactI18next).init({
 })
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <I18nextProvider i18n={i18n}>{children}</I18nextProvider>
+  <I18nextProvider i18n={i18n as never}>{children}</I18nextProvider>
 )
 
 const shortcuts = () =>
