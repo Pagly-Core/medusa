@@ -15,12 +15,14 @@ export type ProgressStepId =
 
 /**
  * Pagly: with no step under it the strip stands on the page, like Shopify's,
- * with no card behind it; the card stays to hold a step (its tinted part).
+ * with no card behind it. The card stays while anything waits under it: the
+ * page's own step, a plugin's step or an open change all render into the
+ * next-step slot, and the slot is empty only when none does.
  */
 const BARE = clx(
-  "[&:not(:has(>[data-testid=order-next-step]))]:bg-transparent",
-  "[&:not(:has(>[data-testid=order-next-step]))]:shadow-none",
-  "[&:not(:has(>[data-testid=order-next-step]))]:rounded-none"
+  "[&:not(:has(>[data-part=next-step]:not(:empty)))]:bg-transparent",
+  "[&:not(:has(>[data-part=next-step]:not(:empty)))]:shadow-none",
+  "[&:not(:has(>[data-part=next-step]:not(:empty)))]:rounded-none"
 )
 
 const PAID = new Set([
@@ -78,7 +80,7 @@ export const OrderProgress = ({
       className={clx("divide-y overflow-hidden p-0", BARE)}
       data-part="order-progress"
     >
-      <ol className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-[15px] [[data-part=order-progress]:not(:has(>[data-testid=order-next-step]))>&]:px-0 [[data-part=order-progress]:not(:has(>[data-testid=order-next-step]))>&]:py-1">
+      <ol className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-[15px] [[data-part=order-progress]:not(:has(>[data-part=next-step]:not(:empty)))>&]:px-0 [[data-part=order-progress]:not(:has(>[data-part=next-step]:not(:empty)))>&]:py-1">
         {steps.map((step, index) => (
           <Fragment key={step.id}>
             {index > 0 && (
@@ -126,9 +128,11 @@ export const OrderProgress = ({
           </Fragment>
         ))}
       </ol>
-      <StepEmbedded.Provider value={true}>
-        <OrderNextStep order={order} orderPreview={orderPreview} />
-      </StepEmbedded.Provider>
+      <div data-part="next-step" className="divide-y empty:hidden">
+        <StepEmbedded.Provider value={true}>
+          <OrderNextStep order={order} orderPreview={orderPreview} />
+        </StepEmbedded.Provider>
+      </div>
     </Container>
   )
 }

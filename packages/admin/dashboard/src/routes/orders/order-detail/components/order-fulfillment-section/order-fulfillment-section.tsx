@@ -86,6 +86,12 @@ export const OrderFulfillmentSection = ({
       : []),
   ]
 
+  // Nothing ships, nothing to prepare and no plugin to say anything: no
+  // card with a lone title in the main column.
+  if (!method && !fulfillments.length && !actions.length && !parts.length) {
+    return null
+  }
+
   return (
     <Container className="divide-y p-0">
       <div className="flex items-center justify-between gap-x-3 px-6 py-4">
@@ -423,10 +429,17 @@ const Fulfillment = ({
 
       {(!!printable.length || showShippingButton) && (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {printable.map((label) => (
-            <Button key={label.tracking_number} size="small" variant="secondary" asChild>
+          {printable.map((label, i) => (
+            <Button
+              key={`${i}-${label.tracking_number}`}
+              size="small"
+              variant="secondary"
+              asChild
+            >
               <a href={label.label_url} target="_blank" rel="noopener noreferrer">
                 {t("orders.shipping.printLabel")}
+                {/* Several parcels: each button says which one it prints. */}
+                {printable.length > 1 && ` ${label.tracking_number}`}
               </a>
             </Button>
           ))}

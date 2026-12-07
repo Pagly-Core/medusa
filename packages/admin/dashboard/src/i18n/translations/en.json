@@ -1942,7 +1942,8 @@
       "billingSameAsShipping": "Same as shipping",
       "since": "Customer since {{since}}",
       "sinceToday": "today",
-      "shippingAddress": "Shipping address"
+      "shippingAddress": "Shipping address",
+      "noShippingAddress": "No shipping address"
     },
     "activity": {
       "header": "Activity",

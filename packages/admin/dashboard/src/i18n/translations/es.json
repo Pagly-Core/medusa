@@ -1994,7 +1994,8 @@
       "billingSameAsShipping": "Igual que el envío",
       "since": "Cliente desde {{since}}",
       "sinceToday": "hoy",
-      "shippingAddress": "Dirección de envío"
+      "shippingAddress": "Dirección de envío",
+      "noShippingAddress": "Sin dirección de envío"
     },
     "activity": {
       "header": "Actividad",

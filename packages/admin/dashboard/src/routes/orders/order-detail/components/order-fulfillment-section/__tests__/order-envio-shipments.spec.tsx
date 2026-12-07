@@ -91,7 +91,7 @@ describe("Envío: one shipment said once", () => {
       makeOrder({
         shipping_methods: [],
         fulfillments: [],
-        items: [orderItem("item_mug", { detail: { fulfilled_quantity: 1 } })],
+        items: [orderItem("item_mug", { detail: { fulfilled_quantity: 2 } })],
       })
     )
     expect(container.textContent).toBe("")

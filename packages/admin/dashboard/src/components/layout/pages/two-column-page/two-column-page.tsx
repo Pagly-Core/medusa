@@ -171,7 +171,7 @@ const PLAIN_SIDE = clx(
   "gap-y-0",
   "[&>*]:!rounded-none [&>*]:!bg-transparent [&>*]:!shadow-none",
   "[&>*+*]:border-ui-border-base [&>*+*]:border-t",
-  "[&>*>*]:!border-t-0"
+  "[&>*>*+*]:!border-t-0"
 )
 
 const Sidebar = ({

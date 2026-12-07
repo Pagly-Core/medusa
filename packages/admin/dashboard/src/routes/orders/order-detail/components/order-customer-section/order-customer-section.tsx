@@ -55,16 +55,14 @@ const ShippingAddress = ({ order }: { order: HttpTypes.AdminOrder }) => {
   const { t } = useTranslation()
   const address = getFormattedAddress({ address: order.shipping_address })
 
-  if (!address.length) {
-    return null
-  }
-
   return (
     <Container className="p-0">
       <div className="flex items-center justify-between gap-x-2 px-6 pb-2 pt-4">
         <Heading level="h2">{t("orders.customer.shippingAddress")}</Heading>
         <div className="flex items-center gap-x-1">
-          <Copy content={address.join("\n")} className="text-ui-fg-muted" />
+          {!!address.length && (
+            <Copy content={address.join("\n")} className="text-ui-fg-muted" />
+          )}
           <IconButton size="small" variant="transparent" asChild>
             <Link
               to="shipping-address"
@@ -75,14 +73,25 @@ const ShippingAddress = ({ order }: { order: HttpTypes.AdminOrder }) => {
           </IconButton>
         </div>
       </div>
-      <Text size="small" leading="compact" className="px-6 pb-4">
-        {address.map((line, i) => (
-          <span key={i} className="break-words">
-            {line}
-            <br />
-          </span>
-        ))}
-      </Text>
+      {address.length ? (
+        <Text size="small" leading="compact" className="px-6 pb-4">
+          {address.map((line, i) => (
+            <span key={i} className="break-words">
+              {line}
+              <br />
+            </span>
+          ))}
+        </Text>
+      ) : (
+        // With none yet, the pencil is where one is added.
+        <Text
+          size="small"
+          leading="compact"
+          className="text-ui-fg-subtle px-6 pb-4"
+        >
+          {t("orders.customer.noShippingAddress")}
+        </Text>
+      )}
     </Container>
   )
 }
