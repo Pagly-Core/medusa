@@ -1,4 +1,4 @@
-import { Buildings, CheckCircle, FlyingBox, XCircle } from "@medusajs/icons"
+import { Buildings, CheckCircle, TruckFast, XCircle } from "@medusajs/icons"
 import {
   Button,
   Container,
@@ -14,7 +14,7 @@ import {
   usePrompt,
 } from "@medusajs/ui"
 import { format } from "date-fns"
-import { ComponentType, ReactNode, useState } from "react"
+import { ComponentType, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
 import { ActionMenu } from "../../../../../components/common/action-menu"
@@ -24,9 +24,7 @@ import {
   useMarkOrderFulfillmentAsDelivered,
 } from "../../../../../hooks/api/orders"
 import { useStockLocation } from "../../../../../hooks/api/stock-locations"
-import { getFormattedAddress } from "../../../../../lib/addresses"
 import { getVariantTitle } from "../../../../../lib/default-names"
-import { formatProvider } from "../../../../../lib/format-provider"
 import { useExtension } from "../../../../../providers/extension-provider"
 import { FulfillmentSetType } from "../../../../locations/common/constants"
 import { ExtendedOrderFulfillment, ExtendedOrder } from "../../constants"
@@ -39,10 +37,12 @@ type OrderFulfillmentSectionProps = {
 type ShippingPartProps = { data: ExtendedOrder }
 
 /**
- * Pagly: one Envío card for how the order ships, where to, and each shipment,
- * numbered when there are several. The products aren't listed again: each
- * line on Productos says where it stands, and preparing is the next step.
- * Plugin parts (a carrier's labels) sit inside it.
+ * Pagly: one Envío card in the main column, where its buttons are. It says
+ * how the order ships in one line, then each shipment once: its status, its
+ * guía (the tracking link), and its buttons. The products and where they
+ * leave from show only when a shipment carries part of the order, and the
+ * address lives in Cliente. Plugin parts (a carrier's "Crear envío") sit
+ * inside it.
  */
 export const OrderFulfillmentSection = ({
   order,
@@ -54,10 +54,12 @@ export const OrderFulfillmentSection = ({
   ) as ComponentType<ShippingPartProps>[]
 
   const fulfillments = order.fulfillments || []
+  // A canceled shipment still shows (its guía struck through) but isn't
+  // counted: one redone in full is "the" shipment again.
+  const live = fulfillments.filter((f) => !f.canceled_at)
   const method = order.shipping_methods?.find(
     (shippingMethod) => !shippingMethod.detail?.return_id
   )
-  const address = getFormattedAddress({ address: order.shipping_address })
   const open = order.status !== "canceled"
   const toPrepare = (requiresShipping: boolean) =>
     open &&
@@ -66,73 +68,62 @@ export const OrderFulfillmentSection = ({
         !!item.requires_shipping === requiresShipping &&
         item.detail.fulfilled_quantity < item.quantity
     )
+  const actions = [
+    ...(toPrepare(true)
+      ? [
+          {
+            label: t("orders.fulfillment.fulfillItems"),
+            icon: <Buildings />,
+            to: `/orders/${order.id}/fulfillment?requires_shipping=true`,
+          },
+        ]
+      : []),
+    ...(toPrepare(false)
+      ? [
+          {
+            label: t("orders.fulfillment.fulfillItems"),
+            icon: <Buildings />,
+            to: `/orders/${order.id}/fulfillment?requires_shipping=false`,
+          },
+        ]
+      : []),
+  ]
+
+  // Nothing ships, nothing to prepare and no plugin to say anything: no
+  // card with a lone title in the main column.
+  // (A canceled order's plugin parts have nothing to ship either.)
+  if (
+    !method &&
+    !fulfillments.length &&
+    !actions.length &&
+    (!open || !parts.length)
+  ) {
+    return null
+  }
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Heading level="h2">{t("orders.shipping.title")}</Heading>
-        <ActionMenu
-          groups={[
-            {
-              actions: [
-                ...(toPrepare(true)
-                  ? [
-                      {
-                        label: t("orders.fulfillment.fulfillItems"),
-                        icon: <Buildings />,
-                        to: `/orders/${order.id}/fulfillment?requires_shipping=true`,
-                      },
-                    ]
-                  : []),
-                ...(toPrepare(false)
-                  ? [
-                      {
-                        label: t("orders.fulfillment.fulfillItems"),
-                        icon: <Buildings />,
-                        to: `/orders/${order.id}/fulfillment?requires_shipping=false`,
-                      },
-                    ]
-                  : []),
-                {
-                  label: t("addresses.shippingAddress.editLabel"),
-                  icon: <FlyingBox />,
-                  to: "shipping-address",
-                },
-              ],
-            },
-          ]}
-        />
+      <div className="flex items-center justify-between gap-x-3 px-6 py-4">
+        <div className="flex items-center gap-x-2">
+          <TruckFast className="text-ui-fg-muted" />
+          <Heading level="h2">{t("orders.shipping.title")}</Heading>
+        </div>
+        {!!actions.length && <ActionMenu groups={[{ actions }]} />}
       </div>
 
       {method && (
-        <ShippingRow label={t("orders.shipping.method")}>
-          <Text size="small" leading="compact">
+        <div className="px-6 py-4">
+          <Text size="small" leading="compact" weight="plus">
             {method.name}
           </Text>
-        </ShippingRow>
+        </div>
       )}
 
-      {!!address.length && (
-        <ShippingRow label={t("orders.shipping.recipient")}>
-          <div className="flex items-start justify-between gap-x-2">
-            <Text size="small" leading="compact">
-              {address.map((line, i) => (
-                <span key={i} className="break-words">
-                  {line}
-                  <br />
-                </span>
-              ))}
-            </Text>
-            <Copy content={address.join("\n")} className="text-ui-fg-muted" />
-          </div>
-        </ShippingRow>
-      )}
-
-      {fulfillments.map((f, index) => (
+      {fulfillments.map((f) => (
         <Fulfillment
           key={f.id}
-          index={index}
-          total={fulfillments.length}
+          index={live.indexOf(f)}
+          total={live.length}
           fulfillment={f}
           order={order}
         />
@@ -145,20 +136,25 @@ export const OrderFulfillmentSection = ({
   )
 }
 
-const ShippingRow = ({
-  label,
-  children,
-}: {
-  label: string
-  children: ReactNode
-}) => (
-  <div className="text-ui-fg-subtle grid grid-cols-2 items-start px-6 py-4">
-    <Text size="small" leading="compact" weight="plus">
-      {label}
-    </Text>
-    {children}
-  </div>
-)
+/** Whether one shipment carries every item of its kind, in full. */
+const carriesWholeOrder = (
+  fulfillment: ExtendedOrderFulfillment,
+  order: ExtendedOrder
+) => {
+  const shipped = new Map<string, number>()
+  for (const item of fulfillment.items ?? []) {
+    shipped.set(
+      item.line_item_id!,
+      (shipped.get(item.line_item_id!) ?? 0) + Number(item.quantity)
+    )
+  }
+  return order.items
+    .filter(
+      (item) => !!item.requires_shipping === !!fulfillment.requires_shipping
+    )
+    // An item an order edit removed stays with quantity 0: nothing to carry.
+    .every((item) => (shipped.get(item.id) ?? 0) === Number(item.quantity))
+}
 
 const LINK =
   "text-ui-fg-base underline decoration-ui-border-strong underline-offset-2 transition-fg hover:decoration-current"
@@ -171,7 +167,9 @@ const Fulfillment = ({
 }: {
   fulfillment: ExtendedOrderFulfillment
   order: ExtendedOrder
+  /** Its place among the live shipments; -1 when canceled. */
   index: number
+  /** How many live shipments the order has. */
   total: number
 }) => {
   const { t } = useTranslation()
@@ -301,15 +299,105 @@ const Fulfillment = ({
     }
   }
 
+  const listItems = total > 1 || !carriesWholeOrder(fulfillment, order)
+  const numbered = total > 1 && index >= 0
+  const canceled = !!fulfillment.canceled_at
+  const labels = fulfillment.labels ?? []
+  // A label with no number has no guía to say (its print button stays).
+  const guides = labels.filter((label) => !!label.tracking_number)
+  const printable = canceled
+    ? []
+    : labels.filter((label) => isValidUrl(label.label_url))
+
   return (
-    <div className="divide-y">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Text size="small" leading="compact" weight="plus">
-          {total > 1
-            ? t("orders.shipping.shipmentOf", { n: index + 1, total })
-            : null}
-        </Text>
-        <div className="flex items-center gap-x-4">
+    <div
+      className="flex flex-col gap-y-3 px-6 py-4"
+      data-testid={`shipment-${fulfillment.id}`}
+    >
+      <div className="flex items-start justify-between gap-x-3">
+        <div className="text-ui-fg-subtle flex min-w-0 flex-col gap-y-1.5">
+          {(numbered || (listItems && showLocation)) && (
+            <Text size="small" leading="compact">
+              {numbered && (
+                <span className="text-ui-fg-base font-medium">
+                  {t("orders.shipping.shipmentOf", { n: index + 1, total })}
+                </span>
+              )}
+              {listItems && showLocation && (
+                <>
+                  {numbered ? " · " : ""}
+                  {t("orders.fulfillment.shippingFromLabel")}{" "}
+                  {isError ? (
+                    t("orders.fulfillment.locationUnavailable")
+                  ) : stock_location ? (
+                    <Link
+                      to={`/settings/locations/${stock_location.id}`}
+                      className={LINK}
+                    >
+                      {stock_location.name}
+                    </Link>
+                  ) : (
+                    <Skeleton className="inline-block w-16" />
+                  )}
+                </>
+              )}
+            </Text>
+          )}
+          {listItems && (
+            <ul>
+              {fulfillment.items.map((f_item) => (
+                <li key={f_item.line_item_id}>
+                  <Text size="small" leading="compact">
+                    {/* Pagly: the item copies the variant's title, so a one-version product shows its own. */}
+                    {f_item.quantity}x{" "}
+                    {getVariantTitle(
+                      f_item.title,
+                      order.items?.find((i) => i.id === f_item.line_item_id)
+                        ?.product_title
+                    )}
+                  </Text>
+                </li>
+              ))}
+            </ul>
+          )}
+          {guides.map((label, i) => (
+            <div
+              key={`${i}-${label.tracking_number}`}
+              className="flex items-center gap-x-1.5"
+            >
+              <Text size="small" leading="compact">
+                {t("orders.shipping.guide")}
+              </Text>
+              {!canceled && isValidUrl(label.tracking_url) ? (
+                <a
+                  href={label.tracking_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={LINK}
+                >
+                  <Text size="small" leading="compact" as="span">
+                    {label.tracking_number}
+                  </Text>
+                </a>
+              ) : (
+                <Text
+                  size="small"
+                  leading="compact"
+                  className={canceled ? "line-through" : "text-ui-fg-base"}
+                >
+                  {label.tracking_number}
+                </Text>
+              )}
+              {!canceled && (
+                <Copy
+                  content={label.tracking_number}
+                  className="text-ui-fg-muted"
+                />
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="flex shrink-0 items-center gap-x-2">
           <Tooltip
             content={format(
               new Date(statusTimestamp),
@@ -353,124 +441,27 @@ const Fulfillment = ({
           />
         </div>
       </div>
-      <div className="text-ui-fg-subtle grid grid-cols-2 items-start px-6 py-4">
-        <Text size="small" leading="compact" weight="plus">
-          {t("orders.fulfillment.itemsLabel")}
-        </Text>
-        <ul>
-          {fulfillment.items.map((f_item) => (
-            <li key={f_item.line_item_id}>
-              <Text size="small" leading="compact">
-                {/* Pagly: the item copies the variant's title, so a one-version product shows its own. */}
-                {f_item.quantity}x{" "}
-                {getVariantTitle(
-                  f_item.title,
-                  order.items?.find((i) => i.id === f_item.line_item_id)
-                    ?.product_title
-                )}
-              </Text>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {showLocation && (
-        <div className="text-ui-fg-subtle grid grid-cols-2 items-center px-6 py-4">
-          <Text size="small" leading="compact" weight="plus">
-            {t("orders.fulfillment.shippingFromLabel")}
-          </Text>
-          {isError ? (
-            <Text size="small" leading="compact">
-              {t("orders.fulfillment.locationUnavailable")}
-            </Text>
-          ) : stock_location ? (
-            <Link
-              to={`/settings/locations/${stock_location.id}`}
-              className={LINK}
+
+      {(!!printable.length || showShippingButton) && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {printable.map((label, i) => (
+            <Button
+              key={`${i}-${label.tracking_number}`}
+              size="small"
+              variant="secondary"
+              asChild
             >
-              <Text size="small" leading="compact">
-                {stock_location.name}
-              </Text>
-            </Link>
-          ) : (
-            <Skeleton className="w-16" />
-          )}
-        </div>
-      )}
-      {fulfillment.provider_id !== "manual_manual" && (
-      <div className="text-ui-fg-subtle grid grid-cols-2 items-center px-6 py-4">
-        <Text size="small" leading="compact" weight="plus">
-          {t("fields.provider")}
-        </Text>
-
-        <Text size="small" leading="compact">
-          {formatProvider(fulfillment.provider_id)}
-        </Text>
-      </div>
-      )}
-      {!!fulfillment.labels?.length && (
-      <div className="text-ui-fg-subtle grid grid-cols-2 items-start px-6 py-4">
-        <Text size="small" leading="compact" weight="plus">
-          {t("orders.fulfillment.trackingLabel")}
-        </Text>
-        <div>
-          {fulfillment.labels && fulfillment.labels.length > 0 ? (
-            <ul>
-              {fulfillment.labels.map((tlink) => {
-                const hasTrackingUrl = isValidUrl(tlink.tracking_url)
-                const hasLabelUrl = isValidUrl(tlink.label_url)
-
-                if (hasTrackingUrl || hasLabelUrl) {
-                  return (
-                    <li key={tlink.tracking_number}>
-                      {hasTrackingUrl && (
-                        <a
-                          href={tlink.tracking_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={LINK}
-                        >
-                          <Text size="small" leading="compact" as="span">
-                            {tlink.tracking_number}
-                          </Text>
-                        </a>
-                      )}
-                      {hasTrackingUrl && hasLabelUrl && " - "}
-                      {hasLabelUrl && (
-                        <a
-                          href={tlink.label_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={LINK}
-                        >
-                          <Text size="small" leading="compact" as="span">
-                            Label
-                          </Text>
-                        </a>
-                      )}
-                    </li>
-                  )
-                }
-
-                return (
-                  <li key={tlink.tracking_number}>
-                    <Text size="small" leading="compact">
-                      {tlink.tracking_number}
-                    </Text>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : null}
-        </div>
-      </div>
-      )}
-
-      {showShippingButton && (
-        <div className="flex items-center justify-end gap-x-2 px-6 py-4">
+              <a href={label.label_url} target="_blank" rel="noopener noreferrer">
+                {t("orders.shipping.printLabel")}
+                {/* Several parcels: each button says which one it prints. */}
+                {printable.length > 1 && ` ${label.tracking_number}`}
+              </a>
+            </Button>
+          ))}
           {showShippingButton && (
             <Button
+              size="small"
               onClick={() => navigate(`./${fulfillment.id}/create-shipment`)}
-              variant="secondary"
             >
               {t("orders.fulfillment.markAsShipped")}
             </Button>

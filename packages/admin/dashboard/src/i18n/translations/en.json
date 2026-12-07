@@ -1941,7 +1941,10 @@
       "billing": "Invoice",
       "billingSameAsShipping": "Same as shipping",
       "since": "Customer since {{since}}",
-      "sinceToday": "today"
+      "sinceToday": "today",
+      "shippingAddress": "Shipping address",
+      "noShippingAddress": "No shipping address",
+      "noBillingAddress": "No billing address"
     },
     "activity": {
       "header": "Activity",
@@ -2063,9 +2066,9 @@
     },
     "shipping": {
       "title": "Shipping",
-      "method": "Method",
-      "recipient": "To",
-      "shipmentOf": "Shipment {{n}} of {{total}}"
+      "shipmentOf": "Shipment {{n}} of {{total}}",
+      "guide": "Tracking",
+      "printLabel": "Print label"
     },
     "page": {
       "title": "Order {{number}}",

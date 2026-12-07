@@ -79,9 +79,23 @@ describe("OrderDetail", () => {
 
     expect(screen.queryByTestId("layout-composer")).toBeNull()
     expect(
-      order(["header", "progress", "activity", "payment", "products"])
-    ).toEqual(["header", "progress", "activity", "payment", "products"])
-    expect(order(["customer", "shipping"])).toEqual(["customer", "shipping"])
+      order(["header", "progress", "activity", "shipping", "payment", "products"])
+    ).toEqual(["header", "progress", "activity", "shipping", "payment", "products"])
+  })
+
+  it("puts Envío in the main column, where its buttons are, and the customer on the side", () => {
+    render(<OrderDetail />)
+
+    const side = screen.getByTestId("customer").closest("[data-side]")!
+    expect(side).toBeTruthy()
+    expect(side.contains(screen.getByTestId("shipping"))).toBe(false)
+  })
+
+  it("draws the side column plain, without a card per section", () => {
+    render(<OrderDetail />)
+
+    const side = screen.getByTestId("customer").closest("[data-side]")!
+    expect(side.getAttribute("data-side")).toBe("plain")
   })
 
   it("puts the side column after the main one, so a phone reads the next step first", () => {
@@ -99,11 +113,10 @@ describe("OrderDetail", () => {
 
     render(<OrderDetail />)
 
-    expect(order(["customer", "shipping", "side-card"])).toEqual([
-      "customer",
-      "shipping",
-      "side-card",
-    ])
+    expect(order(["customer", "side-card"])).toEqual(["customer", "side-card"])
+    expect(
+      screen.getByTestId("side-card").closest('[data-side="plain"]')
+    ).toBeTruthy()
     expect(screen.getByTestId("side-card").textContent).toBe("order_1")
   })
 

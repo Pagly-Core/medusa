@@ -7707,6 +7707,15 @@
             },
             "sinceToday": {
               "type": "string"
+            },
+            "shippingAddress": {
+              "type": "string"
+            },
+            "noShippingAddress": {
+              "type": "string"
+            },
+            "noBillingAddress": {
+              "type": "string"
             }
           },
           "required": [
@@ -7718,7 +7727,10 @@
             "billing",
             "billingSameAsShipping",
             "since",
-            "sinceToday"
+            "sinceToday",
+            "shippingAddress",
+            "noShippingAddress",
+            "noBillingAddress"
           ],
           "additionalProperties": false
         },
@@ -8190,17 +8202,17 @@
             "title": {
               "type": "string"
             },
-            "method": {
-              "type": "string"
-            },
-            "recipient": {
-              "type": "string"
-            },
             "shipmentOf": {
+              "type": "string"
+            },
+            "guide": {
+              "type": "string"
+            },
+            "printLabel": {
               "type": "string"
             }
           },
-          "required": ["title", "method", "recipient", "shipmentOf"],
+          "required": ["title", "shipmentOf", "guide", "printLabel"],
           "additionalProperties": false
         },
         "page": {
