@@ -1995,7 +1995,8 @@
       "since": "Cliente desde {{since}}",
       "sinceToday": "hoy",
       "shippingAddress": "Dirección de envío",
-      "noShippingAddress": "Sin dirección de envío"
+      "noShippingAddress": "Sin dirección de envío",
+      "noBillingAddress": "Sin dirección de facturación"
     },
     "activity": {
       "header": "Actividad",

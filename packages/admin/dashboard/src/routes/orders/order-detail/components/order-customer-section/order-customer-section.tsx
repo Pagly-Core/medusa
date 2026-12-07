@@ -183,7 +183,12 @@ const Billing = ({ order }: { order: HttpTypes.AdminOrder }) => {
         </Text>
       ) : (
         <Text size="small" leading="compact" className="text-ui-fg-muted">
-          {t("orders.customer.billingSameAsShipping")}
+          {t(
+            // Like the shipping only when there is one to be like.
+            order.shipping_address
+              ? "orders.customer.billingSameAsShipping"
+              : "orders.customer.noBillingAddress"
+          )}
         </Text>
       )}
     </div>

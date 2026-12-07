@@ -1943,7 +1943,8 @@
       "since": "Customer since {{since}}",
       "sinceToday": "today",
       "shippingAddress": "Shipping address",
-      "noShippingAddress": "No shipping address"
+      "noShippingAddress": "No shipping address",
+      "noBillingAddress": "No billing address"
     },
     "activity": {
       "header": "Activity",

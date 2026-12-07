@@ -7713,6 +7713,9 @@
             },
             "noShippingAddress": {
               "type": "string"
+            },
+            "noBillingAddress": {
+              "type": "string"
             }
           },
           "required": [
@@ -7726,7 +7729,8 @@
             "since",
             "sinceToday",
             "shippingAddress",
-            "noShippingAddress"
+            "noShippingAddress",
+            "noBillingAddress"
           ],
           "additionalProperties": false
         },

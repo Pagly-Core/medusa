@@ -54,6 +54,9 @@ export const OrderFulfillmentSection = ({
   ) as ComponentType<ShippingPartProps>[]
 
   const fulfillments = order.fulfillments || []
+  // A canceled shipment still shows (its guía struck through) but isn't
+  // counted: one redone in full is "the" shipment again.
+  const live = fulfillments.filter((f) => !f.canceled_at)
   const method = order.shipping_methods?.find(
     (shippingMethod) => !shippingMethod.detail?.return_id
   )
@@ -88,7 +91,13 @@ export const OrderFulfillmentSection = ({
 
   // Nothing ships, nothing to prepare and no plugin to say anything: no
   // card with a lone title in the main column.
-  if (!method && !fulfillments.length && !actions.length && !parts.length) {
+  // (A canceled order's plugin parts have nothing to ship either.)
+  if (
+    !method &&
+    !fulfillments.length &&
+    !actions.length &&
+    (!open || !parts.length)
+  ) {
     return null
   }
 
@@ -110,11 +119,11 @@ export const OrderFulfillmentSection = ({
         </div>
       )}
 
-      {fulfillments.map((f, index) => (
+      {fulfillments.map((f) => (
         <Fulfillment
           key={f.id}
-          index={index}
-          total={fulfillments.length}
+          index={live.indexOf(f)}
+          total={live.length}
           fulfillment={f}
           order={order}
         />
@@ -143,7 +152,8 @@ const carriesWholeOrder = (
     .filter(
       (item) => !!item.requires_shipping === !!fulfillment.requires_shipping
     )
-    .every((item) => shipped.get(item.id) === Number(item.quantity))
+    // An item an order edit removed stays with quantity 0: nothing to carry.
+    .every((item) => (shipped.get(item.id) ?? 0) === Number(item.quantity))
 }
 
 const LINK =
@@ -157,7 +167,9 @@ const Fulfillment = ({
 }: {
   fulfillment: ExtendedOrderFulfillment
   order: ExtendedOrder
+  /** Its place among the live shipments; -1 when canceled. */
   index: number
+  /** How many live shipments the order has. */
   total: number
 }) => {
   const { t } = useTranslation()
@@ -288,8 +300,11 @@ const Fulfillment = ({
   }
 
   const listItems = total > 1 || !carriesWholeOrder(fulfillment, order)
+  const numbered = total > 1 && index >= 0
   const canceled = !!fulfillment.canceled_at
   const labels = fulfillment.labels ?? []
+  // A label with no number has no guía to say (its print button stays).
+  const guides = labels.filter((label) => !!label.tracking_number)
   const printable = canceled
     ? []
     : labels.filter((label) => isValidUrl(label.label_url))
@@ -301,16 +316,16 @@ const Fulfillment = ({
     >
       <div className="flex items-start justify-between gap-x-3">
         <div className="text-ui-fg-subtle flex min-w-0 flex-col gap-y-1.5">
-          {(total > 1 || (listItems && showLocation)) && (
+          {(numbered || (listItems && showLocation)) && (
             <Text size="small" leading="compact">
-              {total > 1 && (
+              {numbered && (
                 <span className="text-ui-fg-base font-medium">
                   {t("orders.shipping.shipmentOf", { n: index + 1, total })}
                 </span>
               )}
               {listItems && showLocation && (
                 <>
-                  {total > 1 ? " · " : ""}
+                  {numbered ? " · " : ""}
                   {t("orders.fulfillment.shippingFromLabel")}{" "}
                   {isError ? (
                     t("orders.fulfillment.locationUnavailable")
@@ -345,9 +360,9 @@ const Fulfillment = ({
               ))}
             </ul>
           )}
-          {labels.map((label) => (
+          {guides.map((label, i) => (
             <div
-              key={label.tracking_number}
+              key={`${i}-${label.tracking_number}`}
               className="flex items-center gap-x-1.5"
             >
               <Text size="small" leading="compact">
