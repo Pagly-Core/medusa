@@ -406,11 +406,12 @@ const ThumbnailPreview = ({
     return null
   }
 
+  // Pagly: the whole photo, never a cropped part (a tall can showed a strip).
   return (
     <img
       src={url}
       alt={alt?.trim() ?? ""}
-      className="size-full object-cover object-center"
+      className="size-full object-contain object-center"
     />
   )
 }

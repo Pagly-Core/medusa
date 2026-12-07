@@ -4031,9 +4031,11 @@ medusaIntegrationTestRunner({
                 field_type: "multiselect",
                 operators: expect.anything(),
               }),
+              // Pagly: collection membership is read through the
+              // collection-sources plugin's `collection_memberships` link.
               expect.objectContaining({
                 id: "product_collection",
-                value: "items.product.collection_id",
+                value: "items.product.collection_memberships.collection_id",
                 label: "Product Collection",
                 required: false,
                 field_type: "multiselect",

@@ -1033,8 +1033,11 @@
       },
       "search": {
         "title": "How it looks on Google",
-        "edit": "Edit name and description",
-        "titleWithStore": "{{product}} | {{store}}"
+        "edit": "Edit search texts",
+        "titleWithStore": "{{product}} | {{store}}",
+        "seoTitle": "Title",
+        "seoDescription": "Description",
+        "drawerDescription": "Edit the title and description search engines show."
       }
     }
   },
@@ -2310,7 +2313,23 @@
         "fulfillmentOption": "Fulfillment option",
         "free": "Free",
         "carrierRate": "{{name}} rate",
-        "hiddenInStore": "Hidden in store"
+        "hiddenInStore": "Hidden in store",
+        "delivery": {
+          "label": "Delivery time",
+          "from": "First business day",
+          "to": "to",
+          "until": "Last business day",
+          "businessDays": "business days",
+          "cutoff": "Order by",
+          "saturday": "Delivers on Saturdays",
+          "errors": {
+            "days": "A whole number from 0 to 60",
+            "order": "Can't be before the first",
+            "cutoff": "A time like 14:00",
+            "cutoffWithoutDays": "Add the days first",
+            "sameDayCutoff": "For the same day, add the time to order by"
+          }
+        }
       }
     },
     "serviceZones": {

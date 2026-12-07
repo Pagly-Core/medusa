@@ -19,5 +19,7 @@ export * from "./transfer-cart-customer"
 export * from "./update-cart"
 export * from "./update-cart-promotions"
 export * from "./update-line-item-in-cart"
+// Pagly: plural batch line-item update under one lock and one cart refresh.
+export * from "./update-line-items-in-cart"
 export * from "./update-tax-lines"
 export * from "./upsert-tax-lines"

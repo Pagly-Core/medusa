@@ -4116,9 +4116,25 @@
                 },
                 "titleWithStore": {
                   "type": "string"
+                },
+                "seoTitle": {
+                  "type": "string"
+                },
+                "seoDescription": {
+                  "type": "string"
+                },
+                "drawerDescription": {
+                  "type": "string"
                 }
               },
-              "required": ["title", "edit", "titleWithStore"],
+              "required": [
+                "title",
+                "edit",
+                "titleWithStore",
+                "seoTitle",
+                "seoDescription",
+                "drawerDescription"
+              ],
               "additionalProperties": false
             }
           },
@@ -9135,6 +9151,71 @@
                 },
                 "hiddenInStore": {
                   "type": "string"
+                },
+                "delivery": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "until": {
+                      "type": "string"
+                    },
+                    "businessDays": {
+                      "type": "string"
+                    },
+                    "cutoff": {
+                      "type": "string"
+                    },
+                    "saturday": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "object",
+                      "properties": {
+                        "days": {
+                          "type": "string"
+                        },
+                        "order": {
+                          "type": "string"
+                        },
+                        "cutoff": {
+                          "type": "string"
+                        },
+                        "cutoffWithoutDays": {
+                          "type": "string"
+                        },
+                        "sameDayCutoff": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "days",
+                        "order",
+                        "cutoff",
+                        "cutoffWithoutDays",
+                        "sameDayCutoff"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "from",
+                    "to",
+                    "until",
+                    "businessDays",
+                    "cutoff",
+                    "saturday",
+                    "errors"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -9147,7 +9228,8 @@
                 "fulfillmentOption",
                 "free",
                 "carrierRate",
-                "hiddenInStore"
+                "hiddenInStore",
+                "delivery"
               ],
               "additionalProperties": false
             }

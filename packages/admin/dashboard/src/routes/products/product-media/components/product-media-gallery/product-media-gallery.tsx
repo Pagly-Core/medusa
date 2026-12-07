@@ -303,7 +303,8 @@ const Preview = ({
               )}
               key={item.id}
             >
-              <ProductMediaPreview url={item.url} className="size-full object-cover" />
+              {/* Pagly: the whole photo, never a cropped part (a tall can showed a strip). */}
+              <ProductMediaPreview url={item.url} className="size-full object-contain" />
             </button>
           )
         })}

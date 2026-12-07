@@ -1080,8 +1080,11 @@
       },
       "search": {
         "title": "Cómo se ve en Google",
-        "edit": "Editar nombre y descripción",
-        "titleWithStore": "{{product}} | {{store}}"
+        "edit": "Editar textos para Google",
+        "titleWithStore": "{{product}} | {{store}}",
+        "seoTitle": "Título",
+        "seoDescription": "Descripción",
+        "drawerDescription": "Editá el título y la descripción que muestran los buscadores."
       }
     }
   },
@@ -2357,7 +2360,23 @@
         "fulfillmentOption": "Opción de cumplimiento",
         "free": "Gratis",
         "carrierRate": "Tarifa {{name}}",
-        "hiddenInStore": "Oculta en la tienda"
+        "hiddenInStore": "Oculta en la tienda",
+        "delivery": {
+          "label": "Tiempo de entrega",
+          "from": "Primer día hábil",
+          "to": "a",
+          "until": "Último día hábil",
+          "businessDays": "días hábiles",
+          "cutoff": "Pedidos hasta",
+          "saturday": "Entrega los sábados",
+          "errors": {
+            "days": "Un número entero de 0 a 60",
+            "order": "No puede ser antes del primero",
+            "cutoff": "Una hora como 14:00",
+            "cutoffWithoutDays": "Indicá los días primero",
+            "sameDayCutoff": "Para el mismo día, indicá hasta qué hora"
+          }
+        }
       }
     },
     "serviceZones": {

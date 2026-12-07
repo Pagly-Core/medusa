@@ -78,7 +78,7 @@ export const InventoryItemHeader = ({ item }: { item: Item }) => {
     <div className="flex flex-wrap items-center gap-4">
       <div className="flex size-[50px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#e4e4e4] bg-[#fef9f6]">
         {thumbnail ? (
-          <img src={thumbnail} alt="" className="size-full object-cover" />
+          <img src={thumbnail} alt="" className="size-full object-contain" />
         ) : (
           <Photo className="text-ui-fg-muted" />
         )}

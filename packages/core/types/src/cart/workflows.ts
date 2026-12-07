@@ -151,6 +151,34 @@ export interface UpdateLineItemInCartWorkflowInputDTO {
 }
 
 /**
+ * Pagly: a single line item entry inside {@link UpdateLineItemsInCartWorkflowInputDTO}.
+ */
+export interface UpdateLineItemsInCartItemInputDTO {
+  /**
+   * The ID of the line item to update.
+   */
+  item_id: string
+  /**
+   * The details to update in the line item.
+   */
+  update: Partial<UpdateLineItemDTO>
+}
+
+/**
+ * Pagly: the details of multiple line items to update in a cart in one locked batch.
+ */
+export interface UpdateLineItemsInCartWorkflowInputDTO {
+  /**
+   * The ID of the cart that the line items belong to.
+   */
+  cart_id: string
+  /**
+   * The line items to update.
+   */
+  items: UpdateLineItemsInCartItemInputDTO[]
+}
+
+/**
  * The details of the address to create.
  */
 export interface CreateCartAddressDTO {

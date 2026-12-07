@@ -20,7 +20,7 @@ const plugin = (to: string, label: string): INavItem => ({
 
 const ALL_ROUTES: INavItem[] = [
   core("/settings/store", "store.domain"),
-  core("/settings/users", "users.domain"),
+  plugin("/settings/equipo", "Equipo"),
   core("/settings/regions", "regions.domain"),
   core("/settings/tax-regions", "taxRegions.domain"),
   core("/settings/sales-channels", "salesChannels.domain"),
@@ -55,7 +55,7 @@ describe("the settings sidebar's groups", () => {
         collapsed: false,
         items: [
           ["app.nav.settings.storeGeneral", "/settings/store"],
-          ["users.domain", "/settings/users"],
+          ["users.domain", "/settings/equipo"],
           ["Dominios", "/settings/domains"],
           ["Asistente IA", "/settings/asistente"],
         ],
@@ -144,7 +144,7 @@ describe("the settings sidebar's groups", () => {
 
   test("place roles, policies, translations and property labels when their flags turn them on", () => {
     const sections = outline([
-      core("/settings/users", "users.domain"),
+      plugin("/settings/equipo", "Equipo"),
       core("/settings/roles", "roles.domain"),
       core("/settings/policies", "policies.domain"),
       core("/settings/translations", "translations.domain"),
@@ -154,7 +154,7 @@ describe("the settings sidebar's groups", () => {
       [
         "store",
         [
-          "/settings/users",
+          "/settings/equipo",
           "/settings/roles",
           "/settings/policies",
           "/settings/translations",
@@ -172,6 +172,28 @@ describe("the settings sidebar's groups", () => {
   test("never list a page that is a tab of another entry", () => {
     const routes = SETTINGS_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.to))
     expect(routes).not.toContain("/settings/secret-api-keys")
+  })
+
+  // Pagly: Usuarios is the store's team page (members, roles, approvals);
+  // core's list of every admin user is not a store's to read.
+  test("list Usuarios as the store's team page, not core's users list", () => {
+    const store = SETTINGS_NAV_GROUPS.find((group) => group.id === "store")
+    const routes = SETTINGS_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.to))
+    expect(routes).not.toContain("/settings/users")
+    expect(store?.items[1]).toEqual({
+      to: "/settings/equipo",
+      label: "users.domain",
+    })
+  })
+
+  test("leave core's users list out of Extensions too", () => {
+    const sections = outline([
+      ...ALL_ROUTES,
+      core("/settings/users", "users.domain"),
+    ])
+    expect(sections.flatMap((s) => s.items.map((i) => i[1]))).not.toContain(
+      "/settings/users"
+    )
   })
 
   test("no longer list the profile: it lives in the user menu", () => {

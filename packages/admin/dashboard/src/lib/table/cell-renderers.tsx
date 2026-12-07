@@ -568,11 +568,12 @@ const ImageRenderer: CellRenderer = (value, _row, _column, _t) => {
     return "-"
   }
 
+  // Pagly: the whole photo, never a cropped part (a tall can showed a strip).
   return (
     <img
       src={value}
       alt=""
-      className="h-8 w-8 rounded object-cover"
+      className="h-8 w-8 rounded object-contain"
       onError={(e) => {
         ;(e.target as HTMLImageElement).style.display = "none"
       }}

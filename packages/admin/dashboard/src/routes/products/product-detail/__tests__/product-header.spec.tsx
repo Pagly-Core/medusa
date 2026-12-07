@@ -71,6 +71,15 @@ const renderIn = (node: React.ReactNode) =>
   )
 
 describe("ProductHeader", () => {
+  // Pagly: a tall can in the 50px square showed only a strip of its middle.
+  it("shows the main photo whole", () => {
+    const { container } = renderIn(
+      <ProductHeader product={makeProduct()} facts={makeFacts()} />
+    )
+    const img = container.querySelector("img")!
+    expect(img.className).toContain("object-contain")
+    expect(img.className).not.toContain("object-cover")
+  })
   it("says the price range, the variants and the stock in one line", () => {
     const facts = makeFacts({
       variants: [

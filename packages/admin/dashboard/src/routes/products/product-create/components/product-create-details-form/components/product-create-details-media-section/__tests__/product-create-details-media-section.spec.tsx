@@ -96,6 +96,21 @@ describe("ProductCreateMediaSection", () => {
     expect(screen.getByText("1-picked.png")).toBeTruthy()
   })
 
+  // Pagly: a tall can (148×370) in the square tile showed only a strip.
+  it("shows a photo whole in its tile", () => {
+    const { container } = render(
+      <Harness
+        media={[{ id: "p1", url: PICKED, isThumbnail: false, file: null }]}
+      />
+    )
+    const imgs = [...container.querySelectorAll("img")]
+    expect(imgs.length).toBeGreaterThan(0)
+    for (const img of imgs) {
+      expect(img.className).toContain("object-contain")
+      expect(img.className).not.toContain("object-cover")
+    }
+  })
+
   it("names a picked photo whose address is not escaped, rather than failing", () => {
     render(
       <Harness
