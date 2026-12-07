@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next"
 
 import { INavItem } from "../../components/layout/nav-item"
 import { useSignOut } from "../../hooks/use-sign-out"
+import { useHiddenNav } from "../../lib/hidden-nav"
 import {
   getSearchEntityShortcuts,
   resolveSearchEntityShortcutLabel,
@@ -9,16 +10,32 @@ import {
 import { useExtension } from "../extension-provider"
 import { Shortcut } from "./types"
 
-const flattenMenu = (items: INavItem[]): INavItem[] =>
-  items.flatMap((item) => [
-    item,
-    ...flattenMenu((item.items ?? []) as INavItem[]),
-  ])
+type MenuPage = { item: INavItem; parent?: INavItem }
+
+// Every page of a menu, children with their parent. An entry the plugin hides
+// goes with its children, as in the sidebars.
+const flattenMenu = (
+  items: INavItem[],
+  hidden: ReadonlySet<string>,
+  parent?: INavItem
+): MenuPage[] =>
+  items
+    .filter((item) => !hidden.has(item.to))
+    .flatMap((item) => [
+      { item, parent },
+      ...flattenMenu((item.items ?? []) as INavItem[], hidden, item),
+    ])
 
 export const useGlobalShortcuts = () => {
   const { t, i18n } = useTranslation()
   const handleLogout = useSignOut()
   const { getMenu } = useExtension()
+  const hidden = useHiddenNav()
+
+  const menuLabel = (item: INavItem): string =>
+    item.translationNs
+      ? (i18n.t as any)(item.label, { ns: item.translationNs })
+      : item.label
 
   const globalShortcuts: Shortcut[] = [
     // "Jump to" entries come from the search entity registry, so apps and
@@ -65,16 +82,17 @@ export const useGlobalShortcuts = () => {
       to: "/settings/profile",
     },
     // Pagly: every page a plugin adds to the sidebars (gift cards, finances,
-    // payments...), labelled as the sidebar labels it.
-    ...flattenMenu([
-      ...getMenu("coreExtensions"),
-      ...getMenu("settingsExtensions"),
-    ]).map(
-      (item): Shortcut => ({
+    // payments...), labelled as the sidebar labels it; a child page also
+    // names its parent ("Tienda online › Preferencias").
+    ...flattenMenu(
+      [...getMenu("coreExtensions"), ...getMenu("settingsExtensions")],
+      hidden
+    ).map(
+      ({ item, parent }): Shortcut => ({
         keys: {},
-        label: item.translationNs
-          ? (i18n.t as any)(item.label, { ns: item.translationNs })
-          : item.label,
+        label: parent
+          ? `${menuLabel(parent)} › ${menuLabel(item)}`
+          : menuLabel(item),
         type: item.to.startsWith("/settings")
           ? "settingShortcut"
           : "pageShortcut",
@@ -92,7 +110,8 @@ export const useGlobalShortcuts = () => {
     },
   ]
 
-  // A plugin page that is also a registry or shell destination shows once.
+  // A plugin page that is also a registry or shell destination shows once,
+  // as the registry's entry: those come first.
   const seen = new Set<string>()
   return globalShortcuts.filter((shortcut) => {
     if (!shortcut.to) {
