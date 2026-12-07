@@ -70,8 +70,9 @@ export const OrderDetail = () => {
   }
 
   // Pagly: a fixed page (Companion App Figma). The header and where the
-  // order stands, with its next step, span both columns; then what happened
-  // and the money, and on the side the customer and the shipping. Plugin
+  // order stands, with its next step, span both columns; then what happened,
+  // the shipping (its buttons) and the money, and on the side the customer,
+  // drawn plain like Shopify's: no card per section. Plugin
   // parts go in the order zones (next, line, shipping, payment, customer,
   // discount), and whole plugin cards end the side column (side). Below
   // 1280px the side column follows.
@@ -88,12 +89,12 @@ export const OrderDetail = () => {
       >
         <TwoColumnPage.Main>
           <OrderActivitySection order={order as ExtendedOrder} />
+          <OrderFulfillmentSection order={order as ExtendedOrder} />
           <OrderPaymentSection order={order as ExtendedOrder} plugins={plugins} />
           <OrderSummarySection order={order} plugins={plugins} />
         </TwoColumnPage.Main>
-        <TwoColumnPage.Sidebar>
+        <TwoColumnPage.Sidebar plain>
           <OrderCustomerSection order={order} />
-          <OrderFulfillmentSection order={order as ExtendedOrder} />
           {sideCards.map((Card, index) => (
             <Card key={index} data={order} />
           ))}

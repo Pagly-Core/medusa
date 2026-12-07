@@ -1,6 +1,6 @@
-import { ArrowPath, CurrencyDollar, Envelope } from "@medusajs/icons"
+import { ArrowPath, CurrencyDollar, Envelope, PencilSquare } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
-import { Container, Heading, Text } from "@medusajs/ui"
+import { Container, Copy, Heading, IconButton, Text } from "@medusajs/ui"
 import { ComponentType } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
@@ -18,9 +18,10 @@ type OrderCustomerSectionProps = {
 type CustomerPartProps = { data: HttpTypes.AdminOrder }
 
 /**
- * Pagly: who bought and how to reach them, who the invoice goes to, and the
- * plugin parts about them (what they left at checkout). The shipping address
- * lives in Envío.
+ * Pagly: who bought and how to reach them, where the order goes, who the
+ * invoice goes to, and the plugin parts about them (what they left at
+ * checkout). Each is a section of its own in the plain side column; a part
+ * that draws nothing leaves no empty section.
  */
 export const OrderCustomerSection = ({ order }: OrderCustomerSectionProps) => {
   const { getWidgets } = useExtension()
@@ -29,15 +30,59 @@ export const OrderCustomerSection = ({ order }: OrderCustomerSectionProps) => {
   ) as ComponentType<CustomerPartProps>[]
 
   return (
-    <Container className="divide-y p-0">
-      <Header />
-      <CustomerSummary order={order} />
-      <CustomerInfo.Contact data={order} />
-      <CustomerInfo.Company data={order} />
-      <Billing order={order} />
+    <>
+      <Container className="divide-y p-0">
+        <Header />
+        <CustomerSummary order={order} />
+        <CustomerInfo.Contact data={order} />
+        <CustomerInfo.Company data={order} />
+      </Container>
+      <ShippingAddress order={order} />
+      <Container className="p-0">
+        <Billing order={order} />
+      </Container>
       {parts.map((Part, index) => (
-        <Part key={index} data={order} />
+        <Container key={index} className="p-0 empty:hidden">
+          <Part data={order} />
+        </Container>
       ))}
+    </>
+  )
+}
+
+/** Pagly: where the order goes, moved here from Envío, with copy and edit. */
+const ShippingAddress = ({ order }: { order: HttpTypes.AdminOrder }) => {
+  const { t } = useTranslation()
+  const address = getFormattedAddress({ address: order.shipping_address })
+
+  if (!address.length) {
+    return null
+  }
+
+  return (
+    <Container className="p-0">
+      <div className="flex items-center justify-between gap-x-2 px-6 pb-2 pt-4">
+        <Heading level="h2">{t("orders.customer.shippingAddress")}</Heading>
+        <div className="flex items-center gap-x-1">
+          <Copy content={address.join("\n")} className="text-ui-fg-muted" />
+          <IconButton size="small" variant="transparent" asChild>
+            <Link
+              to="shipping-address"
+              aria-label={t("addresses.shippingAddress.editLabel")}
+            >
+              <PencilSquare />
+            </Link>
+          </IconButton>
+        </div>
+      </div>
+      <Text size="small" leading="compact" className="px-6 pb-4">
+        {address.map((line, i) => (
+          <span key={i} className="break-words">
+            {line}
+            <br />
+          </span>
+        ))}
+      </Text>
     </Container>
   )
 }

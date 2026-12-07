@@ -162,15 +162,33 @@ const Main = ({
   )
 }
 
+/**
+ * Pagly: a plain side column, the way Shopify draws it. Cards stay for the main
+ * column; here each section (a plugin's too) loses its card and is split from
+ * the next by a hairline, and the rows inside it lose their own lines.
+ */
+const PLAIN_SIDE = clx(
+  "gap-y-0",
+  "[&>*]:!rounded-none [&>*]:!bg-transparent [&>*]:!shadow-none",
+  "[&>*+*]:border-ui-border-base [&>*+*]:border-t",
+  "[&>*>*]:!border-t-0"
+)
+
 const Sidebar = ({
   children,
   className,
+  plain,
   ...props
-}: ComponentPropsWithoutRef<"div">) => {
+}: ComponentPropsWithoutRef<"div"> & {
+  /** Pagly: sections without cards (order and product pages). */
+  plain?: boolean
+}) => {
   return (
     <div
+      data-side={plain ? "plain" : undefined}
       className={clx(
         "flex w-full max-w-[100%] flex-col gap-y-3 xl:mt-0 xl:max-w-[440px]",
+        plain && PLAIN_SIDE,
         className
       )}
       {...props}

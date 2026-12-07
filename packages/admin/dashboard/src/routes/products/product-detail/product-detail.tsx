@@ -100,7 +100,7 @@ const ProductPage = ({ product }: { product: HttpTypes.AdminProduct }) => {
         ))}
         <ProductSearchPreview product={product} />
       </TwoColumnPage.Main>
-      <TwoColumnPage.Sidebar>
+      <TwoColumnPage.Sidebar plain>
         <ProductWhereSection product={product} />
         <ProductOrganizationSection product={product} />
         <ProductShippingSection product={product} />
