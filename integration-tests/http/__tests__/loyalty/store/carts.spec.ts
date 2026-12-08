@@ -889,7 +889,7 @@ medusaIntegrationTestRunner({
             input: { action: "authorized", data: { session_id: sessionId, amount: 800 } },
           })
 
-          const orders = await dbConnection.raw(`select order_id from order_cart where cart_id = ?`, [paying.id])
+          const orders = await dbConnection.raw(`select order_id from order_cart where cart_id = ? and deleted_at is null`, [paying.id])
           expect(orders.rows).toHaveLength(1)
           expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, credits: 400, debits: 400 }))
           expect(await liveCartDebits(paying.id)).toHaveLength(1)
