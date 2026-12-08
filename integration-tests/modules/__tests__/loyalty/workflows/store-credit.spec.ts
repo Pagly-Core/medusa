@@ -290,6 +290,9 @@ medusaIntegrationTestRunner({
             options?: { keepHeld?: boolean; heldFor?: string }
           ) => Promise<string[]>
           holdCartDebits: (cartId: string, paymentSessionId: string) => Promise<string[]>
+          listHeldCartDebits: (options: { heldBefore: Date; limit: number }) => Promise<
+            { id: string; reference_id: string; metadata: Record<string, unknown> | null; created_at: Date }[]
+          >
         }
       const rows = async (ids: string[]) =>
         (
@@ -377,6 +380,29 @@ medusaIntegrationTestRunner({
 
           const deleted = Object.fromEntries((await rows([held.id, free.id])).map((row) => [row.id, !!row.deleted_at]))
           expect(deleted).toEqual({ [held.id]: false, [free.id]: true })
+        })
+
+        it("lists the held debits a sweep settles: held, taken before the time given, oldest first, at most the limit", async () => {
+          const [old1, old2, fresh, free] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 1, reference: "cart", reference_id: "cart_s1" },
+            { account_id: storeCreditAccount.id, amount: 1, reference: "cart", reference_id: "cart_s2" },
+            { account_id: storeCreditAccount.id, amount: 1, reference: "cart", reference_id: "cart_s3" },
+            { account_id: storeCreditAccount.id, amount: 1, reference: "cart", reference_id: "cart_s4" },
+          ])
+          for (const [cartId, session] of [["cart_s1", "payses_s1"], ["cart_s2", "payses_s2"], ["cart_s3", "payses_s3"]]) {
+            await module().holdCartDebits(cartId, session)
+          }
+          await dbConnection.raw(`update store_credit_account_transaction set created_at = now() - interval '3 hours' where id = ?`, [old1.id])
+          await dbConnection.raw(`update store_credit_account_transaction set created_at = now() - interval '2 hours' where id = any(?)`, [[old2.id, free.id]])
+          const before = new Date(Date.now() - 60 * 60 * 1000)
+
+          const all = await module().listHeldCartDebits({ heldBefore: before, limit: 10 })
+          const first = await module().listHeldCartDebits({ heldBefore: before, limit: 1 })
+
+          expect(all.map((row) => row.id)).toEqual([old1.id, old2.id])
+          expect(all[0]).toEqual(expect.objectContaining({ reference_id: "cart_s1", metadata: expect.objectContaining({ held_for_payment_session: "payses_s1" }) }))
+          expect(first.map((row) => row.id)).toEqual([old1.id])
+          expect(fresh.id).toBeDefined()
         })
 
         it("releases only the debits held for the session given", async () => {

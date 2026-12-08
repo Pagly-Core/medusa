@@ -443,4 +443,10 @@ export interface IStoreCreditModuleService extends IModuleService {
    * Returns the IDs held.
    */
   holdCartDebits(cartId: string, paymentSessionId: string, sharedContext?: Context): Promise<string[]>;
+
+  /** Stub for the tests first. */
+  listHeldCartDebits(
+    options: { heldBefore: Date; limit: number },
+    sharedContext?: Context
+  ): Promise<ModuleAccountTransaction[]>;
 }

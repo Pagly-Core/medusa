@@ -271,6 +271,14 @@ class StoreCreditService
     return debits.map((debit) => debit.id as string);
   }
 
+  /** Stub for the tests first (the held-parts sweep). */
+  async listHeldCartDebits(
+    _options: { heldBefore: Date; limit: number },
+    @MedusaContext() _sharedContext: Context = {}
+  ): Promise<any[]> {
+    return [];
+  }
+
   /** The cart's live checkout debits (reference `cart`), those of `ids` only when given. */
   protected async listCartDebits_(
     cartId: string,
