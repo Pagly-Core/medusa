@@ -134,7 +134,10 @@ type CartDebitRow = {
  * account, same amount), so no part is taken twice: one held for a charge with
  * no final answer, which a late success or a retry places the order with, or
  * one an undo couldn't release (it failed, or the process died). A reused
- * debit is no longer held. Live cart debits no line calls for are released.
+ * debit is no longer held. Live cart debits no line calls for are released,
+ * except one still held for a charge: only that charge's answer (a success,
+ * releaseHeldCartDebitsWorkflow or the sweep) lets it go, so a retry that
+ * asks for another amount never frees credit a pending charge still owns.
  * Answers the debits reused and those still to take. The undo puts the
  * released ones and the holds back.
  */
@@ -176,7 +179,9 @@ export const reuseCartDebitsStep = createStep(
       );
     }
 
-    const released = pool.map((row) => row.id);
+    const released = pool
+      .filter((row) => !row.metadata?.[HELD_FOR_KEY])
+      .map((row) => row.id);
     if (released.length) {
       await storeCredit.softDeleteAccountTransactions(released);
     }
