@@ -200,6 +200,7 @@ class StoreCreditService
   async releaseCartDebits(
     cartId: string,
     ids?: string[],
+    _options: { keepHeld?: boolean; heldFor?: string } = {},
     @MedusaContext() sharedContext: Context = {}
   ): Promise<string[]> {
     if (!cartId || (ids && !ids.length)) {
@@ -223,6 +224,15 @@ class StoreCreditService
     }
 
     return released;
+  }
+
+  /** Stub for the tests first (held parts, Pagly-Core/medusa#140 round 3). */
+  async holdCartDebits(
+    _cartId: string,
+    _paymentSessionId: string,
+    @MedusaContext() _sharedContext: Context = {}
+  ): Promise<string[]> {
+    return [];
   }
 
   @InjectManager()

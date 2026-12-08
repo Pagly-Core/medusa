@@ -1,4 +1,8 @@
-import { addGiftCardToCartWorkflow } from "@medusajs/loyalty-plugin/workflows"
+import {
+  addGiftCardToCartWorkflow,
+  releaseHeldCartDebitsWorkflow,
+} from "@medusajs/loyalty-plugin/workflows"
+import { processPaymentWorkflow } from "@medusajs/core-flows"
 import { MedusaError, Modules, ProductStatus } from "@medusajs/framework/utils"
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
 import {
@@ -805,6 +809,156 @@ medusaIntegrationTestRunner({
             expect.objectContaining({ balance: 0, credits: 400, debits: 400 })
           )
           expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+      })
+
+      describe("a charge with no final answer yet (timed out, 3DS owed): the card's part stays held", () => {
+        const payingCart = async () => {
+          const {
+            data: { cart: updatedCart },
+          } = await api.post(
+            `/store/carts/${cart.id}/line-items?fields=+payment_collection.id`,
+            { quantity: 1, variant_id: cheapVariant.id },
+            storeHeaders
+          )
+          const {
+            data: { payment_collection },
+          } = await api.post(
+            `/store/payment-collections/${updatedCart.payment_collection.id}/payment-sessions`,
+            { provider_id: "pp_system_default" },
+            storeHeaders
+          )
+          return { paying: updatedCart, sessionId: payment_collection.payment_sessions[0].id as string }
+        }
+        const accountOf = async () =>
+          (
+            await api.get(
+              `/store/gift-cards/${giftCard.code}?fields=*store_credit_account`,
+              storeHeaders
+            )
+          ).data.gift_card.store_credit_account
+        const liveCartDebits = async (cartId: string) =>
+          (
+            await dbConnection.raw(
+              `select id from store_credit_account_transaction where reference = 'cart' and reference_id = ? and type = 'debit' and deleted_at is null`,
+              [cartId]
+            )
+          ).rows
+        const complete = (cartId: string) =>
+          api.post(`/store/carts/${cartId}/complete`, {}, storeHeaders).then(
+            (response) => response.data,
+            (error) => error.response.data
+          )
+        /** What the payment plugin does when the charge times out: it holds the cart's debits for that session. */
+        const chargeTimesOut = (cartId: string, sessionId: string) =>
+          jest
+            .spyOn(getContainer().resolve(Modules.PAYMENT), "authorizePaymentSession")
+            .mockImplementationOnce(async () => {
+              await getContainer().resolve("store_credit").holdCartDebits(cartId, sessionId)
+              throw new Error("Timed out waiting for the provider")
+            })
+
+        afterEach(() => jest.restoreAllMocks())
+
+        it("keeps the part taken, so the card can't be spent elsewhere, and the late success places the order with it, taken once", async () => {
+          const { paying, sessionId } = await payingCart()
+          chargeTimesOut(paying.id, sessionId)
+
+          expect((await complete(paying.id)).type).not.toEqual("order")
+          jest.restoreAllMocks()
+
+          // Held: the balance still counts the part, and no other cart can take it.
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, debits: 400 }))
+          const {
+            data: { cart: elsewhere },
+          } = await api.post(
+            `/store/carts`,
+            { region_id: region.id, sales_channel_id: salesChannel.id, items: [{ variant_id: cheapVariant.id, quantity: 1 }] },
+            storeHeaders
+          )
+          const spent = await api
+            .post(`/store/carts/${elsewhere.id}/gift-cards`, { code: giftCard.code }, storeHeaders)
+            .then(
+              () => null,
+              (error) => error.response.status
+            )
+          expect(spent).toEqual(400)
+
+          // The provider's late answer: authorized (the payment webhook).
+          await processPaymentWorkflow(getContainer()).run({
+            input: { action: "authorized", data: { session_id: sessionId, amount: 800 } },
+          })
+
+          const orders = await dbConnection.raw(`select order_id from order_cart where cart_id = ?`, [paying.id])
+          expect(orders.rows).toHaveLength(1)
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, credits: 400, debits: 400 }))
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+
+        it("places the late success with the part held even when the card expired meanwhile", async () => {
+          const { paying, sessionId } = await payingCart()
+          chargeTimesOut(paying.id, sessionId)
+          await complete(paying.id)
+          jest.restoreAllMocks()
+          await dbConnection.raw(`update loyalty_gift_card set expires_at = now() - interval '1 day' where id = ?`, [giftCard.id])
+
+          const placed = await complete(paying.id)
+
+          expect(placed.type).toEqual("order")
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, credits: 400, debits: 400 }))
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+
+        it("takes nothing twice when the shopper retries: the held part is the one the order uses", async () => {
+          const { paying, sessionId } = await payingCart()
+          chargeTimesOut(paying.id, sessionId)
+          await complete(paying.id)
+          jest.restoreAllMocks()
+
+          const placed = await complete(paying.id)
+
+          expect(placed.type).toEqual("order")
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, credits: 400, debits: 400 }))
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+
+        it("keeps the card's line as it was when the cart changes while the part is held", async () => {
+          const { paying, sessionId } = await payingCart()
+          chargeTimesOut(paying.id, sessionId)
+          await complete(paying.id)
+          jest.restoreAllMocks()
+
+          const {
+            data: { cart: changed },
+          } = await api.post(
+            `/store/carts/${paying.id}/line-items?fields=+credit_lines.amount,+credit_lines.reference,+credit_line_total`,
+            { quantity: 1, variant_id: veryCheapVariant.id },
+            storeHeaders
+          )
+
+          expect(changed.credit_lines.filter((line) => line.reference === "gift-card").map((line) => line.amount)).toEqual([400])
+        })
+
+        it("gives the part back on the provider's final failure, and never once the cart was placed", async () => {
+          const { paying, sessionId } = await payingCart()
+          chargeTimesOut(paying.id, sessionId)
+          await complete(paying.id)
+          jest.restoreAllMocks()
+
+          await releaseHeldCartDebitsWorkflow(getContainer()).run({
+            input: { cart_id: paying.id, payment_session_id: sessionId },
+          })
+
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 400, credits: 400, debits: 0 }))
+
+          // A placed cart's parts are the order's: a late "failed" for its old session releases nothing.
+          const placed = await complete(paying.id)
+          expect(placed.type).toEqual("order")
+          await getContainer().resolve("store_credit").holdCartDebits(paying.id, "payses_late")
+          await releaseHeldCartDebitsWorkflow(getContainer()).run({
+            input: { cart_id: paying.id, payment_session_id: "payses_late" },
+          })
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, credits: 400, debits: 400 }))
         })
       })
 

@@ -76,7 +76,9 @@ describe("the gift card and saldo parts a completion confirms before the charge"
 
     // Only this cart's debits, by id: never a ledger row of anything else.
     expect(storeCredit.releaseCartDebits).toHaveBeenCalledTimes(1)
-    expect(storeCredit.releaseCartDebits).toHaveBeenCalledWith("cart_1", ["sctx_card", "sctx_saldo"])
+    // A debit held for a charge that has no final answer yet (a timeout, a 3DS owed) stays: it is given back only
+    // on the provider's final failure, and a late success places the order with it.
+    expect(storeCredit.releaseCartDebits).toHaveBeenCalledWith("cart_1", ["sctx_card", "sctx_saldo"], { keepHeld: true })
     expect(storeCredit.deleteTransactions).not.toHaveBeenCalled()
     // Never by cancelling the finished sub-workflow: its transaction isn't kept once it ends, so the cancel threw and
     // the debits stayed.

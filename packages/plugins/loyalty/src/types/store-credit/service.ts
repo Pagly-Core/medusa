@@ -427,5 +427,13 @@ export interface IStoreCreditModuleService extends IModuleService {
    * IDs are given. A row of anything else is never touched, whatever its ID.
    * Returns the IDs released.
    */
-  releaseCartDebits(cartId: string, ids?: string[], sharedContext?: Context): Promise<string[]>;
+  releaseCartDebits(
+    cartId: string,
+    ids?: string[],
+    options?: { keepHeld?: boolean; heldFor?: string },
+    sharedContext?: Context
+  ): Promise<string[]>;
+
+  /** Stub for the tests first. */
+  holdCartDebits(cartId: string, paymentSessionId: string, sharedContext?: Context): Promise<string[]>;
 }

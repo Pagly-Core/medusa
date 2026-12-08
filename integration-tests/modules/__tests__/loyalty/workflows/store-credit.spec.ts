@@ -284,7 +284,12 @@ medusaIntegrationTestRunner({
     describe("taking ledger rows back (deleteTransactions, releaseCartDebits)", () => {
       const module = () =>
         getContainer().resolve(PluginModule.STORE_CREDIT) as IStoreCreditModuleService & {
-          releaseCartDebits: (cartId: string, ids?: string[]) => Promise<unknown>
+          releaseCartDebits: (
+            cartId: string,
+            ids?: string[],
+            options?: { keepHeld?: boolean; heldFor?: string }
+          ) => Promise<string[]>
+          holdCartDebits: (cartId: string, paymentSessionId: string) => Promise<string[]>
         }
       const rows = async (ids: string[]) =>
         (
@@ -334,6 +339,59 @@ medusaIntegrationTestRunner({
         await module().releaseCartDebits("cart_3")
 
         expect((await rows(debits.map((debit) => debit.id))).every((row) => !!row.deleted_at)).toBe(true)
+      })
+
+      describe("held while the charge has no final answer", () => {
+        const heldFor = async (ids: string[]) =>
+          Object.fromEntries(
+            (
+              await dbConnection.raw(
+                `select id, metadata->>'held_for_payment_session' as held from store_credit_account_transaction where id = any(?)`,
+                [ids]
+              )
+            ).rows.map((row) => [row.id, row.held])
+          )
+
+        it("holds the cart's own live debits for the charge's session, nothing else", async () => {
+          const [mine, other] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_h1" },
+            { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_h2" },
+          ])
+
+          expect(await module().holdCartDebits("cart_h1", "payses_1")).toEqual([mine.id])
+
+          expect(await heldFor([mine.id, other.id])).toEqual({ [mine.id]: "payses_1", [other.id]: null })
+        })
+
+        it("keeps a held debit when the completion's undo releases the rest", async () => {
+          const [held, free] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_h3" },
+            { account_id: storeCreditAccount.id, amount: 7, reference: "cart", reference_id: "cart_h3" },
+          ])
+          await dbConnection.raw(
+            `update store_credit_account_transaction set metadata = '{"held_for_payment_session":"payses_3"}'::jsonb where id = ?`,
+            [held.id]
+          )
+
+          expect(await module().releaseCartDebits("cart_h3", [held.id, free.id], { keepHeld: true })).toEqual([free.id])
+
+          const deleted = Object.fromEntries((await rows([held.id, free.id])).map((row) => [row.id, !!row.deleted_at]))
+          expect(deleted).toEqual({ [held.id]: false, [free.id]: true })
+        })
+
+        it("releases only the debits held for the session given", async () => {
+          const [first, second] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_h4" },
+            { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_h4" },
+          ])
+          await module().holdCartDebits("cart_h4", "payses_old")
+          await dbConnection.raw(
+            `update store_credit_account_transaction set metadata = '{"held_for_payment_session":"payses_new"}'::jsonb where id = ?`,
+            [second.id]
+          )
+
+          expect(await module().releaseCartDebits("cart_h4", undefined, { heldFor: "payses_old" })).toEqual([first.id])
+        })
       })
     })
   },
