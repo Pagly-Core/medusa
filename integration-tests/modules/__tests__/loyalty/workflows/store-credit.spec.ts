@@ -1,8 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
+import { createWorkflow, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
 import {
   createStoreCreditAccountsWorkflow,
   creditAccountsWorkflow,
   debitAccountsWorkflow,
+  reuseCartDebitsStep,
 } from "@medusajs/loyalty-plugin/workflows"
 import {
   IStoreCreditModuleService,
@@ -403,6 +405,52 @@ medusaIntegrationTestRunner({
           expect(all[0]).toEqual(expect.objectContaining({ reference_id: "cart_s1", metadata: expect.objectContaining({ held_for_payment_session: "payses_s1" }) }))
           expect(first.map((row) => row.id)).toEqual([old1.id])
           expect(fresh.id).toBeDefined()
+        })
+
+        // The reuse step of a retry (confirmCartCreditLinesWorkflow): a debit
+        // held for a charge with no final answer is that charge's. The
+        // retry asks for another amount (the shopper changed the card's
+        // part): the held debit is no line's now, but its charge may still
+        // be authorized, so it stays taken and held. Only the held-parts
+        // sweep or the provider's final failure gives it back.
+        const reuseCartDebits = createWorkflow(
+          "test-reuse-cart-debits",
+          (input: { cart_id: string; debits: { account_id: string; amount: number; reference: string; reference_id: string; note: string }[] }) =>
+            new WorkflowResponse(reuseCartDebitsStep(input))
+        )
+
+        it("never releases a debit held for a charge with no final answer when the retry asks for another amount", async () => {
+          const [held] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 40, reference: "cart", reference_id: "cart_r1" },
+          ])
+          await module().holdCartDebits("cart_r1", "payses_r1")
+
+          const { result } = await reuseCartDebits(getContainer()).run({
+            input: {
+              cart_id: "cart_r1",
+              debits: [{ account_id: storeCreditAccount.id, amount: 30, reference: "cart", reference_id: "cart_r1", note: "" }],
+            },
+          })
+
+          expect(result.reused).toEqual([])
+          expect(result.to_debit).toEqual([expect.objectContaining({ amount: 30 })])
+          expect(await rows([held.id])).toEqual([{ id: held.id, deleted_at: null }])
+          expect(await heldFor([held.id])).toEqual({ [held.id]: "payses_r1" })
+        })
+
+        it("still releases a live debit no line calls for when it is held for no charge", async () => {
+          const [free] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 20, reference: "cart", reference_id: "cart_r2" },
+          ])
+
+          await reuseCartDebits(getContainer()).run({
+            input: {
+              cart_id: "cart_r2",
+              debits: [{ account_id: storeCreditAccount.id, amount: 15, reference: "cart", reference_id: "cart_r2", note: "" }],
+            },
+          })
+
+          expect(await rows([free.id])).toEqual([{ id: free.id, deleted_at: expect.any(Date) }])
         })
 
         it("releases only the debits held for the session given", async () => {
