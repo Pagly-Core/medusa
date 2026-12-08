@@ -50,10 +50,11 @@ const NEW_KEYS = [
   "orders.summary.pending",
   "orders.summary.toCapture",
   "orders.shipping.title",
-  "orders.shipping.method",
-  "orders.shipping.recipient",
+  "orders.shipping.guide",
+  "orders.shipping.printLabel",
   "orders.shipping.shipmentOf",
   "orders.payment.manualProvider",
+  "orders.customer.shippingAddress",
   "orders.customer.billing",
   "orders.customer.billingSameAsShipping",
 ]

@@ -1993,7 +1993,10 @@
       "billing": "Factura",
       "billingSameAsShipping": "Igual que el envío",
       "since": "Cliente desde {{since}}",
-      "sinceToday": "hoy"
+      "sinceToday": "hoy",
+      "shippingAddress": "Dirección de envío",
+      "noShippingAddress": "Sin dirección de envío",
+      "noBillingAddress": "Sin dirección de facturación"
     },
     "activity": {
       "header": "Actividad",
@@ -2110,9 +2113,9 @@
     },
     "shipping": {
       "title": "Envío",
-      "method": "Método",
-      "recipient": "Para",
-      "shipmentOf": "Envío {{n}} de {{total}}"
+      "shipmentOf": "Envío {{n}} de {{total}}",
+      "guide": "Guía",
+      "printLabel": "Imprimir etiqueta"
     },
     "page": {
       "title": "Pedido {{number}}",

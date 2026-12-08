@@ -236,7 +236,9 @@ export const Search = () => {
               {group.items.map((item) => {
                 return (
                   <CommandItem
-                    key={item.label}
+                    // Pagly: two pages may share a name, never a path.
+                    key={item.to ?? item.label}
+                    value={`${group.title}:${item.to ?? item.label}`}
                     onSelect={() => handleSelect(item)}
                     className="flex items-center justify-between"
                   >

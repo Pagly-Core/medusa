@@ -74,9 +74,30 @@ describe("OrderCustomerSection as Cliente", () => {
     ).toBeTruthy()
   })
 
-  it("leaves the shipping address to Envío", () => {
+  it("shows where the order goes, with its edit pencil", () => {
     renderCustomer()
-    expect(screen.queryByText(/Av\. 18 de Julio/)).toBeNull()
+    expect(screen.getByText("orders.customer.shippingAddress")).toBeTruthy()
+    expect(screen.getByText(/Av\. 18 de Julio/)).toBeTruthy()
+    const edit = screen.getByRole("link", {
+      name: "addresses.shippingAddress.editLabel",
+    })
+    expect(edit.getAttribute("href")).toMatch(/shipping-address$/)
+  })
+
+  it("keeps the section and its pencil when the order has no address, so one can be added", () => {
+    renderCustomer(makeOrder({ shipping_address: null }))
+    expect(screen.getByText("orders.customer.shippingAddress")).toBeTruthy()
+    expect(screen.getByText("orders.customer.noShippingAddress")).toBeTruthy()
+    const edit = screen.getByRole("link", {
+      name: "addresses.shippingAddress.editLabel",
+    })
+    expect(edit.getAttribute("href")).toMatch(/shipping-address$/)
+  })
+
+  it("doesn't say the invoice goes like the shipping when there's no address at all", () => {
+    renderCustomer(makeOrder({ shipping_address: null, billing_address: null }))
+    expect(screen.queryByText("orders.customer.billingSameAsShipping")).toBeNull()
+    expect(screen.getByText("orders.customer.noBillingAddress")).toBeTruthy()
   })
 
   it("says the invoice goes like the shipping when there is no billing address", () => {
