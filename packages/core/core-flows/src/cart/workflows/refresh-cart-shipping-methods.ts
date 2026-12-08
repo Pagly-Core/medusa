@@ -1,14 +1,21 @@
-import { isDefined, isPresent, MathBN } from "@medusajs/framework/utils"
+import {
+  isDefined,
+  isPresent,
+  MathBN,
+  Modules,
+} from "@medusajs/framework/utils"
 import {
   createHook,
+  createStep,
   createWorkflow,
   parallelize,
+  StepResponse,
   transform,
   when,
   WorkflowData,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
-import { AdditionalData } from "@medusajs/types"
+import { AdditionalData, ICartModuleService } from "@medusajs/types"
 import { useQueryGraphStep } from "../../common"
 import { acquireLockStep, releaseLockStep } from "../../locking"
 import { removeShippingMethodFromCartStep, validateCartStep } from "../steps"
@@ -30,7 +37,56 @@ export type RefreshCartShippingMethodsWorkflowInput = {
    * cart is read again.
    */
   cart?: any
+  /**
+   * Pagly: read the cart's shipping methods again, alone, and judge them as
+   * stored: the caller wrote to the cart after it read it, and another
+   * request may have changed the methods meanwhile. The handed-in items are
+   * used as they are.
+   */
+  refetch_shipping_methods?: boolean
 }
+
+/**
+ * Pagly: a cart's shipping methods as stored, with what the refresh judges
+ * them by: one read of the methods alone.
+ */
+export const listCartShippingMethodsStepId = "list-cart-shipping-methods"
+const listCartShippingMethodsStep = createStep(
+  listCartShippingMethodsStepId,
+  async (cartId: string, { container }) => {
+    const cartModule = container.resolve<ICartModuleService>(Modules.CART)
+    const methods = await cartModule.listShippingMethods(
+      { cart_id: cartId },
+      { select: ["id", "shipping_option_id", "data", "amount"] }
+    )
+
+    return new StepResponse(methods)
+  }
+)
+
+/**
+ * Pagly: the cart fields the shipping refresh reads: what it judges the cart's
+ * shipping methods by, plus what its validate hook is given on every path (the
+ * cart's total, currency, region, sales channel and address, as a handed-in
+ * cart carries them). No relation is read whole. The options are priced from
+ * the cart as stored by listShippingOptionsForCartWithPricingWorkflow, which
+ * reads it.
+ */
+export const refreshCartShippingMethodsCartFields = [
+  "id",
+  "completed_at",
+  "total",
+  "currency_code",
+  "region_id",
+  "sales_channel_id",
+  "shipping_address.*",
+  "items.requires_shipping",
+  "items.variant.product.shipping_profile.id",
+  "shipping_methods.id",
+  "shipping_methods.shipping_option_id",
+  "shipping_methods.data",
+  "shipping_methods.amount",
+]
 
 export const refreshCartShippingMethodsWorkflowId =
   "refresh-cart-shipping-methods"
@@ -76,6 +132,14 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
       return input.cart_id ?? input.cart?.id
     })
 
+    // Pagly: the lock is taken before the cart is read, so the read sees what
+    // the methods are judged by while no other refresh can change it.
+    acquireLockStep({
+      key: cartId,
+      timeout: 2,
+      ttl: 10,
+    })
+
     // Pagly: a cart that was handed in with the fields this refresh judges by
     // is used as it is. It was read anew for every cart that has a shipping
     // method.
@@ -105,21 +169,7 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
     ).then(() => {
       const { data: cart } = useQueryGraphStep({
         entity: "cart",
-        fields: [
-          "id",
-          "sales_channel_id",
-          "currency_code",
-          "region_id",
-          "shipping_methods.*",
-          "shipping_address.city",
-          "shipping_address.country_code",
-          "shipping_address.province",
-          "shipping_methods.shipping_option_id",
-          "shipping_methods.data",
-          "total",
-          "items.requires_shipping",
-          "items.variant.product.shipping_profile.id",
-        ],
+        fields: refreshCartShippingMethodsCartFields,
         filters: { id: cartId },
         options: {
           throwIfKeyNotFound: true,
@@ -130,17 +180,29 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
       return cart
     })
 
-    const cart = transform({ fetchCart, input }, ({ fetchCart, input }) => {
-      return fetchCart ?? input.cart
-    })
+    // Pagly: a handed-in cart whose methods may have moved since it was read
+    // gets them read again; its items' profiles stay as handed in.
+    const storedMethods = when(
+      "refetch-shipping-methods",
+      { fetchCart, input },
+      ({ fetchCart, input }) =>
+        !fetchCart && !!input.cart && !!input.refetch_shipping_methods
+    ).then(() => listCartShippingMethodsStep(cartId))
+
+    const cart = transform(
+      { fetchCart, input, storedMethods },
+      ({ fetchCart, input, storedMethods }) => {
+        if (fetchCart) {
+          return fetchCart
+        }
+
+        return storedMethods
+          ? { ...input.cart, shipping_methods: storedMethods }
+          : input.cart
+      }
+    )
 
     validateCartStep({ cart })
-
-    acquireLockStep({
-      key: cart.id,
-      timeout: 2,
-      ttl: 10,
-    })
 
     const listShippingOptionsInput = transform({ cart }, ({ cart }) =>
       (cart.shipping_methods || [])
@@ -151,6 +213,12 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
         .filter(Boolean)
     )
 
+    // Pagly: when the refresh reads the cart itself, the hook gets
+    // refreshCartShippingMethodsCartFields. A handed-in cart keeps whatever
+    // fields its caller read (refreshCartItemsWorkflow sends
+    // cartFieldsForRefreshSteps, which hold the same ones), with the methods
+    // replaced when they are read again. It is the caller's read, made before
+    // it wrote tax lines or promotions, so its totals may be stale there.
     const validate = createHook("validate", {
       input,
       cart,
@@ -290,7 +358,7 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
     })
 
     releaseLockStep({
-      key: cart.id,
+      key: cartId,
     })
 
     // Pagly: `changed` says whether a shipping method was removed or repriced,
