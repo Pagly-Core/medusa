@@ -474,6 +474,23 @@ medusaIntegrationTestRunner({
           expect(await rows([free.id])).toEqual([{ id: free.id, deleted_at: expect.any(Date) }])
         })
 
+        it("lists no reused debit for the sweep: the reuse leaves no marker behind", async () => {
+          const [held] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 40, reference: "cart", reference_id: "cart_r4" },
+          ])
+          await module().holdCartDebits("cart_r4", "payses_r4")
+          await reuseCartDebits(getContainer()).run({
+            input: {
+              cart_id: "cart_r4",
+              debits: [{ account_id: storeCreditAccount.id, amount: 40, reference: "cart", reference_id: "cart_r4", note: "" }],
+            },
+          })
+
+          const listed = await module().listHeldCartDebits({ heldBefore: new Date(Date.now() + 60_000), limit: 100 })
+
+          expect(listed.map((row) => row.id)).not.toContain(held.id)
+        })
+
         it("never releases a held debit unless asked for its session: no ids, or keepHeld left out, leave it taken", async () => {
           const [held, free] = await module().debitAccounts([
             { account_id: storeCreditAccount.id, amount: 20, reference: "cart", reference_id: "cart_h5" },

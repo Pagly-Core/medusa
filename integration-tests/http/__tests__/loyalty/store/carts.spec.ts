@@ -1,5 +1,6 @@
 import {
   addGiftCardToCartWorkflow,
+  holdCartDebitsWorkflow,
   releaseHeldCartDebitsWorkflow,
 } from "@medusajs/loyalty-plugin/workflows"
 import { processPaymentWorkflow } from "@medusajs/core-flows"
@@ -973,6 +974,24 @@ medusaIntegrationTestRunner({
             input: { cart_id: paying.id, payment_session_id: sessionId },
           })
 
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, credits: 400, debits: 400 }))
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+
+        // A charge that outlived the cart's lock: a retry placed the order meanwhile, and the old charge's undo then
+        // asks to hold the cart's parts. They are the order's: nothing is held, and its final failure keeps them.
+        it("holds nothing on a placed cart, so a late failure never releases the order's parts", async () => {
+          const { paying } = await payingCart()
+          expect((await complete(paying.id)).type).toEqual("order")
+
+          const { result: held } = await holdCartDebitsWorkflow(getContainer()).run({
+            input: { cart_id: paying.id, payment_session_id: "payses_late" },
+          })
+          await releaseHeldCartDebitsWorkflow(getContainer()).run({
+            input: { cart_id: paying.id, payment_session_id: "payses_late" },
+          })
+
+          expect(held).toEqual([])
           expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, credits: 400, debits: 400 }))
           expect(await liveCartDebits(paying.id)).toHaveLength(1)
         })
