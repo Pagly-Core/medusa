@@ -1288,6 +1288,28 @@ describe("refreshCartItemsWorkflow: the cart the shipping refresh judges by", ()
     expect(harness.captured.shippingUpdates[0][0].amount).toBe(1000)
   })
 
+  it("judges the methods by their amounts as stored on a forced refresh", async () => {
+    // Free shipping (0) was stored by another request after the cart was read
+    // at 1000: the refresh reads the methods again, sees 0 = the price on a
+    // cart over the threshold, and calls nothing changed.
+    const harness = shippedCart({ itemTaxLines: false, freeShippingThreshold: 5000 }, 1000)
+    const getTaxLines = harness.mocks.taxService.getTaxLines.getMockImplementation()!
+    harness.mocks.taxService.getTaxLines.mockImplementation(async (lines: any[]) => {
+      if (!lines.some((line) => "shipping_option_id" in line)) {
+        harness.cartState.shipping_methods[0].amount = 0
+      }
+      return getTaxLines(lines)
+    })
+
+    await refreshCartItemsWorkflow(harness.container).run({
+      input: { cart_id: "cart_1", force_refresh: true },
+    })
+
+    expect(freshMethodReads(harness)).toBe(1)
+    expect(harness.captured.shippingUpdates[0]).toEqual([expect.objectContaining({ id: "sm_1", amount: 0 })])
+    expect(harness.cartState.shipping_methods.map((method) => method.amount)).toEqual([0])
+  })
+
   it("reads only the methods again on a forced refresh", async () => {
     const harness = shippedCart({ itemTaxLines: false })
 

@@ -31,6 +31,32 @@ const asCartItem = (item: Item) => ({
   variant: { id: `var_${item.id}`, product: { id: `prod_${item.id}`, shipping_profile: { id: item.profile } } },
 })
 
+/** The cart as a read with these fields returns it: only the top-level keys they name. */
+const projected = (cart: Record<string, unknown>, fields?: string[]) =>
+  fields?.length
+    ? Object.fromEntries(
+        Object.entries(cart).filter(([key]) => fields.some((field) => field.split(".")[0] === key))
+      )
+    : cart
+
+/** What the validate hook is given, path by path. */
+const hookCarts: any[] = []
+refreshCartShippingMethodsWorkflow.hooks.validate(async ({ cart }) => {
+  hookCarts.push(cart)
+})
+
+/** The cart's fields a validate hook may rely on, whichever way the cart came. */
+const HOOK_SHAPE = [
+  "id",
+  "total",
+  "currency_code",
+  "region_id",
+  "sales_channel_id",
+  "shipping_address",
+  "items",
+  "shipping_methods",
+]
+
 const harness = (stored: { items: Item[]; methods: Method[] }) => {
   const updates: any[] = []
   const deletes: string[] = []
@@ -60,10 +86,10 @@ const harness = (stored: { items: Item[]; methods: Method[] }) => {
     },
   })
 
-  const graph = jest.fn(async ({ entity, filters }: any) => {
+  const graph = jest.fn(async ({ entity, filters, fields }: any) => {
     switch (entity) {
       case "cart":
-        return { data: [storedCart()] }
+        return { data: [projected(storedCart(), fields)] }
       case "sales_channels":
         return {
           data: [
@@ -120,10 +146,17 @@ const harness = (stored: { items: Item[]; methods: Method[] }) => {
   const cartService = {
     updateShippingMethods: jest.fn(async (rows: any[]) => {
       updates.push(...rows)
+      for (const row of rows) {
+        const method = stored.methods.find((m) => m.id === row.id)
+        if (method) {
+          method.amount = row.amount
+        }
+      }
       return rows
     }),
     softDeleteShippingMethods: jest.fn(async (ids: string[]) => {
       deletes.push(...ids)
+      stored.methods = stored.methods.filter((m) => !ids.includes(m.id))
     }),
     restoreShippingMethods: jest.fn(async () => void 0),
     listShippingMethods: jest.fn(async ({ id }: { id?: string[] } = {}) =>
@@ -163,7 +196,12 @@ describe("refreshCartShippingMethodsWorkflow reading the cart itself", () => {
       .filter((args) => args?.entity === "cart" && args?.filters?.id === "cart_1")
     // Its own read, then the pricing workflow's.
     expect(reads[0].fields).toEqual(refreshCartShippingMethodsCartFields)
-    expect(refreshCartShippingMethodsCartFields).not.toContain("total")
+    // What the validate hook is given (id, total, currency, region, sales
+    // channel, address), and no relation read whole.
+    expect(refreshCartShippingMethodsCartFields).toEqual(
+      expect.arrayContaining(["id", "total", "currency_code", "region_id", "sales_channel_id", "shipping_address.*"])
+    )
+    expect(refreshCartShippingMethodsCartFields).not.toContain("items.*")
     expect(refreshCartShippingMethodsCartFields).not.toContain("shipping_methods.*")
   })
 
@@ -213,9 +251,15 @@ describe("refreshCartShippingMethodsWorkflow reading the cart itself", () => {
  * methods again, alone, and judges by them.
  */
 describe("refreshCartShippingMethodsWorkflow with the cart handed in", () => {
+  /** The cart as refreshCartItemsWorkflow read it (cartFieldsForRefreshSteps), at that moment. */
   const handedIn = (items: Item[], methods: Method[]) => ({
     id: "cart_1",
     completed_at: null,
+    currency_code: "uyu",
+    region_id: "reg_1",
+    sales_channel_id: "sc_1",
+    total: 9000,
+    shipping_address: { country_code: "uy" },
     items: items.map(asCartItem),
     shipping_methods: methods.map((method) => ({ ...method })),
   })
@@ -274,5 +318,93 @@ describe("refreshCartShippingMethodsWorkflow with the cart handed in", () => {
 
     expect(ownCartReads(graph)).toHaveLength(0)
     expect(freshMethodReads(cartService)).toHaveLength(0)
+  })
+})
+
+describe("the cart the validate hook is given", () => {
+  beforeEach(() => {
+    hookCarts.length = 0
+  })
+
+  const shapeOf = (cart: Record<string, unknown>) => HOOK_SHAPE.filter((key) => key in cart)
+
+  it("has the same fields when the refresh reads the cart, is handed it, or reads only the methods again", async () => {
+    const handed = {
+      id: "cart_1",
+      completed_at: null,
+      currency_code: "uyu",
+      region_id: "reg_1",
+      sales_channel_id: "sc_1",
+      total: 9000,
+      shipping_address: { country_code: "uy" },
+      items: [lamp].map(asCartItem),
+      shipping_methods: [{ ...standard }],
+    }
+
+    await refreshCartShippingMethodsWorkflow(harness({ items: [lamp], methods: [standard] }).container).run({
+      input: { cart_id: "cart_1" },
+    })
+    await refreshCartShippingMethodsWorkflow(harness({ items: [lamp], methods: [standard] }).container).run({
+      input: { cart: handed },
+    })
+    await refreshCartShippingMethodsWorkflow(harness({ items: [lamp], methods: [standard] }).container).run({
+      input: { cart: handed, refetch_shipping_methods: true },
+    })
+
+    expect(hookCarts).toHaveLength(3)
+    for (const cart of hookCarts) {
+      expect(shapeOf(cart)).toEqual(HOOK_SHAPE)
+    }
+  })
+})
+
+/**
+ * Add and delete hold the cart's lock while they write the items and refresh,
+ * so their refreshes don't interleave. A writer that doesn't take it could
+ * remove an item between an add's read and its refresh. The add's refresh
+ * still prices the options from the cart as stored
+ * (listShippingOptionsForCartWithPricingWorkflow reads it), so the removed
+ * item's option is no longer offered and its method goes then; the removal's
+ * own refresh finds nothing left to drop.
+ */
+describe("an item removed between an add's read and its refresh", () => {
+  it("leaves the cart with the method of the items it holds, whichever refresh runs first", async () => {
+    // The add read the cart with the lamp and the sofa, each with its method.
+    const stored = { items: [lamp, sofa], methods: [standard, freight] }
+    const { container, deletes } = harness(stored)
+    const handedToTheAdd = {
+      id: "cart_1",
+      completed_at: null,
+      items: [lamp, sofa].map(asCartItem),
+      shipping_methods: [standard, freight].map((method) => ({ ...method })),
+    }
+
+    // B removes the sofa before A's refresh.
+    stored.items = [lamp]
+
+    // A's refresh, with the items it read, prices from the cart as stored:
+    // the freight is no longer offered, so it goes.
+    const first = await refreshCartShippingMethodsWorkflow(container).run({
+      input: { cart: handedToTheAdd, refetch_shipping_methods: true },
+    })
+    expect(deletes).toEqual(["sm_freight"])
+    expect(first.result.changed).toBe(true)
+
+    // B's refresh, with the cart as it read it after the removal, has nothing left to drop.
+    const second = await refreshCartShippingMethodsWorkflow(container).run({
+      input: {
+        cart: {
+          id: "cart_1",
+          completed_at: null,
+          items: [lamp].map(asCartItem),
+          shipping_methods: [standard, freight].map((method) => ({ ...method })),
+        },
+        refetch_shipping_methods: true,
+      },
+    })
+
+    expect(deletes).toEqual(["sm_freight"])
+    expect(second.result.changed).toBe(false)
+    expect(stored.methods.map((method) => [method.id, method.amount])).toEqual([["sm_standard", 500]])
   })
 })
