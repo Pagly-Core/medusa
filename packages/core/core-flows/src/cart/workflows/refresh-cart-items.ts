@@ -208,10 +208,14 @@ export const refreshCartItemsWorkflow = createWorkflow(
       })
     })
 
-    when("force-refresh-upsert-item-tax-lines", { input }, ({ input }) => {
-      return !input.force_refresh && !!input.items?.length
-    }).then(() => {
-      upsertTaxLinesWorkflow.runAsStep({
+    const itemTaxLinesUpserted = when(
+      "force-refresh-upsert-item-tax-lines",
+      { input },
+      ({ input }) => {
+        return !input.force_refresh && !!input.items?.length
+      }
+    ).then(() => {
+      return upsertTaxLinesWorkflow.runAsStep({
         input: transform(
           { refetchedCart, input },
           ({ refetchedCart, input }) => {
@@ -319,15 +323,21 @@ export const refreshCartItemsWorkflow = createWorkflow(
       { hasShippingMethods },
       ({ hasShippingMethods }) => hasShippingMethods
     ).then(() => {
+      // Pagly: the refresh judges by the items' shipping profiles and the
+      // methods' options, and prices the options from the cart as stored
+      // (listShippingOptionsForCartWithPricingWorkflow reads it). The cart read
+      // above is handed in unless something written since changed it: item tax
+      // lines, the cart's promotions, or a forced refresh (prices and every tax
+      // line). An add that writes neither reads the cart once.
       const refreshShippingInput = transform(
-        { input, refetchedCart, shouldUpdatePromotions },
-        ({ input, refetchedCart, shouldUpdatePromotions }) => {
-          const cartTotalsMayHaveChanged =
+        { input, refetchedCart, shouldUpdatePromotions, itemTaxLinesUpserted },
+        ({ input, refetchedCart, shouldUpdatePromotions, itemTaxLinesUpserted }) => {
+          const cartChangedSinceRead =
             shouldUpdatePromotions ||
             !!input.force_refresh ||
-            !!input.items?.length
+            !!itemTaxLinesUpserted?.item_tax_lines
 
-          return cartTotalsMayHaveChanged
+          return cartChangedSinceRead
             ? {
                 cart_id: input.cart_id,
                 additional_data: input.additional_data,
