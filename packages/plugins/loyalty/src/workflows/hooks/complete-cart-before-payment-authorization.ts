@@ -6,12 +6,14 @@ import { IStoreCreditModuleService, PluginModule } from "../../types"
 /**
  * Before the cart's payment is authorized, its gift card and store credit
  * lines are debited. When the completion fails after that (a declined or
- * timed-out charge), the undo deletes exactly those debits, so each account
+ * timed-out charge), the undo releases exactly those debits, so each account
  * gets its part back once.
  *
- * Pagly: the undo deletes the debits by id. It used to cancel the
- * sub-workflow by the completion's transaction id, which isn't kept once the
- * sub-workflow ends: the cancel threw and the debits stayed.
+ * Pagly: the undo releases the cart's debits by id (`releaseCartDebits`,
+ * scoped to this cart). It used to cancel the sub-workflow with the
+ * completion's transaction id, which isn't the sub-workflow's: the cancel
+ * threw and the debits stayed. A debit an undo couldn't release (it failed, or
+ * the process died) is released by the cart's next completion before it debits.
  */
 ;(completeCartWorkflow.hooks as any).beforePaymentAuthorization(
   async (data, stepContext) => {
@@ -30,10 +32,11 @@ import { IStoreCreditModuleService, PluginModule } from "../../types"
       .map((transaction) => transaction?.id)
       .filter((id): id is string => typeof id === "string" && !!id)
 
-    return new StepResponse(result, debitIds)
+    return new StepResponse(result, { cart_id, ids: debitIds })
   },
-  async (debitIds, { container }) => {
-    if (!Array.isArray(debitIds) || !debitIds.length) {
+  async (taken, { container }) => {
+    const { cart_id, ids } = (taken ?? {}) as { cart_id?: string; ids?: string[] }
+    if (!cart_id || !Array.isArray(ids) || !ids.length) {
       return
     }
 
@@ -41,6 +44,6 @@ import { IStoreCreditModuleService, PluginModule } from "../../types"
       PluginModule.STORE_CREDIT
     ) as IStoreCreditModuleService
 
-    await storeCredit.deleteTransactions(debitIds)
+    await storeCredit.releaseCartDebits(cart_id, ids)
   }
 )

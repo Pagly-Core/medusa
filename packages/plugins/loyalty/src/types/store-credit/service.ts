@@ -409,7 +409,8 @@ export interface IStoreCreditModuleService extends IModuleService {
   ): Promise<ModuleAccountTransaction[]>;
 
   /**
-   * This method deletes account transactions by their IDs.
+   * This method soft-deletes account transactions by their IDs: the rows are
+   * kept, and the balance no longer counts them.
    *
    * @param {string[]} ids - The IDs of the transactions to delete.
    * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.

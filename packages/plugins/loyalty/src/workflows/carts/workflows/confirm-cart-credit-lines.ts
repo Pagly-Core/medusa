@@ -3,9 +3,11 @@ import { useQueryGraphStep } from "@medusajs/medusa/core-flows";
 import {
   createStep,
   createWorkflow,
+  StepResponse,
   transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
+import { IStoreCreditModuleService, PluginModule } from "../../../types";
 import { ModuleGiftCard } from "../../../types/loyalty";
 import { ModuleAccountStats } from "../../../types/store-credit";
 import { isGiftCardExpired } from "../../../utils/gift-card";
@@ -103,6 +105,23 @@ export const validateGiftCardsNotExpiredStep = createStep(
         );
       }
     }
+  }
+);
+
+/**
+ * Pagly: releases the debits an earlier completion of the cart left behind (its
+ * undo failed, or the process died before it ran), so this completion debits
+ * each credit line once. A cart is completed once, under core's cart lock, so a
+ * live cart debit here is always a leftover.
+ */
+export const releaseEarlierCartDebitsStep = createStep(
+  "release-earlier-cart-debits",
+  async function ({ cart_id }: { cart_id: string }, { container }) {
+    const storeCredit = container.resolve(
+      PluginModule.STORE_CREDIT
+    ) as IStoreCreditModuleService;
+
+    return new StepResponse(await storeCredit.releaseCartDebits(cart_id));
   }
 );
 
@@ -208,6 +227,8 @@ export const confirmCartCreditLinesWorkflow = createWorkflow(
           });
       }
     );
+
+    releaseEarlierCartDebitsStep({ cart_id: input.cart_id });
 
     // Pagly: the debits made, so the completion's hook can undo exactly them.
     const debits = debitAccountsWorkflow.runAsStep({

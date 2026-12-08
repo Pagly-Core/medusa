@@ -174,24 +174,55 @@ class StoreCreditService
    * `deleteTransactions`, which meant the declared method did not exist at
    * runtime and every caller threw a `TypeError`.
    *
-   * The declared name is part of the module's public API, so it is implemented
-   * here as a forwarder rather than renamed.
+   * Pagly: the declared name is part of the module's public API, so it is kept,
+   * and it soft-deletes: a ledger row is never hard-deleted, so the account's
+   * history keeps it (the balance counts live rows only).
    */
   @InjectTransactionManager()
   async deleteTransactions(
     ids: string[],
     @MedusaContext() sharedContext: Context = {}
   ): Promise<void> {
-    await this.deleteAccountTransactions(ids, sharedContext);
+    if (!ids.length) {
+      return;
+    }
+
+    await this.softDeleteAccountTransactions(ids, {}, sharedContext);
   }
 
-  /** Stub for the tests first (Pagly-Core/medusa#140 round 2). */
+  /**
+   * Pagly: gives a cart's checkout debits back by soft-deleting them. Only the
+   * cart's own debits (reference `cart`, its id) are touched, whatever `ids`
+   * says; with no `ids`, every live debit of the cart is released. Answers the
+   * ids released.
+   */
+  @InjectTransactionManager()
   async releaseCartDebits(
-    _cartId: string,
-    _ids?: string[],
-    @MedusaContext() _sharedContext: Context = {}
+    cartId: string,
+    ids?: string[],
+    @MedusaContext() sharedContext: Context = {}
   ): Promise<string[]> {
-    return [];
+    if (!cartId || (ids && !ids.length)) {
+      return [];
+    }
+
+    const debits = await this.accountTransactionService_.list(
+      {
+        reference: "cart",
+        reference_id: cartId,
+        type: TransactionType.DEBIT,
+        ...(ids ? { id: ids } : {}),
+      },
+      { select: ["id"] },
+      sharedContext
+    );
+    const released = debits.map((debit) => debit.id as string);
+
+    if (released.length) {
+      await this.softDeleteAccountTransactions(released, {}, sharedContext);
+    }
+
+    return released;
   }
 
   @InjectManager()
