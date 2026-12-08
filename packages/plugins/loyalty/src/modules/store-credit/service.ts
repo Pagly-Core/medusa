@@ -29,9 +29,17 @@ import {
   ModuleStoreCreditAccountFilters,
   ModuleUpdateStoreCreditAccount,
   TransactionType,
+  HELD_FOR_KEY,
 } from "../../types";
 import AccountTransaction from "./models/account-transaction";
 import StoreCreditAccount from "./models/store-credit-account";
+
+const heldForSession = (debit: { metadata?: unknown }): string | undefined => {
+  const held = (debit.metadata as Record<string, unknown> | null | undefined)?.[
+    HELD_FOR_KEY
+  ];
+  return typeof held === "string" && held ? held : undefined;
+};
 
 type InjectedDependencies = {
   baseRepository: DAL.RepositoryService;
@@ -193,30 +201,31 @@ class StoreCreditService
   /**
    * Pagly: gives a cart's checkout debits back by soft-deleting them. Only the
    * cart's own debits (reference `cart`, its id) are touched, whatever `ids`
-   * says; with no `ids`, every live debit of the cart is released. Answers the
-   * ids released.
+   * says; with no `ids`, every live debit of the cart is released.
+   * `keepHeld` leaves the debits held for a charge with no final answer yet
+   * (`holdCartDebits`); `heldFor` releases only those held for that payment
+   * session. Answers the ids released.
    */
   @InjectTransactionManager()
   async releaseCartDebits(
     cartId: string,
     ids?: string[],
-    _options: { keepHeld?: boolean; heldFor?: string } = {},
+    options: { keepHeld?: boolean; heldFor?: string } = {},
     @MedusaContext() sharedContext: Context = {}
   ): Promise<string[]> {
     if (!cartId || (ids && !ids.length)) {
       return [];
     }
 
-    const debits = await this.accountTransactionService_.list(
-      {
-        reference: "cart",
-        reference_id: cartId,
-        type: TransactionType.DEBIT,
-        ...(ids ? { id: ids } : {}),
-      },
-      { select: ["id"] },
-      sharedContext
-    );
+    const debits = (
+      await this.listCartDebits_(cartId, ids, sharedContext)
+    ).filter((debit) => {
+      const heldFor = heldForSession(debit);
+      if (options.heldFor !== undefined) {
+        return heldFor === options.heldFor;
+      }
+      return !(options.keepHeld && heldFor);
+    });
     const released = debits.map((debit) => debit.id as string);
 
     if (released.length) {
@@ -226,13 +235,58 @@ class StoreCreditService
     return released;
   }
 
-  /** Stub for the tests first (held parts, Pagly-Core/medusa#140 round 3). */
+  /**
+   * Pagly: holds a cart's live checkout debits for a charge that has no final
+   * answer yet (it timed out, a 3DS is owed): the completion's undo keeps them,
+   * so the parts stay taken and can't be spent elsewhere. A late success
+   * places the order with them; the provider's final failure releases them
+   * (`releaseCartDebits` with `heldFor`). Answers the ids held.
+   */
+  @InjectTransactionManager()
   async holdCartDebits(
-    _cartId: string,
-    _paymentSessionId: string,
-    @MedusaContext() _sharedContext: Context = {}
+    cartId: string,
+    paymentSessionId: string,
+    @MedusaContext() sharedContext: Context = {}
   ): Promise<string[]> {
-    return [];
+    if (!cartId || !paymentSessionId) {
+      return [];
+    }
+
+    const debits = await this.listCartDebits_(cartId, undefined, sharedContext);
+    if (!debits.length) {
+      return [];
+    }
+
+    await this.accountTransactionService_.update(
+      debits.map((debit) => ({
+        id: debit.id,
+        metadata: {
+          ...((debit.metadata as Record<string, unknown> | null) ?? {}),
+          [HELD_FOR_KEY]: paymentSessionId,
+        },
+      })),
+      sharedContext
+    );
+
+    return debits.map((debit) => debit.id as string);
+  }
+
+  /** The cart's live checkout debits (reference `cart`), those of `ids` only when given. */
+  protected async listCartDebits_(
+    cartId: string,
+    ids: string[] | undefined,
+    sharedContext: Context
+  ) {
+    return await this.accountTransactionService_.list(
+      {
+        reference: "cart",
+        reference_id: cartId,
+        type: TransactionType.DEBIT,
+        ...(ids ? { id: ids } : {}),
+      },
+      { select: ["id", "metadata"] },
+      sharedContext
+    );
   }
 
   @InjectManager()

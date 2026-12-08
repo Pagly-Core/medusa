@@ -12,8 +12,11 @@ import { IStoreCreditModuleService, PluginModule } from "../../types"
  * Pagly: the undo releases the cart's debits by id (`releaseCartDebits`,
  * scoped to this cart). It used to cancel the sub-workflow with the
  * completion's transaction id, which isn't the sub-workflow's: the cancel
- * threw and the debits stayed. A debit an undo couldn't release (it failed, or
- * the process died) is released by the cart's next completion before it debits.
+ * threw and the debits stayed. Debits held for a charge with no final answer
+ * yet (`holdCartDebits`, by the payment plugin's undo, which runs first) stay:
+ * a late success places the order with them, and the provider's final failure
+ * releases them (`releaseHeldCartDebitsWorkflow`). The cart's next completion
+ * reuses any live debit that matches its lines, and releases the rest.
  */
 ;(completeCartWorkflow.hooks as any).beforePaymentAuthorization(
   async (data, stepContext) => {
@@ -44,6 +47,6 @@ import { IStoreCreditModuleService, PluginModule } from "../../types"
       PluginModule.STORE_CREDIT
     ) as IStoreCreditModuleService
 
-    await storeCredit.releaseCartDebits(cart_id, ids)
+    await storeCredit.releaseCartDebits(cart_id, ids, { keepHeld: true })
   }
 )

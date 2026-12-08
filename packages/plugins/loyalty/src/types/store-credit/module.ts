@@ -153,6 +153,12 @@ export type ModuleUpdateStoreCreditAccount = {
 /**
  * The type of an account transaction.
  */
+/**
+ * Pagly: on a cart's checkout debit, the payment session whose charge it is
+ * held for (`holdCartDebits`): a charge with no final answer yet.
+ */
+export const HELD_FOR_KEY = "held_for_payment_session";
+
 export enum TransactionType {
   CREDIT = "credit",
   DEBIT = "debit",

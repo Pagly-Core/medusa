@@ -425,7 +425,9 @@ export interface IStoreCreditModuleService extends IModuleService {
    * Pagly: soft-deletes a cart's live checkout debits (`reference: "cart"`,
    * `reference_id` the cart's ID): those of `ids` only, or all of them when no
    * IDs are given. A row of anything else is never touched, whatever its ID.
-   * Returns the IDs released.
+   * `keepHeld` leaves debits held for a charge (`holdCartDebits`); `heldFor`
+   * releases only those held for that payment session. Returns the IDs
+   * released.
    */
   releaseCartDebits(
     cartId: string,
@@ -434,6 +436,11 @@ export interface IStoreCreditModuleService extends IModuleService {
     sharedContext?: Context
   ): Promise<string[]>;
 
-  /** Stub for the tests first. */
+  /**
+   * Pagly: holds the cart's live checkout debits for the charge of
+   * `paymentSessionId`, which has no final answer yet: `releaseCartDebits`
+   * with `keepHeld` leaves them, and with `heldFor` releases only them.
+   * Returns the IDs held.
+   */
   holdCartDebits(cartId: string, paymentSessionId: string, sharedContext?: Context): Promise<string[]>;
 }

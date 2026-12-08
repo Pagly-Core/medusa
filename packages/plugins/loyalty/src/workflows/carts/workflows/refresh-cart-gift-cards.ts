@@ -8,15 +8,46 @@ import {
   useQueryGraphStep,
 } from "@medusajs/medusa/core-flows";
 import {
+  createStep,
   createWorkflow,
+  StepResponse,
   transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { PluginModule } from "../../../types";
+import { PluginModule, TransactionType } from "../../../types";
 import { isGiftCardExpired } from "../../../utils/gift-card";
 import { giftCardCreditLineMetadata } from "../../../utils/gift-card-credit-line";
 import { retrieveGiftCardsBalanceStep } from "../../gift-cards/steps/retrieve-gift-card-balance";
 import { retrieveStoreCreditAccountsStatsStep } from "../../store-credit/steps/retrieve-store-credit-accounts-stats";
+
+/**
+ * Pagly: what the cart's own live checkout debits already take from each
+ * account (held for a charge with no final answer, or left by an attempt
+ * whose undo didn't run), by account ID. Those parts are the cart's: a
+ * refresh counts them as available to it, so a held part keeps its line, and
+ * the cart's next completion reuses them.
+ */
+export const retrieveCartOwnDebitsStep = createStep(
+  "retrieve-cart-own-debits",
+  async function ({ cart_id }: { cart_id: string }, { container }) {
+    const storeCredit = container.resolve(PluginModule.STORE_CREDIT) as any;
+    const rows: { account_id: string; amount: unknown }[] =
+      await storeCredit.listAccountTransactions(
+        { reference: "cart", reference_id: cart_id, type: TransactionType.DEBIT },
+        { select: ["account_id", "amount"] }
+      );
+
+    const byAccount: Record<string, number> = {};
+    for (const row of rows) {
+      byAccount[row.account_id] = MathBN.add(
+        byAccount[row.account_id] ?? 0,
+        row.amount as any
+      ).toNumber();
+    }
+
+    return new StepResponse(byAccount);
+  }
+);
 
 /**
  * Data to refresh the gift card credit lines on a cart.
@@ -166,10 +197,34 @@ export const refreshCartGiftCardsWorkflow = createWorkflow(
       }
     );
 
-    const giftCardsBalanceMap = retrieveGiftCardsBalanceStep({
+    const giftCardsLedgerBalanceMap = retrieveGiftCardsBalanceStep({
       giftCards,
       giftCardStoreCreditAccountMap,
     });
+
+    const cartOwnDebits = retrieveCartOwnDebitsStep({
+      cart_id: input.cart_id,
+    });
+
+    // Pagly: the cart's own debits are its parts, available to it.
+    const giftCardsBalanceMap = transform(
+      { giftCards, giftCardsLedgerBalanceMap, giftCardStoreCreditAccountMap, cartOwnDebits },
+      ({ giftCards, giftCardsLedgerBalanceMap, giftCardStoreCreditAccountMap, cartOwnDebits }) => {
+        const map = { ...giftCardsLedgerBalanceMap };
+        for (const giftCard of giftCards) {
+          const own =
+            cartOwnDebits[giftCardStoreCreditAccountMap[giftCard.id]] ?? 0;
+          const stats = map[giftCard.code];
+          if (stats && own) {
+            map[giftCard.code] = {
+              ...stats,
+              balance: MathBN.add(stats.balance, own).toNumber(),
+            };
+          }
+        }
+        return map;
+      }
+    );
 
     // Pagly: a card with nothing left is dropped like an expired one, instead
     // of refusing every later change to the cart.
@@ -186,9 +241,27 @@ export const refreshCartGiftCardsWorkflow = createWorkflow(
       return toDismiss.storeCreditLines.map((line) => line.account_id);
     });
 
-    const storeCreditBalanceMap = retrieveStoreCreditAccountsStatsStep({
+    const storeCreditLedgerBalanceMap = retrieveStoreCreditAccountsStatsStep({
       account_ids: storeCreditAccountIds,
     });
+
+    // Pagly: as for gift cards, the cart's own debits are available to it.
+    const storeCreditBalanceMap = transform(
+      { storeCreditLedgerBalanceMap, cartOwnDebits },
+      ({ storeCreditLedgerBalanceMap, cartOwnDebits }) => {
+        const map = { ...storeCreditLedgerBalanceMap };
+        for (const [accountId, own] of Object.entries(cartOwnDebits)) {
+          const stats = map[accountId];
+          if (stats && own) {
+            map[accountId] = {
+              ...stats,
+              balance: MathBN.add(stats.balance, own).toNumber(),
+            };
+          }
+        }
+        return map;
+      }
+    );
 
     const updatedCardQuery = useQueryGraphStep({
       entity: "cart",
