@@ -16,7 +16,8 @@ import { IStoreCreditModuleService, PluginModule } from "../../types"
  * yet (`holdCartDebits`, by the payment plugin's undo, which runs first) stay:
  * a late success places the order with them, and the provider's final failure
  * releases them (`releaseHeldCartDebitsWorkflow`). The cart's next completion
- * reuses any live debit that matches its lines, and releases the rest.
+ * reuses any live debit that matches its lines, and releases the rest but
+ * those still held for a charge.
  */
 ;(completeCartWorkflow.hooks as any).beforePaymentAuthorization(
   async (data, stepContext) => {
