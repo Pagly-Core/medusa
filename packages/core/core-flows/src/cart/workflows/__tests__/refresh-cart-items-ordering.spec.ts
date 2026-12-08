@@ -1157,6 +1157,12 @@ describe("refreshCartItemsWorkflow: the cart the shipping refresh judges by", ()
           JSON.stringify(refreshCartShippingMethodsCartFields)
     ).length
 
+  /** The shipping refresh reading the cart's methods again, alone. */
+  const freshMethodReads = (harness: ReturnType<typeof buildRefreshTestHarness>) =>
+    harness.mocks.cartService.listShippingMethods.mock.calls.filter(
+      ([filters]: any[]) => filters?.cart_id === "cart_1"
+    ).length
+
   const shippedCart = (
     opts: Parameters<typeof buildRefreshTestHarness>[0],
     amount = 0
@@ -1174,14 +1180,15 @@ describe("refreshCartItemsWorkflow: the cart the shipping refresh judges by", ()
       ...opts,
     })
 
-  it("reads the cart once, with only the fields the refresh judges by, on an add", async () => {
+  it("hands in the cart it read and reads only the methods again, on an add", async () => {
     const harness = shippedCart({ itemTaxLines: false })
 
     await refreshCartItemsWorkflow(harness.container).run({
       input: { cart_id: "cart_1", items: [harness.cartState.items[0]] },
     })
 
-    expect(shippingRefreshReads(harness.mocks.graph)).toBe(1)
+    expect(shippingRefreshReads(harness.mocks.graph)).toBe(0)
+    expect(freshMethodReads(harness)).toBe(1)
     // 5500 is over the 5000 threshold: shipping stays free.
     expect(harness.captured.shippingUpdates).toHaveLength(1)
     expect(harness.captured.shippingUpdates[0][0].amount).toBe(0)
@@ -1190,14 +1197,15 @@ describe("refreshCartItemsWorkflow: the cart the shipping refresh judges by", ()
   it.each([
     ["item tax lines are written", { itemTaxLines: true }, {}],
     ["the add carries promotion codes", { itemTaxLines: false }, { promo_codes: [] }],
-  ])("reads the cart once with its own fields when %s", async (_name, opts, extra) => {
+  ])("reads only the methods again when %s", async (_name, opts, extra) => {
     const harness = shippedCart(opts)
 
     await refreshCartItemsWorkflow(harness.container).run({
       input: { cart_id: "cart_1", items: [harness.cartState.items[0]], ...extra },
     })
 
-    expect(shippingRefreshReads(harness.mocks.graph)).toBe(1)
+    expect(shippingRefreshReads(harness.mocks.graph)).toBe(0)
+    expect(freshMethodReads(harness)).toBe(1)
   })
 
   it("makes shipping free when the add takes the cart over the threshold, and redoes its tax", async () => {
@@ -1252,10 +1260,11 @@ describe("refreshCartItemsWorkflow: the cart the shipping refresh judges by", ()
     expect(harness.captured.taxItemCalls).toHaveLength(0)
     expect(harness.captured.computeActionsCalls).toHaveLength(0)
     expect(shippingRefreshReads(harness.mocks.graph)).toBe(0)
+    expect(freshMethodReads(harness)).toBe(0)
     expect(harness.captured.shippingUpdates[0][0].amount).toBe(0)
   })
 
-  it("reads the cart with its own fields on a line update of a cart with promotions, which are written after the read", async () => {
+  it("reads only the methods again on a line update of a cart with promotions, which are written after the read", async () => {
     const harness = shippedCart({
       itemTaxLines: false,
       initialPromotions: [{ id: "promo_item", code: "ITEM1500" }],
@@ -1273,19 +1282,21 @@ describe("refreshCartItemsWorkflow: the cart the shipping refresh judges by", ()
     })
 
     expect(harness.captured.computeActionsCalls).toHaveLength(1)
-    expect(shippingRefreshReads(harness.mocks.graph)).toBe(1)
+    expect(shippingRefreshReads(harness.mocks.graph)).toBe(0)
+    expect(freshMethodReads(harness)).toBe(1)
     // 5500 - 1500 is under the 5000 threshold: shipping is paid again.
     expect(harness.captured.shippingUpdates[0][0].amount).toBe(1000)
   })
 
-  it("reads the cart once with its own fields on a forced refresh", async () => {
+  it("reads only the methods again on a forced refresh", async () => {
     const harness = shippedCart({ itemTaxLines: false })
 
     await refreshCartItemsWorkflow(harness.container).run({
       input: { cart_id: "cart_1", force_refresh: true },
     })
 
-    expect(shippingRefreshReads(harness.mocks.graph)).toBe(1)
+    expect(shippingRefreshReads(harness.mocks.graph)).toBe(0)
+    expect(freshMethodReads(harness)).toBe(1)
   })
 })
 

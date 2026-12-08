@@ -141,7 +141,7 @@ const harness = (stored: { items: Item[]; methods: Method[] }) => {
     [Modules.FULFILLMENT]: asValue({ calculateShippingOptionsPrices: jest.fn(async () => []) }),
   })
 
-  return { container, updates, deletes, graph }
+  return { container, updates, deletes, graph, cartService }
 }
 
 const lamp: Item = { id: "li_lamp", requires_shipping: true, profile: "sp_default" }
@@ -202,5 +202,77 @@ describe("refreshCartShippingMethodsWorkflow reading the cart itself", () => {
     const { result } = await refresh(container)
 
     expect(result.changed).toBe(false)
+  })
+})
+
+/**
+ * A caller that read the cart after its items changed (an add, a removal, a
+ * line update) hands it in with its items' profiles, which nothing after that
+ * read rewrites. Tax lines and promotions written since may have moved the
+ * methods' amounts, so with `refetch_shipping_methods` the refresh reads the
+ * methods again, alone, and judges by them.
+ */
+describe("refreshCartShippingMethodsWorkflow with the cart handed in", () => {
+  const handedIn = (items: Item[], methods: Method[]) => ({
+    id: "cart_1",
+    completed_at: null,
+    items: items.map(asCartItem),
+    shipping_methods: methods.map((method) => ({ ...method })),
+  })
+
+  const freshMethodReads = (cartService: { listShippingMethods: jest.Mock }) =>
+    cartService.listShippingMethods.mock.calls.filter(([filters]) => filters?.cart_id === "cart_1")
+
+  const ownCartReads = (graph: jest.Mock) =>
+    graph.mock.calls.filter(
+      ([args]) => args?.entity === "cart" && JSON.stringify(args?.fields) === JSON.stringify(refreshCartShippingMethodsCartFields)
+    )
+
+  it("reads the methods again, alone, and not the cart", async () => {
+    const { container, graph, cartService } = harness({ items: [lamp], methods: [standard] })
+
+    await refreshCartShippingMethodsWorkflow(container).run({
+      input: { cart: handedIn([lamp], [standard]), refetch_shipping_methods: true },
+    })
+
+    expect(ownCartReads(graph)).toHaveLength(0)
+    expect(freshMethodReads(cartService)).toHaveLength(1)
+  })
+
+  it("judges a method changed by its amount as stored, not as handed in", async () => {
+    // Handed in at 500; a write since the caller's read made it 0.
+    const { container, updates } = harness({ items: [lamp], methods: [{ ...standard, amount: 0 }] })
+
+    const { result } = await refreshCartShippingMethodsWorkflow(container).run({
+      input: { cart: handedIn([lamp], [standard]), refetch_shipping_methods: true },
+    })
+
+    expect(updates).toEqual([expect.objectContaining({ id: "sm_standard", amount: 500 })])
+    expect(result.changed).toBe(true)
+  })
+
+  it("drops the method of a profile that left the cart with a removed item, and keeps the other", async () => {
+    // The sofa was removed: the cart as read after the removal holds the lamp alone.
+    const { container, updates, deletes } = harness({ items: [lamp], methods: [standard, freight] })
+
+    const { result } = await refreshCartShippingMethodsWorkflow(container).run({
+      input: { cart: handedIn([lamp], [standard, freight]), refetch_shipping_methods: true },
+    })
+
+    expect(deletes).toEqual(["sm_freight"])
+    expect(updates.map((row) => row.id)).toEqual(["sm_standard"])
+    expect(result.changed).toBe(true)
+    expect(result.shipping_methods).toEqual([expect.objectContaining({ id: "sm_standard", amount: 500 })])
+  })
+
+  it("does not read the methods again when the caller has written nothing since its read", async () => {
+    const { container, graph, cartService } = harness({ items: [lamp], methods: [standard] })
+
+    await refreshCartShippingMethodsWorkflow(container).run({
+      input: { cart: handedIn([lamp], [standard]) },
+    })
+
+    expect(ownCartReads(graph)).toHaveLength(0)
+    expect(freshMethodReads(cartService)).toHaveLength(0)
   })
 })
