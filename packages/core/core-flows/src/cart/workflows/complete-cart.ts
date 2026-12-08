@@ -16,6 +16,7 @@ import {
 import {
   createHook,
   createWorkflow,
+  Hook,
   parallelize,
   transform,
   when,
@@ -350,6 +351,7 @@ export const completeCartWorkflowId = "complete-cart"
  *
  * Complete a cart and place an order.
  *
+ * @property hooks.beforeCharge - This hook is executed right before the cart's payment session is authorized (the provider charged), after the order, its links, the stock reservation and `beforePaymentAuthorization`. A completion refused before the charge never runs it, and every attempt that reaches the charge runs it once, a retry after a decline included. A handler's record there, such as a charge mark, means only that a charge was attempted: the charge's outcome comes from the payment session (its status and data), never from that record, and a failed authorize leaves the record in place.
  * @property hooks.validate - This hook is executed before the order is created and the payment is authorized. You can consume this hook to perform any custom validation. If validation fails, you can throw an error to stop the workflow execution. Don't use this hook to mutate the cart's line items or totals, as explained in the Don't Mutate the Cart in Hooks section.
  */
 export const completeCartWorkflow = createWorkflow(
@@ -405,6 +407,14 @@ export const completeCartWorkflow = createWorkflow(
       input,
       cart: cartData.data,
     })
+
+    // Pagly: offered to handlers (WorkflowResponse below); created inside the first completion, right before the
+    // authorize.
+    let beforeCharge: Hook<
+      "beforeCharge",
+      { input: WorkflowData<CompleteCartWorkflowInput> },
+      unknown
+    >
 
     // If order ID does not exist, we are completing the cart for the first time
     const order = when("create-order", { orderId }, ({ orderId }) => {
@@ -734,6 +744,13 @@ export const completeCartWorkflow = createWorkflow(
         input,
       })
 
+      // Pagly: right before the charge, once every step that can fail the
+      // completion without one ran. beforePaymentAuthorization is the loyalty
+      // plugin's, and core allows one handler per hook.
+      beforeCharge = createHook("beforeCharge", {
+        input,
+      })
+
       // We authorize payment sessions at the very end of the workflow to minimize the risk of
       // canceling the payment in the compensation flow. The only operations that can trigger it
       // is creating the transactions, the workflow hook, and the linking.
@@ -785,7 +802,7 @@ export const completeCartWorkflow = createWorkflow(
     })
 
     return new WorkflowResponse(result, {
-      hooks: [validate],
+      hooks: [validate, beforeCharge!],
     })
   }
 )
