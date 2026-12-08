@@ -119,7 +119,8 @@ export interface ConfirmCartCreditLinesWorkflowInput {
 /**
  * This workflow confirms the credit lines of a cart by debiting the associated
  * store credit and gift card accounts for the credit line amounts. It is typically
- * called before payment authorization to lock in the store credit usage.
+ * called before payment authorization to lock in the store credit usage. It returns
+ * the debit transactions it created.
  *
  * You can use this workflow within your own customizations or custom workflows,
  * allowing you to wrap custom logic around confirming cart credit lines.
@@ -208,10 +209,11 @@ export const confirmCartCreditLinesWorkflow = createWorkflow(
       }
     );
 
-    debitAccountsWorkflow.runAsStep({
+    // Pagly: the debits made, so the completion's hook can undo exactly them.
+    const debits = debitAccountsWorkflow.runAsStep({
       input: debitAccountsInput,
     });
 
-    return new WorkflowResponse([]);
+    return new WorkflowResponse(debits);
   }
 );
