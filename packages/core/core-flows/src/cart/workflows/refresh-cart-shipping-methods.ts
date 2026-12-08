@@ -32,6 +32,26 @@ export type RefreshCartShippingMethodsWorkflowInput = {
   cart?: any
 }
 
+/**
+ * Pagly: the cart fields the shipping refresh reads when it reads the cart
+ * itself.
+ */
+export const refreshCartShippingMethodsCartFields = [
+  "id",
+  "sales_channel_id",
+  "currency_code",
+  "region_id",
+  "shipping_methods.*",
+  "shipping_address.city",
+  "shipping_address.country_code",
+  "shipping_address.province",
+  "shipping_methods.shipping_option_id",
+  "shipping_methods.data",
+  "total",
+  "items.requires_shipping",
+  "items.variant.product.shipping_profile.id",
+]
+
 export const refreshCartShippingMethodsWorkflowId =
   "refresh-cart-shipping-methods"
 /**
@@ -105,21 +125,7 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
     ).then(() => {
       const { data: cart } = useQueryGraphStep({
         entity: "cart",
-        fields: [
-          "id",
-          "sales_channel_id",
-          "currency_code",
-          "region_id",
-          "shipping_methods.*",
-          "shipping_address.city",
-          "shipping_address.country_code",
-          "shipping_address.province",
-          "shipping_methods.shipping_option_id",
-          "shipping_methods.data",
-          "total",
-          "items.requires_shipping",
-          "items.variant.product.shipping_profile.id",
-        ],
+        fields: refreshCartShippingMethodsCartFields,
         filters: { id: cartId },
         options: {
           throwIfKeyNotFound: true,
