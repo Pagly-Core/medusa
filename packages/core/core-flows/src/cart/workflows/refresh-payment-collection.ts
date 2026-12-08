@@ -54,6 +54,7 @@ export const refreshPaymentCollectionForCartWorkflowId =
  * Refresh a cart's payment collection details.
  *
  * @property hooks.validate - This hook is executed before all operations. You can consume this hook to perform any custom validation. If validation fails, you can throw an error to stop the workflow execution.
+ * @property hooks.beforeComparingAmounts - Pagly: executed before the cart is read to compare its total with its payment collection's amount. A handler can move the payment to the cart's total in place, so the sessions are kept.
  */
 export const refreshPaymentCollectionForCartWorkflow = createWorkflow(
   {
@@ -71,6 +72,16 @@ export const refreshPaymentCollectionForCartWorkflow = createWorkflow(
 
     const cartId = transform({ input }, ({ input }) => {
       return input.cart_id ?? input.cart?.id
+    })
+
+    // Pagly: before the cart is read to compare its total with its payment
+    // collection's, a handler can move the payment to the new total in place
+    // (a Pagly card being typed stays). The read below then finds the amounts
+    // equal and keeps the sessions. Without a move, they are replaced as
+    // before. refreshCartItemsWorkflow's beforeRefreshingPaymentCollection is
+    // the loyalty plugin's, and core allows one handler per hook.
+    const beforeComparingAmounts = createHook("beforeComparingAmounts", {
+      cart_id: cartId,
     })
 
     const fetchCart = when(
@@ -176,7 +187,7 @@ export const refreshPaymentCollectionForCartWorkflow = createWorkflow(
     })
 
     return new WorkflowResponse(void 0, {
-      hooks: [validate],
+      hooks: [validate, beforeComparingAmounts],
     })
   }
 )
