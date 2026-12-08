@@ -900,6 +900,8 @@ medusaIntegrationTestRunner({
           chargeTimesOut(paying.id, sessionId)
           await complete(paying.id)
           jest.restoreAllMocks()
+          // Held: still taken after the failed completion.
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, debits: 400 }))
           await dbConnection.raw(`update loyalty_gift_card set expires_at = now() - interval '1 day' where id = ?`, [giftCard.id])
 
           const placed = await complete(paying.id)
@@ -914,6 +916,8 @@ medusaIntegrationTestRunner({
           chargeTimesOut(paying.id, sessionId)
           await complete(paying.id)
           jest.restoreAllMocks()
+          // Held: still taken after the failed completion.
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, debits: 400 }))
 
           const placed = await complete(paying.id)
 
@@ -927,6 +931,8 @@ medusaIntegrationTestRunner({
           chargeTimesOut(paying.id, sessionId)
           await complete(paying.id)
           jest.restoreAllMocks()
+          // Held: still taken after the failed completion.
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, debits: 400 }))
 
           const {
             data: { cart: changed },
@@ -944,6 +950,8 @@ medusaIntegrationTestRunner({
           chargeTimesOut(paying.id, sessionId)
           await complete(paying.id)
           jest.restoreAllMocks()
+          // Held: still taken after the failed completion.
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, debits: 400 }))
 
           await releaseHeldCartDebitsWorkflow(getContainer()).run({
             input: { cart_id: paying.id, payment_session_id: sessionId },
