@@ -241,7 +241,9 @@ class StoreCreditService
    * answer yet (it timed out, a 3DS is owed): the completion's undo keeps them,
    * so the parts stay taken and can't be spent elsewhere. A late success
    * places the order with them; the provider's final failure releases them
-   * (`releaseCartDebits` with `heldFor`). Answers the ids held.
+   * (`releaseCartDebits` with `heldFor`). It doesn't check the cart (this
+   * module reads no carts): callers use `holdCartDebitsWorkflow`, which holds
+   * nothing on a placed cart. Answers the ids held.
    */
   @InjectTransactionManager()
   async holdCartDebits(
