@@ -172,10 +172,12 @@ export const reuseCartDebitsStep = createStep(
     const unheld = reused.filter((row) => !!row.metadata?.[HELD_FOR_KEY]);
     if (unheld.length) {
       await storeCredit.updateAccountTransactions(
-        unheld.map((row) => {
-          const { [HELD_FOR_KEY]: _held, ...metadata } = row.metadata ?? {};
-          return { id: row.id, metadata };
-        })
+        // Metadata merges key by key: a key left out stays, and one written
+        // as "" is dropped.
+        unheld.map((row) => ({
+          id: row.id,
+          metadata: { ...(row.metadata ?? {}), [HELD_FOR_KEY]: "" },
+        }))
       );
     }
 

@@ -201,10 +201,11 @@ class StoreCreditService
   /**
    * Pagly: gives a cart's checkout debits back by soft-deleting them. Only the
    * cart's own debits (reference `cart`, its id) are touched, whatever `ids`
-   * says; with no `ids`, every live debit of the cart is released.
-   * `keepHeld` leaves the debits held for a charge with no final answer yet
-   * (`holdCartDebits`); `heldFor` releases only those held for that payment
-   * session. Answers the ids released.
+   * says; with no `ids`, every live debit of the cart is released. A debit
+   * held for a charge with no final answer yet (`holdCartDebits`) is released
+   * only by `heldFor`, its payment session, which releases only those; without
+   * it held debits always stay (`keepHeld` is that default, kept for its
+   * callers). Answers the ids released.
    */
   @InjectTransactionManager()
   async releaseCartDebits(
@@ -224,7 +225,7 @@ class StoreCreditService
       if (options.heldFor !== undefined) {
         return heldFor === options.heldFor;
       }
-      return !(options.keepHeld && heldFor);
+      return !heldFor;
     });
     const released = debits.map((debit) => debit.id as string);
 

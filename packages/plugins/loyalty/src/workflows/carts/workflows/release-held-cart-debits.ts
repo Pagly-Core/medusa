@@ -8,7 +8,6 @@ import {
   StepResponse,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { IStoreCreditModuleService, PluginModule } from "../../../types";
 
 /**
@@ -26,34 +25,18 @@ export interface ReleaseHeldCartDebitsWorkflowInput {
 }
 
 /**
- * Pagly: releases the cart's debits held for `payment_session_id`, unless the
- * cart was placed (an order's parts are the order's). Read under the cart's
- * lock, the one its completion holds, so a release never races a completion
- * that is placing the order with them.
+ * Pagly: releases the cart's debits still held for `payment_session_id`, even
+ * when the cart was placed. A held debit is never an order's part: the
+ * completion that places the order reuses a held debit only by unholding it
+ * (`reuseCartDebitsStep`), so one still held is a part the order didn't take
+ * (a retry asked for another amount), and only its charge's answer frees it.
+ * Unheld debits, the order's included, are never touched (`heldFor`). Run
+ * under the cart's lock, the one its completion holds, so a release never
+ * races a completion that is reusing them.
  */
-export const releaseHeldDebitsUnlessPlacedStep = createStep(
-  "release-held-debits-unless-placed",
+export const releaseHeldDebitsStep = createStep(
+  "release-held-debits",
   async function (input: ReleaseHeldCartDebitsWorkflowInput, { container }) {
-    const query = container.resolve(ContainerRegistrationKeys.QUERY);
-    const {
-      data: [cart],
-    } = await query.graph({
-      entity: "cart",
-      fields: ["id", "completed_at"],
-      filters: { id: input.cart_id },
-    });
-    if (!cart || cart.completed_at) {
-      return new StepResponse([] as string[]);
-    }
-    const { data: placed } = await query.graph({
-      entity: "order_cart",
-      fields: ["order_id"],
-      filters: { cart_id: input.cart_id },
-    });
-    if (placed.length) {
-      return new StepResponse([] as string[]);
-    }
-
     const storeCredit = container.resolve(
       PluginModule.STORE_CREDIT
     ) as IStoreCreditModuleService;
@@ -69,8 +52,9 @@ export const releaseHeldDebitsUnlessPlacedStep = createStep(
 /**
  * Gives back the gift card and store credit debits a cart held for a charge
  * that had no final answer (`holdCartDebits`), once the provider's answer is
- * a final failure (failed, canceled, expired). Nothing is released for a cart
- * that was placed. Returns the IDs released.
+ * a final failure (failed, canceled, expired), whether or not a retry placed
+ * the cart meanwhile: the order's parts are never held. Returns the IDs
+ * released.
  *
  * @example
  * const { result } = await releaseHeldCartDebitsWorkflow(container).run({
@@ -85,7 +69,7 @@ export const releaseHeldCartDebitsWorkflow = createWorkflow(
   "release-held-cart-debits",
   function (input: ReleaseHeldCartDebitsWorkflowInput) {
     acquireLockStep({ key: input.cart_id, timeout: 5, ttl: 30 });
-    const released = releaseHeldDebitsUnlessPlacedStep(input);
+    const released = releaseHeldDebitsStep(input);
     releaseLockStep({ key: input.cart_id });
 
     return new WorkflowResponse(released);
