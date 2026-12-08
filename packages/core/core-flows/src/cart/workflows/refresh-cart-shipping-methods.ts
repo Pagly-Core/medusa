@@ -1,14 +1,21 @@
-import { isDefined, isPresent, MathBN } from "@medusajs/framework/utils"
+import {
+  isDefined,
+  isPresent,
+  MathBN,
+  Modules,
+} from "@medusajs/framework/utils"
 import {
   createHook,
+  createStep,
   createWorkflow,
   parallelize,
+  StepResponse,
   transform,
   when,
   WorkflowData,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
-import { AdditionalData } from "@medusajs/types"
+import { AdditionalData, ICartModuleService } from "@medusajs/types"
 import { useQueryGraphStep } from "../../common"
 import { acquireLockStep, releaseLockStep } from "../../locking"
 import { removeShippingMethodFromCartStep, validateCartStep } from "../steps"
@@ -30,7 +37,31 @@ export type RefreshCartShippingMethodsWorkflowInput = {
    * cart is read again.
    */
   cart?: any
+  /**
+   * Pagly: the handed-in cart's items are current but its shipping methods
+   * may not be (tax lines or promotions were written after it was read): the
+   * methods are read again, alone, and judged by as stored.
+   */
+  refetch_shipping_methods?: boolean
 }
+
+/**
+ * Pagly: a cart's shipping methods as stored, with what the refresh judges
+ * them by: one read of the methods alone.
+ */
+export const listCartShippingMethodsStepId = "list-cart-shipping-methods"
+const listCartShippingMethodsStep = createStep(
+  listCartShippingMethodsStepId,
+  async (cartId: string, { container }) => {
+    const cartModule = container.resolve<ICartModuleService>(Modules.CART)
+    const methods = await cartModule.listShippingMethods(
+      { cart_id: cartId },
+      { select: ["id", "shipping_option_id", "data", "amount"] }
+    )
+
+    return new StepResponse(methods)
+  }
+)
 
 /**
  * Pagly: the cart fields the shipping refresh reads: what it judges the cart's
@@ -140,9 +171,27 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
       return cart
     })
 
-    const cart = transform({ fetchCart, input }, ({ fetchCart, input }) => {
-      return fetchCart ?? input.cart
-    })
+    // Pagly: a handed-in cart whose methods may have moved since it was read
+    // gets them read again; its items' profiles stay as handed in.
+    const storedMethods = when(
+      "refetch-shipping-methods",
+      { fetchCart, input },
+      ({ fetchCart, input }) =>
+        !fetchCart && !!input.cart && !!input.refetch_shipping_methods
+    ).then(() => listCartShippingMethodsStep(cartId))
+
+    const cart = transform(
+      { fetchCart, input, storedMethods },
+      ({ fetchCart, input, storedMethods }) => {
+        if (fetchCart) {
+          return fetchCart
+        }
+
+        return storedMethods
+          ? { ...input.cart, shipping_methods: storedMethods }
+          : input.cart
+      }
+    )
 
     validateCartStep({ cart })
 

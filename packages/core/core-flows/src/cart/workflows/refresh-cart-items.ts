@@ -327,15 +327,15 @@ export const refreshCartItemsWorkflow = createWorkflow(
             !!input.force_refresh ||
             !!input.items?.length
 
-          return cartTotalsMayHaveChanged
-            ? {
-                cart_id: input.cart_id,
-                additional_data: input.additional_data,
-              }
-            : {
-                cart: refetchedCart,
-                additional_data: input.additional_data,
-              }
+          // Pagly: the cart read above carries the items' shipping profiles,
+          // which nothing since rewrites; the methods' amounts may have moved
+          // with the tax lines or promotions written since, so those alone
+          // are read again.
+          return {
+            cart: refetchedCart,
+            refetch_shipping_methods: cartTotalsMayHaveChanged,
+            additional_data: input.additional_data,
+          }
         }
       )
 
