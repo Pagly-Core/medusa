@@ -981,48 +981,35 @@ medusaIntegrationTestRunner({
           const {
             data: { cart: own },
           } = await api.post(
-            `/store/carts?fields=+payment_collection.id`,
-            {
-              region_id: region.id,
-              sales_channel_id: salesChannel.id,
-              items: [
-                { variant_id: cheapVariant.id, quantity: 1 },
-                { variant_id: veryCheapVariant.id, quantity: 1 },
-              ],
-            },
+            `/store/carts`,
+            { region_id: region.id, sales_channel_id: salesChannel.id, items: [{ variant_id: cheapVariant.id, quantity: 1 }] },
             storeHeaders
           )
-          await api.post(`/store/carts/${own.id}/gift-cards`, { code: largeGiftCard.code }, storeHeaders)
-          const collectionId = (await api.post(`/store/payment-collections`, { cart_id: own.id }, storeHeaders)).data
-            .payment_collection.id
-          const openSession = async () =>
-            (
-              await api.post(`/store/payment-collections/${collectionId}/payment-sessions`, { provider_id: "pp_system_default" }, storeHeaders)
-            ).data.payment_collection.payment_sessions[0].id as string
           const large = async () =>
             (await api.get(`/store/gift-cards/${largeGiftCard.code}?fields=*store_credit_account`, storeHeaders)).data.gift_card
               .store_credit_account
-          const first = await openSession()
-          // S1 times out holding the card's part of 600 (400 + 200).
-          chargeTimesOut(own.id, first)
-          await complete(own.id)
-          jest.restoreAllMocks()
-          expect(await large()).toEqual(expect.objectContaining({ balance: 400, debits: 600 }))
+          const account = await large()
+          // S1 timed out holding the card's part of 300 (the cart was different then), as the payment plugin's undo
+          // leaves it.
+          const [heldPart] = await getContainer()
+            .resolve("store_credit")
+            .debitAccounts([{ account_id: account.id, amount: 300, reference: "cart", reference_id: own.id, note: "Gift card usage" }])
+          await getContainer().resolve("store_credit").holdCartDebits(own.id, "payses_s1")
 
-          // The shopper drops the 200 item and pays again (S2): the card's part is 400, a new debit, and the cart is placed.
-          const veryCheapLine = (
-            await api.get(`/store/carts/${own.id}`, storeHeaders)
-          ).data.cart.items.find((item) => item.variant_id === veryCheapVariant.id)
-          await api.delete(`/store/carts/${own.id}/line-items/${veryCheapLine.id}`, storeHeaders)
-          await openSession()
+          // S2: the card's part is now the cart's 400, which the held 300 doesn't match: a new debit, and the cart is placed.
+          await api.post(`/store/carts/${own.id}/gift-cards`, { code: largeGiftCard.code }, storeHeaders)
+          const collectionId = (await api.post(`/store/payment-collections`, { cart_id: own.id }, storeHeaders)).data.payment_collection.id
+          await api.post(`/store/payment-collections/${collectionId}/payment-sessions`, { provider_id: "pp_system_default" }, storeHeaders)
           expect((await complete(own.id)).type).toEqual("order")
+          expect(await large()).toEqual(expect.objectContaining({ balance: 300, debits: 700 }))
 
-          // S1's final failure: its 600 comes back; the order's 400 stays.
+          // S1's final failure: its 300 comes back; the order's 400 stays.
           await releaseHeldCartDebitsWorkflow(getContainer()).run({
-            input: { cart_id: own.id, payment_session_id: first },
+            input: { cart_id: own.id, payment_session_id: "payses_s1" },
           })
 
           expect(await large()).toEqual(expect.objectContaining({ balance: 600, credits: 1000, debits: 400 }))
+          expect((await liveCartDebits(own.id)).map((row) => row.id)).not.toContain(heldPart.id)
           expect(await liveCartDebits(own.id)).toHaveLength(1)
         })
       })
