@@ -192,14 +192,7 @@ export const upsertTaxLinesWorkflow = createWorkflow(
         translatedTaxLines.shippingTaxLines as ShippingTaxLineDTO[],
     })
 
-    // Pagly: whether any line was written, so a caller holding the cart it
-    // read before can tell whether that cart is still current.
-    const written = transform({ translatedTaxLines }, ({ translatedTaxLines }) => ({
-      item_tax_lines: translatedTaxLines.itemTaxLines?.length ?? 0,
-      shipping_tax_lines: translatedTaxLines.shippingTaxLines?.length ?? 0,
-    }))
-
-    return new WorkflowResponse(written, {
+    return new WorkflowResponse(void 0, {
       hooks: [setTaxLineContext],
     })
   }

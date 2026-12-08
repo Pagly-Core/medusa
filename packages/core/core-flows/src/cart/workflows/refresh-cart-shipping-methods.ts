@@ -33,23 +33,19 @@ export type RefreshCartShippingMethodsWorkflowInput = {
 }
 
 /**
- * Pagly: the cart fields the shipping refresh reads when it reads the cart
- * itself.
+ * Pagly: the cart fields the shipping refresh reads: what it judges the cart's
+ * shipping methods by, and no totals. The options are priced from the cart as
+ * stored by listShippingOptionsForCartWithPricingWorkflow, which reads it.
  */
 export const refreshCartShippingMethodsCartFields = [
   "id",
-  "sales_channel_id",
-  "currency_code",
-  "region_id",
-  "shipping_methods.*",
-  "shipping_address.city",
-  "shipping_address.country_code",
-  "shipping_address.province",
-  "shipping_methods.shipping_option_id",
-  "shipping_methods.data",
-  "total",
+  "completed_at",
   "items.requires_shipping",
   "items.variant.product.shipping_profile.id",
+  "shipping_methods.id",
+  "shipping_methods.shipping_option_id",
+  "shipping_methods.data",
+  "shipping_methods.amount",
 ]
 
 export const refreshCartShippingMethodsWorkflowId =
@@ -94,6 +90,14 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
 
     const cartId = transform({ input }, ({ input }) => {
       return input.cart_id ?? input.cart?.id
+    })
+
+    // Pagly: the lock is taken before the cart is read, so the read sees what
+    // the methods are judged by while no other refresh can change it.
+    acquireLockStep({
+      key: cartId,
+      timeout: 2,
+      ttl: 10,
     })
 
     // Pagly: a cart that was handed in with the fields this refresh judges by
@@ -141,12 +145,6 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
     })
 
     validateCartStep({ cart })
-
-    acquireLockStep({
-      key: cart.id,
-      timeout: 2,
-      ttl: 10,
-    })
 
     const listShippingOptionsInput = transform({ cart }, ({ cart }) =>
       (cart.shipping_methods || [])
@@ -296,7 +294,7 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
     })
 
     releaseLockStep({
-      key: cart.id,
+      key: cartId,
     })
 
     // Pagly: `changed` says whether a shipping method was removed or repriced,
