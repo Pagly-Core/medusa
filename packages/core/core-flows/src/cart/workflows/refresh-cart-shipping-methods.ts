@@ -213,9 +213,12 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
         .filter(Boolean)
     )
 
-    // Pagly: the hook gets the same fields on every path. A handed-in cart
-    // is the caller's read, made before it wrote tax lines or promotions, so
-    // its totals may be stale there.
+    // Pagly: when the refresh reads the cart itself, the hook gets
+    // refreshCartShippingMethodsCartFields. A handed-in cart keeps whatever
+    // fields its caller read (refreshCartItemsWorkflow sends
+    // cartFieldsForRefreshSteps, which hold the same ones), with the methods
+    // replaced when they are read again. It is the caller's read, made before
+    // it wrote tax lines or promotions, so its totals may be stale there.
     const validate = createHook("validate", {
       input,
       cart,
