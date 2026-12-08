@@ -640,6 +640,67 @@ medusaIntegrationTestRunner({
         )
       })
 
+      it("should give the gift card its part back when the charge is declined, and take it once when the retry pays", async () => {
+        const {
+          data: { cart: updatedCart },
+        } = await api.post(
+          `/store/carts/${cart.id}/line-items?fields=+credit_line_total,+payment_collection.id`,
+          { quantity: 1, variant_id: cheapVariant.id },
+          storeHeaders
+        )
+        await api.post(
+          `/store/payment-collections/${updatedCart.payment_collection.id}/payment-sessions`,
+          { provider_id: "pp_system_default" },
+          storeHeaders
+        )
+        const accountOf = async () =>
+          (
+            await api.get(
+              `/store/gift-cards/${giftCard.code}?fields=*store_credit_account`,
+              storeHeaders
+            )
+          ).data.gift_card.store_credit_account
+
+        const payment = getContainer().resolve(Modules.PAYMENT)
+        let atCharge
+        jest
+          .spyOn(payment, "authorizePaymentSession")
+          .mockImplementationOnce(async () => {
+            atCharge = await accountOf()
+            throw new Error("Payment declined")
+          })
+
+        const declined = await api
+          .post(`/store/carts/${updatedCart.id}/complete`, {}, storeHeaders)
+          .then(
+            (response) => response.data,
+            (error) => error.response.data
+          )
+        jest.restoreAllMocks()
+
+        expect(declined.type).not.toEqual("order")
+        expect(atCharge).toEqual(
+          expect.objectContaining({ balance: 0, debits: 400 })
+        )
+        // Given back by undoing the debit: no credit is added.
+        expect(await accountOf()).toEqual(
+          expect.objectContaining({ balance: 400, credits: 400, debits: 0 })
+        )
+
+        const {
+          data: { order },
+        } = await api.post(
+          `/store/carts/${updatedCart.id}/complete`,
+          {},
+          storeHeaders
+        )
+
+        expect(order.id).toBeDefined()
+        expect(await accountOf()).toEqual(
+          expect.objectContaining({ balance: 0, credits: 400, debits: 400 })
+        )
+      })
+
       it("should reject adding or removing a gift card on a completed cart", async () => {
         const {
           data: { cart: cartWithPaymentCollection },
