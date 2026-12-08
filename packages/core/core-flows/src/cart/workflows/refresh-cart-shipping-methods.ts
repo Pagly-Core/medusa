@@ -65,12 +65,20 @@ const listCartShippingMethodsStep = createStep(
 
 /**
  * Pagly: the cart fields the shipping refresh reads: what it judges the cart's
- * shipping methods by, and no totals. The options are priced from the cart as
- * stored by listShippingOptionsForCartWithPricingWorkflow, which reads it.
+ * shipping methods by, plus what its validate hook is given on every path (the
+ * cart's total, currency, region, sales channel and address, as a handed-in
+ * cart carries them). No relation is read whole. The options are priced from
+ * the cart as stored by listShippingOptionsForCartWithPricingWorkflow, which
+ * reads it.
  */
 export const refreshCartShippingMethodsCartFields = [
   "id",
   "completed_at",
+  "total",
+  "currency_code",
+  "region_id",
+  "sales_channel_id",
+  "shipping_address.*",
   "items.requires_shipping",
   "items.variant.product.shipping_profile.id",
   "shipping_methods.id",
