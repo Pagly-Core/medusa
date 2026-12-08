@@ -26,7 +26,8 @@ export interface CloneCartGiftCardsToOrderWorkflowInput {
 
 /**
  * This workflow clones gift cards from a cart to an order by creating links between
- * the order and the gift cards that were applied to the cart.
+ * the order and the gift cards that were applied to the cart. It returns the links
+ * it created.
  *
  * You can use this workflow within your own customizations or custom workflows,
  * allowing you to wrap custom logic around linking gift cards to an order.
@@ -104,6 +105,7 @@ export const cloneCartGiftCardsToOrderWorkflow = createWorkflow(
 
     createLinksWorkflow.runAsStep({ input: linksToCreate });
 
-    return new WorkflowResponse(null);
+    // Pagly: the links made, so the completion's hook can undo exactly them.
+    return new WorkflowResponse(linksToCreate);
   }
 );

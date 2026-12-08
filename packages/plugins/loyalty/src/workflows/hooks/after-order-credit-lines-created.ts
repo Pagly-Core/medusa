@@ -2,6 +2,14 @@ import { StepResponse } from "@medusajs/framework/workflows-sdk"
 import { createOrderCreditLinesWorkflow } from "@medusajs/medusa/core-flows"
 import { refundCreditLinesWorkflow } from "../orders/workflows/refund-credit-lines"
 
+/**
+ * An order's new store credit lines are refunded to the customer's store
+ * credit.
+ *
+ * Pagly: no undo. The hook is its workflow's last step, so nothing after it can
+ * fail and roll it back; the undo it had (a cancel by the parent's transaction
+ * id, which would always throw) could never run.
+ */
 ;(createOrderCreditLinesWorkflow.hooks as any).creditLinesCreated(
   async (data, stepContext) => {
     const { container, ...sharedContext } = stepContext
@@ -19,19 +27,6 @@ import { refundCreditLinesWorkflow } from "../orders/workflows/refund-credit-lin
 
     const { result } = transaction
 
-    return new StepResponse(result, stepContext.transactionId)
-  },
-  async (transactionId, stepContext) => {
-    if (!transactionId) {
-      return
-    }
-
-    const { container, ...sharedContext } = stepContext
-
-    await refundCreditLinesWorkflow(container).cancel({
-      transactionId,
-      container,
-      context: { ...sharedContext },
-    })
+    return new StepResponse(result)
   }
 )

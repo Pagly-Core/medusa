@@ -409,7 +409,8 @@ export interface IStoreCreditModuleService extends IModuleService {
   ): Promise<ModuleAccountTransaction[]>;
 
   /**
-   * This method deletes account transactions by their IDs.
+   * This method soft-deletes account transactions by their IDs: the rows are
+   * kept, and the balance no longer counts them.
    *
    * @param {string[]} ids - The IDs of the transactions to delete.
    * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
@@ -419,4 +420,38 @@ export interface IStoreCreditModuleService extends IModuleService {
    * await storeCreditModuleService.deleteTransactions(["txn_123", "txn_456"])
    */
   deleteTransactions(ids: string[], sharedContext?: Context): Promise<void>;
+
+  /**
+   * Pagly: soft-deletes a cart's live checkout debits (`reference: "cart"`,
+   * `reference_id` the cart's ID): those of `ids` only, or all of them when no
+   * IDs are given. A row of anything else is never touched, whatever its ID.
+   * A debit held for a charge (`holdCartDebits`) is released only by
+   * `heldFor`, its payment session, which releases only those; without it
+   * held debits always stay (`keepHeld`, kept for its callers, is that
+   * default). Returns the IDs released.
+   */
+  releaseCartDebits(
+    cartId: string,
+    ids?: string[],
+    options?: { keepHeld?: boolean; heldFor?: string },
+    sharedContext?: Context
+  ): Promise<string[]>;
+
+  /**
+   * Pagly: holds the cart's live checkout debits for the charge of
+   * `paymentSessionId`, which has no final answer yet: `releaseCartDebits`
+   * leaves them unless given `heldFor`, which releases only them. It doesn't
+   * check the cart: callers use `holdCartDebitsWorkflow`, which holds nothing
+   * on a placed cart. Returns the IDs held.
+   */
+  holdCartDebits(cartId: string, paymentSessionId: string, sharedContext?: Context): Promise<string[]>;
+
+  /**
+   * Pagly: the cart debits held for a charge (`holdCartDebits`) taken before
+   * `heldBefore`, oldest first, at most `limit`.
+   */
+  listHeldCartDebits(
+    options: { heldBefore: Date; limit: number },
+    sharedContext?: Context
+  ): Promise<ModuleAccountTransaction[]>;
 }

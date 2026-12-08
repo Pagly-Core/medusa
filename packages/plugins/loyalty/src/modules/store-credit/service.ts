@@ -29,9 +29,17 @@ import {
   ModuleStoreCreditAccountFilters,
   ModuleUpdateStoreCreditAccount,
   TransactionType,
+  HELD_FOR_KEY,
 } from "../../types";
 import AccountTransaction from "./models/account-transaction";
 import StoreCreditAccount from "./models/store-credit-account";
+
+const heldForSession = (debit: { metadata?: unknown }): string | undefined => {
+  const held = (debit.metadata as Record<string, unknown> | null | undefined)?.[
+    HELD_FOR_KEY
+  ];
+  return typeof held === "string" && held ? held : undefined;
+};
 
 type InjectedDependencies = {
   baseRepository: DAL.RepositoryService;
@@ -174,15 +182,141 @@ class StoreCreditService
    * `deleteTransactions`, which meant the declared method did not exist at
    * runtime and every caller threw a `TypeError`.
    *
-   * The declared name is part of the module's public API, so it is implemented
-   * here as a forwarder rather than renamed.
+   * Pagly: the declared name is part of the module's public API, so it is kept,
+   * and it soft-deletes: a ledger row is never hard-deleted, so the account's
+   * history keeps it (the balance counts live rows only).
    */
   @InjectTransactionManager()
   async deleteTransactions(
     ids: string[],
     @MedusaContext() sharedContext: Context = {}
   ): Promise<void> {
-    await this.deleteAccountTransactions(ids, sharedContext);
+    if (!ids.length) {
+      return;
+    }
+
+    await this.softDeleteAccountTransactions(ids, {}, sharedContext);
+  }
+
+  /**
+   * Pagly: gives a cart's checkout debits back by soft-deleting them. Only the
+   * cart's own debits (reference `cart`, its id) are touched, whatever `ids`
+   * says; with no `ids`, every live debit of the cart is released. A debit
+   * held for a charge with no final answer yet (`holdCartDebits`) is released
+   * only by `heldFor`, its payment session, which releases only those; without
+   * it held debits always stay (`keepHeld` is that default, kept for its
+   * callers). Answers the ids released.
+   */
+  @InjectTransactionManager()
+  async releaseCartDebits(
+    cartId: string,
+    ids?: string[],
+    options: { keepHeld?: boolean; heldFor?: string } = {},
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<string[]> {
+    if (!cartId || (ids && !ids.length)) {
+      return [];
+    }
+
+    const debits = (
+      await this.listCartDebits_(cartId, ids, sharedContext)
+    ).filter((debit) => {
+      const heldFor = heldForSession(debit);
+      if (options.heldFor !== undefined) {
+        return heldFor === options.heldFor;
+      }
+      return !heldFor;
+    });
+    const released = debits.map((debit) => debit.id as string);
+
+    if (released.length) {
+      await this.softDeleteAccountTransactions(released, {}, sharedContext);
+    }
+
+    return released;
+  }
+
+  /**
+   * Pagly: holds a cart's live checkout debits for a charge that has no final
+   * answer yet (it timed out, a 3DS is owed): the completion's undo keeps them,
+   * so the parts stay taken and can't be spent elsewhere. A late success
+   * places the order with them; the provider's final failure releases them
+   * (`releaseCartDebits` with `heldFor`). It doesn't check the cart (this
+   * module reads no carts): callers use `holdCartDebitsWorkflow`, which holds
+   * nothing on a placed cart. Answers the ids held.
+   */
+  @InjectTransactionManager()
+  async holdCartDebits(
+    cartId: string,
+    paymentSessionId: string,
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<string[]> {
+    if (!cartId || !paymentSessionId) {
+      return [];
+    }
+
+    const debits = await this.listCartDebits_(cartId, undefined, sharedContext);
+    if (!debits.length) {
+      return [];
+    }
+
+    await this.accountTransactionService_.update(
+      debits.map((debit) => ({
+        id: debit.id,
+        metadata: {
+          ...((debit.metadata as Record<string, unknown> | null) ?? {}),
+          [HELD_FOR_KEY]: paymentSessionId,
+        },
+      })),
+      sharedContext
+    );
+
+    return debits.map((debit) => debit.id as string);
+  }
+
+  /**
+   * Pagly: the cart debits held for a charge with no final answer
+   * (`holdCartDebits`), taken before `heldBefore`, oldest first, at most
+   * `limit`: what a sweep asks the provider about. Each row names its cart
+   * (`reference_id`) and the session it is held for (`metadata`).
+   */
+  @InjectManager()
+  async listHeldCartDebits(
+    options: { heldBefore: Date; limit: number },
+    @MedusaContext() sharedContext: Context = {}
+  ) {
+    return await this.accountTransactionService_.list(
+      {
+        reference: "cart",
+        type: TransactionType.DEBIT,
+        created_at: { $lt: options.heldBefore },
+        metadata: { [HELD_FOR_KEY]: { $ne: null } },
+      } as any,
+      {
+        select: ["id", "reference_id", "metadata", "created_at"],
+        order: { created_at: "ASC" },
+        take: Math.max(1, Math.floor(options.limit)),
+      },
+      sharedContext
+    );
+  }
+
+  /** The cart's live checkout debits (reference `cart`), those of `ids` only when given. */
+  protected async listCartDebits_(
+    cartId: string,
+    ids: string[] | undefined,
+    sharedContext: Context
+  ) {
+    return await this.accountTransactionService_.list(
+      {
+        reference: "cart",
+        reference_id: cartId,
+        type: TransactionType.DEBIT,
+        ...(ids ? { id: ids } : {}),
+      },
+      { select: ["id", "metadata"] },
+      sharedContext
+    );
   }
 
   @InjectManager()

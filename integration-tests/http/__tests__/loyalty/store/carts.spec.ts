@@ -1,4 +1,9 @@
-import { addGiftCardToCartWorkflow } from "@medusajs/loyalty-plugin/workflows"
+import {
+  addGiftCardToCartWorkflow,
+  holdCartDebitsWorkflow,
+  releaseHeldCartDebitsWorkflow,
+} from "@medusajs/loyalty-plugin/workflows"
+import { processPaymentWorkflow } from "@medusajs/core-flows"
 import { MedusaError, Modules, ProductStatus } from "@medusajs/framework/utils"
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
 import {
@@ -638,6 +643,394 @@ medusaIntegrationTestRunner({
             }),
           })
         )
+      })
+
+      it("should give the gift card its part back when the charge is declined, and take it once when the retry pays", async () => {
+        const {
+          data: { cart: updatedCart },
+        } = await api.post(
+          `/store/carts/${cart.id}/line-items?fields=+credit_line_total,+payment_collection.id`,
+          { quantity: 1, variant_id: cheapVariant.id },
+          storeHeaders
+        )
+        await api.post(
+          `/store/payment-collections/${updatedCart.payment_collection.id}/payment-sessions`,
+          { provider_id: "pp_system_default" },
+          storeHeaders
+        )
+        const accountOf = async () =>
+          (
+            await api.get(
+              `/store/gift-cards/${giftCard.code}?fields=*store_credit_account`,
+              storeHeaders
+            )
+          ).data.gift_card.store_credit_account
+
+        const payment = getContainer().resolve(Modules.PAYMENT)
+        let atCharge
+        jest
+          .spyOn(payment, "authorizePaymentSession")
+          .mockImplementationOnce(async () => {
+            atCharge = await accountOf()
+            throw new Error("Payment declined")
+          })
+
+        const declined = await api
+          .post(`/store/carts/${updatedCart.id}/complete`, {}, storeHeaders)
+          .then(
+            (response) => response.data,
+            (error) => error.response.data
+          )
+        jest.restoreAllMocks()
+
+        expect(declined.type).not.toEqual("order")
+        expect(atCharge).toEqual(
+          expect.objectContaining({ balance: 0, debits: 400 })
+        )
+        // Given back by undoing the debit: no credit is added.
+        expect(await accountOf()).toEqual(
+          expect.objectContaining({ balance: 400, credits: 400, debits: 0 })
+        )
+
+        const {
+          data: { order },
+        } = await api.post(
+          `/store/carts/${updatedCart.id}/complete`,
+          {},
+          storeHeaders
+        )
+
+        expect(order.id).toBeDefined()
+        expect(await accountOf()).toEqual(
+          expect.objectContaining({ balance: 0, credits: 400, debits: 400 })
+        )
+      })
+
+      describe("a debit a failed checkout left behind (the undo failed, or the process died before it)", () => {
+        const payingCart = async () => {
+          const {
+            data: { cart: updatedCart },
+          } = await api.post(
+            `/store/carts/${cart.id}/line-items?fields=+payment_collection.id`,
+            { quantity: 1, variant_id: cheapVariant.id },
+            storeHeaders
+          )
+          await api.post(
+            `/store/payment-collections/${updatedCart.payment_collection.id}/payment-sessions`,
+            { provider_id: "pp_system_default" },
+            storeHeaders
+          )
+          return updatedCart
+        }
+        const accountOf = async () =>
+          (
+            await api.get(
+              `/store/gift-cards/${giftCard.code}?fields=*store_credit_account`,
+              storeHeaders
+            )
+          ).data.gift_card.store_credit_account
+        const liveCartDebits = async (cartId: string) =>
+          (
+            await dbConnection.raw(
+              `select id from store_credit_account_transaction where reference = 'cart' and reference_id = ? and type = 'debit' and deleted_at is null`,
+              [cartId]
+            )
+          ).rows
+
+        afterEach(() => jest.restoreAllMocks())
+
+        it("takes the card's part once on the paying retry when the undo of the declined attempt failed", async () => {
+          const paying = await payingCart()
+          const storeCredit = getContainer().resolve("store_credit")
+          let undoFails = false
+          for (const method of ["deleteTransactions", "releaseCartDebits"]) {
+            if (typeof storeCredit[method] === "function") {
+              const real = storeCredit[method].bind(storeCredit)
+              jest.spyOn(storeCredit, method).mockImplementation(async (...args) => {
+                if (undoFails) {
+                  undoFails = false
+                  throw new Error("The database went away")
+                }
+                return real(...args)
+              })
+            }
+          }
+          jest
+            .spyOn(getContainer().resolve(Modules.PAYMENT), "authorizePaymentSession")
+            .mockImplementationOnce(async () => {
+              undoFails = true
+              throw new Error("Payment declined")
+            })
+          await api
+            .post(`/store/carts/${paying.id}/complete`, {}, storeHeaders)
+            .catch(() => undefined)
+          undoFails = false
+          // The undo failed: the debit is still there.
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+
+          const retry = await api
+            .post(`/store/carts/${paying.id}/complete`, {}, storeHeaders)
+            .then(
+              (response) => response.data,
+              (error) => error.response.data
+            )
+
+          expect(retry.type).toEqual("order")
+          expect(await accountOf()).toEqual(
+            expect.objectContaining({ balance: 0, credits: 400, debits: 400 })
+          )
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+
+        it("takes the card's part once when a debit from a checkout that died is still on the cart", async () => {
+          const paying = await payingCart()
+          const account = await accountOf()
+          // What a process that died between the debit and its undo leaves: a live debit for this cart.
+          await getContainer()
+            .resolve("store_credit")
+            .debitAccounts([
+              {
+                account_id: account.id,
+                amount: 400,
+                reference: "cart",
+                reference_id: paying.id,
+                note: "Gift card usage",
+              },
+            ])
+
+          const placed = await api
+            .post(`/store/carts/${paying.id}/complete`, {}, storeHeaders)
+            .then(
+              (response) => response.data,
+              (error) => error.response.data
+            )
+
+          expect(placed.type).toEqual("order")
+          expect(await accountOf()).toEqual(
+            expect.objectContaining({ balance: 0, credits: 400, debits: 400 })
+          )
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+      })
+
+      describe("a charge with no final answer yet (timed out, 3DS owed): the card's part stays held", () => {
+        const payingCart = async () => {
+          const {
+            data: { cart: updatedCart },
+          } = await api.post(
+            `/store/carts/${cart.id}/line-items?fields=+payment_collection.id`,
+            { quantity: 1, variant_id: cheapVariant.id },
+            storeHeaders
+          )
+          const {
+            data: { payment_collection },
+          } = await api.post(
+            `/store/payment-collections/${updatedCart.payment_collection.id}/payment-sessions`,
+            { provider_id: "pp_system_default" },
+            storeHeaders
+          )
+          return { paying: updatedCart, sessionId: payment_collection.payment_sessions[0].id as string }
+        }
+        const accountOf = async () =>
+          (
+            await api.get(
+              `/store/gift-cards/${giftCard.code}?fields=*store_credit_account`,
+              storeHeaders
+            )
+          ).data.gift_card.store_credit_account
+        const liveCartDebits = async (cartId: string) =>
+          (
+            await dbConnection.raw(
+              `select id from store_credit_account_transaction where reference = 'cart' and reference_id = ? and type = 'debit' and deleted_at is null`,
+              [cartId]
+            )
+          ).rows
+        const complete = (cartId: string) =>
+          api.post(`/store/carts/${cartId}/complete`, {}, storeHeaders).then(
+            (response) => response.data,
+            (error) => error.response.data
+          )
+        /** What the payment plugin does when the charge times out: it holds the cart's debits for that session. */
+        const chargeTimesOut = (cartId: string, sessionId: string) =>
+          jest
+            .spyOn(getContainer().resolve(Modules.PAYMENT), "authorizePaymentSession")
+            .mockImplementationOnce(async () => {
+              await getContainer().resolve("store_credit").holdCartDebits(cartId, sessionId)
+              throw new Error("Timed out waiting for the provider")
+            })
+
+        afterEach(() => jest.restoreAllMocks())
+
+        it("keeps the part taken, so the card can't be spent elsewhere, and the late success places the order with it, taken once", async () => {
+          const { paying, sessionId } = await payingCart()
+          chargeTimesOut(paying.id, sessionId)
+
+          expect((await complete(paying.id)).type).not.toEqual("order")
+          jest.restoreAllMocks()
+
+          // Held: the balance still counts the part, and no other cart can take it.
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, debits: 400 }))
+          const {
+            data: { cart: elsewhere },
+          } = await api.post(
+            `/store/carts`,
+            { region_id: region.id, sales_channel_id: salesChannel.id, items: [{ variant_id: cheapVariant.id, quantity: 1 }] },
+            storeHeaders
+          )
+          const spent = await api
+            .post(`/store/carts/${elsewhere.id}/gift-cards`, { code: giftCard.code }, storeHeaders)
+            .then(
+              () => null,
+              (error) => error.response.status
+            )
+          expect(spent).toEqual(400)
+
+          // The provider's late answer: authorized (the payment webhook).
+          await processPaymentWorkflow(getContainer()).run({
+            input: { action: "authorized", data: { session_id: sessionId, amount: 800 } },
+          })
+
+          const orders = await dbConnection.raw(`select order_id from order_cart where cart_id = ? and deleted_at is null`, [paying.id])
+          expect(orders.rows).toHaveLength(1)
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, credits: 400, debits: 400 }))
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+
+        it("places the late success with the part held even when the card expired meanwhile", async () => {
+          const { paying, sessionId } = await payingCart()
+          chargeTimesOut(paying.id, sessionId)
+          await complete(paying.id)
+          jest.restoreAllMocks()
+          // Held: still taken after the failed completion.
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, debits: 400 }))
+          await dbConnection.raw(`update loyalty_gift_card set expires_at = now() - interval '1 day' where id = ?`, [giftCard.id])
+
+          const placed = await complete(paying.id)
+
+          expect(placed.type).toEqual("order")
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, credits: 400, debits: 400 }))
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+
+        it("takes nothing twice when the shopper retries: the held part is the one the order uses", async () => {
+          const { paying, sessionId } = await payingCart()
+          chargeTimesOut(paying.id, sessionId)
+          await complete(paying.id)
+          jest.restoreAllMocks()
+          // Held: still taken after the failed completion.
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, debits: 400 }))
+
+          const placed = await complete(paying.id)
+
+          expect(placed.type).toEqual("order")
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, credits: 400, debits: 400 }))
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+
+        it("keeps the card's line as it was when the cart changes while the part is held", async () => {
+          const { paying, sessionId } = await payingCart()
+          chargeTimesOut(paying.id, sessionId)
+          await complete(paying.id)
+          jest.restoreAllMocks()
+          // Held: still taken after the failed completion.
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, debits: 400 }))
+
+          const {
+            data: { cart: changed },
+          } = await api.post(
+            `/store/carts/${paying.id}/line-items?fields=+credit_lines.amount,+credit_lines.reference,+credit_line_total`,
+            { quantity: 1, variant_id: veryCheapVariant.id },
+            storeHeaders
+          )
+
+          expect(changed.credit_lines.filter((line) => line.reference === "gift-card").map((line) => line.amount)).toEqual([400])
+        })
+
+        it("gives the part back on the provider's final failure", async () => {
+          const { paying, sessionId } = await payingCart()
+          chargeTimesOut(paying.id, sessionId)
+          await complete(paying.id)
+          jest.restoreAllMocks()
+          // Held: still taken after the failed completion.
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, debits: 400 }))
+
+          await releaseHeldCartDebitsWorkflow(getContainer()).run({
+            input: { cart_id: paying.id, payment_session_id: sessionId },
+          })
+
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 400, credits: 400, debits: 0 }))
+
+        })
+
+        it("never releases the order's parts on a late failure: the retry that placed it reused the held part, which is held no more", async () => {
+          const { paying, sessionId } = await payingCart()
+          chargeTimesOut(paying.id, sessionId)
+          await complete(paying.id)
+          jest.restoreAllMocks()
+
+          const placed = await complete(paying.id)
+          expect(placed.type).toEqual("order")
+          await releaseHeldCartDebitsWorkflow(getContainer()).run({
+            input: { cart_id: paying.id, payment_session_id: sessionId },
+          })
+
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, credits: 400, debits: 400 }))
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+
+        // A charge that outlived the cart's lock: a retry placed the order meanwhile, and the old charge's undo then
+        // asks to hold the cart's parts. They are the order's: nothing is held, and its final failure keeps them.
+        it("holds nothing on a placed cart, so a late failure never releases the order's parts", async () => {
+          const { paying } = await payingCart()
+          expect((await complete(paying.id)).type).toEqual("order")
+
+          const { result: held } = await holdCartDebitsWorkflow(getContainer()).run({
+            input: { cart_id: paying.id, payment_session_id: "payses_late" },
+          })
+          await releaseHeldCartDebitsWorkflow(getContainer()).run({
+            input: { cart_id: paying.id, payment_session_id: "payses_late" },
+          })
+
+          expect(held).toEqual([])
+          expect(await accountOf()).toEqual(expect.objectContaining({ balance: 0, credits: 400, debits: 400 }))
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+
+        it("gives a held part back on its charge's final failure even after a retry with another part placed the cart; the order's part stays", async () => {
+          const {
+            data: { cart: own },
+          } = await api.post(
+            `/store/carts`,
+            { region_id: region.id, sales_channel_id: salesChannel.id, items: [{ variant_id: cheapVariant.id, quantity: 1 }] },
+            storeHeaders
+          )
+          const large = async () =>
+            (await api.get(`/store/gift-cards/${largeGiftCard.code}?fields=*store_credit_account`, storeHeaders)).data.gift_card
+              .store_credit_account
+          const account = await large()
+          // S1 timed out holding the card's part of 300 (the cart was different then), as the payment plugin's undo
+          // leaves it.
+          const [heldPart] = await getContainer()
+            .resolve("store_credit")
+            .debitAccounts([{ account_id: account.id, amount: 300, reference: "cart", reference_id: own.id, note: "Gift card usage" }])
+          await getContainer().resolve("store_credit").holdCartDebits(own.id, "payses_s1")
+
+          // S2: the card's part is now the cart's 400, which the held 300 doesn't match: a new debit, and the cart is placed.
+          await api.post(`/store/carts/${own.id}/gift-cards`, { code: largeGiftCard.code }, storeHeaders)
+          const collectionId = (await api.post(`/store/payment-collections`, { cart_id: own.id }, storeHeaders)).data.payment_collection.id
+          await api.post(`/store/payment-collections/${collectionId}/payment-sessions`, { provider_id: "pp_system_default" }, storeHeaders)
+          expect((await complete(own.id)).type).toEqual("order")
+          expect(await large()).toEqual(expect.objectContaining({ balance: 300, debits: 700 }))
+
+          // S1's final failure: its 300 comes back; the order's 400 stays.
+          await releaseHeldCartDebitsWorkflow(getContainer()).run({
+            input: { cart_id: own.id, payment_session_id: "payses_s1" },
+          })
+
+          expect(await large()).toEqual(expect.objectContaining({ balance: 600, credits: 1000, debits: 400 }))
+          expect((await liveCartDebits(own.id)).map((row) => row.id)).not.toContain(heldPart.id)
+          expect(await liveCartDebits(own.id)).toHaveLength(1)
+        })
       })
 
       it("should reject adding or removing a gift card on a completed cart", async () => {

@@ -1,8 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
+import { createWorkflow, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
 import {
   createStoreCreditAccountsWorkflow,
   creditAccountsWorkflow,
   debitAccountsWorkflow,
+  reuseCartDebitsStep,
 } from "@medusajs/loyalty-plugin/workflows"
 import {
   IStoreCreditModuleService,
@@ -278,6 +280,247 @@ medusaIntegrationTestRunner({
             }),
           }),
         ])
+      })
+    })
+
+    describe("taking ledger rows back (deleteTransactions, releaseCartDebits)", () => {
+      const module = () =>
+        getContainer().resolve(PluginModule.STORE_CREDIT) as IStoreCreditModuleService & {
+          releaseCartDebits: (
+            cartId: string,
+            ids?: string[],
+            options?: { keepHeld?: boolean; heldFor?: string }
+          ) => Promise<string[]>
+          holdCartDebits: (cartId: string, paymentSessionId: string) => Promise<string[]>
+          listHeldCartDebits: (options: { heldBefore: Date; limit: number }) => Promise<
+            { id: string; reference_id: string; metadata: Record<string, unknown> | null; created_at: Date }[]
+          >
+        }
+      const rows = async (ids: string[]) =>
+        (
+          await dbConnection.raw(
+            `select id, deleted_at from store_credit_account_transaction where id = any(?)`,
+            [ids]
+          )
+        ).rows
+
+      beforeEach(async () => {
+        await creditAccountsWorkflow.run({
+          input: [{ account_id: storeCreditAccount.id, amount: 100, reference: "test", reference_id: "test-id" }],
+          container: getContainer(),
+        })
+      })
+
+      it("never hard-deletes a ledger row: deleteTransactions keeps it, soft-deleted", async () => {
+        const [debit] = await module().debitAccounts([
+          { account_id: storeCreditAccount.id, amount: 10, reference: "test", reference_id: "test-id" },
+        ])
+
+        await module().deleteTransactions([debit.id])
+
+        expect(await rows([debit.id])).toEqual([{ id: debit.id, deleted_at: expect.any(Date) }])
+      })
+
+      it("releases only the cart's own debits, whatever ids it is given", async () => {
+        const [cartDebit, otherCartDebit, notACartDebit] = await module().debitAccounts([
+          { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_1" },
+          { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_2" },
+          { account_id: storeCreditAccount.id, amount: 5, reference: "order", reference_id: "cart_1" },
+        ])
+
+        await module().releaseCartDebits("cart_1", [cartDebit.id, otherCartDebit.id, notACartDebit.id])
+
+        const after = await rows([cartDebit.id, otherCartDebit.id, notACartDebit.id])
+        const deleted = Object.fromEntries(after.map((row) => [row.id, !!row.deleted_at]))
+        expect(deleted).toEqual({ [cartDebit.id]: true, [otherCartDebit.id]: false, [notACartDebit.id]: false })
+      })
+
+      it("releases every live debit of the cart when given no ids", async () => {
+        const debits = await module().debitAccounts([
+          { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_3" },
+          { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_3" },
+        ])
+
+        await module().releaseCartDebits("cart_3")
+
+        expect((await rows(debits.map((debit) => debit.id))).every((row) => !!row.deleted_at)).toBe(true)
+      })
+
+      describe("held while the charge has no final answer", () => {
+        const heldFor = async (ids: string[]) =>
+          Object.fromEntries(
+            (
+              await dbConnection.raw(
+                `select id, metadata->>'held_for_payment_session' as held from store_credit_account_transaction where id = any(?)`,
+                [ids]
+              )
+            ).rows.map((row) => [row.id, row.held])
+          )
+
+        it("holds the cart's own live debits for the charge's session, nothing else", async () => {
+          const [mine, other] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_h1" },
+            { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_h2" },
+          ])
+
+          expect(await module().holdCartDebits("cart_h1", "payses_1")).toEqual([mine.id])
+
+          expect(await heldFor([mine.id, other.id])).toEqual({ [mine.id]: "payses_1", [other.id]: null })
+        })
+
+        it("keeps a held debit when the completion's undo releases the rest", async () => {
+          const [held, free] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_h3" },
+            { account_id: storeCreditAccount.id, amount: 7, reference: "cart", reference_id: "cart_h3" },
+          ])
+          await dbConnection.raw(
+            `update store_credit_account_transaction set metadata = '{"held_for_payment_session":"payses_3"}'::jsonb where id = ?`,
+            [held.id]
+          )
+
+          expect(await module().releaseCartDebits("cart_h3", [held.id, free.id], { keepHeld: true })).toEqual([free.id])
+
+          const deleted = Object.fromEntries((await rows([held.id, free.id])).map((row) => [row.id, !!row.deleted_at]))
+          expect(deleted).toEqual({ [held.id]: false, [free.id]: true })
+        })
+
+        it("lists the held debits a sweep settles: held, taken before the time given, oldest first, at most the limit", async () => {
+          const [old1, old2, fresh, free] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 1, reference: "cart", reference_id: "cart_s1" },
+            { account_id: storeCreditAccount.id, amount: 1, reference: "cart", reference_id: "cart_s2" },
+            { account_id: storeCreditAccount.id, amount: 1, reference: "cart", reference_id: "cart_s3" },
+            { account_id: storeCreditAccount.id, amount: 1, reference: "cart", reference_id: "cart_s4" },
+          ])
+          for (const [cartId, session] of [["cart_s1", "payses_s1"], ["cart_s2", "payses_s2"], ["cart_s3", "payses_s3"]]) {
+            await module().holdCartDebits(cartId, session)
+          }
+          await dbConnection.raw(`update store_credit_account_transaction set created_at = now() - interval '3 hours' where id = ?`, [old1.id])
+          await dbConnection.raw(`update store_credit_account_transaction set created_at = now() - interval '2 hours' where id = any(?)`, [[old2.id, free.id]])
+          const before = new Date(Date.now() - 60 * 60 * 1000)
+
+          const all = await module().listHeldCartDebits({ heldBefore: before, limit: 10 })
+          const first = await module().listHeldCartDebits({ heldBefore: before, limit: 1 })
+
+          expect(all.map((row) => row.id)).toEqual([old1.id, old2.id])
+          expect(all[0]).toEqual(expect.objectContaining({ reference_id: "cart_s1", metadata: expect.objectContaining({ held_for_payment_session: "payses_s1" }) }))
+          expect(first.map((row) => row.id)).toEqual([old1.id])
+          expect(fresh.id).toBeDefined()
+        })
+
+        // The reuse step of a retry (confirmCartCreditLinesWorkflow): a debit
+        // held for a charge with no final answer is that charge's. The
+        // retry asks for another amount (the shopper changed the card's
+        // part): the held debit is no line's now, but its charge may still
+        // be authorized, so it stays taken and held. Only the held-parts
+        // sweep or the provider's final failure gives it back.
+        const reuseCartDebits = createWorkflow(
+          "test-reuse-cart-debits",
+          (input: { cart_id: string; debits: { account_id: string; amount: number; reference: string; reference_id: string; note: string }[] }) =>
+            new WorkflowResponse(reuseCartDebitsStep(input))
+        )
+
+        it("never releases a debit held for a charge with no final answer when the retry asks for another amount", async () => {
+          const [held] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 40, reference: "cart", reference_id: "cart_r1" },
+          ])
+          await module().holdCartDebits("cart_r1", "payses_r1")
+
+          const { result } = await reuseCartDebits(getContainer()).run({
+            input: {
+              cart_id: "cart_r1",
+              debits: [{ account_id: storeCreditAccount.id, amount: 30, reference: "cart", reference_id: "cart_r1", note: "" }],
+            },
+          })
+
+          expect(result.reused).toEqual([])
+          expect(result.to_debit).toEqual([expect.objectContaining({ amount: 30 })])
+          expect(await rows([held.id])).toEqual([{ id: held.id, deleted_at: null }])
+          expect(await heldFor([held.id])).toEqual({ [held.id]: "payses_r1" })
+        })
+
+        it("reuses a debit held for a charge when the retry asks for the same part, and holds it no more", async () => {
+          const [held] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 40, reference: "cart", reference_id: "cart_r3" },
+          ])
+          await module().holdCartDebits("cart_r3", "payses_r3")
+
+          const { result } = await reuseCartDebits(getContainer()).run({
+            input: {
+              cart_id: "cart_r3",
+              debits: [{ account_id: storeCreditAccount.id, amount: 40, reference: "cart", reference_id: "cart_r3", note: "" }],
+            },
+          })
+
+          expect(result.reused.map((row) => row.id)).toEqual([held.id])
+          expect(result.to_debit).toEqual([])
+          expect(await rows([held.id])).toEqual([{ id: held.id, deleted_at: null }])
+          // Reused, it is the order's part: no charge's answer releases it now.
+          expect(await heldFor([held.id])).toEqual({ [held.id]: null })
+          expect(await module().releaseCartDebits("cart_r3", undefined, { heldFor: "payses_r3" })).toEqual([])
+        })
+
+        it("still releases a live debit no line calls for when it is held for no charge", async () => {
+          const [free] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 20, reference: "cart", reference_id: "cart_r2" },
+          ])
+
+          await reuseCartDebits(getContainer()).run({
+            input: {
+              cart_id: "cart_r2",
+              debits: [{ account_id: storeCreditAccount.id, amount: 15, reference: "cart", reference_id: "cart_r2", note: "" }],
+            },
+          })
+
+          expect(await rows([free.id])).toEqual([{ id: free.id, deleted_at: expect.any(Date) }])
+        })
+
+        it("lists no reused debit for the sweep: the reuse leaves no marker behind", async () => {
+          const [held] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 40, reference: "cart", reference_id: "cart_r4" },
+          ])
+          await module().holdCartDebits("cart_r4", "payses_r4")
+          await reuseCartDebits(getContainer()).run({
+            input: {
+              cart_id: "cart_r4",
+              debits: [{ account_id: storeCreditAccount.id, amount: 40, reference: "cart", reference_id: "cart_r4", note: "" }],
+            },
+          })
+
+          const listed = await module().listHeldCartDebits({ heldBefore: new Date(Date.now() + 60_000), limit: 100 })
+
+          expect(listed.map((row) => row.id)).not.toContain(held.id)
+        })
+
+        it("never releases a held debit unless asked for its session: no ids, or keepHeld left out, leave it taken", async () => {
+          const [held, free] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 20, reference: "cart", reference_id: "cart_h5" },
+            { account_id: storeCreditAccount.id, amount: 10, reference: "cart", reference_id: "cart_h5" },
+          ])
+          await dbConnection.raw(
+            `update store_credit_account_transaction set metadata = '{"held_for_payment_session":"payses_h5"}'::jsonb where id = ?`,
+            [held.id]
+          )
+
+          expect(await module().releaseCartDebits("cart_h5", [held.id])).toEqual([])
+          expect(await module().releaseCartDebits("cart_h5")).toEqual([free.id])
+
+          expect(await rows([held.id])).toEqual([{ id: held.id, deleted_at: null }])
+          expect(await heldFor([held.id])).toEqual({ [held.id]: "payses_h5" })
+        })
+
+        it("releases only the debits held for the session given", async () => {
+          const [first, second] = await module().debitAccounts([
+            { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_h4" },
+            { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_h4" },
+          ])
+          await module().holdCartDebits("cart_h4", "payses_old")
+          await dbConnection.raw(
+            `update store_credit_account_transaction set metadata = '{"held_for_payment_session":"payses_new"}'::jsonb where id = ?`,
+            [second.id]
+          )
+
+          expect(await module().releaseCartDebits("cart_h4", undefined, { heldFor: "payses_old" })).toEqual([first.id])
+        })
       })
     })
   },

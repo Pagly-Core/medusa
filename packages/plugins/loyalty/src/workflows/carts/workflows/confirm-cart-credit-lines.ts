@@ -1,15 +1,21 @@
+import { BigNumberInput } from "@medusajs/framework/types";
 import { MathBN, MedusaError } from "@medusajs/framework/utils";
 import { useQueryGraphStep } from "@medusajs/medusa/core-flows";
 import {
   createStep,
   createWorkflow,
+  StepResponse,
   transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
+import { HELD_FOR_KEY, PluginModule, TransactionType } from "../../../types";
 import { ModuleGiftCard } from "../../../types/loyalty";
 import { ModuleAccountStats } from "../../../types/store-credit";
 import { isGiftCardExpired } from "../../../utils/gift-card";
-import { debitAccountsWorkflow } from "../../store-credit/workflows/debit-accounts";
+import {
+  DebitAccountsWorkflowInput,
+  debitAccountsWorkflow,
+} from "../../store-credit/workflows/debit-accounts";
 
 /**
  * Input to validate that all gift cards on a cart have a positive balance.
@@ -106,6 +112,105 @@ export const validateGiftCardsNotExpiredStep = createStep(
   }
 );
 
+/** A debit the cart's credit lines call for. */
+type WantedDebit = {
+  account_id: string;
+  amount: BigNumberInput;
+  reference: string;
+  reference_id: string;
+  note: string;
+};
+
+type CartDebitRow = {
+  id: string;
+  account_id: string;
+  amount: BigNumberInput;
+  metadata?: Record<string, unknown> | null;
+};
+
+/**
+ * Pagly: before the cart's credit lines are debited, its live checkout debits
+ * from an earlier attempt are used again where they match a line (same
+ * account, same amount), so no part is taken twice: one held for a charge with
+ * no final answer, which a late success or a retry places the order with, or
+ * one an undo couldn't release (it failed, or the process died). A reused
+ * debit is no longer held. Live cart debits no line calls for are released,
+ * except one still held for a charge: only that charge's answer (a success,
+ * releaseHeldCartDebitsWorkflow or the sweep) lets it go, so a retry that
+ * asks for another amount never frees credit a pending charge still owns.
+ * Answers the debits reused and those still to take. The undo puts the
+ * released ones and the holds back.
+ */
+export const reuseCartDebitsStep = createStep(
+  "reuse-cart-debits",
+  async function (
+    { cart_id, debits }: { cart_id: string; debits: WantedDebit[] },
+    { container }
+  ) {
+    const storeCredit = container.resolve(PluginModule.STORE_CREDIT) as any;
+    const live: CartDebitRow[] = await storeCredit.listAccountTransactions(
+      { reference: "cart", reference_id: cart_id, type: TransactionType.DEBIT },
+      { select: ["id", "account_id", "amount", "metadata"] }
+    );
+
+    const pool = [...live];
+    const reused: CartDebitRow[] = [];
+    const toDebit: WantedDebit[] = [];
+    for (const wanted of debits) {
+      const at = pool.findIndex(
+        (row) =>
+          row.account_id === wanted.account_id &&
+          MathBN.eq(row.amount, wanted.amount)
+      );
+      if (at === -1) {
+        toDebit.push(wanted);
+      } else {
+        reused.push(pool.splice(at, 1)[0]);
+      }
+    }
+
+    const unheld = reused.filter((row) => !!row.metadata?.[HELD_FOR_KEY]);
+    if (unheld.length) {
+      await storeCredit.updateAccountTransactions(
+        // Metadata merges key by key: a key left out stays, and one written
+        // as "" is dropped.
+        unheld.map((row) => ({
+          id: row.id,
+          metadata: { ...(row.metadata ?? {}), [HELD_FOR_KEY]: "" },
+        }))
+      );
+    }
+
+    const released = pool
+      .filter((row) => !row.metadata?.[HELD_FOR_KEY])
+      .map((row) => row.id);
+    if (released.length) {
+      await storeCredit.softDeleteAccountTransactions(released);
+    }
+
+    return new StepResponse(
+      { reused, to_debit: toDebit },
+      {
+        released,
+        unheld: unheld.map((row) => ({ id: row.id, metadata: row.metadata })),
+      }
+    );
+  },
+  async (undo, { container }) => {
+    if (!undo) {
+      return;
+    }
+
+    const storeCredit = container.resolve(PluginModule.STORE_CREDIT) as any;
+    if (undo.released.length) {
+      await storeCredit.restoreAccountTransactions(undo.released);
+    }
+    if (undo.unheld.length) {
+      await storeCredit.updateAccountTransactions(undo.unheld);
+    }
+  }
+);
+
 /**
  * Input to confirm and debit the credit lines on a cart.
  */
@@ -119,7 +224,8 @@ export interface ConfirmCartCreditLinesWorkflowInput {
 /**
  * This workflow confirms the credit lines of a cart by debiting the associated
  * store credit and gift card accounts for the credit line amounts. It is typically
- * called before payment authorization to lock in the store credit usage.
+ * called before payment authorization to lock in the store credit usage. It returns
+ * the debit transactions it created.
  *
  * You can use this workflow within your own customizations or custom workflows,
  * allowing you to wrap custom logic around confirming cart credit lines.
@@ -160,8 +266,6 @@ export const confirmCartCreditLinesWorkflow = createWorkflow(
     const cart = transform({ cartQuery }, ({ cartQuery }) => {
       return cartQuery.data[0];
     });
-
-    validateGiftCardsNotExpiredStep({ giftCards: cart.gift_cards });
 
     const giftCardIds = transform({ cart }, ({ cart }) => {
       return cart.gift_cards.map((gc) => gc.id);
@@ -208,10 +312,41 @@ export const confirmCartCreditLinesWorkflow = createWorkflow(
       }
     );
 
-    debitAccountsWorkflow.runAsStep({
-      input: debitAccountsInput,
+    const settled = reuseCartDebitsStep({
+      cart_id: input.cart_id,
+      debits: debitAccountsInput,
     });
 
-    return new WorkflowResponse([]);
+    // Pagly: a part reused (held for a late answer) was checked when it was
+    // taken: a card that expired meanwhile still pays its part.
+    const giftCardsToCheck = transform(
+      { cart, settled, storeCreditAccountsMap },
+      ({ cart, settled, storeCreditAccountsMap }) => {
+        const reusedAccounts = new Set(
+          settled.reused.map((row) => row.account_id)
+        );
+        return cart.gift_cards.filter(
+          (giftCard) =>
+            !reusedAccounts.has(storeCreditAccountsMap[giftCard.id])
+        );
+      }
+    );
+
+    validateGiftCardsNotExpiredStep({ giftCards: giftCardsToCheck });
+
+    // Pagly: the debits made, so the completion's hook can undo exactly them.
+    const debits = debitAccountsWorkflow.runAsStep({
+      input: transform(
+        { settled },
+        ({ settled }) => settled.to_debit as DebitAccountsWorkflowInput
+      ),
+    });
+
+    const taken = transform({ settled, debits }, ({ settled, debits }) => [
+      ...settled.reused,
+      ...(debits ?? []),
+    ]);
+
+    return new WorkflowResponse(taken);
   }
 );
