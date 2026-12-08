@@ -1,5 +1,5 @@
 ---
-"@medusajs/core-flows": minor
+"@medusajs/core-flows": patch
 ---
 
 feat(core-flows): refreshCartShippingMethodsWorkflow takes `refetch_shipping_methods` and exports `refreshCartShippingMethodsCartFields`

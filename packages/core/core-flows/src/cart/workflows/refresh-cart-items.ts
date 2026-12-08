@@ -328,9 +328,14 @@ export const refreshCartItemsWorkflow = createWorkflow(
             !!input.items?.length
 
           // Pagly: the cart read above carries the items' shipping profiles,
-          // which nothing since rewrites; the methods' amounts may have moved
-          // with the tax lines or promotions written since, so those alone
-          // are read again.
+          // which this workflow doesn't rewrite after that read (a writer
+          // outside the cart's lock could; the options are still priced from
+          // the cart as stored). Tax lines and promotions don't move a
+          // method's amount, but between this read and the refresh another
+          // request that doesn't hold the cart's lock (a standalone
+          // upsertTaxLinesWorkflow, a shipping method added) may have changed
+          // the methods; when anything was written since, the methods alone
+          // are read again, for one statement.
           return {
             cart: refetchedCart,
             refetch_shipping_methods: cartTotalsMayHaveChanged,

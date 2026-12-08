@@ -38,9 +38,10 @@ export type RefreshCartShippingMethodsWorkflowInput = {
    */
   cart?: any
   /**
-   * Pagly: the handed-in cart's items are current but its shipping methods
-   * may not be (tax lines or promotions were written after it was read): the
-   * methods are read again, alone, and judged by as stored.
+   * Pagly: read the cart's shipping methods again, alone, and judge them as
+   * stored: the caller wrote to the cart after it read it, and another
+   * request may have changed the methods meanwhile. The handed-in items are
+   * used as they are.
    */
   refetch_shipping_methods?: boolean
 }
@@ -212,6 +213,9 @@ export const refreshCartShippingMethodsWorkflow = createWorkflow(
         .filter(Boolean)
     )
 
+    // Pagly: the hook gets the same fields on every path. A handed-in cart
+    // is the caller's read, made before it wrote tax lines or promotions, so
+    // its totals may be stale there.
     const validate = createHook("validate", {
       input,
       cart,
