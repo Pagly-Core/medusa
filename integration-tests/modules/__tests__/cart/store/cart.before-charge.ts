@@ -31,6 +31,8 @@ medusaIntegrationTestRunner({
       let cartModule: ICartModuleService
       let paymentModule: IPaymentModuleService
       let mark = false
+      // The carts the handler ran for, once per call: one per completion attempt that reached the charge.
+      const handled: string[] = []
 
       beforeAll(async () => {
         appContainer = getContainer()
@@ -41,6 +43,8 @@ medusaIntegrationTestRunner({
             if (!mark) {
               return
             }
+            handled.push(input.id)
+            const attempt = handled.filter((id) => id === input.id).length
             const carts = container.resolve(Modules.CART) as ICartModuleService
             const cart = await carts.retrieveCart(input.id, {
               select: ["id", "metadata"],
@@ -48,7 +52,7 @@ medusaIntegrationTestRunner({
             await carts.updateCarts([
               {
                 id: input.id,
-                metadata: { ...(cart.metadata ?? {}), charge_sent: "yes" },
+                metadata: { ...(cart.metadata ?? {}), charge_sent: "yes", attempt },
               },
             ])
           }
@@ -60,7 +64,10 @@ medusaIntegrationTestRunner({
         jest.restoreAllMocks()
       })
 
-      const payingCart = async (metadata?: Record<string, unknown>) => {
+      const payingCart = async (
+        metadata?: Record<string, unknown>,
+        { session = true }: { session?: boolean } = {}
+      ) => {
         const salesChannel = await (
           appContainer.resolve(Modules.SALES_CHANNEL) as ISalesChannelModuleService
         ).createSalesChannels({ name: "Webshop" })
@@ -93,6 +100,9 @@ medusaIntegrationTestRunner({
         await createPaymentCollectionForCartWorkflow(appContainer).run({
           input: { cart_id: cart.id },
         })
+        if (!session) {
+          return cart
+        }
         const [collection] = await paymentModule.listPaymentCollections(
           {},
           { order: { created_at: "DESC" }, take: 1 }
@@ -133,7 +143,7 @@ medusaIntegrationTestRunner({
         expect(paymentModule.authorizePaymentSession).toHaveBeenCalled()
         const after = await stored(cart.id)
         expect(after.completed_at).toBeNull()
-        expect(after.metadata).toEqual({ charge_sent: "yes" })
+        expect(after.metadata).toEqual({ charge_sent: "yes", attempt: 1 })
       })
 
       it("keeps the handler's key next to the cart's own metadata", async () => {
@@ -142,7 +152,43 @@ medusaIntegrationTestRunner({
 
         const after = await stored(cart.id)
         expect(after.completed_at).toBeNull()
-        expect(after.metadata).toEqual({ copy_of: "cart_0", charge_sent: "yes" })
+        expect(after.metadata).toEqual({ copy_of: "cart_0", charge_sent: "yes", attempt: 1 })
+      })
+
+      it("never runs for a completion refused before the charge: nothing written, nothing authorized", async () => {
+        const cart = await payingCart(undefined, { session: false })
+        const authorize = jest.spyOn(paymentModule, "authorizePaymentSession")
+        mark = true
+
+        const { errors } = await completeCartWorkflow(appContainer).run({
+          input: { id: cart.id },
+          throwOnError: false,
+        })
+
+        expect(errors.length).toBeGreaterThan(0)
+        expect(authorize).not.toHaveBeenCalled()
+        expect(handled).not.toContain(cart.id)
+        expect((await stored(cart.id)).metadata ?? {}).not.toHaveProperty("charge_sent")
+      })
+
+      it("runs again on a retry after a decline, once per attempt, and the retry's write is the one kept", async () => {
+        const cart = await payingCart()
+        await completeWithDeclinedCharge(cart.id)
+        expect((await stored(cart.id)).metadata).toEqual({ charge_sent: "yes", attempt: 1 })
+        jest.restoreAllMocks()
+        const authorize = jest.spyOn(paymentModule, "authorizePaymentSession")
+
+        const { errors } = await completeCartWorkflow(appContainer).run({
+          input: { id: cart.id },
+          throwOnError: false,
+        })
+
+        expect(errors).toEqual([])
+        expect(authorize).toHaveBeenCalledTimes(1)
+        expect(handled.filter((id) => id === cart.id)).toHaveLength(2)
+        const after = await stored(cart.id)
+        expect(after.completed_at).not.toBeNull()
+        expect(after.metadata).toEqual({ charge_sent: "yes", attempt: 2 })
       })
     })
   },
