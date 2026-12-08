@@ -419,4 +419,12 @@ export interface IStoreCreditModuleService extends IModuleService {
    * await storeCreditModuleService.deleteTransactions(["txn_123", "txn_456"])
    */
   deleteTransactions(ids: string[], sharedContext?: Context): Promise<void>;
+
+  /**
+   * Pagly: soft-deletes a cart's live checkout debits (`reference: "cart"`,
+   * `reference_id` the cart's ID): those of `ids` only, or all of them when no
+   * IDs are given. A row of anything else is never touched, whatever its ID.
+   * Returns the IDs released.
+   */
+  releaseCartDebits(cartId: string, ids?: string[], sharedContext?: Context): Promise<string[]>;
 }

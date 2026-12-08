@@ -185,6 +185,15 @@ class StoreCreditService
     await this.deleteAccountTransactions(ids, sharedContext);
   }
 
+  /** Stub for the tests first (Pagly-Core/medusa#140 round 2). */
+  async releaseCartDebits(
+    _cartId: string,
+    _ids?: string[],
+    @MedusaContext() _sharedContext: Context = {}
+  ): Promise<string[]> {
+    return [];
+  }
+
   @InjectManager()
   async retrieveAccountStats(
     data: ModuleRetrieveAccountStats,

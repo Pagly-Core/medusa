@@ -34,7 +34,10 @@ const run = confirmCartCreditLinesWorkflow.run as unknown as jest.Mock
 
 /** A step context whose store credit module records what it deletes. */
 const contextWith = () => {
-  const storeCredit = { deleteTransactions: jest.fn(async () => undefined) }
+  const storeCredit = {
+    deleteTransactions: jest.fn(async () => undefined),
+    releaseCartDebits: jest.fn(async () => []),
+  }
   return {
     storeCredit,
     context: {
@@ -71,8 +74,10 @@ describe("the gift card and saldo parts a completion confirms before the charge"
 
     await compensate(response.compensateInput, context)
 
-    expect(storeCredit.deleteTransactions).toHaveBeenCalledTimes(1)
-    expect(storeCredit.deleteTransactions).toHaveBeenCalledWith(["sctx_card", "sctx_saldo"])
+    // Only this cart's debits, by id: never a ledger row of anything else.
+    expect(storeCredit.releaseCartDebits).toHaveBeenCalledTimes(1)
+    expect(storeCredit.releaseCartDebits).toHaveBeenCalledWith("cart_1", ["sctx_card", "sctx_saldo"])
+    expect(storeCredit.deleteTransactions).not.toHaveBeenCalled()
     // Never by cancelling the finished sub-workflow: its transaction isn't kept once it ends, so the cancel threw and
     // the debits stayed.
     expect(cancel).not.toHaveBeenCalled()
@@ -85,6 +90,7 @@ describe("the gift card and saldo parts a completion confirms before the charge"
 
     await compensate(response.compensateInput, context)
 
+    expect(storeCredit.releaseCartDebits).not.toHaveBeenCalled()
     expect(storeCredit.deleteTransactions).not.toHaveBeenCalled()
     expect(cancel).not.toHaveBeenCalled()
   })

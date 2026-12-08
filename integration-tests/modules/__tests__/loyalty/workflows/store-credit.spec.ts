@@ -280,5 +280,61 @@ medusaIntegrationTestRunner({
         ])
       })
     })
+
+    describe("taking ledger rows back (deleteTransactions, releaseCartDebits)", () => {
+      const module = () =>
+        getContainer().resolve(PluginModule.STORE_CREDIT) as IStoreCreditModuleService & {
+          releaseCartDebits: (cartId: string, ids?: string[]) => Promise<unknown>
+        }
+      const rows = async (ids: string[]) =>
+        (
+          await dbConnection.raw(
+            `select id, deleted_at from store_credit_account_transaction where id = any(?)`,
+            [ids]
+          )
+        ).rows
+
+      beforeEach(async () => {
+        await creditAccountsWorkflow.run({
+          input: [{ account_id: storeCreditAccount.id, amount: 100, reference: "test", reference_id: "test-id" }],
+          container: getContainer(),
+        })
+      })
+
+      it("never hard-deletes a ledger row: deleteTransactions keeps it, soft-deleted", async () => {
+        const [debit] = await module().debitAccounts([
+          { account_id: storeCreditAccount.id, amount: 10, reference: "test", reference_id: "test-id" },
+        ])
+
+        await module().deleteTransactions([debit.id])
+
+        expect(await rows([debit.id])).toEqual([{ id: debit.id, deleted_at: expect.any(Date) }])
+      })
+
+      it("releases only the cart's own debits, whatever ids it is given", async () => {
+        const [cartDebit, otherCartDebit, notACartDebit] = await module().debitAccounts([
+          { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_1" },
+          { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_2" },
+          { account_id: storeCreditAccount.id, amount: 5, reference: "order", reference_id: "cart_1" },
+        ])
+
+        await module().releaseCartDebits("cart_1", [cartDebit.id, otherCartDebit.id, notACartDebit.id])
+
+        const after = await rows([cartDebit.id, otherCartDebit.id, notACartDebit.id])
+        const deleted = Object.fromEntries(after.map((row) => [row.id, !!row.deleted_at]))
+        expect(deleted).toEqual({ [cartDebit.id]: true, [otherCartDebit.id]: false, [notACartDebit.id]: false })
+      })
+
+      it("releases every live debit of the cart when given no ids", async () => {
+        const debits = await module().debitAccounts([
+          { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_3" },
+          { account_id: storeCreditAccount.id, amount: 5, reference: "cart", reference_id: "cart_3" },
+        ])
+
+        await module().releaseCartDebits("cart_3")
+
+        expect((await rows(debits.map((debit) => debit.id))).every((row) => !!row.deleted_at)).toBe(true)
+      })
+    })
   },
 })

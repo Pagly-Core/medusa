@@ -4,14 +4,16 @@ jest.mock("@medusajs/medusa/core-flows", () => ({
   },
 }))
 
+const cancelRefresh = jest.fn()
+
 jest.mock("../../carts/workflows/refresh-cart-gift-cards", () => ({
-  refreshCartGiftCardsWorkflow: Object.assign(jest.fn(), {
+  refreshCartGiftCardsWorkflow: Object.assign(jest.fn(() => ({ cancel: cancelRefresh })), {
     run: jest.fn(async () => ({ result: [{ id: "cacl_1" }] })),
   }),
 }))
 
 import { refreshCartGiftCardsWorkflow } from "../../carts/workflows/refresh-cart-gift-cards"
-import { refreshLoyaltyCreditLines } from "../before-payment-collection-refresh"
+import { cancelLoyaltyCreditLines, refreshLoyaltyCreditLines } from "../before-payment-collection-refresh"
 
 const run = refreshCartGiftCardsWorkflow.run as unknown as jest.Mock
 
@@ -65,7 +67,12 @@ describe("refreshing a cart's gift cards and saldo before its payment collection
     expect(run).toHaveBeenCalledWith(
       expect.objectContaining({ input: { cart_id: "cart_1" } })
     )
-    expect(response.compensateInput).toBe("trx_refresh")
+    // What the cart held before the rebuild, for the undo: its loyalty credit lines and linked cards.
+    expect(response.compensateInput).toEqual({
+      cart_id: "cart_1",
+      credit_line_ids: ["cacl_1"],
+      gift_card_ids: ["gc_1"],
+    })
   })
 
   it("rebuilds a cart holding a gift card without a credit line, so a spent or expired one is dropped", async () => {
@@ -107,5 +114,67 @@ describe("refreshing a cart's gift cards and saldo before its payment collection
     await refresh(undefined)
 
     expect(run).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("undoing the rebuild when the payment collection's refresh fails after it", () => {
+  /** The cart as the rebuild left it: new loyalty credit lines, and only the usable card linked. */
+  const rebuiltContext = () => {
+    const graph = jest.fn(async () => ({
+      data: [
+        {
+          id: "cart_1",
+          gift_cards: [{ id: "gc_2" }],
+          credit_lines: [
+            { id: "cacl_new", reference: "gift-card" },
+            { id: "cacl_other", reference: "refund" },
+          ],
+        },
+      ],
+    }))
+    const cart = {
+      deleteCreditLines: jest.fn(async () => undefined),
+      restoreCreditLines: jest.fn(async () => undefined),
+    }
+    const link = { dismiss: jest.fn(async () => undefined), create: jest.fn(async () => undefined) }
+    const services: Record<string, unknown> = { query: { graph }, cart, link }
+    return {
+      cart,
+      link,
+      context: {
+        container: { resolve: (key: string) => services[key] },
+        transactionId: "trx_refresh",
+      },
+    }
+  }
+
+  beforeEach(() => cancelRefresh.mockClear())
+
+  it("puts back the cart's loyalty credit lines and its cards as they were, never by cancelling the rebuild by id", async () => {
+    const { cart, link, context } = rebuiltContext()
+
+    await cancelLoyaltyCreditLines(
+      { cart_id: "cart_1", credit_line_ids: ["cacl_1", "cacl_2"], gift_card_ids: ["gc_1", "gc_2"] },
+      context
+    )
+
+    expect(cancelRefresh).not.toHaveBeenCalled()
+    // The rebuild's lines go (only loyalty ones), the earlier ones come back.
+    expect(cart.deleteCreditLines).toHaveBeenCalledWith(["cacl_new"])
+    expect(cart.restoreCreditLines).toHaveBeenCalledWith(["cacl_1", "cacl_2"])
+    // The card the rebuild unlinked is linked again; the one still linked is left.
+    expect(link.create).toHaveBeenCalledWith([{ cart: { cart_id: "cart_1" }, loyalty: { gift_card_id: "gc_1" } }])
+    expect(link.dismiss).not.toHaveBeenCalled()
+  })
+
+  it("undoes nothing for a rebuild that was skipped", async () => {
+    const { cart, link, context } = rebuiltContext()
+
+    await cancelLoyaltyCreditLines(null, context)
+
+    expect(cart.deleteCreditLines).not.toHaveBeenCalled()
+    expect(cart.restoreCreditLines).not.toHaveBeenCalled()
+    expect(link.create).not.toHaveBeenCalled()
+    expect(cancelRefresh).not.toHaveBeenCalled()
   })
 })

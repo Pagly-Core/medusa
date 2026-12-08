@@ -701,6 +701,113 @@ medusaIntegrationTestRunner({
         )
       })
 
+      describe("a debit a failed checkout left behind (the undo failed, or the process died before it)", () => {
+        const payingCart = async () => {
+          const {
+            data: { cart: updatedCart },
+          } = await api.post(
+            `/store/carts/${cart.id}/line-items?fields=+payment_collection.id`,
+            { quantity: 1, variant_id: cheapVariant.id },
+            storeHeaders
+          )
+          await api.post(
+            `/store/payment-collections/${updatedCart.payment_collection.id}/payment-sessions`,
+            { provider_id: "pp_system_default" },
+            storeHeaders
+          )
+          return updatedCart
+        }
+        const accountOf = async () =>
+          (
+            await api.get(
+              `/store/gift-cards/${giftCard.code}?fields=*store_credit_account`,
+              storeHeaders
+            )
+          ).data.gift_card.store_credit_account
+        const liveCartDebits = async (cartId: string) =>
+          (
+            await dbConnection.raw(
+              `select id from store_credit_account_transaction where reference = 'cart' and reference_id = ? and type = 'debit' and deleted_at is null`,
+              [cartId]
+            )
+          ).rows
+
+        afterEach(() => jest.restoreAllMocks())
+
+        it("takes the card's part once on the paying retry when the undo of the declined attempt failed", async () => {
+          const paying = await payingCart()
+          const storeCredit = getContainer().resolve("store_credit")
+          let undoFails = false
+          for (const method of ["deleteTransactions", "releaseCartDebits"]) {
+            if (typeof storeCredit[method] === "function") {
+              const real = storeCredit[method].bind(storeCredit)
+              jest.spyOn(storeCredit, method).mockImplementation(async (...args) => {
+                if (undoFails) {
+                  undoFails = false
+                  throw new Error("The database went away")
+                }
+                return real(...args)
+              })
+            }
+          }
+          jest
+            .spyOn(getContainer().resolve(Modules.PAYMENT), "authorizePaymentSession")
+            .mockImplementationOnce(async () => {
+              undoFails = true
+              throw new Error("Payment declined")
+            })
+          await api
+            .post(`/store/carts/${paying.id}/complete`, {}, storeHeaders)
+            .catch(() => undefined)
+          undoFails = false
+          // The undo failed: the debit is still there.
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+
+          const retry = await api
+            .post(`/store/carts/${paying.id}/complete`, {}, storeHeaders)
+            .then(
+              (response) => response.data,
+              (error) => error.response.data
+            )
+
+          expect(retry.type).toEqual("order")
+          expect(await accountOf()).toEqual(
+            expect.objectContaining({ balance: 0, credits: 400, debits: 400 })
+          )
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+
+        it("takes the card's part once when a debit from a checkout that died is still on the cart", async () => {
+          const paying = await payingCart()
+          const account = await accountOf()
+          // What a process that died between the debit and its undo leaves: a live debit for this cart.
+          await getContainer()
+            .resolve("store_credit")
+            .debitAccounts([
+              {
+                account_id: account.id,
+                amount: 400,
+                reference: "cart",
+                reference_id: paying.id,
+                note: "Gift card usage",
+              },
+            ])
+
+          const placed = await api
+            .post(`/store/carts/${paying.id}/complete`, {}, storeHeaders)
+            .then(
+              (response) => response.data,
+              (error) => error.response.data
+            )
+
+          expect(placed.type).toEqual("order")
+          expect(await accountOf()).toEqual(
+            expect.objectContaining({ balance: 0, credits: 400, debits: 400 })
+          )
+          expect(await liveCartDebits(paying.id)).toHaveLength(1)
+        })
+      })
+
       it("should reject adding or removing a gift card on a completed cart", async () => {
         const {
           data: { cart: cartWithPaymentCollection },
