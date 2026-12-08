@@ -9,6 +9,7 @@ import {
 } from "@medusajs/framework/utils"
 import { StepResponse } from "@medusajs/framework/workflows-sdk"
 import { refreshCartItemsWorkflow } from "../refresh-cart-items"
+import { refreshCartShippingMethodsCartFields } from "../refresh-cart-shipping-methods"
 import { repriceCartShippingAfterPromotionsWorkflow } from "../reprice-cart-shipping-after-promotions"
 
 type ShippingMethodFixture = {
@@ -1146,69 +1147,118 @@ describe("refreshCartItemsWorkflow ordering and shipping deduplication", () => {
 // The cart the refresh read after the add is handed to it, and read again only
 // when something written after that read changed it: item tax lines or
 // promotions (a forced refresh rewrites both).
-describe("refreshCartItemsWorkflow: the shipping refresh's cart after an add", () => {
-  /** The shipping refresh's own read of the cart (its `get-cart` step). */
+describe("refreshCartItemsWorkflow: the cart the shipping refresh judges by", () => {
+  /** The shipping refresh's own read of the cart, told by the fields it asks for. */
   const shippingRefreshReads = (graph: jest.Mock) =>
     graph.mock.calls.filter(
       ([args]) =>
         args?.entity === "cart" &&
-        args?.fields?.includes("items.requires_shipping") &&
-        args?.fields?.includes("shipping_methods.data")
+        JSON.stringify(args?.fields) ===
+          JSON.stringify(refreshCartShippingMethodsCartFields)
     ).length
 
-  const shippedCart = (opts: Parameters<typeof buildRefreshTestHarness>[0]) =>
+  const shippedCart = (
+    opts: Parameters<typeof buildRefreshTestHarness>[0],
+    amount = 0
+  ) =>
     buildRefreshTestHarness({
       initialShippingMethods: [
         {
           id: "sm_1",
           name: "Standard Shipping",
           shipping_option_id: "so_standard",
-          amount: 0,
+          amount,
           data: {},
         },
       ],
       ...opts,
     })
 
-  it("reuses the cart it read when the add writes no tax lines and no promotions", async () => {
+  it("reads the cart once, with only the fields the refresh judges by, on an add", async () => {
     const harness = shippedCart({ itemTaxLines: false })
 
     await refreshCartItemsWorkflow(harness.container).run({
       input: { cart_id: "cart_1", items: [harness.cartState.items[0]] },
     })
 
-    expect(shippingRefreshReads(harness.mocks.graph)).toBe(0)
-    // The price still comes from the cart as stored: 5500 is over the 5000 threshold.
+    expect(shippingRefreshReads(harness.mocks.graph)).toBe(1)
+    // 5500 is over the 5000 threshold: shipping stays free.
     expect(harness.captured.shippingUpdates).toHaveLength(1)
     expect(harness.captured.shippingUpdates[0][0].amount).toBe(0)
-    expect(harness.captured.computeActionsCalls).toHaveLength(0)
   })
 
-  it("prices shipping from the stored cart, not the cart it reuses, when the add crosses the free-shipping threshold", async () => {
-    const harness = shippedCart({ itemTaxLines: false, freeShippingThreshold: 6000 })
+  it.each([
+    ["item tax lines are written", { itemTaxLines: true }, {}],
+    ["the add carries promotion codes", { itemTaxLines: false }, { promo_codes: [] }],
+  ])("reads the cart once with its own fields when %s", async (_name, opts, extra) => {
+    const harness = shippedCart(opts)
+
+    await refreshCartItemsWorkflow(harness.container).run({
+      input: { cart_id: "cart_1", items: [harness.cartState.items[0]], ...extra },
+    })
+
+    expect(shippingRefreshReads(harness.mocks.graph)).toBe(1)
+  })
+
+  it("makes shipping free when the add takes the cart over the threshold, and redoes its tax", async () => {
+    // Paid (1000) when the cart was under 5000; the add takes it to 5500.
+    const harness = shippedCart({ itemTaxLines: false, freeShippingThreshold: 5000 }, 1000)
 
     await refreshCartItemsWorkflow(harness.container).run({
       input: { cart_id: "cart_1", items: [harness.cartState.items[0]] },
     })
 
-    expect(shippingRefreshReads(harness.mocks.graph)).toBe(0)
-    expect(harness.captured.shippingUpdates[0][0].amount).toBe(1000)
+    expect(harness.captured.shippingUpdates[0][0].amount).toBe(0)
+    expect(harness.captured.taxShippingCalls).toHaveLength(1)
   })
 
-  it("reads the cart again when the add wrote item tax lines", async () => {
-    const harness = shippedCart({ itemTaxLines: true })
+  it("crosses the free-shipping threshold by the cart as stored, not as it was read before the item steps", async () => {
+    // Paid shipping (1000) under a 6000 threshold on a 5500 cart. While the
+    // item tax call runs, another request makes it 11000 and reprices the
+    // method to free. The refresh must judge by the cart as stored: the
+    // method is already free, so nothing changed and shipping tax lines are
+    // not redone. A refresh that judged by the cart read before the item
+    // steps would see 1000 -> 0 and call it a change.
+    const harness = shippedCart({ itemTaxLines: false, freeShippingThreshold: 6000 }, 1000)
+    const getTaxLines = harness.mocks.taxService.getTaxLines.getMockImplementation()!
+    harness.mocks.taxService.getTaxLines.mockImplementation(async (lines: any[]) => {
+      if (!lines.some((line) => "shipping_option_id" in line)) {
+        harness.cartState.items[0].quantity = 2
+        harness.cartState.items[0].total = 11000
+        harness.cartState.item_total = 11000
+        harness.cartState.shipping_methods[0].amount = 0
+      }
+      return getTaxLines(lines)
+    })
 
     await refreshCartItemsWorkflow(harness.container).run({
       input: { cart_id: "cart_1", items: [harness.cartState.items[0]] },
     })
 
     expect(harness.captured.taxItemCalls).toHaveLength(1)
-    expect(shippingRefreshReads(harness.mocks.graph)).toBe(1)
+    expect(harness.captured.shippingUpdates[0][0].amount).toBe(0)
+    expect(harness.captured.taxShippingCalls).toHaveLength(0)
   })
 
-  it("reads the cart again when the add updated the cart's promotions", async () => {
+  // updateLineItemInCartWorkflow and updateLineItemsInCartWorkflow write the
+  // lines first, then refresh with the cart id alone.
+  it("hands the cart it read to the refresh on a line update that writes nothing after the read", async () => {
+    const harness = shippedCart({ itemTaxLines: false })
+
+    await refreshCartItemsWorkflow(harness.container).run({
+      input: { cart_id: "cart_1" },
+    })
+
+    expect(harness.captured.taxItemCalls).toHaveLength(0)
+    expect(harness.captured.computeActionsCalls).toHaveLength(0)
+    expect(shippingRefreshReads(harness.mocks.graph)).toBe(0)
+    expect(harness.captured.shippingUpdates[0][0].amount).toBe(0)
+  })
+
+  it("reads the cart with its own fields on a line update of a cart with promotions, which are written after the read", async () => {
     const harness = shippedCart({
       itemTaxLines: false,
+      initialPromotions: [{ id: "promo_item", code: "ITEM1500" }],
       activePromotions: [
         {
           id: "promo_item",
@@ -1216,25 +1266,19 @@ describe("refreshCartItemsWorkflow: the shipping refresh's cart after an add", (
           application_method: { target_type: ApplicationMethodTargetType.ITEMS },
         },
       ],
-      freeShippingThreshold: 5000,
-      itemPromoDiscount: 1500,
     })
 
     await refreshCartItemsWorkflow(harness.container).run({
-      input: {
-        cart_id: "cart_1",
-        items: [harness.cartState.items[0]],
-        promo_codes: ["ITEM1500"],
-      },
+      input: { cart_id: "cart_1" },
     })
 
     expect(harness.captured.computeActionsCalls).toHaveLength(1)
     expect(shippingRefreshReads(harness.mocks.graph)).toBe(1)
-    // 5500 - 1500 is under the threshold: shipping is paid again.
+    // 5500 - 1500 is under the 5000 threshold: shipping is paid again.
     expect(harness.captured.shippingUpdates[0][0].amount).toBe(1000)
   })
 
-  it("reads the cart again on a forced refresh", async () => {
+  it("reads the cart once with its own fields on a forced refresh", async () => {
     const harness = shippedCart({ itemTaxLines: false })
 
     await refreshCartItemsWorkflow(harness.container).run({

@@ -1,0 +1,206 @@
+import { MedusaContainer } from "@medusajs/framework"
+import { asValue, createContainer } from "@medusajs/framework/awilix"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import {
+  refreshCartShippingMethodsCartFields,
+  refreshCartShippingMethodsWorkflow,
+} from "../refresh-cart-shipping-methods"
+
+/**
+ * The shipping refresh judges a cart's methods by its items' shipping
+ * profiles and the methods' stored amounts. When it reads the cart itself, it
+ * reads those alone: no totals, which cost the whole cart's tax lines,
+ * adjustments and credit lines to compute.
+ */
+
+type Item = { id: string; requires_shipping: boolean; profile: string }
+type Method = { id: string; shipping_option_id: string; amount: number; data: Record<string, unknown> }
+
+const OPTIONS: Record<string, { profile: string; amount: number; name: string }> = {
+  so_standard: { profile: "sp_default", amount: 500, name: "Standard" },
+  so_freight: { profile: "sp_furniture", amount: 1500, name: "Freight" },
+}
+
+const asCartItem = (item: Item) => ({
+  id: item.id,
+  quantity: 1,
+  unit_price: 4500,
+  subtotal: 4500,
+  total: 4500,
+  requires_shipping: item.requires_shipping,
+  variant: { id: `var_${item.id}`, product: { id: `prod_${item.id}`, shipping_profile: { id: item.profile } } },
+})
+
+const harness = (stored: { items: Item[]; methods: Method[] }) => {
+  const updates: any[] = []
+  const deletes: string[] = []
+
+  const storedCart = () => ({
+    id: "cart_1",
+    sales_channel_id: "sc_1",
+    region_id: "reg_1",
+    currency_code: "uyu",
+    completed_at: null,
+    item_total: 9000,
+    total: 9000,
+    shipping_address: { country_code: "uy" },
+    items: stored.items.map(asCartItem),
+    shipping_methods: stored.methods.map((method) => ({ ...method })),
+  })
+
+  const optionRow = (id: string) => ({
+    id,
+    name: OPTIONS[id].name,
+    price_type: "flat",
+    provider_id: "manual_manual",
+    shipping_profile_id: OPTIONS[id].profile,
+    service_zone: {
+      fulfillment_set_id: "fuset_1",
+      fulfillment_set: { type: "shipping", location: { id: "sloc_1" } },
+    },
+  })
+
+  const graph = jest.fn(async ({ entity, filters }: any) => {
+    switch (entity) {
+      case "cart":
+        return { data: [storedCart()] }
+      case "sales_channels":
+        return {
+          data: [
+            {
+              id: "sc_1",
+              stock_locations: [
+                {
+                  id: "sloc_1",
+                  name: "Warehouse",
+                  fulfillment_sets: [
+                    {
+                      id: "fuset_1",
+                      type: "shipping",
+                      service_zones: [
+                        {
+                          shipping_options: Object.keys(OPTIONS).map((id) => ({
+                            shipping_profile_id: OPTIONS[id].profile,
+                            rules: [],
+                          })),
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }
+      case "shipping_options":
+      case "shipping_option": {
+        const profiles: string[] | undefined = filters?.shipping_profile_id
+        return {
+          data: Object.keys(OPTIONS)
+            .filter((id) => !profiles || profiles.includes(OPTIONS[id].profile))
+            .map(optionRow),
+        }
+      }
+      default:
+        return { data: [] }
+    }
+  })
+
+  const remoteQuery = jest.fn(async (queryObj: any) => {
+    const profiles: string[] | undefined =
+      queryObj?.variables?.filters?.shipping_profile_id ?? queryObj?.variables?.shipping_profile_id
+    return Object.keys(OPTIONS)
+      .filter((id) => !profiles || profiles.includes(OPTIONS[id].profile))
+      .map((id) => ({
+        ...optionRow(id),
+        calculated_price: { calculated_amount: OPTIONS[id].amount, is_calculated_price_tax_inclusive: false },
+      }))
+  })
+
+  const cartService = {
+    updateShippingMethods: jest.fn(async (rows: any[]) => {
+      updates.push(...rows)
+      return rows
+    }),
+    softDeleteShippingMethods: jest.fn(async (ids: string[]) => {
+      deletes.push(...ids)
+    }),
+    restoreShippingMethods: jest.fn(async () => void 0),
+    listShippingMethods: jest.fn(async ({ id }: { id?: string[] } = {}) =>
+      stored.methods.filter((m) => !id || id.includes(m.id)).map((m) => ({ ...m }))
+    ),
+  }
+
+  const container = createContainer() as unknown as MedusaContainer
+  container.register({
+    [ContainerRegistrationKeys.QUERY]: asValue({ graph }),
+    [ContainerRegistrationKeys.REMOTE_QUERY]: asValue(remoteQuery),
+    [ContainerRegistrationKeys.LOGGER]: asValue({ warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() }),
+    [Modules.CART]: asValue(cartService),
+    [Modules.LOCKING]: asValue({ acquire: jest.fn(async () => void 0), release: jest.fn(async () => void 0) }),
+    [Modules.FULFILLMENT]: asValue({ calculateShippingOptionsPrices: jest.fn(async () => []) }),
+  })
+
+  return { container, updates, deletes, graph }
+}
+
+const lamp: Item = { id: "li_lamp", requires_shipping: true, profile: "sp_default" }
+const sofa: Item = { id: "li_sofa", requires_shipping: true, profile: "sp_furniture" }
+const standard: Method = { id: "sm_standard", shipping_option_id: "so_standard", amount: 500, data: {} }
+const freight: Method = { id: "sm_freight", shipping_option_id: "so_freight", amount: 1500, data: {} }
+
+const refresh = (container: MedusaContainer) =>
+  refreshCartShippingMethodsWorkflow(container).run({ input: { cart_id: "cart_1" } })
+
+describe("refreshCartShippingMethodsWorkflow reading the cart itself", () => {
+  it("reads only the fields it judges the methods by, and no totals", async () => {
+    const { container, graph } = harness({ items: [lamp], methods: [standard] })
+
+    await refresh(container)
+
+    const reads = graph.mock.calls
+      .map(([args]) => args)
+      .filter((args) => args?.entity === "cart" && args?.filters?.id === "cart_1")
+    // Its own read, then the pricing workflow's.
+    expect(reads[0].fields).toEqual(refreshCartShippingMethodsCartFields)
+    expect(refreshCartShippingMethodsCartFields).not.toContain("total")
+    expect(refreshCartShippingMethodsCartFields).not.toContain("shipping_methods.*")
+  })
+
+  it("keeps each method an item of the cart still ships with, in a cart of two profiles", async () => {
+    const { container, updates, deletes } = harness({ items: [lamp, sofa], methods: [standard, freight] })
+
+    const { result } = await refresh(container)
+
+    expect(deletes).toEqual([])
+    expect(updates.map((row) => row.id).sort()).toEqual(["sm_freight", "sm_standard"])
+    expect(result.changed).toBe(false)
+  })
+
+  it("drops a method whose profile no item of the cart ships with", async () => {
+    const { container, updates, deletes } = harness({ items: [lamp], methods: [standard, freight] })
+
+    const { result } = await refresh(container)
+
+    expect(deletes).toEqual(["sm_freight"])
+    expect(updates.map((row) => row.id)).toEqual(["sm_standard"])
+    expect(result.changed).toBe(true)
+  })
+
+  it("says a method changed by its stored amount", async () => {
+    const { container, updates } = harness({ items: [lamp], methods: [{ ...standard, amount: 0 }] })
+
+    const { result } = await refresh(container)
+
+    expect(updates).toEqual([expect.objectContaining({ id: "sm_standard", amount: 500, name: "Standard" })])
+    expect(result.changed).toBe(true)
+  })
+
+  it("says nothing changed when the stored amount is the price", async () => {
+    const { container } = harness({ items: [lamp], methods: [standard] })
+
+    const { result } = await refresh(container)
+
+    expect(result.changed).toBe(false)
+  })
+})
