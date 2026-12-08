@@ -12,7 +12,10 @@ import { HELD_FOR_KEY, PluginModule, TransactionType } from "../../../types";
 import { ModuleGiftCard } from "../../../types/loyalty";
 import { ModuleAccountStats } from "../../../types/store-credit";
 import { isGiftCardExpired } from "../../../utils/gift-card";
-import { debitAccountsWorkflow } from "../../store-credit/workflows/debit-accounts";
+import {
+  DebitAccountsWorkflowInput,
+  debitAccountsWorkflow,
+} from "../../store-credit/workflows/debit-accounts";
 
 /**
  * Input to validate that all gift cards on a cart have a positive balance.
@@ -326,7 +329,10 @@ export const confirmCartCreditLinesWorkflow = createWorkflow(
 
     // Pagly: the debits made, so the completion's hook can undo exactly them.
     const debits = debitAccountsWorkflow.runAsStep({
-      input: transform({ settled }, ({ settled }) => settled.to_debit),
+      input: transform(
+        { settled },
+        ({ settled }) => settled.to_debit as DebitAccountsWorkflowInput
+      ),
     });
 
     const taken = transform({ settled, debits }, ({ settled, debits }) => [

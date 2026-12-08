@@ -444,7 +444,10 @@ export interface IStoreCreditModuleService extends IModuleService {
    */
   holdCartDebits(cartId: string, paymentSessionId: string, sharedContext?: Context): Promise<string[]>;
 
-  /** Stub for the tests first. */
+  /**
+   * Pagly: the cart debits held for a charge (`holdCartDebits`) taken before
+   * `heldBefore`, oldest first, at most `limit`.
+   */
   listHeldCartDebits(
     options: { heldBefore: Date; limit: number },
     sharedContext?: Context

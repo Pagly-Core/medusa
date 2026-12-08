@@ -271,12 +271,31 @@ class StoreCreditService
     return debits.map((debit) => debit.id as string);
   }
 
-  /** Stub for the tests first (the held-parts sweep). */
+  /**
+   * Pagly: the cart debits held for a charge with no final answer
+   * (`holdCartDebits`), taken before `heldBefore`, oldest first, at most
+   * `limit`: what a sweep asks the provider about. Each row names its cart
+   * (`reference_id`) and the session it is held for (`metadata`).
+   */
+  @InjectManager()
   async listHeldCartDebits(
-    _options: { heldBefore: Date; limit: number },
-    @MedusaContext() _sharedContext: Context = {}
-  ): Promise<any[]> {
-    return [];
+    options: { heldBefore: Date; limit: number },
+    @MedusaContext() sharedContext: Context = {}
+  ) {
+    return await this.accountTransactionService_.list(
+      {
+        reference: "cart",
+        type: TransactionType.DEBIT,
+        created_at: { $lt: options.heldBefore },
+        metadata: { [HELD_FOR_KEY]: { $ne: null } },
+      } as any,
+      {
+        select: ["id", "reference_id", "metadata", "created_at"],
+        order: { created_at: "ASC" },
+        take: Math.max(1, Math.floor(options.limit)),
+      },
+      sharedContext
+    );
   }
 
   /** The cart's live checkout debits (reference `cart`), those of `ids` only when given. */
