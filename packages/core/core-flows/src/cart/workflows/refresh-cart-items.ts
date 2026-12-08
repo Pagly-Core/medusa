@@ -333,9 +333,9 @@ export const refreshCartItemsWorkflow = createWorkflow(
           // the cart as stored). Tax lines and promotions don't move a
           // method's amount, but between this read and the refresh another
           // request that doesn't hold the cart's lock (a standalone
-          // upsertTaxLinesWorkflow, a shipping method added) may have changed
-          // the methods; when anything was written since, the methods alone
-          // are read again, for one statement.
+          // upsertTaxLinesWorkflow, say) may have changed the cart; when
+          // anything was written since, the methods alone are read again,
+          // for one statement.
           return {
             cart: refetchedCart,
             refetch_shipping_methods: cartTotalsMayHaveChanged,
