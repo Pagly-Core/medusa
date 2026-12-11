@@ -229,7 +229,9 @@ medusaIntegrationTestRunner({
           )
         })
 
-        it("should reject a currency_code that does not match the region's currency", async () => {
+        // Pagly: a cart may be in another currency the store supports, so the
+        // refusal is for one neither the region nor the store has.
+        it("should reject a currency_code that is neither the region's nor one of the store's", async () => {
           const multiCurrencyProduct = (
             await api.post(
               `/admin/products`,
@@ -259,7 +261,7 @@ medusaIntegrationTestRunner({
             .post(
               `/store/carts`,
               {
-                currency_code: "eur",
+                currency_code: "jpy",
                 sales_channel_id: salesChannel.id,
                 region_id: region.id, // US region -> usd
                 items: [
@@ -275,7 +277,7 @@ medusaIntegrationTestRunner({
 
           expect(response.response.status).toEqual(400)
           expect(response.response.data.message).toContain(
-            "does not match the region's currency code"
+            "nor one of the store's currencies"
           )
         })
 

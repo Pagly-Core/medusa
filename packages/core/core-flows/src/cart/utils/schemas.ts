@@ -4,7 +4,21 @@ export const pricingContextResult = z.record(z.string(), z.any()).optional()
 export const unitPriceAdditionsResult = z
   .array(z.number().finite().nonnegative())
   .optional()
-export const shippingOptionsContextResult = z.record(z.string(), z.any()).optional()
+// Pagly: a setMissingPrices handler's prices, by variant id.
+export const missingPricesResult = z
+  .record(
+    z.string(),
+    z.object({
+      calculated_amount: z.number().finite().nonnegative(),
+      original_amount: z.number().finite().nonnegative().optional(),
+      price_list_type: z.string().nullable().optional(),
+      is_calculated_price_tax_inclusive: z.boolean().optional(),
+    })
+  )
+  .optional()
+export const shippingOptionsContextResult = z
+  .record(z.string(), z.any())
+  .optional()
 export const promotionContextResult = z.record(z.string(), z.any()).optional()
 export const taxLineContextResult = z.record(z.string(), z.any()).optional()
 export const calculatedShippingPricingContextResult = z

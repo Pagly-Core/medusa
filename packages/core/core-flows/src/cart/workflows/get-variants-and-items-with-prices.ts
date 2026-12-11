@@ -37,7 +37,12 @@ import {
   prepareLineItemData,
   PrepareLineItemDataInput,
 } from "../utils/prepare-line-item-data"
-import { unitPriceAdditionsResult } from "../utils/schemas"
+import {
+  asCalculatedPriceSet,
+  MissingPrices,
+  missingPriceVariantIds,
+} from "../utils/missing-price"
+import { missingPricesResult, unitPriceAdditionsResult } from "../utils/schemas"
 import {
   UnitPriceAdditionsHookItem,
   withUnitPriceAddition,
@@ -89,6 +94,11 @@ interface PrepareVariantsAndItemsWithPricesStepInput {
    * Pagly: the `setUnitPriceAdditions` hook's result, one amount per item.
    */
   unitPriceAdditions?: number[]
+  /**
+   * Pagly: the `setMissingPrices` hook's result, prices by variant id for
+   * variants with none in the cart's currency.
+   */
+  missingPrices?: MissingPrices
 }
 
 /**
@@ -105,6 +115,7 @@ export const prepareVariantsAndItemsWithPricesStep = createStep(
     variantsData,
     calculatedPriceSets,
     unitPriceAdditions,
+    missingPrices,
   }: PrepareVariantsAndItemsWithPricesStepInput) => {
     const priceNotFound: string[] = []
     const variantNotFoundOrPublished: string[] = []
@@ -130,6 +141,17 @@ export const prepareVariantsAndItemsWithPricesStep = createStep(
       }
 
       const isCustomPrice = item_.is_custom_price ?? isDefined(item?.unit_price)
+
+      // Pagly: a variant with no price in the cart's currency takes the one
+      // the setMissingPrices hook gave it (its price in another currency,
+      // converted).
+      const missingPrice =
+        item_.variant_id && !isCustomPrice
+          ? missingPrices?.[item_.variant_id]
+          : undefined
+      if (!calculatedPriceSet && missingPrice) {
+        calculatedPriceSet = asCalculatedPriceSet(missingPrice)
+      }
 
       if (!calculatedPriceSet && item_.variant_id && !isCustomPrice) {
         priceNotFound.push(item_.variant_id)
@@ -234,6 +256,11 @@ export const getVariantsAndItemsWithPricesId =
  * cart's currency. Each amount is added to that item's unit price and, for a sale price, to its
  * compare-at price. Custom-priced items ignore their amount, a missing entry counts as 0, and a
  * handler that throws fails the workflow.
+ * @property hooks.setMissingPrices - Pagly: executed after the prices are calculated. It receives
+ * `{ currency_code, cart, variant_ids, variants }`, where `variant_ids` are the variants of lines that
+ * got no price in the cart's currency, and can return a price for each by variant id
+ * (`{ calculated_amount, original_amount?, price_list_type?, is_calculated_price_tax_inclusive? }`),
+ * in the cart's currency. A variant left without one fails the workflow as upstream does.
  */
 export const getVariantsAndItemsWithPrices = createWorkflow(
   getVariantsAndItemsWithPricesId,
@@ -355,16 +382,46 @@ export const getVariantsAndItemsWithPrices = createWorkflow(
       data: cartPricingContext,
     })
 
+    // Pagly: lets a plugin price the variants that have no price in the
+    // cart's currency (a store selling in pesos and dollars converts one).
+    const missingPricesInput = transform(
+      { input, calculatedPriceSets },
+      ({ input, calculatedPriceSets }) => ({
+        currency_code:
+          input.cart.currency_code ?? input.cart.region?.currency_code,
+        variant_ids: missingPriceVariantIds(
+          (input.items ?? input.cart.items ?? []) as any[],
+          calculatedPriceSets ?? {}
+        ),
+      })
+    )
+
+    const setMissingPrices = createHook(
+      "setMissingPrices",
+      {
+        currency_code: missingPricesInput.currency_code,
+        cart: input.cart,
+        variant_ids: missingPricesInput.variant_ids,
+        variants: variantsData,
+      },
+      {
+        resultValidator: missingPricesResult,
+      }
+    )
+
+    const missingPrices = setMissingPrices.getResult()
+
     const variantsItemsWithPrices = prepareVariantsAndItemsWithPricesStep({
       cart: input.cart,
       items: input.items,
       variantsData,
       calculatedPriceSets,
       unitPriceAdditions,
+      missingPrices,
     })
 
     return new WorkflowResponse(variantsItemsWithPrices, {
-      hooks: [setUnitPriceAdditions] as const,
+      hooks: [setUnitPriceAdditions, setMissingPrices] as const,
     })
   }
 )
