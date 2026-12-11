@@ -5,7 +5,11 @@ import {
 } from "@medusajs/core-flows"
 import { StepResponse } from "@medusajs/framework/workflows-sdk"
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
-import { Modules, ProductStatus } from "@medusajs/utils"
+import {
+  ContainerRegistrationKeys,
+  Modules,
+  ProductStatus,
+} from "@medusajs/utils"
 import {
   adminHeaders,
   createAdminUser,
@@ -36,21 +40,30 @@ medusaIntegrationTestRunner({
       let convert = false
       const calls: any[] = []
 
-      const converting = (input: any) => {
+      // Reads the variants' euro prices itself: the variants the hook passes
+      // carry the fields core prices with, not their price lists.
+      const converting = async (input: any, { container }) => {
         calls.push(input)
-        if (!convert) {
+        if (!convert || !input.variant_ids.length) {
           return new StepResponse(undefined)
         }
+        const { data: variants } = await container
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({
+            entity: "variant",
+            fields: ["id", "prices.amount", "prices.currency_code"],
+            filters: { id: input.variant_ids },
+          })
         const prices = Object.fromEntries(
-          (input.variant_ids as string[]).map((id) => {
-            const variant = input.variants.find((v) => v.id === id)
+          variants.map((variant) => {
             const eur = variant.prices.find((p) => p.currency_code === "eur")
             return [
-              id,
+              variant.id,
               {
                 calculated_amount:
-                  input.currency_code === "usd" ? eur.amount * EUR_IN_USD : eur.amount,
-                metadata: { converted_from: "eur", original_unit_price: eur.amount },
+                  input.currency_code === "usd"
+                    ? eur.amount * EUR_IN_USD
+                    : eur.amount,
               },
             ]
           })
@@ -93,7 +106,11 @@ medusaIntegrationTestRunner({
         ).data.region
 
         salesChannel = (
-          await api.post("/admin/sales-channels", { name: "Webshop" }, adminHeaders)
+          await api.post(
+            "/admin/sales-channels",
+            { name: "Webshop" },
+            adminHeaders
+          )
         ).data.sales_channel
 
         const product = (currency: string, amount: number, handle: string) =>
@@ -118,8 +135,10 @@ medusaIntegrationTestRunner({
             adminHeaders
           )
 
-        usdVariantId = (await product("usd", 1000, "usd-mug")).data.product.variants[0].id
-        eurVariantId = (await product("eur", 300, "eur-cap")).data.product.variants[0].id
+        usdVariantId = (await product("usd", 1000, "usd-mug")).data.product
+          .variants[0].id
+        eurVariantId = (await product("eur", 300, "eur-cap")).data.product
+          .variants[0].id
 
         getVariantsAndItemsWithPrices?.hooks?.setMissingPrices?.(converting)
         updateLineItemInCartWorkflow.hooks?.setMissingPrices?.(converting)
@@ -135,7 +154,11 @@ medusaIntegrationTestRunner({
       const createCart = (body: Record<string, unknown> = {}) =>
         api.post(
           `/store/carts`,
-          { region_id: usRegion.id, sales_channel_id: salesChannel.id, ...body },
+          {
+            region_id: usRegion.id,
+            sales_channel_id: salesChannel.id,
+            ...body,
+          },
           storeHeaders
         )
 
@@ -158,7 +181,9 @@ medusaIntegrationTestRunner({
         })
 
         it("may not be one the store doesn't support", async () => {
-          const error = await createCart({ currency_code: "gbp" }).catch((e) => e)
+          const error = await createCart({ currency_code: "gbp" }).catch(
+            (e) => e
+          )
 
           expect(error.response.status).toEqual(400)
           expect(error.response.data.message).toContain("gbp")
@@ -222,14 +247,20 @@ medusaIntegrationTestRunner({
 
           expect(response.status).toEqual(200)
           expect(response.data.cart.items).toEqual([
-            expect.objectContaining({
-              unit_price: 600,
-              quantity: 2,
-              is_custom_price: false,
-              metadata: { converted_from: "eur", original_unit_price: 300 },
-            }),
+            expect.objectContaining({ unit_price: 600, quantity: 2 }),
           ])
-          expect(calls.some((call) => call.variant_ids.includes(eurVariantId))).toBe(true)
+          // A normal line core reprices, not a custom price: the store
+          // response leaves the flag out, so it's read from the cart module.
+          const lines = await appContainer
+            .resolve(Modules.CART)
+            .listLineItems(
+              { cart_id: cart.id },
+              { select: ["is_custom_price"] }
+            )
+          expect(lines.map((line) => line.is_custom_price)).toEqual([false])
+          expect(
+            calls.some((call) => call.variant_ids.includes(eurVariantId))
+          ).toBe(true)
         })
 
         it("is never asked about a variant priced in the cart's currency", async () => {
@@ -238,7 +269,9 @@ medusaIntegrationTestRunner({
 
           await addLine(cart.id, usdVariantId)
 
-          expect(calls.every((call) => !call.variant_ids.includes(usdVariantId))).toBe(true)
+          expect(
+            calls.every((call) => !call.variant_ids.includes(usdVariantId))
+          ).toBe(true)
         })
 
         it("keeps its price through a quantity update", async () => {
@@ -266,9 +299,15 @@ medusaIntegrationTestRunner({
           const response = await addLine(cart.id, eurVariantId)
 
           const byVariant = Object.fromEntries(
-            response.data.cart.items.map((item) => [item.variant_id, item.unit_price])
+            response.data.cart.items.map((item) => [
+              item.variant_id,
+              item.unit_price,
+            ])
           )
-          expect(byVariant).toEqual({ [usdVariantId]: 1000, [eurVariantId]: 600 })
+          expect(byVariant).toEqual({
+            [usdVariantId]: 1000,
+            [eurVariantId]: 600,
+          })
         })
       })
     })

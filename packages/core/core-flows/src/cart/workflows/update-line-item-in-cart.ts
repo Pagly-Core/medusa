@@ -42,8 +42,10 @@ import {
 import { requiredVariantFieldsForInventoryConfirmation } from "../utils/prepare-confirm-inventory-input"
 import {
   pricingContextResult,
+  missingPricesResult,
   unitPriceAdditionsResult,
 } from "../utils/schemas"
+import { asCalculatedPriceSet } from "../utils/missing-price"
 import {
   UnitPriceAdditionsHookItem,
   withUnitPriceAddition,
@@ -55,7 +57,7 @@ const cartFields = cartFieldsForPricingContext.concat(["items.*"])
 const variantFields = deduplicate(
   productVariantsFields.concat([
     "calculated_price.*",
-    ...requiredVariantFieldsForInventoryConfirmation
+    ...requiredVariantFieldsForInventoryConfirmation,
   ])
 )
 
@@ -345,8 +347,7 @@ export const updateLineItemInCartWorkflow = createWorkflow(
         },
       }).config({ name: "fetch-variants" })
 
-      validateVariantPricesStep({ variants })
-
+      // Pagly: the prices are checked once the setMissingPrices hook has run.
       return variants
     })
 
@@ -401,6 +402,65 @@ export const updateLineItemInCartWorkflow = createWorkflow(
 
     const unitPriceAdditions = setUnitPriceAdditions.getResult()
 
+    // Pagly: lets a plugin price the line's variant when it has no price in
+    // the cart's currency (a store selling in pesos and dollars converts it),
+    // as getVariantsAndItemsWithPrices does on the other cart paths.
+    const missingPriceVariants = transform(
+      { item, input, variants, shouldRemoveItem },
+      ({ item, input, variants, shouldRemoveItem }): string[] => {
+        const isCustomPrice = isDefined(input.update.unit_price)
+          ? true
+          : !!item.is_custom_price
+
+        if (shouldRemoveItem || isCustomPrice) {
+          return []
+        }
+
+        return (variants ?? [])
+          .filter(
+            (variant: any) =>
+              !isPresent(variant?.calculated_price?.calculated_amount)
+          )
+          .map((variant: any) => variant.id)
+      }
+    )
+
+    const setMissingPrices = createHook(
+      "setMissingPrices",
+      {
+        currency_code: cart.currency_code,
+        cart,
+        variant_ids: missingPriceVariants,
+        variants: unitPriceAdditionsInput.variants,
+      },
+      {
+        resultValidator: missingPricesResult,
+      }
+    )
+
+    const missingPrices = setMissingPrices.getResult()
+
+    const pricedVariants = transform(
+      { variants, missingPrices },
+      ({ variants, missingPrices }) =>
+        variants?.map((variant: any) => {
+          const missing = missingPrices?.[variant.id]
+          return missing &&
+            !isPresent(variant?.calculated_price?.calculated_amount)
+            ? { ...variant, calculated_price: asCalculatedPriceSet(missing) }
+            : variant
+        })
+    )
+
+    when(
+      "should-validate-variant-prices",
+      { pricedVariants, shouldRemoveItem },
+      ({ pricedVariants, shouldRemoveItem }) =>
+        !!pricedVariants?.length && !shouldRemoveItem
+    ).then(() => {
+      validateVariantPricesStep({ variants: pricedVariants })
+    })
+
     when(
       "should-update-item",
       { shouldRemoveItem },
@@ -415,14 +475,14 @@ export const updateLineItemInCartWorkflow = createWorkflow(
       confirmVariantInventoryWorkflow.runAsStep({
         input: {
           sales_channel_id: pricingContext.sales_channel_id,
-          variants,
+          variants: pricedVariants,
           items,
         },
       })
 
       const lineItemUpdate = prepareLineItemUpdateStep({
         input,
-        variants,
+        variants: pricedVariants,
         item,
         unitPriceAdditions,
       })
@@ -448,7 +508,12 @@ export const updateLineItemInCartWorkflow = createWorkflow(
     )
 
     return new WorkflowResponse(void 0, {
-      hooks: [validate, setPricingContext, setUnitPriceAdditions] as const,
+      hooks: [
+        validate,
+        setPricingContext,
+        setUnitPriceAdditions,
+        setMissingPrices,
+      ] as const,
     })
   }
 )

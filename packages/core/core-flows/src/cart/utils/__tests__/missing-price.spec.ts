@@ -65,18 +65,18 @@ describe("asCalculatedPriceSet", () => {
 })
 
 describe("missingPricesResult", () => {
-  it("takes non-negative amounts by variant id, with metadata for the line", () => {
+  it("takes non-negative amounts by variant id", () => {
     expect(
-      missingPricesResult.safeParse({
-        variant_a: { calculated_amount: 10, metadata: { converted_from: "usd" } },
-      }).success
+      missingPricesResult.safeParse({ variant_a: { calculated_amount: 10 } })
+        .success
     ).toBe(true)
     expect(missingPricesResult.safeParse(undefined).success).toBe(true)
   })
 
   it("refuses a negative or missing amount", () => {
     expect(
-      missingPricesResult.safeParse({ variant_a: { calculated_amount: -1 } }).success
+      missingPricesResult.safeParse({ variant_a: { calculated_amount: -1 } })
+        .success
     ).toBe(false)
     expect(missingPricesResult.safeParse({ variant_a: {} }).success).toBe(false)
   })

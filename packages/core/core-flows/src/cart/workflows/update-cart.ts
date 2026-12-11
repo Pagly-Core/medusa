@@ -30,6 +30,7 @@ import {
   validateCartStep,
 } from "../steps"
 import { validateSalesChannelStep } from "../steps/validate-sales-channel"
+import { assertCartCurrency, nextCartCurrency } from "../utils/cart-currency"
 import { refreshCartItemsWorkflow } from "./refresh-cart-items"
 
 /**
@@ -43,7 +44,11 @@ interface PrepareCartToUpdateStepInput {
   region: any
   customer: FindOrCreateCustomerOutputStepOutput
   salesChannel: { id: string } | null
-  cartToUpdate: { region?: { id?: string } | null }
+  cartToUpdate: {
+    region?: { id?: string } | null
+    // Pagly: the cart's currency, kept when the update names none.
+    currency_code?: string | null
+  }
 }
 
 /**
@@ -54,19 +59,37 @@ interface PrepareCartToUpdateStepInput {
  */
 export const prepareCartToUpdateStep = createStep(
   "prepare-cart-to-update",
-  async (data: PrepareCartToUpdateStepInput) => {
+  async (data: PrepareCartToUpdateStepInput, { container }) => {
     const { promo_codes, additional_data: _, ...updateCartData } = data.input
-
-    const data_ = {
-      ...updateCartData,
-      currency_code: data.region?.currency_code,
-      region_id: data.region?.id, // This is either the region from the input or the region from the cart or null
-    }
 
     // When the region is updated, we do a few things:
     // - We need to make sure the provided shipping address country code is in the new region
     // - We clear the shipping address if the new region has more than one country
     const regionIsNew = data.region?.id !== data.cartToUpdate.region?.id
+
+    // Pagly: the currency the update names (the region's or another the
+    // store supports), the new region's when the region changes, or else the
+    // cart's own. Upstream always took the region's.
+    if (data.region && data.input.currency_code) {
+      await assertCartCurrency(
+        container,
+        data.input.currency_code,
+        data.region.currency_code
+      )
+    }
+
+    const data_ = {
+      ...updateCartData,
+      currency_code: data.region
+        ? nextCartCurrency({
+            requested: data.input.currency_code,
+            regionCurrency: data.region.currency_code,
+            cartCurrency: data.cartToUpdate.currency_code,
+            regionIsNew,
+          })
+        : undefined,
+      region_id: data.region?.id, // This is either the region from the input or the region from the cart or null
+    }
     const shippingAddress = data.input.shipping_address
 
     if (shippingAddress?.country_code) {
@@ -184,6 +207,8 @@ export const updateCartWorkflow = createWorkflow(
         "customer_id",
         "sales_channel_id",
         "locale",
+        // Pagly: kept when an update names no currency.
+        "currency_code",
         "shipping_address.*",
         "region.*",
         "region.countries.*",
@@ -357,11 +382,25 @@ export const updateCartWorkflow = createWorkflow(
       })
     )
 
+    // Pagly: an update that moves the cart to another currency reprices it,
+    // as a region change does.
+    const currencyUpdated = transform(
+      { input, cartToUpdate },
+      ({ input, cartToUpdate }) =>
+        isDefined(input.currency_code) &&
+        input.currency_code!.toLowerCase() !==
+          (cartToUpdate?.currency_code ?? "").toLowerCase()
+    )
+
     // In case the region is updated, we might have a new currency OR tax inclusivity setting
     // Therefore, we need to delete line items with a custom price for good measure
-    when("should-delete-line-items", { regionUpdated }, ({ regionUpdated }) => {
-      return !!regionUpdated
-    }).then(() => {
+    when(
+      "should-delete-line-items",
+      { regionUpdated, currencyUpdated },
+      ({ regionUpdated, currencyUpdated }) => {
+        return !!regionUpdated || !!currencyUpdated
+      }
+    ).then(() => {
       const lineItems = useQueryGraphStep({
         entity: "line_items",
         filters: {
@@ -379,19 +418,30 @@ export const updateCartWorkflow = createWorkflow(
     })
 
     const refreshCartItemsInput = transform(
-      { cartInput, input, newRegion, newLocaleCode, taxRelevantAddressChanged },
+      {
+        cartInput,
+        input,
+        newRegion,
+        newLocaleCode,
+        taxRelevantAddressChanged,
+        currencyUpdated,
+      },
       ({
         cartInput,
         input,
         newRegion,
         newLocaleCode,
         taxRelevantAddressChanged,
+        currencyUpdated,
       }) => {
         return {
           cart_id: cartInput.id,
           promo_codes: input.promo_codes,
           force_refresh:
-            !!newRegion || !!newLocaleCode || taxRelevantAddressChanged,
+            !!newRegion ||
+            !!newLocaleCode ||
+            taxRelevantAddressChanged ||
+            !!currencyUpdated,
           locale: newLocaleCode || undefined,
           additional_data: input.additional_data,
         }

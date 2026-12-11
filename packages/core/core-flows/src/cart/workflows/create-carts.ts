@@ -29,6 +29,7 @@ import {
   findSalesChannelStep,
 } from "../steps"
 import { validateSalesChannelStep } from "../steps/validate-sales-channel"
+import { validateCartCurrencyStep } from "../steps/validate-cart-currency"
 import { productVariantsFields } from "../utils/fields"
 import { requiredVariantFieldsForInventoryConfirmation } from "../utils/prepare-confirm-inventory-input"
 import { pricingContextResult } from "../utils/schemas"
@@ -97,24 +98,14 @@ export const prepareCartToCreateStep = createStep(
       }
     }
 
-    // The cart's currency is dictated by its region. If the client provides a
-    // currency_code, it must match the region's currency, otherwise the cart
-    // (and the resulting order) could be priced in a currency that's decoupled
-    // from the region it ships to.
-    if (
-      data.input.currency_code &&
-      data.input.currency_code.toLowerCase() !==
-        data.region.currency_code.toLowerCase()
-    ) {
-      throw new MedusaError(
-        MedusaError.Types.INVALID_DATA,
-        `Currency code ${data.input.currency_code} does not match the region's currency code ${data.region.currency_code}`
-      )
-    }
+    // Pagly: the currency was checked by validateCartCurrencyStep, before
+    // the lines were priced: the region's, or another the store supports.
 
     const data_ = {
       ...data.input,
-      currency_code: data.input.currency_code ?? data.region.currency_code,
+      currency_code: (
+        data.input.currency_code ?? data.region.currency_code
+      ).toLowerCase(),
       region_id: data.region.id,
     }
 
@@ -229,6 +220,14 @@ export const createCartWorkflow = createWorkflow(
     )
 
     validateSalesChannelStep({ salesChannel })
+
+    // Pagly: a cart may be in another currency the store supports, checked
+    // before its lines are priced in it. Upstream allows the region's only.
+    validateCartCurrencyStep({
+      currency_code: input.currency_code,
+      region,
+    })
+
     const setPricingContext = createHook(
       "setPricingContext",
       {

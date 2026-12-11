@@ -3,7 +3,11 @@ import { cartCurrencyAllowed, nextCartCurrency } from "../cart-currency"
 describe("cartCurrencyAllowed", () => {
   it("allows the region's currency, whatever the store supports", () => {
     expect(
-      cartCurrencyAllowed({ currency: "UYU", regionCurrency: "uyu", storeCurrencies: [] })
+      cartCurrencyAllowed({
+        currency: "UYU",
+        regionCurrency: "uyu",
+        storeCurrencies: [],
+      })
     ).toBe(true)
   })
 
