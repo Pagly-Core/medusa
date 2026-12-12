@@ -13326,6 +13326,61 @@
             "updatedTaxInclusivitySuccessfully"
           ],
           "additionalProperties": false
+        },
+        "page": {
+          "type": "object",
+          "properties": {
+            "general": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "editLabel": {
+                  "type": "string"
+                }
+              },
+              "required": ["title", "description", "editLabel"],
+              "additionalProperties": false
+            },
+            "currencies": {
+              "type": "object",
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "editLabel": {
+                  "type": "string"
+                },
+                "search": {
+                  "type": "string"
+                },
+                "tabs": {
+                  "type": "object",
+                  "properties": {
+                    "all": {
+                      "type": "string"
+                    },
+                    "taxInclusive": {
+                      "type": "string"
+                    },
+                    "taxExclusive": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["all", "taxInclusive", "taxExclusive"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["description", "editLabel", "search", "tabs"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["general", "currencies"],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -13348,7 +13403,8 @@
         "currencyAlreadyAdded",
         "localeAlreadyAdded",
         "edit",
-        "toast"
+        "toast",
+        "page"
       ],
       "additionalProperties": false
     },

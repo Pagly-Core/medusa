@@ -43,11 +43,11 @@ const PAGE_SIZE = 10
 const TAX_TABS = ["all", "inclusive", "exclusive"] as const
 type TaxTab = (typeof TAX_TABS)[number]
 
-const TAB_LABELS: Record<TaxTab, string> = {
+const TAB_LABELS = {
   all: "store.page.currencies.tabs.all",
   inclusive: "store.page.currencies.tabs.taxInclusive",
   exclusive: "store.page.currencies.tabs.taxExclusive",
-}
+} as const satisfies Record<TaxTab, string>
 
 /**
  * Pagly: the Monedas card (Companion App Figma 9186:651). The store's
