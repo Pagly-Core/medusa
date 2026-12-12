@@ -256,6 +256,49 @@ describe("entries the plugin hides", () => {
     expect(screen.queryByRole("link", { name: "Promociones bancarias" })).toBeNull()
   })
 
+  it("leaves out a hidden page under an entry it shows, as search does", () => {
+    hide(["/agents/knowledge-base"])
+    renderSidebar([agents], "/agents/team")
+
+    expect(screen.getByRole("link", { name: "Mis agentes" })).toBeTruthy()
+    expect(
+      screen.queryByRole("link", { name: "Base de conocimiento" })
+    ).toBeNull()
+    expect(agents.items).toHaveLength(2)
+  })
+
+  it("drops an entry nested under a core route once the answer comes in", () => {
+    let hidden: ReadonlySet<string> = new Set()
+    ;(globalThis as Record<string, unknown>).__paglyUseHiddenNav = () => hidden
+    const { rerender } = renderSidebar([bankPromotions], "/promotions")
+    expect(
+      screen.getByRole("link", { name: "Promociones bancarias" })
+    ).toBeTruthy()
+
+    hidden = new Set(["/bank-promotions"])
+    rerender(
+      <MemoryRouter initialEntries={["/promotions"]}>
+        <TooltipProvider>
+          <LayoutEditContext.Provider
+            value={{
+              editMode: false,
+              orderChildren: (children) => children,
+              setChildrenOrder: () => {},
+              isHidden: () => false,
+              toggleHidden: () => {},
+            }}
+          >
+            <SidebarRoutes />
+          </LayoutEditContext.Provider>
+        </TooltipProvider>
+      </MemoryRouter>
+    )
+
+    expect(
+      screen.queryByRole("link", { name: "Promociones bancarias" })
+    ).toBeNull()
+  })
+
   it("shows every entry without the hook", () => {
     const { container } = renderSidebar([finances, bankPromotions], "/promotions")
 

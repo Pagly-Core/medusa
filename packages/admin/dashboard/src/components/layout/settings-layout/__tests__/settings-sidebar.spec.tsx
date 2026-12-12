@@ -252,6 +252,34 @@ describe("settings pages the plugin hides", () => {
     expect(screen.queryByRole("link", { name: "Dominios" })).toBeNull()
   })
 
+  it("leaves out a hidden page once the answer comes in", () => {
+    let hidden: ReadonlySet<string> = new Set()
+    ;(globalThis as Record<string, unknown>).__paglyUseHiddenNav = () => hidden
+    const { rerender } = renderSidebar()
+    expect(screen.getByRole("link", { name: "Dominios" })).toBeTruthy()
+
+    hidden = new Set(["/settings/domains"])
+    rerender(
+      <MemoryRouter initialEntries={["/settings/store"]}>
+        <TooltipProvider>
+          <LayoutEditContext.Provider
+            value={{
+              editMode: false,
+              orderChildren: (children) => children,
+              setChildrenOrder: () => {},
+              isHidden: () => false,
+              toggleHidden: () => {},
+            }}
+          >
+            <SettingsSidebar />
+          </LayoutEditContext.Provider>
+        </TooltipProvider>
+      </MemoryRouter>
+    )
+
+    expect(screen.queryByRole("link", { name: "Dominios" })).toBeNull()
+  })
+
   it("shows every page without the hook", () => {
     renderSidebar()
 
