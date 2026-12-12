@@ -241,12 +241,21 @@ const LEGACY_USER_INJECTION_ZONES = [
 
 const USER_INJECTION_ZONES = ["user.details", "user.list"] as const
 
-const LEGACY_STORE_INJECTION_ZONES = [
-  "store.details.before",
-  "store.details.after",
-] as const
-
 const STORE_INJECTION_ZONES = ["store.details"] as const
+
+// Pagly: the places on Settings › Tienda a plugin part goes (Companion App
+// Figma 9186:651). The page is a fixed layout, so `store.details.before` and
+// `.after` are gone. `content` parts are rows of the Tienda card after the
+// default currency, `prices` parts its last rows; `main` parts are whole
+// cards between Monedas and Metadatos; `edit.general` parts are fields of the
+// Tienda edit drawer and also get `register(save)`, which the drawer's one
+// Guardar awaits. See PAGLY-CORE-DIVERGENCE.md.
+const PAGLY_STORE_PART_INJECTION_ZONES = [
+  "store.details.content",
+  "store.details.prices",
+  "store.details.main",
+  "store.edit.general",
+] as const
 
 const LEGACY_PROFILE_INJECTION_ZONES = [
   "profile.details.before",
@@ -503,7 +512,7 @@ export const INJECTION_ZONES = [
   ...PROMOTION_INJECTION_ZONES,
   ...LEGACY_USER_INJECTION_ZONES,
   ...USER_INJECTION_ZONES,
-  ...LEGACY_STORE_INJECTION_ZONES,
+  ...PAGLY_STORE_PART_INJECTION_ZONES,
   ...STORE_INJECTION_ZONES,
   ...LEGACY_PROFILE_INJECTION_ZONES,
   ...PROFILE_INJECTION_ZONES,

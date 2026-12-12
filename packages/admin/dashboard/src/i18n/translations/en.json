@@ -3428,6 +3428,23 @@
       "currenciesRemoved": "Removed currencies from the store successfully",
       "localesRemoved": "Removed locales from the store successfully",
       "updatedTaxInclusivitySuccessfully": "Tax inclusive pricing updated successfully"
+    },
+    "page": {
+      "general": {
+        "title": "Store",
+        "description": "Your store's general information and the values it uses by default.",
+        "editLabel": "Edit store"
+      },
+      "currencies": {
+        "description": "The currencies you sell in and whether your prices include taxes.",
+        "editLabel": "Edit currencies",
+        "search": "Search currency",
+        "tabs": {
+          "all": "All",
+          "taxInclusive": "Taxes included",
+          "taxExclusive": "Taxes not included"
+        }
+      }
     }
   },
   "regions": {

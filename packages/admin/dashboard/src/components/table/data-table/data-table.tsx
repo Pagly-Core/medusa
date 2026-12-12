@@ -32,6 +32,7 @@ export const _DataTable = <TData,>({
   commands,
   count = 0,
   search = false,
+  searchPlaceholder,
   orderBy,
   filters,
   prefix,
@@ -80,6 +81,7 @@ export const _DataTable = <TData,>({
     >
       <MemoizedDataTableQuery
         search={search}
+        searchPlaceholder={searchPlaceholder}
         orderBy={orderBy}
         filters={filters}
         prefix={prefix}

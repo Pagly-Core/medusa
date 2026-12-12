@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { HttpTypes } from "@medusajs/types"
 import { Button, Input, Select, toast } from "@medusajs/ui"
+import { ComponentType, useCallback, useRef } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
@@ -13,9 +14,23 @@ import { useUpdateStore } from "../../../../../hooks/api/store"
 import { useComboboxData } from "../../../../../hooks/use-combobox-data"
 import { sdk } from "../../../../../lib/client"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
+import { useExtension } from "../../../../../providers/extension-provider"
 
 type EditStoreFormProps = {
   store: HttpTypes.AdminStore
+}
+
+/** A plugin part's save: `false` keeps the drawer open (it shows why). */
+export type StoreEditPartSave = () => Promise<boolean | void>
+
+/**
+ * What a plugin part in `store.edit.general` receives: the store, and
+ * `register(save)`, which the drawer's Guardar awaits before it saves the
+ * store. It returns the function that takes the save back.
+ */
+export type StoreEditPartProps = {
+  data: HttpTypes.AdminStore
+  register: (save: StoreEditPartSave) => () => void
 }
 
 const EditStoreSchema = z.object({
@@ -45,6 +60,20 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
 
   const { mutateAsync, isPending } = useUpdateStore(store.id)
 
+  // Pagly: the plugin's Tienda fields (content language, its country, the
+  // price format) sit in this drawer and save with its one Guardar.
+  const { getWidgets } = useExtension()
+  const parts = getWidgets(
+    "store.edit.general" as any
+  ) as ComponentType<StoreEditPartProps>[]
+  const saves = useRef(new Set<StoreEditPartSave>())
+  const register = useCallback((save: StoreEditPartSave) => {
+    saves.current.add(save)
+    return () => {
+      saves.current.delete(save)
+    }
+  }, [])
+
   const regionsCombobox = useComboboxData({
     queryKey: ["regions", "default_region_id"],
     queryFn: (params) =>
@@ -73,6 +102,13 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
   })
 
   const handleSubmit = form.handleSubmit(async (values) => {
+    // A part that says no keeps the drawer open, and the store unsaved.
+    for (const save of [...saves.current]) {
+      if ((await save()) === false) {
+        return
+      }
+    }
+
     const { default_currency_code, ...rest } = values
 
     const normalizedMutation: HttpTypes.AdminUpdateStore = {
@@ -116,6 +152,28 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
             />
             <Form.Field
               control={form.control}
+              name="default_region_id"
+              render={({ field }) => {
+                return (
+                  <Form.Item>
+                    <Form.Label>{t("store.defaultRegion")}</Form.Label>
+                    <Form.Control>
+                      <Combobox
+                        {...field}
+                        options={regionsCombobox.options}
+                        searchValue={regionsCombobox.searchValue}
+                        onSearchValueChange={
+                          regionsCombobox.onSearchValueChange
+                        }
+                        disabled={regionsCombobox.disabled}
+                      />
+                    </Form.Control>
+                  </Form.Item>
+                )
+              }}
+            />
+            <Form.Field
+              control={form.control}
               name="default_currency_code"
               render={({ field: { onChange, ...field } }) => {
                 return (
@@ -146,28 +204,9 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
                 )
               }}
             />
-            <Form.Field
-              control={form.control}
-              name="default_region_id"
-              render={({ field }) => {
-                return (
-                  <Form.Item>
-                    <Form.Label>{t("store.defaultRegion")}</Form.Label>
-                    <Form.Control>
-                      <Combobox
-                        {...field}
-                        options={regionsCombobox.options}
-                        searchValue={regionsCombobox.searchValue}
-                        onSearchValueChange={
-                          regionsCombobox.onSearchValueChange
-                        }
-                        disabled={regionsCombobox.disabled}
-                      />
-                    </Form.Control>
-                  </Form.Item>
-                )
-              }}
-            />
+            {parts.map((Part, index) => (
+              <Part key={index} data={store} register={register} />
+            ))}
             <Form.Field
               control={form.control}
               name="default_sales_channel_id"
