@@ -176,7 +176,7 @@ describe("the store menu", () => {
     answer([store("t_1", "Android Homme"), store("t_2", "Casa Lumbre")])
     const menu = await openMenu()
     fireEvent.click(storeRows(menu)[1])
-    expect(switchStore).toHaveBeenCalledWith("t_2")
+    expect(switchStore).toHaveBeenCalledWith("t_2", expect.anything())
   })
 
   it("does nothing when the current store is picked", async () => {
@@ -258,7 +258,7 @@ describe("the store menu", () => {
     })
     expect(within(storeRows(menu)[0]).getByText("app.nav.main.roles.platform")).toBeTruthy()
     fireEvent.click(platform)
-    expect(switchStore).toHaveBeenCalledWith(null)
+    expect(switchStore).toHaveBeenCalledWith(null, expect.anything())
   })
 
   it("falls back to the current store alone when the store list can't be read", async () => {
