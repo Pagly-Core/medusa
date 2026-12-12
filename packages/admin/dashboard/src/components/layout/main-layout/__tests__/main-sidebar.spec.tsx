@@ -43,6 +43,11 @@ vi.mock("../../../../hooks/api/store", () => ({
     error: null,
   }),
 }))
+// The store list is Pagly's route; here it answers nothing (store-menu.spec covers it).
+vi.mock("../../../../hooks/api/tenants", () => ({
+  useMyStores: () => ({ isError: true }),
+  useSwitchStore: () => ({ mutate: () => {}, isPending: false }),
+}))
 vi.mock("../../../../hooks/use-sign-out", () => ({
   useSignOut: () => () => {},
 }))
@@ -114,18 +119,18 @@ describe("the main sidebar's header", () => {
     expect(within(trigger).queryByText("T")).toBeNull()
   })
 
-  it("opens the store menu, headed by the logo, with the store settings and sign out", async () => {
+  it("opens the store menu with the store and its settings; signing out is in the user menu", async () => {
     renderSidebar()
     fireEvent.keyDown(storeTrigger(), { key: "ArrowDown" })
 
     const menu = await screen.findByRole("menu")
-    expect(menu.querySelector("[data-pagly-logo]")).toBeTruthy()
+    expect(within(menu).getByText("Tits")).toBeTruthy()
     expect(
       within(menu).getByRole("menuitem", { name: "app.nav.main.storeSettings" })
     ).toBeTruthy()
     expect(
-      within(menu).getByRole("menuitem", { name: "app.menus.actions.logout" })
-    ).toBeTruthy()
+      within(menu).queryByRole("menuitem", { name: "app.menus.actions.logout" })
+    ).toBeNull()
   })
 
   it("hides the desktop sidebar from a button beside the store", () => {
