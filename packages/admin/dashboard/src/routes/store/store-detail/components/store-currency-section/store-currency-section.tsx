@@ -10,7 +10,7 @@ import {
 } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { RowSelectionState, createColumnHelper } from "@tanstack/react-table"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useSearchParams } from "react-router-dom"
 
@@ -120,7 +120,15 @@ export const StoreCurrencySection = ({ store }: StoreCurrencySectionProps) => {
 
   const columns = useColumns()
 
-  const withTaxInclusivity = currencies?.map((c) => ({
+  // A selection belongs to the tab it was made in: the command bar must not
+  // act on currencies the merchant can no longer see.
+  useEffect(() => {
+    setRowSelection({})
+  }, [tab])
+
+  // An empty tab asks nothing, and keepPreviousData would still hand back
+  // the last tab's rows.
+  const withTaxInclusivity = (codes.length ? currencies : [])?.map((c) => ({
     ...c,
     is_tax_inclusive: prefMap.get(c.code)?.is_tax_inclusive,
   }))

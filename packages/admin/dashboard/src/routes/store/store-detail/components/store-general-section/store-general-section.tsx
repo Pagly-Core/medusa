@@ -81,10 +81,13 @@ export const StoreGeneralSection = ({ store }: StoreGeneralSectionProps) => {
         testId="store.defaultRegion"
       >
         {region ? (
-          <>
+          <Link
+            to={`/settings/regions/${region.id}`}
+            className="flex items-center gap-x-2 hover:underline"
+          >
             {regionCountry && <Flag country={regionCountry} />}
             <span>{region.name}</span>
-          </>
+          </Link>
         ) : undefined}
       </SettingsCardRow>
       <SettingsCardRow

@@ -29,14 +29,16 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "es" } }),
 }))
 
-const drawer = vi.hoisted(() => ({ handleSuccess: vi.fn() }))
+const drawer = vi.hoisted(() => ({ handleSuccess: vi.fn(), form: null as any }))
 
 vi.mock("../../../../../../components/modals", async () => {
   const { createElement, Fragment } = await import("react")
   const pass = ({ children }: any) => createElement(Fragment, null, children)
   const RouteDrawer = Object.assign(pass, {
-    Form: ({ form, children }: any) =>
-      createElement(FormProvider, form, children),
+    Form: ({ form, children }: any) => {
+      drawer.form = form
+      return createElement(FormProvider, form, children)
+    },
     Body: pass,
     Footer: pass,
     Close: pass,
@@ -164,5 +166,30 @@ describe("EditStoreForm with the plugin's Tienda fields", () => {
 
     expect(save).not.toHaveBeenCalled()
     await waitFor(() => expect(drawer.handleSuccess).toHaveBeenCalled())
+  })
+
+  it("reads as changed once a part changes, so closing asks first, and sends no marker", async () => {
+    parts.current = {
+      "store.edit.general": [
+        function Part({ markDirty }: StoreEditPartProps) {
+          return (
+            <button type="button" onClick={markDirty}>
+              change
+            </button>
+          )
+        },
+      ],
+    }
+
+    renderForm()
+    expect(drawer.form.formState.isDirty).toBe(false)
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "change" }))
+    })
+    expect(drawer.form.formState.isDirty).toBe(true)
+
+    await submit()
+    await waitFor(() => expect(update.calls).toHaveLength(1))
+    expect(update.calls[0]).not.toHaveProperty("parts_changed")
   })
 })

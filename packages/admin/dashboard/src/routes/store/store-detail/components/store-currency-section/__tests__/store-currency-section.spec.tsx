@@ -29,10 +29,17 @@ const ALL = [
 /** The codes each currency read asked for. */
 const asked = vi.hoisted(() => ({ codes: [] as string[][] }))
 
+/** Every currency tax-inclusive, so "not included" has none. */
+const prefs = vi.hoisted(() => ({ allInclusive: false }))
+
 vi.mock("../../../../../../hooks/api/currencies", () => ({
-  useCurrencies: (query: { code: string[] }) => {
+  useCurrencies: (query: { code: string[] }, options?: { enabled?: boolean }) => {
     asked.codes.push(query.code)
-    const currencies = ALL.filter((c) => query.code.includes(c.code))
+    // A disabled read under keepPreviousData still hands back the last rows.
+    const currencies =
+      options?.enabled === false
+        ? ALL
+        : ALL.filter((c) => query.code.includes(c.code))
     return { currencies, count: currencies.length, isPending: false }
   },
 }))
@@ -41,7 +48,7 @@ vi.mock("../../../../../../hooks/api/price-preferences", () => ({
   usePricePreferences: () => ({
     price_preferences: [
       { value: "uyu", is_tax_inclusive: true },
-      { value: "usd", is_tax_inclusive: false },
+      { value: "usd", is_tax_inclusive: prefs.allInclusive },
     ],
     isPending: false,
   }),
@@ -72,6 +79,7 @@ vi.mock("../../../../../../components/table/data-table", () => ({
 afterEach(() => {
   cleanup()
   asked.codes = []
+  prefs.allInclusive = false
 })
 
 const renderCurrencies = (path = "/settings/store") =>
@@ -111,6 +119,14 @@ describe("StoreCurrencySection as the Figma's Monedas card", () => {
 
     expect(asked.codes.at(-1)).toEqual(["uyu"])
     expect(screen.getByTestId("currency:uyu")).toBeTruthy()
+    expect(screen.queryByTestId("currency:usd")).toBeNull()
+  })
+
+  it("lists nothing in an empty tab, not the last tab's rows", () => {
+    prefs.allInclusive = true
+    renderCurrencies("/settings/store?tax=exclusive")
+
+    expect(screen.queryByTestId("currency:uyu")).toBeNull()
     expect(screen.queryByTestId("currency:usd")).toBeNull()
   })
 

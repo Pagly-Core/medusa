@@ -24,13 +24,16 @@ type EditStoreFormProps = {
 export type StoreEditPartSave = () => Promise<boolean | void>
 
 /**
- * What a plugin part in `store.edit.general` receives: the store, and
+ * What a plugin part in `store.edit.general` receives: the store,
  * `register(save)`, which the drawer's Guardar awaits before it saves the
- * store. It returns the function that takes the save back.
+ * store (it returns the function that takes the save back), and
+ * `markDirty()`, which the part calls when the merchant changes it, so
+ * closing the drawer asks before losing that change.
  */
 export type StoreEditPartProps = {
   data: HttpTypes.AdminStore
   register: (save: StoreEditPartSave) => () => void
+  markDirty: () => void
 }
 
 const EditStoreSchema = z.object({
@@ -39,6 +42,8 @@ const EditStoreSchema = z.object({
   default_region_id: z.string().optional(),
   default_sales_channel_id: z.string().optional(),
   default_location_id: z.string().optional(),
+  // Pagly: bumped by a plugin part's change, only so the form reads dirty.
+  parts_changed: z.number().optional(),
 })
 
 export const EditStoreForm = ({ store }: EditStoreFormProps) => {
@@ -68,6 +73,9 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
   ) as ComponentType<StoreEditPartProps>[]
   const saves = useRef(new Set<StoreEditPartSave>())
   const [savingParts, setSavingParts] = useState(false)
+  const markDirty = useCallback(() => {
+    form.setValue("parts_changed", Date.now(), { shouldDirty: true })
+  }, [form])
   const register = useCallback((save: StoreEditPartSave) => {
     saves.current.add(save)
     return () => {
@@ -115,7 +123,7 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
       setSavingParts(false)
     }
 
-    const { default_currency_code, ...rest } = values
+    const { default_currency_code, parts_changed: _, ...rest } = values
 
     const normalizedMutation: HttpTypes.AdminUpdateStore = {
       ...rest,
@@ -211,7 +219,12 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
               }}
             />
             {parts.map((Part, index) => (
-              <Part key={index} data={store} register={register} />
+              <Part
+                key={index}
+                data={store}
+                register={register}
+                markDirty={markDirty}
+              />
             ))}
             <Form.Field
               control={form.control}
