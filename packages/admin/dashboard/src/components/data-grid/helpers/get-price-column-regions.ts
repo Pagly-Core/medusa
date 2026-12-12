@@ -1,4 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
+import { useMemo } from "react"
 
 type RegionLike = Pick<HttpTypes.AdminRegion, "id" | "currency_code">
 
@@ -6,8 +7,20 @@ type RegionLike = Pick<HttpTypes.AdminRegion, "id" | "currency_code">
  * Whether a grid value holds a price. Plain amounts (0 included), tiered
  * rows (`[{ amount }]`) and price-list rows all count; empty cells do not.
  */
-export const hasPriceValue = (_value: unknown): boolean => {
-  return false
+export const hasPriceValue = (value: unknown): boolean => {
+  if (value === undefined || value === null || value === "") {
+    return false
+  }
+
+  if (Array.isArray(value)) {
+    return value.some(hasPriceValue)
+  }
+
+  if (typeof value === "object") {
+    return hasPriceValue((value as { amount?: unknown }).amount)
+  }
+
+  return true
 }
 
 /**
@@ -18,10 +31,21 @@ export const hasPriceValue = (_value: unknown): boolean => {
  * ignored, so currency keys in a mixed record never count.
  */
 export const getRegionIdsWithPrices = (
-  _records: Array<Record<string, unknown> | null | undefined>,
-  _regions: Pick<HttpTypes.AdminRegion, "id">[]
+  records: Array<Record<string, unknown> | null | undefined>,
+  regions: Pick<HttpTypes.AdminRegion, "id">[]
 ): string[] => {
-  return []
+  const regionIds = new Set(regions.map((region) => region.id))
+  const found = new Set<string>()
+
+  for (const record of records) {
+    for (const [key, value] of Object.entries(record ?? {})) {
+      if (regionIds.has(key) && hasPriceValue(value)) {
+        found.add(key)
+      }
+    }
+  }
+
+  return [...found]
 }
 
 /**
@@ -33,11 +57,52 @@ export const getRegionIdsWithPrices = (
  *   not), so a saved region price is never hidden and never left stale.
  */
 export const getPriceColumnRegions = <TRegion extends RegionLike>({
+  currencies,
   regions,
+  regionIdsWithPrices,
 }: {
   currencies: string[]
   regions: TRegion[]
   regionIdsWithPrices: string[]
 }): TRegion[] => {
-  return regions
+  const covered = new Set(currencies.map((code) => code.toLowerCase()))
+  const priced = new Set(regionIdsWithPrices)
+
+  return regions.filter(
+    (region) =>
+      !covered.has(region.currency_code?.toLowerCase()) || priced.has(region.id)
+  )
+}
+
+/**
+ * `getPriceColumnRegions` for a grid's column hook. The result keeps its
+ * identity while the currencies and priced regions stay the same, so the
+ * grid's memoised columns are not rebuilt on every render (rebuilding them
+ * makes the cell being edited lose focus).
+ *
+ * Pass the region ids priced in the record as it was loaded (the form's
+ * default values), not live form values: a hidden column cannot be typed
+ * into, and a column must not appear in the middle of an edit.
+ */
+export const usePriceColumnRegions = <TRegion extends RegionLike>({
+  currencies,
+  regions,
+  regionIdsWithPrices = [],
+}: {
+  currencies: string[]
+  regions: TRegion[]
+  regionIdsWithPrices?: string[]
+}): TRegion[] => {
+  const currencyKey = currencies.join(",")
+  const pricedKey = [...regionIdsWithPrices].sort().join(",")
+
+  return useMemo(
+    () =>
+      getPriceColumnRegions({
+        currencies: currencyKey ? currencyKey.split(",") : [],
+        regions,
+        regionIdsWithPrices: pricedKey ? pricedKey.split(",") : [],
+      }),
+    [currencyKey, pricedKey, regions]
+  )
 }

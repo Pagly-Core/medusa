@@ -9,6 +9,7 @@ import {
   createDataGridHelper,
   DataGrid,
 } from "../../../../components/data-grid"
+import { usePriceColumnRegions } from "../../../../components/data-grid/helpers/get-price-column-regions"
 import { FieldContext } from "../../../../components/data-grid/types"
 import { ShippingOptionPriceCell } from "../components/shipping-option-price-cell"
 
@@ -18,14 +19,25 @@ export const useShippingOptionPriceColumns = ({
   name,
   currencies = [],
   regions = [],
+  regionIdsWithPrices,
   pricePreferences = [],
 }: {
   name: string
   currencies?: string[]
   regions?: HttpTypes.AdminRegion[]
+  /**
+   * Regions the shipping option already prices: their columns always show.
+   */
+  regionIdsWithPrices?: string[]
   pricePreferences?: HttpTypes.AdminPricePreference[]
 }) => {
   const { t } = useTranslation()
+
+  const columnRegions = usePriceColumnRegions({
+    currencies,
+    regions,
+    regionIdsWithPrices,
+  })
 
   return useMemo(() => {
     return [
@@ -44,7 +56,7 @@ export const useShippingOptionPriceColumns = ({
       }),
       ...createDataGridPriceColumns({
         currencies,
-        regions,
+        regions: columnRegions,
         pricePreferences,
         getFieldName: (context, value) => {
           if (context.column.id?.startsWith("currency_prices")) {
@@ -56,7 +68,7 @@ export const useShippingOptionPriceColumns = ({
         t,
       }),
     ]
-  }, [t, currencies, regions, pricePreferences, name])
+  }, [t, currencies, columnRegions, pricePreferences, name])
 }
 
 type CreateDataGridPriceColumnsProps<

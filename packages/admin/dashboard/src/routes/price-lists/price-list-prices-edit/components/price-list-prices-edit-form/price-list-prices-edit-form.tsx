@@ -1,12 +1,15 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { HttpTypes } from "@medusajs/types"
 import { Button, toast } from "@medusajs/ui"
-import { useRef } from "react"
+import { useMemo, useRef } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
 
-import { DataGrid } from "../../../../../components/data-grid"
+import {
+  DataGrid,
+  getRegionIdsWithPrices,
+} from "../../../../../components/data-grid"
 import {
   RouteFocusModal,
   useRouteModal,
@@ -79,9 +82,24 @@ export const PriceListPricesEditForm = ({
     )
   })
 
+  const regionIdsWithPrices = useMemo(
+    () =>
+      getRegionIdsWithPrices(
+        Object.values(initialValue.current).flatMap((product) =>
+          Object.values(product?.variants ?? {}).flatMap((variant) => [
+            variant?.region_prices,
+            variant?.conditional_region_prices,
+          ])
+        ),
+        regions
+      ),
+    [regions]
+  )
+
   const columns = usePriceListGridColumns({
     currencies,
     regions,
+    regionIdsWithPrices,
     pricePreferences,
   })
 

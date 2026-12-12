@@ -8,6 +8,8 @@ import {
   DataGrid,
   createDataGridHelper,
   createDataGridPriceColumns,
+  getRegionIdsWithPrices,
+  usePriceColumnRegions,
 } from "../../../components/data-grid"
 import { useRouteModal } from "../../../components/modals/index"
 import { usePricePreferences } from "../../../hooks/api/price-preferences"
@@ -26,9 +28,17 @@ export const VariantPricingForm = ({ form }: VariantPricingFormProps) => {
 
   const { setCloseOnEscape } = useRouteModal()
 
+  const regionIdsWithPrices = getRegionIdsWithPrices(
+    (form.formState.defaultValues?.variants ?? []).map(
+      (v) => v?.prices as Record<string, unknown> | undefined
+    ),
+    regions ?? []
+  )
+
   const columns = useVariantPriceGridColumns({
     currencies: store?.supported_currencies,
     regions,
+    regionIdsWithPrices,
     pricePreferences,
   })
 
@@ -55,13 +65,21 @@ const columnHelper = createDataGridHelper<
 const useVariantPriceGridColumns = ({
   currencies = [],
   regions = [],
+  regionIdsWithPrices,
   pricePreferences = [],
 }: {
   currencies?: HttpTypes.AdminStore["supported_currencies"]
   regions?: HttpTypes.AdminRegion[]
+  regionIdsWithPrices?: string[]
   pricePreferences?: HttpTypes.AdminPricePreference[]
 }) => {
   const { t } = useTranslation()
+
+  const columnRegions = usePriceColumnRegions({
+    currencies: currencies.map((c) => c.currency_code),
+    regions,
+    regionIdsWithPrices,
+  })
 
   return useMemo(() => {
     return [
@@ -87,7 +105,7 @@ const useVariantPriceGridColumns = ({
         ProductCreateSchemaType
       >({
         currencies: currencies.map((c) => c.currency_code),
-        regions,
+        regions: columnRegions,
         pricePreferences,
         getFieldName: (context, value) => {
           if (context.column.id?.startsWith("currency_prices")) {
@@ -98,5 +116,5 @@ const useVariantPriceGridColumns = ({
         t,
       }),
     ]
-  }, [t, currencies, regions, pricePreferences])
+  }, [t, currencies, columnRegions, pricePreferences])
 }
