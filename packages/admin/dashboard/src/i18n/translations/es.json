@@ -334,7 +334,21 @@
       },
       "main": {
         "store": "Tienda",
-        "storeSettings": "Configuraciones de la tienda"
+        "storeSettings": "Configuraciones de la tienda",
+        "stores": "Tiendas",
+        "searchStores": "Buscar tienda",
+        "noStoresMatch": "Ninguna tienda coincide",
+        "moreStores_one": "y {{count}} más",
+        "moreStores_other": "y {{count}} más",
+        "manageStores": "Administrar tiendas",
+        "platformView": "Vista de plataforma",
+        "platformViewHint": "Todas las tiendas",
+        "unpublished": "Sin publicar",
+        "roles": {
+          "owner": "Dueño de la tienda",
+          "staff": "Acceso completo",
+          "platform": "Plataforma"
+        }
       },
       "salesChannels": "Canales de venta",
       "settings": {

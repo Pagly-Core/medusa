@@ -42,6 +42,10 @@ vi.mock("../../../layout-composer", () => {
 
 vi.mock("../../../../hooks/api", () => ({ useLogout: () => ({}) }))
 vi.mock("../../../../hooks/api/store", () => ({ useStore: () => ({}) }))
+vi.mock("../../../../hooks/api/tenants", () => ({
+  useMyStores: () => ({ isError: true }),
+  useSwitchStore: () => ({ mutate: () => {} }),
+}))
 vi.mock("../../../../lib/query-client", () => ({ queryClient: {} }))
 vi.mock("../../../../providers/search-provider", () => ({
   useSearch: () => ({ toggleSearch: () => {} }),

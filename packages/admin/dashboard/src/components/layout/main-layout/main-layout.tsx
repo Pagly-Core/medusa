@@ -1,9 +1,7 @@
 import {
-  BuildingStorefront,
   ChevronUpDown,
   CogSixTooth,
   MagnifyingGlass,
-  OpenRectArrowOut,
   SquaresPlus,
 } from "@medusajs/icons"
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
@@ -11,6 +9,7 @@ import { clx, DropdownMenu, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 
 import { useStore } from "../../../hooks/api/store"
+import { useMyStores } from "../../../hooks/api/tenants"
 import { LayoutComposer } from "../../layout-composer"
 import { PaglyLogo } from "../../common/pagly-logo"
 import { PermissionGuard } from "../../common/permission-guard"
@@ -24,8 +23,7 @@ import {
 } from "../../layout/shell/frame"
 import { SidebarCollapseButton } from "../sidebar-collapse-button"
 
-import { Link, useLocation } from "react-router-dom"
-import { useSignOut } from "../../../hooks/use-sign-out"
+import { useLocation } from "react-router-dom"
 import { useExtension } from "../../../providers/extension-provider"
 import { useSearch } from "../../../providers/search-provider"
 import { searchShortcutLabel } from "../../../providers/search-provider/search-shortcut"
@@ -34,6 +32,7 @@ import { useDocumentDirection } from "../../../hooks/use-document-direction"
 import { CUSTOMIZE_IDS } from "../../layout-composer/constants"
 import { useCoreRoutes } from "./core-routes"
 import { SALES_CHANNEL_PATHS } from "./sales-channel-paths"
+import { StoreMenuContent } from "./store-menu"
 
 export const MainLayout = () => {
   return (
@@ -75,23 +74,11 @@ const MainSidebar = () => {
   )
 }
 
-const Logout = () => {
-  const { t } = useTranslation()
-  const handleLogout = useSignOut()
-
-  return (
-    <DropdownMenu.Item onClick={handleLogout}>
-      <div className="flex items-center gap-x-2">
-        <OpenRectArrowOut className="text-ui-fg-subtle" />
-        <span>{t("app.menus.actions.logout")}</span>
-      </div>
-    </DropdownMenu.Item>
-  )
-}
-
 const Header = () => {
-  const { t } = useTranslation()
   const { store, isPending, isError, error } = useStore()
+  // Pagly: read the person's stores now, so the menu opens with its list
+  // instead of growing under the pointer.
+  useMyStores()
   const direction = useDocumentDirection()
   const name = store?.name
   const fallback = store?.name?.slice(0, 1).toUpperCase()
@@ -134,36 +121,8 @@ const Header = () => {
           <ChevronUpDown className="text-ui-fg-muted flex-none" />
         </DropdownMenu.Trigger>
         {isLoaded && (
-          <DropdownMenu.Content className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[224px]">
-            <div className="flex items-center gap-x-3 px-2 py-1">
-              <PaglyLogo size="small" decorative />
-              <div className="flex flex-col overflow-hidden">
-                <Text
-                  size="small"
-                  weight="plus"
-                  leading="compact"
-                  className="truncate"
-                >
-                  {name}
-                </Text>
-                <Text
-                  size="xsmall"
-                  leading="compact"
-                  className="text-ui-fg-subtle"
-                >
-                  {t("app.nav.main.store")}
-                </Text>
-              </div>
-            </div>
-            <DropdownMenu.Separator />
-            <DropdownMenu.Item className="gap-x-2" asChild>
-              <Link to="/settings/store">
-                <BuildingStorefront className="text-ui-fg-subtle" />
-                {t("app.nav.main.storeSettings")}
-              </Link>
-            </DropdownMenu.Item>
-            <DropdownMenu.Separator />
-            <Logout />
+          <DropdownMenu.Content className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[280px]">
+            <StoreMenuContent storeName={name} />
           </DropdownMenu.Content>
         )}
       </DropdownMenu>

@@ -287,7 +287,21 @@
       },
       "main": {
         "store": "Store",
-        "storeSettings": "Store settings"
+        "storeSettings": "Store settings",
+        "stores": "Stores",
+        "searchStores": "Search stores",
+        "noStoresMatch": "No stores match",
+        "moreStores_one": "and {{count}} more",
+        "moreStores_other": "and {{count}} more",
+        "manageStores": "Manage stores",
+        "platformView": "Platform view",
+        "platformViewHint": "All stores",
+        "unpublished": "Unpublished",
+        "roles": {
+          "owner": "Store owner",
+          "staff": "Full access",
+          "platform": "Platform"
+        }
       },
       "salesChannels": "Sales channels",
       "settings": {
