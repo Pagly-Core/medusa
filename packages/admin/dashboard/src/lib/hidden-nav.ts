@@ -23,3 +23,27 @@ export const useHiddenNav = (): ReadonlySet<string> => {
 
   return registered?.() ?? NONE
 }
+
+type NavEntry = { to: string; items?: { to: string }[] }
+
+/**
+ * Pagly: a menu without the entries the plugin hides, and without their
+ * hidden child pages, as search leaves them out. The menu's own entries are
+ * never changed: an entry that loses a child is a copy.
+ */
+export const withoutHidden = <T extends NavEntry>(
+  items: T[],
+  hidden: ReadonlySet<string>
+): T[] =>
+  hidden.size
+    ? items
+        .filter((item) => !hidden.has(item.to))
+        .map((item) =>
+          item.items?.some((child) => hidden.has(child.to))
+            ? {
+                ...item,
+                items: item.items.filter((child) => !hidden.has(child.to)),
+              }
+            : item
+        )
+    : items

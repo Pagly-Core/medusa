@@ -31,6 +31,7 @@ import { UserMenu } from "../user-menu"
 import { useDocumentDirection } from "../../../hooks/use-document-direction"
 import { CUSTOMIZE_IDS } from "../../layout-composer/constants"
 import { useCoreRoutes } from "./core-routes"
+import { useHiddenNav, withoutHidden } from "../../../lib/hidden-nav"
 import { SALES_CHANNEL_PATHS } from "./sales-channel-paths"
 import { StoreMenuContent } from "./store-menu"
 
@@ -185,7 +186,9 @@ export const SidebarRoutes = () => {
 
   const { getMenu } = useExtension()
 
-  const menuItems = getMenu("coreExtensions")
+  // Pagly: the plugin leaves out the entries the store cannot use.
+  const hidden = useHiddenNav()
+  const menuItems = withoutHidden(getMenu("coreExtensions"), hidden)
 
   menuItems.forEach((item) => {
     if (item.nested) {
