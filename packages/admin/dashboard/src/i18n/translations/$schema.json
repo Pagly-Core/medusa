@@ -1168,9 +1168,75 @@
                 },
                 "storeSettings": {
                   "type": "string"
+                },
+                "stores": {
+                  "type": "string"
+                },
+                "searchStores": {
+                  "type": "string"
+                },
+                "noStoresMatch": {
+                  "type": "string"
+                },
+                "moreStores_zero": {
+                  "type": "string"
+                },
+                "moreStores_one": {
+                  "type": "string"
+                },
+                "moreStores_two": {
+                  "type": "string"
+                },
+                "moreStores_few": {
+                  "type": "string"
+                },
+                "moreStores_many": {
+                  "type": "string"
+                },
+                "moreStores_other": {
+                  "type": "string"
+                },
+                "manageStores": {
+                  "type": "string"
+                },
+                "platformView": {
+                  "type": "string"
+                },
+                "platformViewHint": {
+                  "type": "string"
+                },
+                "unpublished": {
+                  "type": "string"
+                },
+                "roles": {
+                  "type": "object",
+                  "properties": {
+                    "owner": {
+                      "type": "string"
+                    },
+                    "staff": {
+                      "type": "string"
+                    },
+                    "platform": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["owner", "staff", "platform"],
+                  "additionalProperties": false
                 }
               },
-              "required": ["store", "storeSettings"],
+              "required": [
+                "store",
+                "storeSettings",
+                "stores",
+                "searchStores",
+                "noStoresMatch",
+                "manageStores",
+                "platformView",
+                "platformViewHint",
+                "unpublished",
+                "roles"
+              ],
               "additionalProperties": false
             },
             "salesChannels": {
