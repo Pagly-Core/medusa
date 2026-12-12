@@ -7,7 +7,7 @@ import {
   MagnifyingGlass,
 } from "@medusajs/icons"
 import { Badge, clx, DropdownMenu, Text, toast } from "@medusajs/ui"
-import { ReactNode, useState } from "react"
+import { ReactNode, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
@@ -22,6 +22,8 @@ import {
 export const STORE_SEARCH_FROM = 6
 // Rows shown at once; the rest are found with the search or on the stores page.
 export const STORES_SHOWN = 5
+// Keys the search hands on to the menu: moving to the rows, leaving, closing.
+const MENU_KEYS = new Set(["ArrowDown", "ArrowUp", "Tab", "Escape"])
 
 /**
  * Pagly: the store button's menu, like Shopify's store switcher. It lists
@@ -67,6 +69,7 @@ const StoreList = ({ list }: { list: MyStores }) => {
   const { t } = useTranslation()
   const switchStore = useSwitchStore()
   const [query, setQuery] = useState("")
+  const searchRef = useRef<HTMLInputElement>(null)
 
   const onSwitch = (tenantId: string | null) =>
     switchStore.mutate(tenantId, {
@@ -77,6 +80,16 @@ const StoreList = ({ list }: { list: MyStores }) => {
   const others = list.tenants.filter((s) => s.id !== list.active_tenant_id)
   const ordered = [...current, ...others]
   const searchable = ordered.length >= STORE_SEARCH_FROM
+
+  // The menu focuses itself as it opens; the search takes the cursor after it,
+  // so typing a name filters at once.
+  useEffect(() => {
+    if (!searchable) {
+      return
+    }
+    const timer = setTimeout(() => searchRef.current?.focus(), 0)
+    return () => clearTimeout(timer)
+  }, [searchable])
   const needle = query.trim().toLocaleLowerCase()
   const matches = needle
     ? ordered.filter((s) => s.name.toLocaleLowerCase().includes(needle))
@@ -98,14 +111,16 @@ const StoreList = ({ list }: { list: MyStores }) => {
           <label className="bg-ui-bg-field shadow-borders-base flex h-8 items-center gap-x-2 rounded-md px-2">
             <MagnifyingGlass className="text-ui-fg-muted flex-none" />
             <input
+              ref={searchRef}
               type="text"
               aria-label={t("app.nav.main.searchStores")}
               placeholder={t("app.nav.main.searchStores")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              // The menu jumps to the item a typed letter starts; keep letters here.
+              // The menu jumps to the item a typed letter starts; keep letters
+              // here, and hand arrows, Tab and Escape on to the menu.
               onKeyDown={(e) => {
-                if (e.key !== "Escape") {
+                if (!MENU_KEYS.has(e.key)) {
                   e.stopPropagation()
                 }
               }}
@@ -243,7 +258,8 @@ const StoreRow = ({
       onSelect={onSelect}
     >
       <Avatar current={current}>
-        {name.slice(0, 1).toUpperCase() || <BuildingStorefront />}
+        {/* A whole character: slice() would split an emoji in two. */}
+        {Array.from(name)[0]?.toUpperCase() || <BuildingStorefront />}
       </Avatar>
       <RowText name={name} detail={detail} />
       {current && <CurrentMark />}

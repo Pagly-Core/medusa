@@ -9,6 +9,7 @@ import { clx, DropdownMenu, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 
 import { useStore } from "../../../hooks/api/store"
+import { useMyStores } from "../../../hooks/api/tenants"
 import { LayoutComposer } from "../../layout-composer"
 import { PaglyLogo } from "../../common/pagly-logo"
 import { PermissionGuard } from "../../common/permission-guard"
@@ -75,6 +76,9 @@ const MainSidebar = () => {
 
 const Header = () => {
   const { store, isPending, isError, error } = useStore()
+  // Pagly: read the person's stores now, so the menu opens with its list
+  // instead of growing under the pointer.
+  useMyStores()
   const direction = useDocumentDirection()
   const name = store?.name
   const fallback = store?.name?.slice(0, 1).toUpperCase()
