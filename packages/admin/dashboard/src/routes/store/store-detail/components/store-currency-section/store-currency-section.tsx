@@ -4,6 +4,7 @@ import {
   Checkbox,
   CommandBar,
   Container,
+  StatusBadge,
   toast,
   usePrompt,
 } from "@medusajs/ui"
@@ -22,11 +23,7 @@ import {
 } from "../../../../../components/common/settings-card"
 import { SegmentedTabs } from "../../../../../components/layout/pagly-page"
 import { _DataTable } from "../../../../../components/table/data-table"
-import { StatusCell } from "../../../../../components/table/table-cells/common/status-cell"
-import {
-  TextCell,
-  TextHeader,
-} from "../../../../../components/table/table-cells/common/text-cell"
+import { TextHeader } from "../../../../../components/table/table-cells/common/text-cell"
 import { useCurrencies } from "../../../../../hooks/api/currencies"
 import { usePricePreferences } from "../../../../../hooks/api/price-preferences"
 import { useUpdateStore } from "../../../../../hooks/api/store"
@@ -378,20 +375,24 @@ const useColumns = () => {
           return (
             <div className="flex items-center gap-x-2">
               {country && <Flag country={country} />}
-              <TextCell
-                text={currencyName(
+              <span className="text-ui-fg-base truncate font-medium">
+                {currencyName(
                   row.original.code,
                   row.original.name,
                   i18n.language
                 )}
-              />
+              </span>
             </div>
           )
         },
       }),
       columnHelper.accessor("code", {
         header: () => <TextHeader text={t("fields.code")} />,
-        cell: ({ getValue }) => <TextCell text={getValue().toUpperCase()} />,
+        cell: ({ getValue }) => (
+          <span className="text-ui-fg-base font-medium">
+            {getValue().toUpperCase()}
+          </span>
+        ),
       }),
     ],
     [t, i18n.language]
@@ -433,9 +434,9 @@ const useColumns = () => {
         cell: ({ getValue }) => {
           const isTaxInclusive = getValue()
           return (
-            <StatusCell color={isTaxInclusive ? "green" : "grey"}>
+            <StatusBadge color={isTaxInclusive ? "green" : "grey"}>
               {isTaxInclusive ? t("fields.true") : t("fields.false")}
-            </StatusCell>
+            </StatusBadge>
           )
         },
       }),

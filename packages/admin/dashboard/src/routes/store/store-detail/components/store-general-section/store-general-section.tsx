@@ -114,7 +114,7 @@ export const StoreGeneralSection = ({ store }: StoreGeneralSectionProps) => {
         testId="store.defaultSalesChannel"
       >
         {sales_channel ? (
-          <Badge size="xsmall" asChild>
+          <Badge size="small" asChild>
             <Link to={`/settings/sales-channels/${sales_channel.id}`}>
               {sales_channel.name}
             </Link>
@@ -126,7 +126,7 @@ export const StoreGeneralSection = ({ store }: StoreGeneralSectionProps) => {
         testId="store.defaultLocation"
       >
         {stock_location ? (
-          <Badge size="xsmall" asChild>
+          <Badge size="small" asChild>
             <Link to={`/settings/locations/${stock_location.id}`}>
               {stock_location.name}
             </Link>
