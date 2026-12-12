@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs"
+import path from "node:path"
 import { renderHook } from "@testing-library/react"
 import i18next from "i18next"
 import { ReactNode } from "react"
@@ -102,10 +104,23 @@ describe("useGlobalShortcuts", () => {
     )
     expect(list).toContainEqual(
       expect.objectContaining({
-        label: "Finanzas › Transacciones",
+        label: "Finanzas \u203a Transacciones",
         to: "/finances/transactions",
       })
     )
+  })
+
+  it("joins parent and child with a real chevron, never a replacement character", () => {
+    const labels = shortcuts().map((shortcut) => shortcut.label)
+    expect(labels.join("")).not.toContain("\ufffd")
+    expect(labels).toContain("Finanzas \u203a Transacciones")
+  })
+
+  it("keeps its own sources valid UTF-8", () => {
+    for (const file of ["hooks.tsx", "__tests__/hooks.spec.tsx"]) {
+      const bytes = readFileSync(path.resolve(__dirname, file))
+      expect(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)).not.toThrow()
+    }
   })
 
   it("keeps a label with no namespace as written", () => {
