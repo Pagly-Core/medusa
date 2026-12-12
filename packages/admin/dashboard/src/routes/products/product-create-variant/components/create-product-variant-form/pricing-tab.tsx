@@ -12,6 +12,8 @@ import {
   createDataGridHelper,
   createDataGridPriceColumns,
   DataGrid,
+  getRegionIdsWithPrices,
+  useHiddenRegionIds,
 } from "../../../../../components/data-grid"
 
 type PricingTabProps = {
@@ -25,9 +27,15 @@ function PricingTab({ form }: PricingTabProps) {
 
   const { setCloseOnEscape } = useRouteModal()
 
+  const regionIdsWithPrices = getRegionIdsWithPrices(
+    [form.formState.defaultValues?.prices as Record<string, unknown>],
+    regions ?? []
+  )
+
   const columns = useVariantPriceGridColumns({
     currencies: store?.supported_currencies,
     regions,
+    regionIdsWithPrices,
     pricePreferences,
   })
 
@@ -40,6 +48,11 @@ function PricingTab({ form }: PricingTabProps) {
       columns={columns}
       data={[variant]}
       state={form}
+      /**
+       * Which region columns start hidden depends on the store's currencies:
+       * wait for them so no column shows and then hides.
+       */
+      isLoading={!store || !regions}
       onEditingChange={(editing) => setCloseOnEscape(!editing)}
     />
   )
@@ -53,13 +66,21 @@ const columnHelper = createDataGridHelper<
 const useVariantPriceGridColumns = ({
   currencies = [],
   regions = [],
+  regionIdsWithPrices,
   pricePreferences = [],
 }: {
   currencies?: HttpTypes.AdminStore["supported_currencies"]
   regions?: HttpTypes.AdminRegion[]
+  regionIdsWithPrices?: string[]
   pricePreferences?: HttpTypes.AdminPricePreference[]
 }) => {
   const { t } = useTranslation()
+
+  const hiddenRegionIds = useHiddenRegionIds({
+    currencies: currencies.map((c) => c.currency_code),
+    regions,
+    regionIdsWithPrices,
+  })
 
   return useMemo(() => {
     return [
@@ -84,6 +105,7 @@ const useVariantPriceGridColumns = ({
       >({
         currencies: currencies.map((c) => c.currency_code),
         regions,
+        hiddenRegionIds,
         pricePreferences,
         getFieldName: (context, value) => {
           if (context.column.id?.startsWith("currency_prices")) {
@@ -94,7 +116,7 @@ const useVariantPriceGridColumns = ({
         t,
       }),
     ]
-  }, [t, currencies, regions, pricePreferences])
+  }, [t, currencies, regions, hiddenRegionIds, pricePreferences])
 }
 
 export default PricingTab

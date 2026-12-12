@@ -15,6 +15,11 @@ type CreateDataGridPriceColumnsProps<
 > = {
   currencies?: string[]
   regions?: HttpTypes.AdminRegion[]
+  /**
+   * Regions whose column starts hidden (the View menu can show it). See
+   * `getHiddenRegionIds`.
+   */
+  hiddenRegionIds?: string[]
   pricePreferences?: HttpTypes.AdminPricePreference[]
   isReadyOnly?: (context: FieldContext<TData>) => boolean
   renderPriceCell?: (
@@ -34,6 +39,7 @@ export const createDataGridPriceColumns = <
 >({
   currencies,
   regions,
+  hiddenRegionIds,
   pricePreferences,
   isReadyOnly,
   renderPriceCell,
@@ -102,6 +108,7 @@ export const createDataGridPriceColumns = <
 
       return columnHelper.column({
         id: `region_prices.${region.id}`,
+        hiddenByDefault: hiddenRegionIds?.includes(region.id),
         name: t("fields.priceTemplate", {
           regionOrCurrency: region.name,
         }),

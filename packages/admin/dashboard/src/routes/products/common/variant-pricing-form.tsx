@@ -8,6 +8,8 @@ import {
   DataGrid,
   createDataGridHelper,
   createDataGridPriceColumns,
+  getRegionIdsWithPrices,
+  useHiddenRegionIds,
 } from "../../../components/data-grid"
 import { useRouteModal } from "../../../components/modals/index"
 import { usePricePreferences } from "../../../hooks/api/price-preferences"
@@ -26,9 +28,17 @@ export const VariantPricingForm = ({ form }: VariantPricingFormProps) => {
 
   const { setCloseOnEscape } = useRouteModal()
 
+  const regionIdsWithPrices = getRegionIdsWithPrices(
+    (form.formState.defaultValues?.variants ?? []).map(
+      (v) => v?.prices as Record<string, unknown> | undefined
+    ),
+    regions ?? []
+  )
+
   const columns = useVariantPriceGridColumns({
     currencies: store?.supported_currencies,
     regions,
+    regionIdsWithPrices,
     pricePreferences,
   })
 
@@ -42,6 +52,11 @@ export const VariantPricingForm = ({ form }: VariantPricingFormProps) => {
       columns={columns}
       data={variants}
       state={form}
+      /**
+       * Which region columns start hidden depends on the store's currencies:
+       * wait for them so no column shows and then hides.
+       */
+      isLoading={!store || !regions}
       onEditingChange={(editing) => setCloseOnEscape(!editing)}
     />
   )
@@ -55,13 +70,21 @@ const columnHelper = createDataGridHelper<
 const useVariantPriceGridColumns = ({
   currencies = [],
   regions = [],
+  regionIdsWithPrices,
   pricePreferences = [],
 }: {
   currencies?: HttpTypes.AdminStore["supported_currencies"]
   regions?: HttpTypes.AdminRegion[]
+  regionIdsWithPrices?: string[]
   pricePreferences?: HttpTypes.AdminPricePreference[]
 }) => {
   const { t } = useTranslation()
+
+  const hiddenRegionIds = useHiddenRegionIds({
+    currencies: currencies.map((c) => c.currency_code),
+    regions,
+    regionIdsWithPrices,
+  })
 
   return useMemo(() => {
     return [
@@ -88,6 +111,7 @@ const useVariantPriceGridColumns = ({
       >({
         currencies: currencies.map((c) => c.currency_code),
         regions,
+        hiddenRegionIds,
         pricePreferences,
         getFieldName: (context, value) => {
           if (context.column.id?.startsWith("currency_prices")) {
@@ -98,5 +122,5 @@ const useVariantPriceGridColumns = ({
         t,
       }),
     ]
-  }, [t, currencies, regions, pricePreferences])
+  }, [t, currencies, regions, hiddenRegionIds, pricePreferences])
 }

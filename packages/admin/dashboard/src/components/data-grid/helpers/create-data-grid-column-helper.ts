@@ -37,6 +37,12 @@ type DataGridHelperColumnsProps<TData, TFieldValues extends FieldValues> = {
    */
   disableHiding?: boolean
   /**
+   * Whether the column starts hidden. The View menu can show it.
+   *
+   * @default false
+   */
+  hiddenByDefault?: boolean
+  /**
    * The size of the column in pixels.
    */
   size?: number
@@ -69,6 +75,7 @@ export function createDataGridHelper<
       header,
       cell,
       disableHiding = false,
+      hiddenByDefault,
       field,
       type,
       size,
@@ -87,6 +94,7 @@ export function createDataGridHelper<
           name,
           field,
           type,
+          ...(hiddenByDefault ? { hiddenByDefault: true } : {}),
         },
       }),
   }

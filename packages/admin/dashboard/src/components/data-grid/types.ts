@@ -123,6 +123,10 @@ export type FieldFunction<TData, TFieldValues extends FieldValues> = (
 export type InternalColumnMeta<TData, TFieldValues extends FieldValues> = {
   name: string
   field?: FieldFunction<TData, TFieldValues>
+  /**
+   * The column starts hidden; the View menu can show it.
+   */
+  hiddenByDefault?: boolean
 } & (
   | {
       field: FieldFunction<TData, TFieldValues>
@@ -163,6 +167,11 @@ export type GridColumnOption = {
   id: string
   name: string
   checked: boolean
+  /**
+   * Whether the column shows when the grid opens (false for columns marked
+   * `hiddenByDefault`).
+   */
+  defaultChecked: boolean
   disabled: boolean
 }
 

@@ -437,3 +437,23 @@ export function formatQuantityPrices(
       max_quantity: p.max_quantity ? castNumber(p.max_quantity) : undefined,
     }))
 }
+
+/**
+ * The regions the price list already prices (tiered prices included). Their
+ * columns always show in the price list grids.
+ */
+export const getPriceListRegionIds = (
+  priceList: Pick<HttpTypes.AdminPriceList, "prices">
+): string[] => {
+  const ids = new Set<string>()
+
+  for (const price of priceList.prices ?? []) {
+    const regionId = (price as { rules?: Record<string, unknown> }).rules
+      ?.region_id
+    if (typeof regionId === "string" && regionId) {
+      ids.add(regionId)
+    }
+  }
+
+  return [...ids]
+}

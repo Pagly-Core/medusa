@@ -9,6 +9,7 @@ import {
   createDataGridHelper,
   DataGrid,
 } from "../../../../components/data-grid"
+import { useHiddenRegionIds } from "../../../../components/data-grid/helpers/get-price-column-regions"
 import { FieldContext } from "../../../../components/data-grid/types"
 import { ShippingOptionPriceCell } from "../components/shipping-option-price-cell"
 
@@ -18,14 +19,25 @@ export const useShippingOptionPriceColumns = ({
   name,
   currencies = [],
   regions = [],
+  regionIdsWithPrices,
   pricePreferences = [],
 }: {
   name: string
   currencies?: string[]
   regions?: HttpTypes.AdminRegion[]
+  /**
+   * Regions the shipping option already prices: their columns always show.
+   */
+  regionIdsWithPrices?: string[]
   pricePreferences?: HttpTypes.AdminPricePreference[]
 }) => {
   const { t } = useTranslation()
+
+  const hiddenRegionIds = useHiddenRegionIds({
+    currencies,
+    regions,
+    regionIdsWithPrices,
+  })
 
   return useMemo(() => {
     return [
@@ -45,6 +57,7 @@ export const useShippingOptionPriceColumns = ({
       ...createDataGridPriceColumns({
         currencies,
         regions,
+        hiddenRegionIds,
         pricePreferences,
         getFieldName: (context, value) => {
           if (context.column.id?.startsWith("currency_prices")) {
@@ -56,7 +69,7 @@ export const useShippingOptionPriceColumns = ({
         t,
       }),
     ]
-  }, [t, currencies, regions, pricePreferences, name])
+  }, [t, currencies, regions, hiddenRegionIds, pricePreferences, name])
 }
 
 type CreateDataGridPriceColumnsProps<
@@ -65,6 +78,11 @@ type CreateDataGridPriceColumnsProps<
 > = {
   currencies?: string[]
   regions?: HttpTypes.AdminRegion[]
+  /**
+   * Regions whose column starts hidden (the View menu can show it). See
+   * `getHiddenRegionIds`.
+   */
+  hiddenRegionIds?: string[]
   pricePreferences?: HttpTypes.AdminPricePreference[]
   getFieldName: (
     context: FieldContext<TData>,
@@ -79,6 +97,7 @@ export const createDataGridPriceColumns = <
 >({
   currencies,
   regions,
+  hiddenRegionIds,
   pricePreferences,
   getFieldName,
   t,
@@ -138,6 +157,7 @@ export const createDataGridPriceColumns = <
 
       return columnHelper.column({
         id: `region_prices.${region.id}`,
+        hiddenByDefault: hiddenRegionIds?.includes(region.id),
         name: t("fields.priceTemplate", {
           regionOrCurrency: region.name,
         }),

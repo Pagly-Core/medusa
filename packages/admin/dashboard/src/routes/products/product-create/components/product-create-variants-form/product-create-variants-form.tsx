@@ -7,6 +7,8 @@ import {
   createDataGridHelper,
   createDataGridPriceColumns,
   DataGrid,
+  getRegionIdsWithPrices,
+  useHiddenRegionIds,
 } from "../../../../../components/data-grid"
 import { useRouteModal } from "../../../../../components/modals"
 import {
@@ -47,6 +49,11 @@ export const ProductCreateVariantsForm = ({
     defaultValue: [],
   })
 
+  const regionIdsWithPrices = getRegionIdsWithPrices(
+    (form.formState.defaultValues?.variants ?? []).map((v) => v?.prices),
+    regions
+  )
+
   /**
    * NOTE: anything that goes to the datagrid component needs to be memoised otherwise DataGrid will rerender and inputs will loose focus
    */
@@ -54,6 +61,7 @@ export const ProductCreateVariantsForm = ({
     options,
     currencies: currencyCodes,
     regions,
+    regionIdsWithPrices,
     pricePreferences,
   })
 
@@ -90,14 +98,22 @@ const useColumns = ({
   options,
   currencies = [],
   regions = [],
+  regionIdsWithPrices,
   pricePreferences = [],
 }: {
   options: ProductCreateOptionSchema[]
   currencies?: string[]
   regions?: HttpTypes.AdminRegion[]
+  regionIdsWithPrices?: string[]
   pricePreferences?: HttpTypes.AdminPricePreference[]
 }) => {
   const { t } = useTranslation()
+
+  const hiddenRegionIds = useHiddenRegionIds({
+    currencies,
+    regions,
+    regionIdsWithPrices,
+  })
 
   return useMemo(
     () => [
@@ -189,6 +205,7 @@ const useColumns = ({
       >({
         currencies,
         regions,
+        hiddenRegionIds,
         pricePreferences,
         getFieldName: (context, value) => {
           if (context.column.id?.startsWith("currency_prices")) {
@@ -199,6 +216,6 @@ const useColumns = ({
         t,
       }),
     ],
-    [currencies, regions, options, pricePreferences, t]
+    [currencies, regions, hiddenRegionIds, options, pricePreferences, t]
   )
 }

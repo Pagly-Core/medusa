@@ -2,6 +2,7 @@ import type { Column, Table } from "@tanstack/react-table"
 import { useCallback } from "react"
 import type { FieldValues } from "react-hook-form"
 
+import { getDefaultColumnVisibility } from "../helpers/get-price-column-regions"
 import { DataGridMatrix } from "../models"
 import { GridColumnOption } from "../types"
 
@@ -15,8 +16,15 @@ export function useDataGridColumnVisibility<
     id: column.id,
     name: getColumnName(column),
     checked: column.getIsVisible(),
+    defaultChecked: !(column.columnDef.meta as { hiddenByDefault?: boolean })
+      ?.hiddenByDefault,
     disabled: !column.getCanHide(),
   }))
+
+  // A column that starts hidden is part of the default, not a change.
+  const hasChanged = columnOptions.some(
+    (column) => column.checked !== column.defaultChecked
+  )
 
   const handleToggleColumn = useCallback(
     (index: number) => (value: boolean) => {
@@ -33,14 +41,17 @@ export function useDataGridColumnVisibility<
   )
 
   const handleResetColumns = useCallback(() => {
-    grid.setColumnVisibility({})
-  }, [grid])
+    grid.setColumnVisibility(
+      getDefaultColumnVisibility(columns.map((column) => column.columnDef))
+    )
+  }, [grid, columns])
 
   const optionCount = columnOptions.filter((c) => !c.disabled).length
   const isDisabled = optionCount === 0
 
   return {
     columnOptions,
+    hasChanged,
     handleToggleColumn,
     handleResetColumns,
     isDisabled,

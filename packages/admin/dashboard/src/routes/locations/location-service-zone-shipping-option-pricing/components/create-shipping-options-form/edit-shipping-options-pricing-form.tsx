@@ -7,7 +7,10 @@ import { HttpTypes } from "@medusajs/types"
 import { Button, toast } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 
-import { DataGrid } from "../../../../../components/data-grid"
+import {
+  DataGrid,
+  getRegionIdsWithPrices,
+} from "../../../../../components/data-grid"
 import {
   RouteFocusModal,
   StackedFocusModal,
@@ -117,10 +120,19 @@ export function EditShippingOptionsPricingForm({
 
   const { setCloseOnEscape } = useRouteModal()
 
+  const regionIdsWithPrices = getRegionIdsWithPrices(
+    [
+      form.formState.defaultValues?.region_prices,
+      form.formState.defaultValues?.conditional_region_prices,
+    ],
+    regions ?? []
+  )
+
   const columns = useShippingOptionPriceColumns({
     name: shippingOption.name,
     currencies,
     regions,
+    regionIdsWithPrices,
     pricePreferences,
   })
 

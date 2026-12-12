@@ -36,6 +36,7 @@ import { useCommandHistory } from "../../../hooks/use-command-history"
 import { useDocumentDirection } from "../../../hooks/use-document-direction"
 import { ConditionalTooltip } from "../../common/conditional-tooltip"
 import { DataGridContext, DataGridContextType } from "../context"
+import { getDefaultColumnVisibility } from "../helpers/get-price-column-regions"
 import {
   useDataGridCellHandlers,
   useDataGridCellMetadata,
@@ -51,7 +52,7 @@ import {
 } from "../hooks"
 import { DataGridMatrix } from "../models"
 import { DataGridCoordinates, GridColumnOption } from "../types"
-import { isCellMatch, isSpecialFocusKey } from "../utils"
+import { disableHiddenColumns, isCellMatch, isSpecialFocusKey } from "../utils"
 import { DataGridKeyboardShortcutModal } from "./data-grid-keyboard-shortcut-modal"
 export interface DataGridRootProps<
   TData,
@@ -162,7 +163,46 @@ export const DataGridRoot = <
 
   const [isEditing, setIsEditing] = useState(false)
 
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({})
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(
+    () => getDefaultColumnVisibility(columns)
+  )
+
+  /**
+   * Columns marked `hiddenByDefault` start hidden. When that set changes
+   * (the data behind it loaded), apply the new defaults to those columns
+   * only, and leave what the user chose in the View menu alone otherwise.
+   */
+  const defaultHiddenKey = Object.keys(getDefaultColumnVisibility(columns))
+    .sort()
+    .join("\n")
+  const appliedDefaultHidden = useRef(defaultHiddenKey)
+
+  useEffect(() => {
+    if (appliedDefaultHidden.current === defaultHiddenKey) {
+      return
+    }
+
+    const before = appliedDefaultHidden.current
+      ? appliedDefaultHidden.current.split("\n")
+      : []
+    const now = defaultHiddenKey ? defaultHiddenKey.split("\n") : []
+    appliedDefaultHidden.current = defaultHiddenKey
+
+    setColumnVisibility((visibility) => {
+      const next = { ...visibility }
+      for (const id of before) {
+        if (!now.includes(id)) {
+          delete next[id]
+        }
+      }
+      for (const id of now) {
+        if (!before.includes(id)) {
+          next[id] = false
+        }
+      }
+      return next
+    })
+  }, [defaultHiddenKey])
   const [rowVisibility, setRowVisibility] = useState<VisibilityState>({})
 
   const grid = useReactTable({
@@ -348,15 +388,17 @@ export const DataGridRoot = <
       (virtualColumns[virtualColumns.length - 1]?.end ?? 0)
   }
 
-  const matrix = useMemo(
-    () =>
-      new DataGridMatrix<TData, TFieldValues>(
-        flatRows,
-        columns,
-        multiColumnSelection
-      ),
-    [flatRows, columns, multiColumnSelection]
-  )
+  const matrix = useMemo(() => {
+    const next = new DataGridMatrix<TData, TFieldValues>(
+      flatRows,
+      columns,
+      multiColumnSelection
+    )
+    // Columns the grid hides (start-hidden ones included) are skipped by the
+    // keyboard.
+    disableHiddenColumns(next, columns, columnVisibility)
+    return next
+  }, [flatRows, columns, multiColumnSelection, columnVisibility])
   const queryTool = useDataGridQueryTool(containerRef)
 
   const setSingleRange = useCallback(
@@ -381,6 +423,7 @@ export const DataGridRoot = <
 
   const {
     columnOptions,
+    hasChanged: hasColumnsChanged,
     handleToggleColumn,
     handleResetColumns,
     isDisabled: isColumsDisabled,
@@ -671,6 +714,7 @@ export const DataGridRoot = <
         <DataGridHeader
           showColumnsDropdown={showColumnsDropdown}
           columnOptions={columnOptions}
+          hasChanged={hasColumnsChanged}
           isDisabled={isColumsDisabled}
           onToggleColumn={handleToggleColumnVisibility}
           errorCount={errorCount}
@@ -827,6 +871,7 @@ export const DataGridRoot = <
 
 type DataGridHeaderProps = {
   columnOptions: GridColumnOption[]
+  hasChanged: boolean
   isDisabled: boolean
   showColumnsDropdown: boolean
   onToggleColumn: (index: number) => (value: boolean) => void
@@ -840,6 +885,7 @@ type DataGridHeaderProps = {
 
 const DataGridHeader = ({
   columnOptions,
+  hasChanged,
   isDisabled,
   onToggleColumn,
   onResetColumns,
@@ -855,8 +901,6 @@ const DataGridHeader = ({
   const { t } = useTranslation()
   const direction = useDocumentDirection()
 
-  // Since all columns are checked by default, we can check if any column is unchecked
-  const hasChanged = columnOptions.some((column) => !column.checked)
 
   const handleShortcutsOpenChange = (value: boolean) => {
     onHeaderInteractionChange(value)

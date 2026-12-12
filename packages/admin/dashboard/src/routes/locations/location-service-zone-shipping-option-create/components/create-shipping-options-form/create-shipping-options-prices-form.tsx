@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react"
 import { UseFormReturn, useWatch } from "react-hook-form"
 
-import { DataGrid } from "../../../../../components/data-grid"
+import {
+  DataGrid,
+  getPriceColumnRegions,
+} from "../../../../../components/data-grid"
 import {
   StackedFocusModal,
   useRouteModal,
@@ -97,11 +100,17 @@ export const CreateShippingOptionsPricesForm = ({
         })
       }
 
-      if (regions.length > 0) {
-        regions.forEach((region) => {
-          form.setValue(`region_prices.${region.id}`, "0")
-        })
-      }
+      /**
+       * Only regions that have a column: a hidden region price would keep 0
+       * after the currency price changes, and win over it in that region.
+       */
+      getPriceColumnRegions({
+        currencies,
+        regions,
+        regionIdsWithPrices: [],
+      }).forEach((region) => {
+        form.setValue(`region_prices.${region.id}`, "0")
+      })
     }
   }, [isLoading, isPickup])
 

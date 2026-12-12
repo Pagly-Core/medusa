@@ -16,7 +16,12 @@ import { useBatchPriceListPrices } from "../../../../../hooks/api/price-lists"
 import { usePriceListGridColumns } from "../../../common/hooks/use-price-list-grid-columns"
 import { PriceListUpdateProductsSchema } from "../../../common/schemas"
 import { QuantityPriceModal } from "../../../common/components/quantity-price-modal/quantity-price-modal"
-import { isProductRow, initRecord, sortPrices } from "../../../common/utils"
+import {
+  getPriceListRegionIds,
+  initRecord,
+  isProductRow,
+  sortPrices,
+} from "../../../common/utils"
 
 type PriceListPricesEditFormProps = {
   priceList: HttpTypes.AdminPriceList
@@ -82,6 +87,7 @@ export const PriceListPricesEditForm = ({
   const columns = usePriceListGridColumns({
     currencies,
     regions,
+    regionIdsWithPrices: getPriceListRegionIds(priceList),
     pricePreferences,
   })
 
