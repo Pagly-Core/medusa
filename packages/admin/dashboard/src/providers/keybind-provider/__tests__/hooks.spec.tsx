@@ -117,7 +117,7 @@ describe("useGlobalShortcuts", () => {
   })
 
   it("keeps its own sources valid UTF-8", () => {
-    for (const file of ["hooks.tsx", "__tests__/hooks.spec.tsx"]) {
+    for (const file of ["../hooks.tsx", "hooks.spec.tsx"]) {
       const bytes = readFileSync(path.resolve(__dirname, file))
       expect(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)).not.toThrow()
     }

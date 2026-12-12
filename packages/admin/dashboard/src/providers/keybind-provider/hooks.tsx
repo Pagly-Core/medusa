@@ -83,7 +83,7 @@ export const useGlobalShortcuts = () => {
     },
     // Pagly: every page a plugin adds to the sidebars (gift cards, finances,
     // payments...), labelled as the sidebar labels it; a child page also
-    // names its parent ("Tienda online › Preferencias").
+    // names its parent ("Tienda online â€º Preferencias").
     ...flattenMenu(
       [...getMenu("coreExtensions"), ...getMenu("settingsExtensions")],
       hidden
@@ -91,7 +91,7 @@ export const useGlobalShortcuts = () => {
       ({ item, parent }): Shortcut => ({
         keys: {},
         label: parent
-          ? `${menuLabel(parent)} › ${menuLabel(item)}`
+          ? `${menuLabel(parent)} \u203a ${menuLabel(item)}`
           : menuLabel(item),
         type: item.to.startsWith("/settings")
           ? "settingShortcut"
