@@ -1,4 +1,3 @@
-import { BuildingStorefront } from "@medusajs/icons"
 import { AdminStore } from "@medusajs/types"
 import { Badge, Container } from "@medusajs/ui"
 import { ComponentType } from "react"
@@ -6,9 +5,11 @@ import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import {
+  CodeBadge,
   Flag,
   SettingsCardHeader,
   SettingsCardRow,
+  StoreTileIcon,
   currencyFlag,
 } from "../../../../../components/common/settings-card"
 import { useSalesChannel, useStockLocation } from "../../../../../hooks/api"
@@ -66,7 +67,7 @@ export const StoreGeneralSection = ({ store }: StoreGeneralSectionProps) => {
   return (
     <Container className="divide-y p-0">
       <SettingsCardHeader
-        icon={<BuildingStorefront />}
+        icon={<StoreTileIcon />}
         title={t("store.page.general.title")}
         description={t("store.page.general.description")}
         editTo="edit"
@@ -93,9 +94,7 @@ export const StoreGeneralSection = ({ store }: StoreGeneralSectionProps) => {
         {defaultCurrency ? (
           <>
             {currencyCountry && <Flag country={currencyCountry} />}
-            <Badge size="2xsmall" color="blue">
-              {defaultCurrency.currency_code?.toUpperCase()}
-            </Badge>
+            <CodeBadge>{defaultCurrency.currency_code?.toUpperCase()}</CodeBadge>
             {/* Pagly: in the admin's language (Pagly-Core/pagly-app#267). */}
             <span>
               {currencyName(
@@ -115,7 +114,7 @@ export const StoreGeneralSection = ({ store }: StoreGeneralSectionProps) => {
         testId="store.defaultSalesChannel"
       >
         {sales_channel ? (
-          <Badge size="2xsmall" asChild>
+          <Badge size="xsmall" asChild>
             <Link to={`/settings/sales-channels/${sales_channel.id}`}>
               {sales_channel.name}
             </Link>
@@ -127,7 +126,7 @@ export const StoreGeneralSection = ({ store }: StoreGeneralSectionProps) => {
         testId="store.defaultLocation"
       >
         {stock_location ? (
-          <Badge size="2xsmall" asChild>
+          <Badge size="xsmall" asChild>
             <Link to={`/settings/locations/${stock_location.id}`}>
               {stock_location.name}
             </Link>

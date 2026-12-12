@@ -1,4 +1,4 @@
-import { Cash, CheckCircle, Trash, XCircle } from "@medusajs/icons"
+import { CheckCircle, Trash, XCircle } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import {
   Checkbox,
@@ -17,6 +17,7 @@ import { ActionMenu } from "../../../../../components/common/action-menu"
 import {
   Flag,
   SettingsCardHeader,
+  WalletTileIcon,
   currencyFlag,
 } from "../../../../../components/common/settings-card"
 import { SegmentedTabs } from "../../../../../components/layout/pagly-page"
@@ -200,7 +201,7 @@ export const StoreCurrencySection = ({ store }: StoreCurrencySectionProps) => {
   return (
     <Container className="divide-y p-0">
       <SettingsCardHeader
-        icon={<Cash />}
+        icon={<WalletTileIcon />}
         title={t("store.currencies")}
         description={t("store.page.currencies.description")}
         editTo="currencies"
