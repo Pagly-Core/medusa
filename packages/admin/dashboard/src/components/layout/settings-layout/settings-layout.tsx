@@ -12,7 +12,7 @@ import { useExtension } from "../../../providers/extension-provider"
 import { LayoutComposer } from "../../layout-composer"
 import { CUSTOMIZE_IDS } from "../../layout-composer/constants"
 import { INavItem, NavItem } from "../nav-item"
-import { useHiddenNav } from "../../../lib/hidden-nav"
+import { useHiddenNav, withoutHidden } from "../../../lib/hidden-nav"
 import { Shell } from "../shell"
 import { SHELL_FRAME_BG, SHELL_FRAME_HOVER } from "../shell/frame"
 import { SidebarCollapseButton } from "../sidebar-collapse-button"
@@ -140,7 +140,7 @@ export const SettingsSidebar = () => {
   const hidden = useHiddenNav()
   const allExtensionRoutes = getMenu("settingsExtensions")
   const extensionRoutes = useMemo(
-    () => allExtensionRoutes.filter((item) => !hidden.has(item.to)),
+    () => withoutHidden(allExtensionRoutes, hidden),
     [allExtensionRoutes, hidden]
   )
 
