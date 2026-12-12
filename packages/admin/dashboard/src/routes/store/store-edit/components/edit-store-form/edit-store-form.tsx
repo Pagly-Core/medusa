@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { HttpTypes } from "@medusajs/types"
 import { Button, Input, Select, toast } from "@medusajs/ui"
-import { ComponentType, useCallback, useRef } from "react"
+import { ComponentType, useCallback, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
@@ -67,6 +67,7 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
     "store.edit.general" as any
   ) as ComponentType<StoreEditPartProps>[]
   const saves = useRef(new Set<StoreEditPartSave>())
+  const [savingParts, setSavingParts] = useState(false)
   const register = useCallback((save: StoreEditPartSave) => {
     saves.current.add(save)
     return () => {
@@ -103,10 +104,15 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
 
   const handleSubmit = form.handleSubmit(async (values) => {
     // A part that says no keeps the drawer open, and the store unsaved.
-    for (const save of [...saves.current]) {
-      if ((await save()) === false) {
-        return
+    setSavingParts(true)
+    try {
+      for (const save of [...saves.current]) {
+        if ((await save()) === false) {
+          return
+        }
       }
+    } finally {
+      setSavingParts(false)
     }
 
     const { default_currency_code, ...rest } = values
@@ -260,7 +266,11 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
                 {t("actions.cancel")}
               </Button>
             </RouteDrawer.Close>
-            <Button size="small" isLoading={isPending} type="submit">
+            <Button
+              size="small"
+              isLoading={isPending || savingParts}
+              type="submit"
+            >
               {t("actions.save")}
             </Button>
           </div>
