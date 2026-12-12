@@ -13,7 +13,8 @@ const argentina = { id: "reg_ar", name: "Argentina", currency_code: "ars" } as a
 
 const priceColumns = (props: Parameters<typeof usePriceListGridColumns>[0]) =>
   renderHook(() => usePriceListGridColumns(props))
-    .result.current.map((c) => c.id)
+    .result.current.filter((c) => !(c.meta as any)?.hiddenByDefault)
+    .map((c) => c.id)
     .filter((id) => /^(currency|region)_prices\./.test(id ?? ""))
 
 describe("price list grid price columns", () => {

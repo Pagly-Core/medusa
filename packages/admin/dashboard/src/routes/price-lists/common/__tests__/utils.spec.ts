@@ -6,6 +6,7 @@ import {
   comparePrices,
   sortPrices,
   formatQuantityPrices,
+  getPriceListRegionIds,
 } from "../utils"
 
 const makePrice = (
@@ -527,5 +528,24 @@ describe("formatQuantityPrices", () => {
     const prices = [{ amount: "500", id: "price_1" }]
     const result = formatQuantityPrices(prices)
     expect(result[0].id).toBe("price_1")
+  })
+})
+
+describe("getPriceListRegionIds", () => {
+  it("lists each region the price list prices, tiered prices included", () => {
+    expect(
+      getPriceListRegionIds({
+        prices: [
+          { id: "p1", currency_code: "uyu", amount: 10, rules: {} },
+          { id: "p2", currency_code: "uyu", amount: 9, rules: { region_id: "reg_uy" } },
+          { id: "p3", currency_code: "uyu", amount: 8, min_quantity: 5, rules: { region_id: "reg_uy" } },
+          { id: "p4", currency_code: "ars", amount: 7, rules: { region_id: "reg_ar" } },
+        ],
+      } as any)
+    ).toEqual(["reg_uy", "reg_ar"])
+  })
+
+  it("returns nothing for a list without prices", () => {
+    expect(getPriceListRegionIds({} as any)).toEqual([])
   })
 })

@@ -106,3 +106,24 @@ export const usePriceColumnRegions = <TRegion extends RegionLike>({
     [currencyKey, pricedKey, regions]
   )
 }
+
+/**
+ * The regions whose price column starts hidden (the others of `regions`).
+ */
+export const getHiddenRegionIds = (_props: {
+  currencies: string[]
+  regions: RegionLike[]
+  regionIdsWithPrices: string[]
+}): string[] => {
+  return []
+}
+
+/**
+ * The grid's first column visibility: columns marked `hiddenByDefault` start
+ * hidden; the View menu can show them.
+ */
+export const getDefaultColumnVisibility = (
+  _columns: { id?: string; meta?: unknown }[]
+): Record<string, boolean> => {
+  return {}
+}

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  getDefaultColumnVisibility,
+  getHiddenRegionIds,
   getPriceColumnRegions,
   getRegionIdsWithPrices,
   hasPriceValue,
@@ -118,6 +120,30 @@ describe("getRegionIdsWithPrices", () => {
   it("lists each region once", () => {
     expect(
       getRegionIdsWithPrices([{ reg_uy: 1 }, { reg_uy: 2 }], regions)
+    ).toEqual(["reg_uy"])
+  })
+})
+
+describe("getDefaultColumnVisibility", () => {
+  it("starts the columns marked hiddenByDefault hidden and leaves the rest alone", () => {
+    expect(
+      getDefaultColumnVisibility([
+        { id: "currency_prices.uyu", meta: {} },
+        { id: "region_prices.reg_uy", meta: { hiddenByDefault: true } },
+        { id: "title" },
+      ] as any)
+    ).toEqual({ "region_prices.reg_uy": false })
+  })
+})
+
+describe("getHiddenRegionIds", () => {
+  it("lists the regions whose column starts hidden", () => {
+    expect(
+      getHiddenRegionIds({
+        currencies: ["uyu"],
+        regions: [uruguay, argentina, montevideo],
+        regionIdsWithPrices: ["reg_mvd"],
+      })
     ).toEqual(["reg_uy"])
   })
 })

@@ -17,7 +17,8 @@ const priceColumns = (
   renderHook(() =>
     useShippingOptionPriceColumns({ name: "Envío", currencies: ["uyu"], ...props })
   )
-    .result.current.map((c) => c.id)
+    .result.current.filter((c) => !(c.meta as any)?.hiddenByDefault)
+    .map((c) => c.id)
     .filter((id) => /^(currency|region)_prices\./.test(id ?? ""))
 
 describe("shipping option price columns", () => {

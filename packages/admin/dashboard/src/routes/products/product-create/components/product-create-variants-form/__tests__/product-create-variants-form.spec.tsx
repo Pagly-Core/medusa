@@ -12,7 +12,9 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-let grid: { columns: { id?: string }[] } | undefined
+let grid:
+  | { columns: { id?: string; meta?: { hiddenByDefault?: boolean } }[] }
+  | undefined
 
 vi.mock("../../../../../../components/data-grid", async (importOriginal) => {
   const actual = await importOriginal<any>()
@@ -66,8 +68,16 @@ const Harness = ({
   )
 }
 
+const allPriceColumns = () =>
+  (grid?.columns ?? [])
+    .map((c) => c.id)
+    .filter((id) => /^(currency|region)_prices\./.test(id ?? ""))
+
+// The columns the grid shows when it opens; the others start hidden and the
+// View menu can show them.
 const priceColumns = () =>
   (grid?.columns ?? [])
+    .filter((c) => !c.meta?.hiddenByDefault)
     .map((c) => c.id)
     .filter((id) => /^(currency|region)_prices\./.test(id ?? ""))
 
@@ -76,6 +86,15 @@ describe("product create › Variants price columns", () => {
     render(<Harness regions={[uruguay]} />)
 
     expect(priceColumns()).toEqual(["currency_prices.uyu"])
+  })
+
+  it("keeps the covered region column in the grid, hidden, so View can show it", () => {
+    render(<Harness regions={[uruguay]} />)
+
+    expect(allPriceColumns()).toEqual([
+      "currency_prices.uyu",
+      "region_prices.reg_uy",
+    ])
   })
 
   it("keeps a column for a region whose currency has no column", () => {

@@ -12,7 +12,12 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-let grid: { columns: { id?: string }[] } | undefined
+let grid:
+  | {
+      columns: { id?: string; meta?: { hiddenByDefault?: boolean } }[]
+      isLoading?: boolean
+    }
+  | undefined
 
 vi.mock("../../../../components/data-grid", async (importOriginal) => {
   const actual = await importOriginal<any>()
@@ -53,10 +58,11 @@ vi.mock("../../../../hooks/api/regions", () => ({
   useRegions: () => ({ regions }),
 }))
 
+const uyuStore = { supported_currencies: [{ currency_code: "uyu" }] }
+let store: any = uyuStore
+
 vi.mock("../../../../hooks/api/store", () => ({
-  useStore: () => ({
-    store: { supported_currencies: [{ currency_code: "uyu" }] },
-  }),
+  useStore: () => ({ store }),
 }))
 
 vi.mock("../../../../hooks/api/price-preferences", () => ({
@@ -66,6 +72,7 @@ vi.mock("../../../../hooks/api/price-preferences", () => ({
 beforeEach(() => {
   mutateAsync.mockReset()
   regions = [uruguay]
+  store = uyuStore
 })
 
 afterEach(() => {
@@ -94,6 +101,7 @@ const product = (prices: any[]) =>
 
 const priceColumns = () =>
   (grid?.columns ?? [])
+    .filter((c) => !c.meta?.hiddenByDefault)
     .map((c) => c.id)
     .filter((id) => /^(currency|region)_prices\./.test(id ?? ""))
 
@@ -104,6 +112,13 @@ const save = async () => {
 }
 
 describe("product › Edit prices", () => {
+  it("waits for the store before drawing the grid, so no region column flashes in", () => {
+    store = undefined
+    render(<PricingEdit product={product([currencyPrice])} />)
+
+    expect(grid?.isLoading).toBe(true)
+  })
+
   it("hides the region column the currency column covers and saves the currency price as before", async () => {
     render(<PricingEdit product={product([currencyPrice])} />)
 
