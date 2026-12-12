@@ -167,6 +167,11 @@ export type GridColumnOption = {
   id: string
   name: string
   checked: boolean
+  /**
+   * Whether the column shows when the grid opens (false for columns marked
+   * `hiddenByDefault`).
+   */
+  defaultChecked: boolean
   disabled: boolean
 }
 

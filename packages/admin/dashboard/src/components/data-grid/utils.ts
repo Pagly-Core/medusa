@@ -32,7 +32,13 @@ export function isSpecialFocusKey(event: KeyboardEvent) {
  * with the keyboard never lands in a column nobody can see.
  */
 export function disableHiddenColumns(
-  _matrix: { toggleColumn: (col: number, enabled: boolean) => void },
-  _columns: { id?: string }[],
-  _visibility: Record<string, boolean>
-) {}
+  matrix: { toggleColumn: (col: number, enabled: boolean) => void },
+  columns: { id?: string }[],
+  visibility: Record<string, boolean>
+) {
+  columns.forEach((column, index) => {
+    if (column.id && visibility[column.id] === false) {
+      matrix.toggleColumn(index, false)
+    }
+  })
+}
