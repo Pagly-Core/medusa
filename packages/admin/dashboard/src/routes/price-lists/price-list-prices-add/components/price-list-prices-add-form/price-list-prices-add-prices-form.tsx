@@ -7,12 +7,13 @@ import { useRouteModal } from "../../../../../components/modals"
 import { useProducts } from "../../../../../hooks/api/products"
 import { usePriceListGridColumns } from "../../../common/hooks/use-price-list-grid-columns"
 import { PriceListCreateProductVariantsSchema } from "../../../common/schemas"
-import { isProductRow } from "../../../common/utils"
+import { getPriceListRegionIds, isProductRow } from "../../../common/utils"
 import { QuantityPriceModal } from "../../../common/components/quantity-price-modal/quantity-price-modal"
 import { PriceListPricesAddSchema } from "./schema"
 
 type PriceListPricesAddPricesFormProps = {
   form: UseFormReturn<PriceListPricesAddSchema>
+  priceList: HttpTypes.AdminPriceList
   currencies: HttpTypes.AdminStoreCurrency[]
   regions: HttpTypes.AdminRegion[]
   pricePreferences: HttpTypes.AdminPricePreference[]
@@ -20,6 +21,7 @@ type PriceListPricesAddPricesFormProps = {
 
 export const PriceListPricesAddPricesForm = ({
   form,
+  priceList,
   currencies,
   regions,
   pricePreferences,
@@ -72,6 +74,7 @@ export const PriceListPricesAddPricesForm = ({
   const columns = usePriceListGridColumns({
     currencies,
     regions,
+    regionIdsWithPrices: getPriceListRegionIds(priceList),
     pricePreferences,
   })
 

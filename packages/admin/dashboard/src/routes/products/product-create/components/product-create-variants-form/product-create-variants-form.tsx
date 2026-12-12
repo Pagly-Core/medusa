@@ -8,7 +8,7 @@ import {
   createDataGridPriceColumns,
   DataGrid,
   getRegionIdsWithPrices,
-  usePriceColumnRegions,
+  useHiddenRegionIds,
 } from "../../../../../components/data-grid"
 import { useRouteModal } from "../../../../../components/modals"
 import {
@@ -109,7 +109,7 @@ const useColumns = ({
 }) => {
   const { t } = useTranslation()
 
-  const columnRegions = usePriceColumnRegions({
+  const hiddenRegionIds = useHiddenRegionIds({
     currencies,
     regions,
     regionIdsWithPrices,
@@ -204,7 +204,8 @@ const useColumns = ({
         ProductCreateSchemaType
       >({
         currencies,
-        regions: columnRegions,
+        regions,
+        hiddenRegionIds,
         pricePreferences,
         getFieldName: (context, value) => {
           if (context.column.id?.startsWith("currency_prices")) {
@@ -215,6 +216,6 @@ const useColumns = ({
         t,
       }),
     ],
-    [currencies, columnRegions, options, pricePreferences, t]
+    [currencies, regions, hiddenRegionIds, options, pricePreferences, t]
   )
 }

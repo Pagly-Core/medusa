@@ -1,15 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { HttpTypes } from "@medusajs/types"
 import { Button, toast } from "@medusajs/ui"
-import { useMemo, useRef } from "react"
+import { useRef } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
 
-import {
-  DataGrid,
-  getRegionIdsWithPrices,
-} from "../../../../../components/data-grid"
+import { DataGrid } from "../../../../../components/data-grid"
 import {
   RouteFocusModal,
   useRouteModal,
@@ -19,7 +16,12 @@ import { useBatchPriceListPrices } from "../../../../../hooks/api/price-lists"
 import { usePriceListGridColumns } from "../../../common/hooks/use-price-list-grid-columns"
 import { PriceListUpdateProductsSchema } from "../../../common/schemas"
 import { QuantityPriceModal } from "../../../common/components/quantity-price-modal/quantity-price-modal"
-import { isProductRow, initRecord, sortPrices } from "../../../common/utils"
+import {
+  getPriceListRegionIds,
+  initRecord,
+  isProductRow,
+  sortPrices,
+} from "../../../common/utils"
 
 type PriceListPricesEditFormProps = {
   priceList: HttpTypes.AdminPriceList
@@ -82,24 +84,10 @@ export const PriceListPricesEditForm = ({
     )
   })
 
-  const regionIdsWithPrices = useMemo(
-    () =>
-      getRegionIdsWithPrices(
-        Object.values(initialValue.current).flatMap((product) =>
-          Object.values(product?.variants ?? {}).flatMap((variant) => [
-            variant?.region_prices,
-            variant?.conditional_region_prices,
-          ])
-        ),
-        regions
-      ),
-    [regions]
-  )
-
   const columns = usePriceListGridColumns({
     currencies,
     regions,
-    regionIdsWithPrices,
+    regionIdsWithPrices: getPriceListRegionIds(priceList),
     pricePreferences,
   })
 

@@ -13,7 +13,7 @@ import {
   createDataGridPriceColumns,
   DataGrid,
   getRegionIdsWithPrices,
-  usePriceColumnRegions,
+  useHiddenRegionIds,
 } from "../../../../../components/data-grid"
 
 type PricingTabProps = {
@@ -48,6 +48,11 @@ function PricingTab({ form }: PricingTabProps) {
       columns={columns}
       data={[variant]}
       state={form}
+      /**
+       * Which region columns start hidden depends on the store's currencies:
+       * wait for them so no column shows and then hides.
+       */
+      isLoading={!store || !regions}
       onEditingChange={(editing) => setCloseOnEscape(!editing)}
     />
   )
@@ -71,7 +76,7 @@ const useVariantPriceGridColumns = ({
 }) => {
   const { t } = useTranslation()
 
-  const columnRegions = usePriceColumnRegions({
+  const hiddenRegionIds = useHiddenRegionIds({
     currencies: currencies.map((c) => c.currency_code),
     regions,
     regionIdsWithPrices,
@@ -99,7 +104,8 @@ const useVariantPriceGridColumns = ({
         z.infer<typeof CreateProductVariantSchema>
       >({
         currencies: currencies.map((c) => c.currency_code),
-        regions: columnRegions,
+        regions,
+        hiddenRegionIds,
         pricePreferences,
         getFieldName: (context, value) => {
           if (context.column.id?.startsWith("currency_prices")) {
@@ -110,7 +116,7 @@ const useVariantPriceGridColumns = ({
         t,
       }),
     ]
-  }, [t, currencies, columnRegions, pricePreferences])
+  }, [t, currencies, regions, hiddenRegionIds, pricePreferences])
 }
 
 export default PricingTab

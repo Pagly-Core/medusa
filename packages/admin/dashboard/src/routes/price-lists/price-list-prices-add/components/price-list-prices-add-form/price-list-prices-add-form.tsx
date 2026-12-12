@@ -239,6 +239,7 @@ export const PriceListPricesAddForm = ({
             >
               <PriceListPricesAddPricesForm
                 form={form}
+                priceList={priceList}
                 regions={regions}
                 currencies={currencies}
                 pricePreferences={pricePreferences}

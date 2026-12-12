@@ -443,7 +443,17 @@ export function formatQuantityPrices(
  * columns always show in the price list grids.
  */
 export const getPriceListRegionIds = (
-  _priceList: Pick<HttpTypes.AdminPriceList, "prices">
+  priceList: Pick<HttpTypes.AdminPriceList, "prices">
 ): string[] => {
-  return []
+  const ids = new Set<string>()
+
+  for (const price of priceList.prices ?? []) {
+    const regionId = (price as { rules?: Record<string, unknown> }).rules
+      ?.region_id
+    if (typeof regionId === "string" && regionId) {
+      ids.add(regionId)
+    }
+  }
+
+  return [...ids]
 }

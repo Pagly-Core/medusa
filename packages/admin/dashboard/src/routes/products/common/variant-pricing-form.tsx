@@ -9,7 +9,7 @@ import {
   createDataGridHelper,
   createDataGridPriceColumns,
   getRegionIdsWithPrices,
-  usePriceColumnRegions,
+  useHiddenRegionIds,
 } from "../../../components/data-grid"
 import { useRouteModal } from "../../../components/modals/index"
 import { usePricePreferences } from "../../../hooks/api/price-preferences"
@@ -52,6 +52,11 @@ export const VariantPricingForm = ({ form }: VariantPricingFormProps) => {
       columns={columns}
       data={variants}
       state={form}
+      /**
+       * Which region columns start hidden depends on the store's currencies:
+       * wait for them so no column shows and then hides.
+       */
+      isLoading={!store || !regions}
       onEditingChange={(editing) => setCloseOnEscape(!editing)}
     />
   )
@@ -75,7 +80,7 @@ const useVariantPriceGridColumns = ({
 }) => {
   const { t } = useTranslation()
 
-  const columnRegions = usePriceColumnRegions({
+  const hiddenRegionIds = useHiddenRegionIds({
     currencies: currencies.map((c) => c.currency_code),
     regions,
     regionIdsWithPrices,
@@ -105,7 +110,8 @@ const useVariantPriceGridColumns = ({
         ProductCreateSchemaType
       >({
         currencies: currencies.map((c) => c.currency_code),
-        regions: columnRegions,
+        regions,
+        hiddenRegionIds,
         pricePreferences,
         getFieldName: (context, value) => {
           if (context.column.id?.startsWith("currency_prices")) {
@@ -116,5 +122,5 @@ const useVariantPriceGridColumns = ({
         t,
       }),
     ]
-  }, [t, currencies, columnRegions, pricePreferences])
+  }, [t, currencies, regions, hiddenRegionIds, pricePreferences])
 }

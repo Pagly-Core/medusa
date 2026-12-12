@@ -49,9 +49,9 @@ export const getRegionIdsWithPrices = (
 }
 
 /**
- * The regions that get their own price column. A store that sells in one
- * currency to one region would otherwise see the same price twice
- * ("Price UYU" and "Price Uruguay"), so a region column shows only when:
+ * The regions whose price column shows when the grid opens. A store that
+ * sells in one currency to one region would otherwise see the same price
+ * twice ("Price UYU" and "Price Uruguay"), so a region column shows only when:
  * - the region's currency has no currency column, or
  * - a price for that region already exists (equal to the currency price or
  *   not), so a saved region price is never hidden and never left stale.
@@ -75,47 +75,29 @@ export const getPriceColumnRegions = <TRegion extends RegionLike>({
 }
 
 /**
- * `getPriceColumnRegions` for a grid's column hook. The result keeps its
- * identity while the currencies and priced regions stay the same, so the
- * grid's memoised columns are not rebuilt on every render (rebuilding them
- * makes the cell being edited lose focus).
- *
- * Pass the region ids priced in the record as it was loaded (the form's
- * default values), not live form values: a hidden column cannot be typed
- * into, and a column must not appear in the middle of an edit.
+ * The regions whose price column starts hidden: the ones the currency column
+ * already covers and that have no price yet (see `getPriceColumnRegions`).
+ * The columns stay in the grid, so a store that does want a price per region
+ * shows them from the View menu.
  */
-export const usePriceColumnRegions = <TRegion extends RegionLike>({
+export const getHiddenRegionIds = ({
   currencies,
   regions,
-  regionIdsWithPrices = [],
+  regionIdsWithPrices,
 }: {
-  currencies: string[]
-  regions: TRegion[]
-  regionIdsWithPrices?: string[]
-}): TRegion[] => {
-  const currencyKey = currencies.join(",")
-  const pricedKey = [...regionIdsWithPrices].sort().join(",")
-
-  return useMemo(
-    () =>
-      getPriceColumnRegions({
-        currencies: currencyKey ? currencyKey.split(",") : [],
-        regions,
-        regionIdsWithPrices: pricedKey ? pricedKey.split(",") : [],
-      }),
-    [currencyKey, pricedKey, regions]
-  )
-}
-
-/**
- * The regions whose price column starts hidden (the others of `regions`).
- */
-export const getHiddenRegionIds = (_props: {
   currencies: string[]
   regions: RegionLike[]
   regionIdsWithPrices: string[]
 }): string[] => {
-  return []
+  const shown = new Set(
+    getPriceColumnRegions({ currencies, regions, regionIdsWithPrices }).map(
+      (region) => region.id
+    )
+  )
+
+  return regions
+    .filter((region) => !shown.has(region.id))
+    .map((region) => region.id)
 }
 
 /**
@@ -123,7 +105,49 @@ export const getHiddenRegionIds = (_props: {
  * hidden; the View menu can show them.
  */
 export const getDefaultColumnVisibility = (
-  _columns: { id?: string; meta?: unknown }[]
+  columns: { id?: string; meta?: unknown }[]
 ): Record<string, boolean> => {
-  return {}
+  const visibility: Record<string, boolean> = {}
+
+  for (const column of columns) {
+    const meta = column.meta as { hiddenByDefault?: boolean } | undefined
+    if (column.id && meta?.hiddenByDefault) {
+      visibility[column.id] = false
+    }
+  }
+
+  return visibility
+}
+
+/**
+ * `getHiddenRegionIds` for a grid's column hook. The result keeps its
+ * identity while the currencies, regions and priced regions stay the same,
+ * so the grid's memoised columns are not rebuilt on every render (rebuilding
+ * them makes the cell being edited lose focus).
+ *
+ * Pass the region ids priced in the record as it was loaded (the form's
+ * default values), not live form values, so a column never hides itself in
+ * the middle of an edit.
+ */
+export const useHiddenRegionIds = ({
+  currencies,
+  regions,
+  regionIdsWithPrices = [],
+}: {
+  currencies: string[]
+  regions: RegionLike[]
+  regionIdsWithPrices?: string[]
+}): string[] => {
+  const currencyKey = currencies.join(",")
+  const pricedKey = [...regionIdsWithPrices].sort().join(",")
+
+  return useMemo(
+    () =>
+      getHiddenRegionIds({
+        currencies: currencyKey ? currencyKey.split(",") : [],
+        regions,
+        regionIdsWithPrices: pricedKey ? pricedKey.split(",") : [],
+      }),
+    [currencyKey, pricedKey, regions]
+  )
 }

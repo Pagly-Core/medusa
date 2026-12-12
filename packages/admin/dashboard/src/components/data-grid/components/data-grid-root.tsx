@@ -36,6 +36,7 @@ import { useCommandHistory } from "../../../hooks/use-command-history"
 import { useDocumentDirection } from "../../../hooks/use-document-direction"
 import { ConditionalTooltip } from "../../common/conditional-tooltip"
 import { DataGridContext, DataGridContextType } from "../context"
+import { getDefaultColumnVisibility } from "../helpers/get-price-column-regions"
 import {
   useDataGridCellHandlers,
   useDataGridCellMetadata,
@@ -162,7 +163,46 @@ export const DataGridRoot = <
 
   const [isEditing, setIsEditing] = useState(false)
 
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({})
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(
+    () => getDefaultColumnVisibility(columns)
+  )
+
+  /**
+   * Columns marked `hiddenByDefault` start hidden. When that set changes
+   * (the data behind it loaded), apply the new defaults to those columns
+   * only, and leave what the user chose in the View menu alone otherwise.
+   */
+  const defaultHiddenKey = Object.keys(getDefaultColumnVisibility(columns))
+    .sort()
+    .join("\n")
+  const appliedDefaultHidden = useRef(defaultHiddenKey)
+
+  useEffect(() => {
+    if (appliedDefaultHidden.current === defaultHiddenKey) {
+      return
+    }
+
+    const before = appliedDefaultHidden.current
+      ? appliedDefaultHidden.current.split("\n")
+      : []
+    const now = defaultHiddenKey ? defaultHiddenKey.split("\n") : []
+    appliedDefaultHidden.current = defaultHiddenKey
+
+    setColumnVisibility((visibility) => {
+      const next = { ...visibility }
+      for (const id of before) {
+        if (!now.includes(id)) {
+          delete next[id]
+        }
+      }
+      for (const id of now) {
+        if (!before.includes(id)) {
+          next[id] = false
+        }
+      }
+      return next
+    })
+  }, [defaultHiddenKey])
   const [rowVisibility, setRowVisibility] = useState<VisibilityState>({})
 
   const grid = useReactTable({

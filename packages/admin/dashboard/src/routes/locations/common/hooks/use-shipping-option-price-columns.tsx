@@ -9,7 +9,7 @@ import {
   createDataGridHelper,
   DataGrid,
 } from "../../../../components/data-grid"
-import { usePriceColumnRegions } from "../../../../components/data-grid/helpers/get-price-column-regions"
+import { useHiddenRegionIds } from "../../../../components/data-grid/helpers/get-price-column-regions"
 import { FieldContext } from "../../../../components/data-grid/types"
 import { ShippingOptionPriceCell } from "../components/shipping-option-price-cell"
 
@@ -33,7 +33,7 @@ export const useShippingOptionPriceColumns = ({
 }) => {
   const { t } = useTranslation()
 
-  const columnRegions = usePriceColumnRegions({
+  const hiddenRegionIds = useHiddenRegionIds({
     currencies,
     regions,
     regionIdsWithPrices,
@@ -56,7 +56,8 @@ export const useShippingOptionPriceColumns = ({
       }),
       ...createDataGridPriceColumns({
         currencies,
-        regions: columnRegions,
+        regions,
+        hiddenRegionIds,
         pricePreferences,
         getFieldName: (context, value) => {
           if (context.column.id?.startsWith("currency_prices")) {
@@ -68,7 +69,7 @@ export const useShippingOptionPriceColumns = ({
         t,
       }),
     ]
-  }, [t, currencies, columnRegions, pricePreferences, name])
+  }, [t, currencies, regions, hiddenRegionIds, pricePreferences, name])
 }
 
 type CreateDataGridPriceColumnsProps<
@@ -77,6 +78,11 @@ type CreateDataGridPriceColumnsProps<
 > = {
   currencies?: string[]
   regions?: HttpTypes.AdminRegion[]
+  /**
+   * Regions whose column starts hidden (the View menu can show it). See
+   * `getHiddenRegionIds`.
+   */
+  hiddenRegionIds?: string[]
   pricePreferences?: HttpTypes.AdminPricePreference[]
   getFieldName: (
     context: FieldContext<TData>,
@@ -91,6 +97,7 @@ export const createDataGridPriceColumns = <
 >({
   currencies,
   regions,
+  hiddenRegionIds,
   pricePreferences,
   getFieldName,
   t,
@@ -150,6 +157,7 @@ export const createDataGridPriceColumns = <
 
       return columnHelper.column({
         id: `region_prices.${region.id}`,
+        hiddenByDefault: hiddenRegionIds?.includes(region.id),
         name: t("fields.priceTemplate", {
           regionOrCurrency: region.name,
         }),

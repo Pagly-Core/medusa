@@ -10,7 +10,7 @@ import {
   DataGrid,
 } from "../../../../components/data-grid"
 import { createDataGridPriceColumns } from "../../../../components/data-grid/helpers/create-data-grid-price-columns"
-import { usePriceColumnRegions } from "../../../../components/data-grid/helpers/get-price-column-regions"
+import { useHiddenRegionIds } from "../../../../components/data-grid/helpers/get-price-column-regions"
 import { DataGridQuantityPriceCell } from "../../../../components/data-grid/components/data-grid-quantity-price-cell"
 import { PricingCreateSchemaType } from "../../price-list-create/components/price-list-create-form/schema"
 import { isProductRow } from "../utils"
@@ -36,7 +36,7 @@ export const usePriceListGridColumns = ({
 }) => {
   const { t } = useTranslation()
 
-  const columnRegions = usePriceColumnRegions({
+  const hiddenRegionIds = useHiddenRegionIds({
     currencies: currencies.map((c) => c.currency_code),
     regions,
     regionIdsWithPrices,
@@ -81,7 +81,8 @@ export const usePriceListGridColumns = ({
         PricingCreateSchemaType
       >({
         currencies: currencies.map((c) => c.currency_code),
-        regions: columnRegions,
+        regions,
+        hiddenRegionIds,
         pricePreferences,
         renderPriceCell: (code, context) => (
           <DataGridQuantityPriceCell
@@ -115,7 +116,7 @@ export const usePriceListGridColumns = ({
         t,
       }),
     ]
-  }, [t, currencies, columnRegions, pricePreferences])
+  }, [t, currencies, regions, hiddenRegionIds, pricePreferences])
 
   return colDefs
 }
