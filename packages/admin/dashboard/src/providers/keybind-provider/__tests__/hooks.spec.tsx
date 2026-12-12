@@ -110,7 +110,7 @@ describe("useGlobalShortcuts", () => {
     )
   })
 
-  it("joins parent and child with a real chevron, never a replacement character", () => {
+  it("joins parent and child with a real chevron, not U+FFFD", () => {
     const labels = shortcuts().map((shortcut) => shortcut.label)
     expect(labels.join("")).not.toContain("\ufffd")
     expect(labels).toContain("Finanzas \u203a Transacciones")
@@ -119,7 +119,9 @@ describe("useGlobalShortcuts", () => {
   it("keeps its own sources valid UTF-8", () => {
     for (const file of ["../hooks.tsx", "hooks.spec.tsx"]) {
       const bytes = readFileSync(path.resolve(__dirname, file))
-      expect(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)).not.toThrow()
+      const decode = () =>
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+      expect(decode).not.toThrow()
     }
   })
 
