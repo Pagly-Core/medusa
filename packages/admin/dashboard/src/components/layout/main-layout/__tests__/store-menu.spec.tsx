@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react"
 import { PropsWithChildren, ReactNode } from "react"
@@ -61,9 +62,13 @@ vi.mock("../../shell", () => ({
 }))
 
 let stores: { data?: MyStores; isError: boolean } = { isError: false }
+let reads = 0
 const switchStore = vi.fn()
 vi.mock("../../../../hooks/api/tenants", () => ({
-  useMyStores: () => stores,
+  useMyStores: () => {
+    reads += 1
+    return stores
+  },
   useSwitchStore: () => ({ mutate: switchStore, isPending: false }),
 }))
 
@@ -90,7 +95,7 @@ const answer = (tenants: MyStore[], extra: Partial<MyStores> = {}) => {
   }
 }
 
-const openMenu = async () => {
+const renderLayout = () =>
   render(
     <MemoryRouter initialEntries={["/orders"]}>
       <TooltipProvider>
@@ -108,6 +113,9 @@ const openMenu = async () => {
       </TooltipProvider>
     </MemoryRouter>
   )
+
+const openMenu = async () => {
+  renderLayout()
   fireEvent.keyDown(screen.getByRole("button", { name: "Android Homme" }), {
     key: "ArrowDown",
   })
@@ -122,6 +130,7 @@ const storeRows = (menu: HTMLElement) =>
 afterEach(() => {
   cleanup()
   stores = { isError: false }
+  reads = 0
   switchStore.mockReset()
 })
 
@@ -245,6 +254,47 @@ describe("the store menu", () => {
     const stop = vi.spyOn(event, "stopPropagation")
     search.dispatchEvent(event)
     expect(stop).toHaveBeenCalled()
+  })
+
+  it("lets arrows, Tab and Escape leave the search for the menu", async () => {
+    answer(
+      ["Android Homme", "Bruma", "Casa Lumbre", "Fila", "Moonrakers", "Terra"].map(
+        (name, i) => store(`t_${i}`, name)
+      )
+    )
+    const menu = await openMenu()
+    const search = within(menu).getByRole("textbox")
+    for (const key of ["ArrowDown", "ArrowUp", "Tab", "Escape"]) {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true })
+      const stop = vi.spyOn(event, "stopPropagation")
+      search.dispatchEvent(event)
+      expect(stop).not.toHaveBeenCalled()
+    }
+  })
+
+  it("puts the cursor in the search when the menu opens", async () => {
+    answer(
+      ["Android Homme", "Bruma", "Casa Lumbre", "Fila", "Moonrakers", "Terra"].map(
+        (name, i) => store(`t_${i}`, name)
+      )
+    )
+    const menu = await openMenu()
+    const search = within(menu).getByRole("textbox")
+    await waitFor(() => expect(document.activeElement).toBe(search))
+  })
+
+  it("reads the store list before the menu first opens", () => {
+    answer([store("t_1", "Android Homme")])
+    renderLayout()
+    expect(screen.queryByRole("menu")).toBeNull()
+    expect(reads).toBeGreaterThan(0)
+  })
+
+  it("draws a whole first character as the store's initial", async () => {
+    answer([store("t_1", "Android Homme"), store("t_2", "\u{1F33F} Verde")])
+    const menu = await openMenu()
+    const avatar = storeRows(menu)[1].querySelector("[aria-hidden]")
+    expect(avatar?.textContent).toBe("\u{1F33F}")
   })
 
   it("gives a platform admin the platform view", async () => {
