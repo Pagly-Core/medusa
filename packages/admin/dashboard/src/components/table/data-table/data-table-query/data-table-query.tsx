@@ -6,6 +6,8 @@ import { DataTableSearch } from "../data-table-search"
 
 export interface DataTableQueryProps<TData> {
   search?: boolean | "autofocus"
+  /** Pagly: what the search box says while empty ("Buscar moneda"). */
+  searchPlaceholder?: string
   orderBy?: DataTableOrderByKey<TData>[]
   filters?: Filter[]
   prefix?: string
@@ -15,6 +17,7 @@ export interface DataTableQueryProps<TData> {
 
 export const DataTableQuery = <TData,>({
   search,
+  searchPlaceholder,
   orderBy,
   filters,
   prefix,
@@ -29,6 +32,7 @@ export const DataTableQuery = <TData,>({
             <div className="w-full max-w-[200px]">
               <DataTableSearch
                 prefix={prefix}
+                placeholder={searchPlaceholder}
                 autofocus={search === "autofocus"}
               />
             </div>
@@ -56,6 +60,7 @@ export const DataTableQuery = <TData,>({
           {search && (
             <DataTableSearch
               prefix={prefix}
+              placeholder={searchPlaceholder}
               autofocus={search === "autofocus"}
             />
           )}

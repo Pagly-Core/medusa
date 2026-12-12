@@ -1,26 +1,34 @@
-import { CheckCircle, Plus, Trash, XCircle } from "@medusajs/icons"
+import { CheckCircle, Trash, XCircle } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import {
   Checkbox,
   CommandBar,
   Container,
-  Heading,
+  StatusBadge,
   toast,
   usePrompt,
 } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { RowSelectionState, createColumnHelper } from "@tanstack/react-table"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { useSearchParams } from "react-router-dom"
 
 import { ActionMenu } from "../../../../../components/common/action-menu"
+import {
+  Flag,
+  SettingsCardHeader,
+  WalletTileIcon,
+  currencyFlag,
+} from "../../../../../components/common/settings-card"
+import { SegmentedTabs } from "../../../../../components/layout/pagly-page"
 import { _DataTable } from "../../../../../components/table/data-table"
-import { StatusCell } from "../../../../../components/table/table-cells/common/status-cell"
+import { TextHeader } from "../../../../../components/table/table-cells/common/text-cell"
 import { useCurrencies } from "../../../../../hooks/api/currencies"
 import { usePricePreferences } from "../../../../../hooks/api/price-preferences"
 import { useUpdateStore } from "../../../../../hooks/api/store"
 import { useDataTable } from "../../../../../hooks/use-data-table"
-import { useCurrenciesTableColumns } from "../../../common/hooks/use-currencies-table-columns"
+import { currencyName } from "../../../../../lib/currency-name"
 import { useCurrenciesTableQuery } from "../../../common/hooks/use-currencies-table-query"
 
 type StoreCurrencySectionProps = {
@@ -29,26 +37,36 @@ type StoreCurrencySectionProps = {
 
 const PAGE_SIZE = 10
 
+/** Pagly: the Monedas tabs, bound to `?tax=`; "all" clears it. */
+const TAX_TABS = ["all", "inclusive", "exclusive"] as const
+type TaxTab = (typeof TAX_TABS)[number]
+
+const TAB_LABELS = {
+  all: "store.page.currencies.tabs.all",
+  inclusive: "store.page.currencies.tabs.taxInclusive",
+  exclusive: "store.page.currencies.tabs.taxExclusive",
+} as const satisfies Record<TaxTab, string>
+
+/**
+ * Pagly: the Monedas card (Companion App Figma 9186:651). The store's
+ * currencies in three tabs (all, taxes included, taxes not included), counted
+ * over all of them, not the page shown: the price preferences are read for
+ * every supported currency, and a tab asks the currencies list for its codes.
+ */
 export const StoreCurrencySection = ({ store }: StoreCurrencySectionProps) => {
+  const { t } = useTranslation()
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
+  const [params] = useSearchParams()
+  const asked = params.get("tax")
+  const tab: TaxTab = TAX_TABS.includes(asked as TaxTab)
+    ? (asked as TaxTab)
+    : "all"
 
   const { searchParams, raw } = useCurrenciesTableQuery({ pageSize: PAGE_SIZE })
 
-  const {
-    currencies,
-    count,
-    isPending: isCurrenciesPending,
-    isError: isCurrenciesError,
-    error: currenciesError,
-  } = useCurrencies(
-    {
-      code: store.supported_currencies?.map((c) => c.currency_code),
-      ...searchParams,
-    },
-    {
-      placeholderData: keepPreviousData,
-      enabled: !!store.supported_currencies?.length,
-    }
+  const supportedCodes = useMemo(
+    () => store.supported_currencies?.map((c) => c.currency_code) ?? [],
+    [store.supported_currencies]
   )
 
   const {
@@ -59,19 +77,58 @@ export const StoreCurrencySection = ({ store }: StoreCurrencySectionProps) => {
   } = usePricePreferences(
     {
       attribute: "currency_code",
-      value: store.supported_currencies?.map((c) => c.currency_code),
+      value: supportedCodes,
     },
     {
-      enabled: !!store.supported_currencies?.length,
+      enabled: !!supportedCodes.length,
     }
   )
 
-  const columns = useColumns()
   const prefMap = useMemo(() => {
     return new Map(pricePreferences?.map((pref) => [pref.value!, pref]))
   }, [pricePreferences])
 
-  const withTaxInclusivity = currencies?.map((c) => ({
+  const tabCodes = useMemo(() => {
+    const included = supportedCodes.filter(
+      (code) => !!prefMap.get(code)?.is_tax_inclusive
+    )
+    return {
+      all: supportedCodes,
+      inclusive: included,
+      exclusive: supportedCodes.filter((code) => !included.includes(code)),
+    }
+  }, [supportedCodes, prefMap])
+
+  const codes = tabCodes[tab]
+
+  const {
+    currencies,
+    count,
+    isPending: isCurrenciesPending,
+    isError: isCurrenciesError,
+    error: currenciesError,
+  } = useCurrencies(
+    {
+      code: codes,
+      ...searchParams,
+    },
+    {
+      placeholderData: keepPreviousData,
+      enabled: !!codes.length,
+    }
+  )
+
+  const columns = useColumns()
+
+  // A selection belongs to the tab it was made in: the command bar must not
+  // act on currencies the merchant can no longer see.
+  useEffect(() => {
+    setRowSelection({})
+  }, [tab])
+
+  // An empty tab asks nothing, and keepPreviousData would still hand back
+  // the last tab's rows.
+  const withTaxInclusivity = (codes.length ? currencies : [])?.map((c) => ({
     ...c,
     is_tax_inclusive: prefMap.get(c.code)?.is_tax_inclusive,
   }))
@@ -98,7 +155,6 @@ export const StoreCurrencySection = ({ store }: StoreCurrencySectionProps) => {
   })
 
   const { mutateAsync } = useUpdateStore(store.id)
-  const { t } = useTranslation()
   const prompt = usePrompt()
 
   const handleDeleteCurrencies = async () => {
@@ -144,39 +200,44 @@ export const StoreCurrencySection = ({ store }: StoreCurrencySectionProps) => {
     throw pricePreferencesError
   }
 
-  const isLoading = isCurrenciesPending || isPricePreferencesPending
+  const isLoading =
+    isPricePreferencesPending || (!!codes.length && isCurrenciesPending)
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Heading level="h2">{t("store.currencies")}</Heading>
-        <ActionMenu
-          groups={[
-            {
-              actions: [
-                {
-                  icon: <Plus />,
-                  label: t("actions.add"),
-                  to: "currencies",
-                },
-              ],
-            },
-          ]}
-        />
-      </div>
+      <SettingsCardHeader
+        icon={<WalletTileIcon />}
+        title={t("store.currencies")}
+        description={t("store.page.currencies.description")}
+        editTo="currencies"
+        editLabel={t("store.page.currencies.editLabel")}
+      />
       <_DataTable
         orderBy={[
           { key: "name", label: t("fields.name") },
           { key: "code", label: t("fields.code") },
         ]}
         search
+        searchPlaceholder={t("store.page.currencies.search")}
+        tabs={
+          supportedCodes.length ? (
+            <SegmentedTabs
+              param="tax"
+              tabs={TAX_TABS.map((value) => ({
+                value,
+                label: t(TAB_LABELS[value]),
+                count: tabCodes[value].length,
+              }))}
+            />
+          ) : undefined
+        }
         pagination
         table={table}
         pageSize={PAGE_SIZE}
         columns={columns}
-        count={!store.supported_currencies?.length ? 0 : count}
-        isLoading={!store.supported_currencies?.length ? false : isLoading}
-        queryObject={raw}
+        count={!codes.length ? 0 : count}
+        isLoading={!supportedCodes.length ? false : isLoading}
+        queryObject={{ ...raw, tax: tab === "all" ? undefined : tab }}
       />
       <CommandBar open={!!Object.keys(rowSelection).length}>
         <CommandBar.Bar>
@@ -310,8 +371,40 @@ const columnHelper = createColumnHelper<
 >()
 
 const useColumns = () => {
-  const base = useCurrenciesTableColumns()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  // Pagly: the name first, with its flag and in the admin's language, then
+  // the code, as the frame reads.
+  const base = useMemo(
+    () => [
+      columnHelper.accessor("name", {
+        header: () => <TextHeader text={t("fields.name")} />,
+        cell: ({ row }) => {
+          const country = currencyFlag(row.original.code)
+          return (
+            <div className="flex items-center gap-x-2">
+              {country && <Flag country={country} />}
+              <span className="text-ui-fg-base truncate font-medium">
+                {currencyName(
+                  row.original.code,
+                  row.original.name,
+                  i18n.language
+                )}
+              </span>
+            </div>
+          )
+        },
+      }),
+      columnHelper.accessor("code", {
+        header: () => <TextHeader text={t("fields.code")} />,
+        cell: ({ getValue }) => (
+          <span className="text-ui-fg-base font-medium">
+            {getValue().toUpperCase()}
+          </span>
+        ),
+      }),
+    ],
+    [t, i18n.language]
+  )
 
   return useMemo(
     () => [
@@ -349,9 +442,9 @@ const useColumns = () => {
         cell: ({ getValue }) => {
           const isTaxInclusive = getValue()
           return (
-            <StatusCell color={isTaxInclusive ? "green" : "grey"}>
+            <StatusBadge color={isTaxInclusive ? "green" : "grey"}>
               {isTaxInclusive ? t("fields.true") : t("fields.false")}
-            </StatusCell>
+            </StatusBadge>
           )
         },
       }),

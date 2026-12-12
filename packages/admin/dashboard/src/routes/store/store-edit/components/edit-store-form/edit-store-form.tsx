@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { HttpTypes } from "@medusajs/types"
 import { Button, Input, Select, toast } from "@medusajs/ui"
+import { ComponentType, useCallback, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
@@ -13,9 +14,26 @@ import { useUpdateStore } from "../../../../../hooks/api/store"
 import { useComboboxData } from "../../../../../hooks/use-combobox-data"
 import { sdk } from "../../../../../lib/client"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
+import { useExtension } from "../../../../../providers/extension-provider"
 
 type EditStoreFormProps = {
   store: HttpTypes.AdminStore
+}
+
+/** A plugin part's save: `false` keeps the drawer open (it shows why). */
+export type StoreEditPartSave = () => Promise<boolean | void>
+
+/**
+ * What a plugin part in `store.edit.general` receives: the store,
+ * `register(save)`, which the drawer's Guardar awaits before it saves the
+ * store (it returns the function that takes the save back), and
+ * `markDirty()`, which the part calls when the merchant changes it, so
+ * closing the drawer asks before losing that change.
+ */
+export type StoreEditPartProps = {
+  data: HttpTypes.AdminStore
+  register: (save: StoreEditPartSave) => () => void
+  markDirty: () => void
 }
 
 const EditStoreSchema = z.object({
@@ -24,6 +42,8 @@ const EditStoreSchema = z.object({
   default_region_id: z.string().optional(),
   default_sales_channel_id: z.string().optional(),
   default_location_id: z.string().optional(),
+  // Pagly: bumped by a plugin part's change, only so the form reads dirty.
+  parts_changed: z.number().optional(),
 })
 
 export const EditStoreForm = ({ store }: EditStoreFormProps) => {
@@ -44,6 +64,24 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
   })
 
   const { mutateAsync, isPending } = useUpdateStore(store.id)
+
+  // Pagly: the plugin's Tienda fields (content language, its country, the
+  // price format) sit in this drawer and save with its one Guardar.
+  const { getWidgets } = useExtension()
+  const parts = getWidgets(
+    "store.edit.general" as any
+  ) as ComponentType<StoreEditPartProps>[]
+  const saves = useRef(new Set<StoreEditPartSave>())
+  const [savingParts, setSavingParts] = useState(false)
+  const markDirty = useCallback(() => {
+    form.setValue("parts_changed", Date.now(), { shouldDirty: true })
+  }, [form])
+  const register = useCallback((save: StoreEditPartSave) => {
+    saves.current.add(save)
+    return () => {
+      saves.current.delete(save)
+    }
+  }, [])
 
   const regionsCombobox = useComboboxData({
     queryKey: ["regions", "default_region_id"],
@@ -73,7 +111,19 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
   })
 
   const handleSubmit = form.handleSubmit(async (values) => {
-    const { default_currency_code, ...rest } = values
+    // A part that says no keeps the drawer open, and the store unsaved.
+    setSavingParts(true)
+    try {
+      for (const save of [...saves.current]) {
+        if ((await save()) === false) {
+          return
+        }
+      }
+    } finally {
+      setSavingParts(false)
+    }
+
+    const { default_currency_code, parts_changed: _, ...rest } = values
 
     const normalizedMutation: HttpTypes.AdminUpdateStore = {
       ...rest,
@@ -116,6 +166,28 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
             />
             <Form.Field
               control={form.control}
+              name="default_region_id"
+              render={({ field }) => {
+                return (
+                  <Form.Item>
+                    <Form.Label>{t("store.defaultRegion")}</Form.Label>
+                    <Form.Control>
+                      <Combobox
+                        {...field}
+                        options={regionsCombobox.options}
+                        searchValue={regionsCombobox.searchValue}
+                        onSearchValueChange={
+                          regionsCombobox.onSearchValueChange
+                        }
+                        disabled={regionsCombobox.disabled}
+                      />
+                    </Form.Control>
+                  </Form.Item>
+                )
+              }}
+            />
+            <Form.Field
+              control={form.control}
               name="default_currency_code"
               render={({ field: { onChange, ...field } }) => {
                 return (
@@ -146,28 +218,14 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
                 )
               }}
             />
-            <Form.Field
-              control={form.control}
-              name="default_region_id"
-              render={({ field }) => {
-                return (
-                  <Form.Item>
-                    <Form.Label>{t("store.defaultRegion")}</Form.Label>
-                    <Form.Control>
-                      <Combobox
-                        {...field}
-                        options={regionsCombobox.options}
-                        searchValue={regionsCombobox.searchValue}
-                        onSearchValueChange={
-                          regionsCombobox.onSearchValueChange
-                        }
-                        disabled={regionsCombobox.disabled}
-                      />
-                    </Form.Control>
-                  </Form.Item>
-                )
-              }}
-            />
+            {parts.map((Part, index) => (
+              <Part
+                key={index}
+                data={store}
+                register={register}
+                markDirty={markDirty}
+              />
+            ))}
             <Form.Field
               control={form.control}
               name="default_sales_channel_id"
@@ -221,7 +279,11 @@ export const EditStoreForm = ({ store }: EditStoreFormProps) => {
                 {t("actions.cancel")}
               </Button>
             </RouteDrawer.Close>
-            <Button size="small" isLoading={isPending} type="submit">
+            <Button
+              size="small"
+              isLoading={isPending || savingParts}
+              type="submit"
+            >
               {t("actions.save")}
             </Button>
           </div>

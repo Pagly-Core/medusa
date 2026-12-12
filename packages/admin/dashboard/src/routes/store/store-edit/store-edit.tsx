@@ -17,7 +17,9 @@ export const StoreEdit = () => {
   return (
     <RouteDrawer>
       <RouteDrawer.Header>
-        <Heading>{t("store.edit.header")}</Heading>
+        <RouteDrawer.Title asChild>
+          <Heading>{t("store.edit.header")}</Heading>
+        </RouteDrawer.Title>
       </RouteDrawer.Header>
       {ready && <EditStoreForm store={store} />}
     </RouteDrawer>

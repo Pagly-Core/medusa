@@ -3527,7 +3527,7 @@
     "defaultCurrency": "Moneda por defecto",
     "defaultLocale": "Idioma por defecto",
     "defaultRegion": "Región por defecto",
-    "defaultSalesChannel": "Canal de ventas predeterminado",
+    "defaultSalesChannel": "Canal de venta predeterminado",
     "defaultLocation": "Ubicación predeterminada",
     "swapLinkTemplate": "Plantilla de enlace de cambio",
     "paymentLinkTemplate": "Plantilla de enlace de pago",
@@ -3553,6 +3553,23 @@
       "currenciesRemoved": "Monedas eliminadas de la tienda exitosamente",
       "localesRemoved": "Idiomas eliminados de la tienda exitosamente",
       "updatedTaxInclusivitySuccessfully": "Precios con impuestos incluidos actualizados exitosamente"
+    },
+    "page": {
+      "general": {
+        "title": "Tienda",
+        "description": "La información general de tu tienda y los valores que se usan por defecto.",
+        "editLabel": "Editar tienda"
+      },
+      "currencies": {
+        "description": "Las monedas en las que vendés y si tus precios incluyen impuestos.",
+        "editLabel": "Editar monedas",
+        "search": "Buscar moneda",
+        "tabs": {
+          "all": "Todas",
+          "taxInclusive": "Impuestos incluidos",
+          "taxExclusive": "Impuestos no incluidos"
+        }
+      }
     }
   },
   "regions": {
