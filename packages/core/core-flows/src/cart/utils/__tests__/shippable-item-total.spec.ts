@@ -131,4 +131,34 @@ describe("getShippableItemTotal", () => {
       expect(getShippableItemTotal([workshop, blanket] as any, [])).toBe(0)
     })
   })
+
+  describe("a product the store leaves out of free shipping", () => {
+    // The merchant's pick on Envíos (2026-12-13): a sofa doesn't count toward
+    // the amount, so free shipping looks at the rest of the cart.
+    const sofa = { ...lineOf(60000), product_id: "prod_sofa" }
+    const tshirt = { ...lineOf(4000), product_id: "prod_tshirt" }
+
+    it("doesn't count toward the amount", () => {
+      expect(getShippableItemTotal([sofa, tshirt] as any, DELIVERING, ["prod_sofa"])).toBe(4000)
+    })
+
+    it("counts nothing when it's the only line", () => {
+      expect(getShippableItemTotal([sofa] as any, DELIVERING, ["prod_sofa"])).toBe(0)
+    })
+
+    it("is told by its variant's product when the line has no product id", () => {
+      const read = { ...lineOf(60000), variant: { product: { id: "prod_sofa", shipping_profile: { id: "sp_default" } } } }
+      expect(getShippableItemTotal([read, tshirt] as any, DELIVERING, ["prod_sofa"])).toBe(4000)
+    })
+
+    it("doesn't need its total, as it counts for nothing", () => {
+      const untotalled = { ...lineOf(undefined), product_id: "prod_sofa" }
+      expect(getShippableItemTotal([untotalled, tshirt] as any, DELIVERING, ["prod_sofa"])).toBe(4000)
+    })
+
+    it("counts every line when the store leaves nothing out", () => {
+      expect(getShippableItemTotal([sofa, tshirt] as any, DELIVERING)).toBe(64000)
+      expect(getShippableItemTotal([sofa, tshirt] as any, DELIVERING, [])).toBe(64000)
+    })
+  })
 })

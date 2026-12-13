@@ -80,6 +80,7 @@ export const line = (
   profileId: string | null = "sp_default"
 ) => ({
   id,
+  product_id: `prod_${id}`,
   quantity: 1,
   total,
   requires_shipping: requiresShipping,
@@ -113,7 +114,11 @@ export type Captured = {
 
 export const buildContainer = (
   items: any[],
-  { salesChannelId = "sc_1" as string | null } = {}
+  {
+    salesChannelId = "sc_1" as string | null,
+    /** The store's metadata; the store reads as none when left out. */
+    storeMetadata = undefined as Record<string, unknown> | null | undefined,
+  } = {}
 ) => {
   const captured: Captured = {
     entities: [],
@@ -172,6 +177,13 @@ export const buildContainer = (
               fulfillment_set_id: "fuset_1",
             },
           ],
+        }
+      case "store":
+        return {
+          data:
+            storeMetadata === undefined
+              ? []
+              : [{ id: "store_1", metadata: storeMetadata }],
         }
       case "stock_location":
         return { data: [{ id: "sloc_1", name: "Warehouse" }] }
