@@ -1,5 +1,6 @@
 import { Button, Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
+import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, Outlet, useLocation, useSearchParams } from "react-router-dom"
 
@@ -15,6 +16,11 @@ import { useOrders } from "../../../../../hooks/api/orders"
 import { useOrderTableQuery } from "../../../../../hooks/table/query/use-order-table-query"
 import { useDataTable } from "../../../../../hooks/use-data-table"
 import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
+import {
+  narrowedIds,
+  orderListError,
+  useOrderListExtension,
+} from "../../../../../lib/order-list-extension"
 
 import { useOrderTableFilters } from "../../../../../hooks/table/filters"
 import { DEFAULT_FIELDS } from "../../const"
@@ -46,19 +52,34 @@ export const OrderListTable = () => {
   const bucketIds =
     stats && bucket !== "all" ? tabIds(stats.ids[bucket]) ?? undefined : undefined
 
+  // A plugin's columns and filters (the delivery day); its filters narrow by id.
+  const extension = useOrderListExtension(params)
+  const ids = narrowedIds(bucketIds, extension.ids)
+
   const { orders, count, isError, error, isLoading } = useOrders(
     {
-      fields: `${DEFAULT_FIELDS},customer_id`,
+      fields: [DEFAULT_FIELDS, "customer_id", extension.fields]
+        .filter(Boolean)
+        .join(","),
       ...searchParams,
-      ...(bucketIds ? { id: bucketIds } : {}),
+      ...(ids ? { id: ids } : {}),
     },
     {
       placeholderData: keepPreviousData,
+      // While the plugin's ids load, nothing is asked: never the whole list.
+      enabled: ids !== null && !extension.error,
     }
   )
 
-  const filters = useOrderTableFilters()
-  const columns = useOrderListColumns(stats?.perCustomer ?? null)
+  const coreFilters = useOrderTableFilters()
+  const filters = useMemo(
+    () => [...coreFilters, ...(extension.filters ?? [])],
+    [coreFilters, extension.filters]
+  )
+  const columns = useOrderListColumns(
+    stats?.perCustomer ?? null,
+    extension.columns
+  )
 
   const { table } = useDataTable({
     data: orders ?? [],
@@ -68,8 +89,10 @@ export const OrderListTable = () => {
     pageSize: PAGE_SIZE,
   })
 
-  if (isError) {
-    throw error
+  // The plugin's ids failing is the list's error too: never an endless wait.
+  const failed = orderListError({ isError, error }, extension)
+  if (failed) {
+    throw failed
   }
 
   const money = (amount: number) =>
@@ -144,7 +167,7 @@ export const OrderListTable = () => {
           filters={filters}
           count={count}
           search
-          isLoading={isLoading}
+          isLoading={isLoading || ids === null}
           pageSize={PAGE_SIZE}
           tabs={
             stats ? (
@@ -169,7 +192,11 @@ export const OrderListTable = () => {
             { key: "created_at", label: t("fields.createdAt") },
             { key: "updated_at", label: t("fields.updatedAt") },
           ]}
-          queryObject={{ ...raw, tab: bucketIds ? bucket : undefined }}
+          queryObject={{
+            ...raw,
+            ...extension.query,
+            tab: bucketIds ? bucket : undefined,
+          }}
           noRecords={{
             kind: "orders",
           }}

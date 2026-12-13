@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import { render, renderHook, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+
+// The app's i18n hands one `t` for the life of the page; so does this.
+vi.mock("react-i18next", () => {
+  const t = (key: string) => key
+  const i18n = { language: "es" }
+  return { useTranslation: () => ({ t, i18n }) }
+})
+
+import { useOrderListColumns } from "../order-list-columns"
+
+/**
+ * Pagly: a plugin's columns (the delivery day) sit with the order's own,
+ * before the total, which stays last.
+ */
+const Delivery = () => null
+
+describe("the order list's columns", () => {
+  it("are core's alone without a plugin's", () => {
+    const { result } = renderHook(() => useOrderListColumns(null))
+    expect(result.current.map((column) => column.id)).toEqual([
+      "order",
+      "customer",
+      "sales_channel",
+      "payment_status",
+      "fulfillment_status",
+      "total",
+    ])
+  })
+
+  it("take a plugin's before the total, headed by its own words", () => {
+    const { result } = renderHook(() =>
+      useOrderListColumns(null, [{ id: "delivery", header: "Entrega", Cell: Delivery }])
+    )
+    expect(result.current.map((column) => column.id)).toEqual([
+      "order",
+      "customer",
+      "sales_channel",
+      "payment_status",
+      "fulfillment_status",
+      "delivery",
+      "total",
+    ])
+    const header = result.current.find((column) => column.id === "delivery")!.header as () => string
+    expect(header()).toBe("Entrega")
+  })
+
+  it("stay the same columns when a plugin hands new arrays of the same columns each render", () => {
+    const { result, rerender } = renderHook(({ cell }) => useOrderListColumns(null, [{ id: "delivery", header: "Entrega", Cell: cell }]), {
+      initialProps: { cell: Delivery as (props: { order: unknown }) => JSX.Element | null },
+    })
+    const first = result.current
+    rerender({ cell: Delivery })
+    expect(result.current).toBe(first)
+
+    // A new Cell is still the one drawn.
+    rerender({ cell: () => <span>mañana</span> })
+    const cell = result.current.find((column) => column.id === "delivery")!.cell as (context: unknown) => JSX.Element
+    render(cell({ row: { original: { id: "order_1" } } }))
+    expect(screen.getByText("mañana")).toBeTruthy()
+  })
+})

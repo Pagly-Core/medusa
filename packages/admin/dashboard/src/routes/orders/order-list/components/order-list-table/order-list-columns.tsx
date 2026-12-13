@@ -1,7 +1,7 @@
 import { HttpTypes } from "@medusajs/types"
 import { clx } from "@medusajs/ui"
 import { createColumnHelper } from "@tanstack/react-table"
-import { useMemo } from "react"
+import { useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -16,10 +16,13 @@ import {
   getOrderFulfillmentStatus,
   getOrderPaymentStatus,
 } from "../../../../../lib/order-helpers"
+import type { OrderListColumn } from "../../../../../lib/order-list-extension"
 import { orderNumber } from "../../../../../lib/order-number"
 import { seededName } from "../../../../../lib/seeded-names"
 
 const columnHelper = createColumnHelper<HttpTypes.AdminOrder>()
+
+const NO_COLUMNS: OrderListColumn[] = []
 
 const TONE: Record<string, StatusTone> = {
   red: "red",
@@ -60,8 +63,18 @@ export const orderWhen = (
  * their order count, the channel, payment and fulfillment as badges, and the
  * total with the destination's flag.
  */
-export const useOrderListColumns = (perCustomer: Map<string, number> | null) => {
+export const useOrderListColumns = (
+  perCustomer: Map<string, number> | null,
+  /** A plugin's own columns (`__paglyUseOrderList`), drawn before the total. */
+  extra: OrderListColumn[] = NO_COLUMNS
+) => {
   const { t, i18n } = useTranslation()
+  // The plugin's columns by id: new arrays of the same columns keep the
+  // table's columns; a cell reads the latest Cell and header when drawn.
+  const latest = useRef(extra)
+  latest.current = extra
+  const extraKey = extra.map(({ id }) => id).join("\u0000")
+  const pluginColumn = (id: string) => latest.current.find((column) => column.id === id)
 
   return useMemo(
     () => [
@@ -145,6 +158,16 @@ export const useOrderListColumns = (perCustomer: Map<string, number> | null) => 
           return <StatusBadge tone={TONE[color] ?? "grey"}>{label}</StatusBadge>
         },
       }),
+      ...extra.map(({ id }) =>
+        columnHelper.display({
+          id,
+          header: () => pluginColumn(id)?.header ?? null,
+          cell: ({ row }) => {
+            const Cell = pluginColumn(id)?.Cell
+            return Cell ? <Cell order={row.original} /> : null
+          },
+        })
+      ),
       columnHelper.display({
         id: "total",
         header: () => (
@@ -181,6 +204,7 @@ export const useOrderListColumns = (perCustomer: Map<string, number> | null) => 
         },
       }),
     ],
-    [t, i18n.language, perCustomer]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the plugin's columns by id (extraKey); cells read `latest`
+    [t, i18n.language, perCustomer, extraKey]
   )
 }
