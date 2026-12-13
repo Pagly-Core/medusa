@@ -8576,10 +8576,29 @@
         "domain": {
           "type": "string"
         },
+        "shippingRow": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            }
+          },
+          "required": ["title", "description", "action"],
+          "additionalProperties": false
+        },
         "list": {
           "type": "object",
           "properties": {
             "description": {
+              "type": "string"
+            },
+            "create": {
               "type": "string"
             },
             "noRecordsMessage": {
@@ -8594,6 +8613,7 @@
           },
           "required": [
             "description",
+            "create",
             "noRecordsMessage",
             "noRecordsMessageEmpty",
             "noRecordsMessageFiltered"
@@ -9445,6 +9465,7 @@
       },
       "required": [
         "domain",
+        "shippingRow",
         "list",
         "create",
         "edit",

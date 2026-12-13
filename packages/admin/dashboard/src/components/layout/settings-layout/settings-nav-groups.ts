@@ -34,6 +34,8 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       { to: "/settings/store", label: "app.nav.settings.storeGeneral" },
       // The store's team page (members, roles, approvals), named Usuarios.
       { to: "/settings/equipo", label: "users.domain" },
+      // Pagly: the places the store keeps stock and sends from, named Ubicaciones.
+      { to: "/settings/locations" },
       { to: "/settings/roles" },
       { to: "/settings/policies" },
       { to: "/settings/domains" },
@@ -47,7 +49,8 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
     items: [
       { to: "/settings/pagos" },
       { to: "/settings/checkout" },
-      { to: "/settings/locations", label: "app.nav.settings.shipping" },
+      // Pagly: the plugin's one shipping page (zones, prices, carriers, pickup, boxes).
+      { to: "/settings/envios", label: "app.nav.settings.shipping" },
       { to: "/settings/regions" },
       { to: "/settings/tax-regions" },
       { to: "/settings/facturacion-electronica" },

@@ -45,7 +45,7 @@ describe("the settings navigation copy", () => {
         secret: "Secretas",
       },
       regions: "Regiones",
-      stockLocations: "Envíos",
+      stockLocations: "Ubicaciones",
       taxRegions: "Impuestos",
     })
   })
@@ -70,7 +70,7 @@ describe("the settings navigation copy", () => {
         secret: "Secret",
       },
       regions: "Regions",
-      stockLocations: "Shipping",
+      stockLocations: "Locations",
       taxRegions: "Taxes",
     })
   })
