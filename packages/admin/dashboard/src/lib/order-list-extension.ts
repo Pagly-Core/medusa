@@ -33,8 +33,15 @@ export type OrderListExtension = {
   ids?: string[] | null
   /** The URL values of the plugin's filters, so the list knows it is filtered. */
   query?: Record<string, string | undefined>
+  /** Why the plugin could not read its filter's ids: the list shows it as its error. */
+  error?: Error | null
 }
 
+/**
+ * The plugin's hook. It keeps `columns` and `filters` the same arrays from
+ * render to render (useMemo); the list also keys its columns by id, so new
+ * arrays of the same columns don't rebuild the table.
+ */
 export type UseOrderList = (params: URLSearchParams) => OrderListExtension
 
 const NONE: OrderListExtension = {}
@@ -66,9 +73,19 @@ export const narrowedIds = (
   if (plugin === null) {
     return null
   }
+  // A tab past the budget sends no ids (`tabIds`), so there is none to meet:
+  // the filter's ids alone, as that tab already lists every order.
   const both = tab ? plugin.filter((id) => tab.includes(id)) : plugin
   // The plugin keeps to the budget; past it the address would be too long.
   return both.length ? both.slice(0, TAB_ID_BUDGET) : ["none"]
 }
 
-export const orderListError = (_orders: { isError: boolean; error: unknown }, _extension: OrderListExtension): unknown => null
+/**
+ * What the list fails with: the orders' own error, else the plugin's when it
+ * could not read its filter's ids (shown as the list's error, never an
+ * endless wait or every order). Null while both answer.
+ */
+export const orderListError = (
+  orders: { isError: boolean; error: unknown },
+  extension: OrderListExtension
+): unknown => (orders.isError ? orders.error : extension.error ?? null)

@@ -27,7 +27,7 @@ const registered = () =>
   ((globalThis as Record<string, unknown>)[ORDER_ACTIVITY_KEY] as Record<string, OrderActivityTitle> | undefined) ?? {}
 
 /**
- * The order's `update_order` changes of a type the plugin registered, each
+ * The order's confirmed `update_order` changes of a type the plugin registered, each
  * with how to draw it. Every other change keeps out, as before.
  */
 export const pluginOrderActivity = (changes: HttpTypes.AdminOrderChange[]): PluginActivity[] => {
@@ -38,7 +38,8 @@ export const pluginOrderActivity = (changes: HttpTypes.AdminOrderChange[]): Plug
     const type = typeof details?.type === "string" ? details.type : null
     const Title = type && !CORE_TYPES.has(type) && Object.prototype.hasOwnProperty.call(titles, type) ? titles[type] : null
 
-    return change.change_type === "update_order" && Title
+    // Only a change that took effect: never a pending, declined or canceled one.
+    return change.change_type === "update_order" && change.status === "confirmed" && Title
       ? [
           {
             id: change.id,

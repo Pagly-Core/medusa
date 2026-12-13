@@ -1,7 +1,7 @@
 import { HttpTypes } from "@medusajs/types"
 import { clx } from "@medusajs/ui"
 import { createColumnHelper } from "@tanstack/react-table"
-import { useMemo } from "react"
+import { useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -69,6 +69,12 @@ export const useOrderListColumns = (
   extra: OrderListColumn[] = NO_COLUMNS
 ) => {
   const { t, i18n } = useTranslation()
+  // The plugin's columns by id: new arrays of the same columns keep the
+  // table's columns; a cell reads the latest Cell and header when drawn.
+  const latest = useRef(extra)
+  latest.current = extra
+  const extraKey = extra.map(({ id }) => id).join("\u0000")
+  const pluginColumn = (id: string) => latest.current.find((column) => column.id === id)
 
   return useMemo(
     () => [
@@ -152,11 +158,14 @@ export const useOrderListColumns = (
           return <StatusBadge tone={TONE[color] ?? "grey"}>{label}</StatusBadge>
         },
       }),
-      ...extra.map(({ id, header, Cell }) =>
+      ...extra.map(({ id }) =>
         columnHelper.display({
           id,
-          header: () => header,
-          cell: ({ row }) => <Cell order={row.original} />,
+          header: () => pluginColumn(id)?.header ?? null,
+          cell: ({ row }) => {
+            const Cell = pluginColumn(id)?.Cell
+            return Cell ? <Cell order={row.original} /> : null
+          },
         })
       ),
       columnHelper.display({
@@ -195,6 +204,7 @@ export const useOrderListColumns = (
         },
       }),
     ],
-    [t, i18n.language, perCustomer, extra]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the plugin's columns by id (extraKey); cells read `latest`
+    [t, i18n.language, perCustomer, extraKey]
   )
 }

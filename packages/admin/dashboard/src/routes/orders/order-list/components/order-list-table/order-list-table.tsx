@@ -18,6 +18,7 @@ import { useDataTable } from "../../../../../hooks/use-data-table"
 import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
 import {
   narrowedIds,
+  orderListError,
   useOrderListExtension,
 } from "../../../../../lib/order-list-extension"
 
@@ -66,7 +67,7 @@ export const OrderListTable = () => {
     {
       placeholderData: keepPreviousData,
       // While the plugin's ids load, nothing is asked: never the whole list.
-      enabled: ids !== null,
+      enabled: ids !== null && !extension.error,
     }
   )
 
@@ -88,8 +89,10 @@ export const OrderListTable = () => {
     pageSize: PAGE_SIZE,
   })
 
-  if (isError) {
-    throw error
+  // The plugin's ids failing is the list's error too: never an endless wait.
+  const failed = orderListError({ isError, error }, extension)
+  if (failed) {
+    throw failed
   }
 
   const money = (amount: number) =>

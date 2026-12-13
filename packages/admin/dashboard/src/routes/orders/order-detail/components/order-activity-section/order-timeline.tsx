@@ -35,6 +35,7 @@ import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import { pluginOrderActivity } from "../../../../../lib/order-activity"
 import ActivityItems from "./activity-items"
+import { PluginActivityTitle } from "./plugin-activity-title"
 import ChangeDetailsTooltip from "./change-details-tooltip"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
 import { ExtendedOrderFulfillment, ExtendedOrder } from "../../constants"
@@ -602,7 +603,7 @@ const useActivityItems = (order: ExtendedOrder): Activity[] => {
     // drawn as it registers them (`__paglyOrderActivity`).
     for (const entry of pluginOrderActivity(orderChanges)) {
       items.push({
-        title: <entry.Title previous={entry.previous} next={entry.next} />,
+        title: <PluginActivityTitle Title={entry.Title} previous={entry.previous} next={entry.next} />,
         timestamp: entry.created_at,
         children: (
           <div className="text-ui-fg-subtle mt-2 flex gap-x-2 text-sm">
