@@ -13,6 +13,9 @@
 /** The fields `getFreeShippingExcludedProductIds` reads, from a `store` query. */
 export const freeShippingStoreFields = ["id", "metadata"]
 
+/** The `store` read takes two at most: enough to tell one store from several. */
+export const freeShippingStorePagination = { take: 2, skip: 0 }
+
 type StoreRow = { id?: string; metadata?: unknown } | null
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

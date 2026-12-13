@@ -35,6 +35,7 @@ import {
 import { getShippableItemTotal } from "../utils/shippable-item-total"
 import {
   freeShippingStoreFields,
+  freeShippingStorePagination,
   getFreeShippingExcludedProductIds,
 } from "../utils/free-shipping-exceptions"
 import { pickupHasStock } from "../utils/pickup-has-stock"
@@ -205,6 +206,8 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
     const freeShippingStoreQuery = useQueryGraphStep({
       entity: "store",
       fields: freeShippingStoreFields,
+      // Two are enough to tell "one store" from "several".
+      pagination: freeShippingStorePagination,
     }).config({ name: "free-shipping-store-query" })
 
     const scFulfillmentSetQuery = useQueryGraphStep({

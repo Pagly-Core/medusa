@@ -15,6 +15,7 @@ import { filterCartItemsByShippingProfile } from "../../cart/utils/filter-items-
 import { getShippableItemTotal } from "../../cart/utils/shippable-item-total"
 import {
   freeShippingStoreFields,
+  freeShippingStorePagination,
   getFreeShippingExcludedProductIds,
 } from "../../cart/utils/free-shipping-exceptions"
 import {
@@ -165,6 +166,8 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
     const freeShippingStoreQuery = useQueryGraphStep({
       entity: "store",
       fields: freeShippingStoreFields,
+      // Two are enough to tell "one store" from "several".
+      pagination: freeShippingStorePagination,
     }).config({ name: "free-shipping-store-query" })
 
     const fulfillmentSetId = transform(
