@@ -4,6 +4,8 @@ import { isShippableLine, ShippableItem } from "./filter-items-by-shipping-profi
 
 export type ItemWithShippingTotal = ShippableItem & {
   id?: string
+  product_id?: string | null
+  variant?: { product?: { id?: string | null } | null } | null
   total?: BigNumberInput | null
 }
 
@@ -22,7 +24,9 @@ export type ItemWithShippingTotal = ShippableItem & {
  * threshold count only what ships. A gift card or any other line that
  * doesn't ship adds nothing. Every line that ships counts, whatever its
  * profile (the user's decision, 2026-11-30): pass only one profile's lines
- * to count that profile alone.
+ * to count that profile alone. A product the store's free shipping leaves
+ * out (`excludedProductIds`, from `getFreeShippingExcludedProductIds`)
+ * counts for nothing either (the merchant's pick, 2026-12-13).
  *
  * The pricing module only compares a number against a rule's `gt`, `gte`,
  * `lt` and `lte`, so this never returns a BigNumber. The lines must come
@@ -33,9 +37,11 @@ export type ItemWithShippingTotal = ShippableItem & {
  */
 export const getShippableItemTotal = (
   items: (ItemWithShippingTotal | null | undefined)[] | null | undefined,
-  deliveryProfileIds: readonly string[]
+  deliveryProfileIds: readonly string[],
+  excludedProductIds: readonly string[] = []
 ): number => {
   const delivered = new Set(deliveryProfileIds)
+  const excluded = new Set(excludedProductIds)
   let total = MathBN.convert(0)
 
   for (const item of items ?? []) {
@@ -43,6 +49,11 @@ export const getShippableItemTotal = (
       !isShippableLine(item) ||
       !delivered.has(item!.variant!.product!.shipping_profile!.id!)
     ) {
+      continue
+    }
+
+    const productId = item!.product_id ?? item!.variant?.product?.id
+    if (productId && excluded.has(productId)) {
       continue
     }
 

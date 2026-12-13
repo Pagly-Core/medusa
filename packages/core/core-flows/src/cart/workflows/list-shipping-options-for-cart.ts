@@ -33,6 +33,10 @@ import {
   getCartShippingProfileIds,
 } from "../utils/filter-items-by-shipping-profile"
 import { getShippableItemTotal } from "../utils/shippable-item-total"
+import {
+  freeShippingStoreFields,
+  getFreeShippingExcludedProductIds,
+} from "../utils/free-shipping-exceptions"
 import { pickupHasStock } from "../utils/pickup-has-stock"
 import {
   deliveryProfileFields,
@@ -196,6 +200,13 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
         getDeliveryShippingProfileIds(deliveryQuery.data[0])
     )
 
+    // Pagly: the products the store's free shipping leaves out, which
+    // free-over doesn't count either.
+    const freeShippingStoreQuery = useQueryGraphStep({
+      entity: "store",
+      fields: freeShippingStoreFields,
+    }).config({ name: "free-shipping-store-query" })
+
     const scFulfillmentSetQuery = useQueryGraphStep({
       entity: "sales_channels",
       filters: { id: cart.sales_channel_id },
@@ -268,6 +279,7 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
         fulfillmentSetIds,
         cart,
         deliveryProfileIds,
+        freeShippingStoreQuery,
         setPricingContextResult,
         setShippingOptionsContextResult,
       },
@@ -276,6 +288,7 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
         fulfillmentSetIds,
         cart,
         deliveryProfileIds,
+        freeShippingStoreQuery,
         setPricingContextResult,
         setShippingOptionsContextResult,
       }) => {
@@ -322,7 +335,11 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
               ...(setPricingContextResult ? setPricingContextResult : {}),
               // Pagly: an `item_total` price rule (free over an amount) counts only the lines that ship.
               // Set over the hook's, as adding a method (which has no such hook) prices with it.
-              item_total: getShippableItemTotal(cart.items, deliveryProfileIds),
+              item_total: getShippableItemTotal(
+                cart.items,
+                deliveryProfileIds,
+                getFreeShippingExcludedProductIds(freeShippingStoreQuery.data)
+              ),
               currency_code: cart.currency_code,
               region_id: cart.region_id,
               region: cart.region,
