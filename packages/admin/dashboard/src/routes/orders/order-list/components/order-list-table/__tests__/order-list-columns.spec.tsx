@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { render, renderHook, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+// The app's i18n hands one `t` for the life of the page; so does this.
+vi.mock("react-i18next", () => {
+  const t = (key: string) => key
+  const i18n = { language: "es" }
+  return { useTranslation: () => ({ t, i18n }) }
+})
 
 import { useOrderListColumns } from "../order-list-columns"
 
