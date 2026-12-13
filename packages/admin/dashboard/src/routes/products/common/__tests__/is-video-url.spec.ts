@@ -11,6 +11,18 @@ describe("isVideoUrl", () => {
     expect(isVideoUrl("https://cdn.example/photo.jpg")).toBe(false)
     expect(isVideoUrl(null)).toBe(false)
   })
+
+  // Pagly: a YouTube or Vimeo video linked among the photos is a video, so
+  // the main photo is the first picture after it.
+  it("takes a linked video, in its kept form, as a video", () => {
+    const link = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+
+    expect(isVideoUrl(link)).toBe(true)
+    expect(isVideoUrl("https://vimeo.com/76979871")).toBe(true)
+    expect(firstPictureUrl([{ url: link }, { url: "https://cdn.example/a.jpg" }])).toBe(
+      "https://cdn.example/a.jpg"
+    )
+  })
 })
 
 describe("firstPictureUrl", () => {
