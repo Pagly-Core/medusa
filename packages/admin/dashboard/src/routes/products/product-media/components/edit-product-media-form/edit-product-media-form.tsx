@@ -1,5 +1,6 @@
 import { ProductMediaPreview } from "../../../common/components/product-media-preview/product-media-preview"
 import { firstPictureUrl, isVideoUrl } from "../../../common/is-video-url"
+import { linkedVideoPoster } from "../../../common/linked-video"
 import {
   defaultDropAnimationSideEffects,
   DndContext,
@@ -24,7 +25,14 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { ThumbnailBadge } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import { Button, Checkbox, clx, CommandBar, toast, Tooltip } from "@medusajs/ui"
-import { Fragment, ReactNode, useCallback, useEffect, useState } from "react"
+import {
+  Fragment,
+  ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react"
 import { Controller, useFieldArray, useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
@@ -39,6 +47,7 @@ import { useUpdateProduct } from "../../../../../hooks/api/products"
 import { sdk } from "../../../../../lib/client"
 import { saveChangedAlts, useMediaAlts } from "../../../../../lib/media-alt"
 import { MediaAltInput } from "../../../common/components/media-alt-input"
+import { LinkVideoFormItem } from "../../../common/components/link-video-form-item"
 import { UploadMediaFormItem } from "../../../common/components/upload-media-form-item"
 import { imagesByRank } from "../../../common/images-by-rank"
 import {
@@ -87,6 +96,18 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
       }
     })
   }, [alts, form])
+
+  // Pagly: the picture the store kept of each linked video, by its address.
+  const posters = useMemo(
+    () =>
+      Object.fromEntries(
+        (product.images ?? []).map((image) => [
+          image.url,
+          linkedVideoPoster(image.metadata),
+        ])
+      ),
+    [product.images]
+  )
 
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null)
 
@@ -252,6 +273,7 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
                           checked={!!selection[m.id!]}
                           key={m.field_id}
                           media={m}
+                          poster={posters[m.url]}
                           isMain={index === 0}
                           alt={media[index]?.alt ?? alts[m.url] ?? undefined}
                           altField={
@@ -286,6 +308,11 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
                     {activeId ? (
                       <MediaGridItemOverlay
                         media={fields.find((m) => m.field_id === activeId)!}
+                        poster={
+                          posters[
+                            fields.find((m) => m.field_id === activeId)!.url
+                          ]
+                        }
                         isMain={
                           fields.findIndex((m) => m.field_id === activeId) ===
                           0
@@ -307,7 +334,10 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
               </div>
             </DndContext>
             <div className="bg-ui-bg-base overflow-auto border-b px-6 py-4 lg:border-b-0 lg:border-l">
-              <UploadMediaFormItem form={form} append={append} />
+              <div className="flex flex-col gap-y-6">
+                <UploadMediaFormItem form={form} append={append} />
+                <LinkVideoFormItem append={append} />
+              </div>
             </div>
           </div>
         </RouteFocusModal.Body>
@@ -406,6 +436,8 @@ interface MediaGridItemProps {
   isMain: boolean
   /** Pagly: the photo's alt field, under it, when the store keeps alt text. */
   altField?: ReactNode
+  /** Pagly: a linked video's kept picture. */
+  poster?: string | null
 }
 
 const MediaGridItem = ({
@@ -415,6 +447,7 @@ const MediaGridItem = ({
   onCheckedChange,
   alt,
   altField,
+  poster,
 }: MediaGridItemProps) => {
   const { t } = useTranslation()
 
@@ -485,6 +518,7 @@ const MediaGridItem = ({
         {isVideoUrl(media.url) ? (
           <ProductMediaPreview
             url={media.url}
+            poster={poster}
             className="size-full object-contain object-center"
           />
         ) : (
@@ -505,11 +539,14 @@ export const MediaGridItemOverlay = ({
   isMain,
   checked,
   alt,
+  poster,
 }: {
   media: MediaView
   isMain: boolean
   checked: boolean
   alt?: string
+  /** Pagly: a linked video's kept picture. */
+  poster?: string | null
 }) => {
   return (
     <div className="shadow-elevation-card-rest hover:shadow-elevation-card-hover focus-visible:shadow-borders-focus bg-ui-bg-subtle-hover group relative aspect-square h-auto max-w-full cursor-grabbing overflow-hidden rounded-lg outline-none">
@@ -526,11 +563,19 @@ export const MediaGridItemOverlay = ({
         <Checkbox checked={checked} />
       </div>
       {/* Pagly: the whole photo, never a cropped part (a tall can showed a strip). */}
-      <img
-        src={media.url}
-        alt={alt?.trim() ?? ""}
-        className="size-full object-contain object-center"
-      />
+      {isVideoUrl(media.url) ? (
+        <ProductMediaPreview
+          url={media.url}
+          poster={poster}
+          className="size-full object-contain object-center"
+        />
+      ) : (
+        <img
+          src={media.url}
+          alt={alt?.trim() ?? ""}
+          className="size-full object-contain object-center"
+        />
+      )}
     </div>
   )
 }

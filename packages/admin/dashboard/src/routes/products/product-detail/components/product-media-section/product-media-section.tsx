@@ -1,4 +1,5 @@
 import { ProductMediaPreview } from "../../../common/components/product-media-preview/product-media-preview"
+import { linkedVideoPoster } from "../../../common/linked-video"
 import { isVideoUrl, markMainPhoto } from "../../../common/is-video-url"
 import { ExclamationCircle, PencilSquare, Plus } from "@medusajs/icons"
 import {
@@ -187,6 +188,7 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
                     {isVideoUrl(i.url) ? (
                       <ProductMediaPreview
                         url={i.url}
+                        poster={i.poster}
                         className="size-full object-contain"
                       />
                     ) : (
@@ -300,6 +302,8 @@ type Media = {
   id: string
   url: string
   isThumbnail: boolean
+  /** Pagly: a linked video's kept picture. */
+  poster?: string | null
 }
 
 const OUTSIDE_THUMBNAIL_ID = "img_thumbnail"
@@ -311,6 +315,7 @@ const getMedia = (product: HttpTypes.AdminProduct) => {
     id: image.id,
     url: image.url,
     isThumbnail: image.url === thumbnail,
+    poster: linkedVideoPoster(image.metadata),
   }))
 
   if (thumbnail && !media.some((mediaItem) => mediaItem.url === thumbnail)) {
