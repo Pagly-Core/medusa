@@ -13,7 +13,7 @@
 /** The fields `getFreeShippingExcludedProductIds` reads, from a `store` query. */
 export const freeShippingStoreFields = ["id", "metadata"]
 
-type StoreRow = { id?: string; metadata?: Record<string, unknown> | null } | null
+type StoreRow = { id?: string; metadata?: unknown } | null
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -31,9 +31,8 @@ export const getFreeShippingExcludedProductIds = (
     return []
   }
 
-  const rule = isRecord(stores[0]?.metadata)
-    ? stores[0]!.metadata!.free_shipping
-    : null
+  const metadata = stores[0]?.metadata
+  const rule = isRecord(metadata) ? metadata.free_shipping : null
   const ids = isRecord(rule) ? rule.except_product_ids : null
 
   return Array.isArray(ids)
