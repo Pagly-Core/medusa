@@ -16,10 +16,13 @@ import {
   getOrderFulfillmentStatus,
   getOrderPaymentStatus,
 } from "../../../../../lib/order-helpers"
+import type { OrderListColumn } from "../../../../../lib/order-list-extension"
 import { orderNumber } from "../../../../../lib/order-number"
 import { seededName } from "../../../../../lib/seeded-names"
 
 const columnHelper = createColumnHelper<HttpTypes.AdminOrder>()
+
+const NO_COLUMNS: OrderListColumn[] = []
 
 const TONE: Record<string, StatusTone> = {
   red: "red",
@@ -60,7 +63,11 @@ export const orderWhen = (
  * their order count, the channel, payment and fulfillment as badges, and the
  * total with the destination's flag.
  */
-export const useOrderListColumns = (perCustomer: Map<string, number> | null) => {
+export const useOrderListColumns = (
+  perCustomer: Map<string, number> | null,
+  /** A plugin's own columns (`__paglyUseOrderList`), drawn before the total. */
+  extra: OrderListColumn[] = NO_COLUMNS
+) => {
   const { t, i18n } = useTranslation()
 
   return useMemo(
@@ -145,6 +152,13 @@ export const useOrderListColumns = (perCustomer: Map<string, number> | null) => 
           return <StatusBadge tone={TONE[color] ?? "grey"}>{label}</StatusBadge>
         },
       }),
+      ...extra.map(({ id, header, Cell }) =>
+        columnHelper.display({
+          id,
+          header: () => header,
+          cell: ({ row }) => <Cell order={row.original} />,
+        })
+      ),
       columnHelper.display({
         id: "total",
         header: () => (
@@ -181,6 +195,6 @@ export const useOrderListColumns = (perCustomer: Map<string, number> | null) => 
         },
       }),
     ],
-    [t, i18n.language, perCustomer]
+    [t, i18n.language, perCustomer, extra]
   )
 }

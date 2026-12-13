@@ -33,6 +33,7 @@ import { useDate } from "../../../../../hooks/use-date"
 import { getFormattedAddress } from "../../../../../lib/addresses"
 import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
+import { pluginOrderActivity } from "../../../../../lib/order-activity"
 import ActivityItems from "./activity-items"
 import ChangeDetailsTooltip from "./change-details-tooltip"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
@@ -595,6 +596,20 @@ const useActivityItems = (order: ExtendedOrder): Activity[] => {
           ),
         })
       }
+    }
+
+    // Pagly: the changes the plugin records itself (the delivery day moved),
+    // drawn as it registers them (`__paglyOrderActivity`).
+    for (const entry of pluginOrderActivity(orderChanges)) {
+      items.push({
+        title: <entry.Title previous={entry.previous} next={entry.next} />,
+        timestamp: entry.created_at,
+        children: (
+          <div className="text-ui-fg-subtle mt-2 flex gap-x-2 text-sm">
+            {t("fields.by")} <By id={entry.created_by || "-"} />
+          </div>
+        ),
+      })
     }
 
     // for (const note of notes || []) {

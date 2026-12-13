@@ -20,4 +20,35 @@ export type PluginActivity = {
   created_by: string | null
 }
 
-export const pluginOrderActivity = (_changes: HttpTypes.AdminOrderChange[]): PluginActivity[] => []
+/** The `update_order` types core draws itself; a plugin never redraws them. */
+const CORE_TYPES = new Set(["shipping_address", "billing_address", "email", "metadata", "locale"])
+
+const registered = () =>
+  ((globalThis as Record<string, unknown>)[ORDER_ACTIVITY_KEY] as Record<string, OrderActivityTitle> | undefined) ?? {}
+
+/**
+ * The order's `update_order` changes of a type the plugin registered, each
+ * with how to draw it. Every other change keeps out, as before.
+ */
+export const pluginOrderActivity = (changes: HttpTypes.AdminOrderChange[]): PluginActivity[] => {
+  const titles = registered()
+
+  return changes.flatMap((change) => {
+    const details = change.actions?.[0]?.details as { type?: unknown; old?: unknown; new?: unknown } | undefined
+    const type = typeof details?.type === "string" ? details.type : null
+    const Title = type && !CORE_TYPES.has(type) && Object.prototype.hasOwnProperty.call(titles, type) ? titles[type] : null
+
+    return change.change_type === "update_order" && Title
+      ? [
+          {
+            id: change.id,
+            Title,
+            previous: details?.old,
+            next: details?.new,
+            created_at: change.created_at,
+            created_by: change.created_by ?? null,
+          },
+        ]
+      : []
+  })
+}

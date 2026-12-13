@@ -1,6 +1,7 @@
 import type { HttpTypes } from "@medusajs/types"
 import type { ComponentType } from "react"
 
+import { TAB_ID_BUDGET } from "../components/layout/pagly-page/tab-ids"
 import type { Filter } from "../components/table/data-table"
 
 /**
@@ -36,9 +37,36 @@ export type OrderListExtension = {
 
 export type UseOrderList = (params: URLSearchParams) => OrderListExtension
 
-export const useOrderListExtension = (_params: URLSearchParams): OrderListExtension => ({})
+const NONE: OrderListExtension = {}
 
+/**
+ * Pagly: what the plugin adds to the order list for the page's address.
+ * Nothing without a registered hook. The plugin registers it as its admin
+ * loads, before the dashboard renders, so every render calls the same hook.
+ */
+export const useOrderListExtension = (params: URLSearchParams): OrderListExtension => {
+  const registered = (globalThis as Record<string, unknown>)[ORDER_LIST_HOOK_KEY] as UseOrderList | undefined
+
+  return registered?.(params) ?? NONE
+}
+
+/**
+ * The ids the list asks for: the tab's (`tabIds`), narrowed to the plugin
+ * filter's. Undefined asks for every order; null asks for nothing yet,
+ * while the plugin's ids load, so the whole list never flashes; "none"
+ * matches no order.
+ */
 export const narrowedIds = (
-  _tab: string[] | undefined,
-  _plugin: string[] | null | undefined
-): string[] | null | undefined => undefined
+  tab: string[] | undefined,
+  plugin: string[] | null | undefined
+): string[] | null | undefined => {
+  if (plugin === undefined) {
+    return tab
+  }
+  if (plugin === null) {
+    return null
+  }
+  const both = tab ? plugin.filter((id) => tab.includes(id)) : plugin
+  // The plugin keeps to the budget; past it the address would be too long.
+  return both.length ? both.slice(0, TAB_ID_BUDGET) : ["none"]
+}
