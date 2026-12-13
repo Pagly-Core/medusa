@@ -37,6 +37,7 @@ const ALL_ROUTES: INavItem[] = [
   plugin("/settings/domains", "Dominios"),
   plugin("/settings/asistente", "Asistente IA"),
   plugin("/settings/envios", "Envíos"),
+  plugin("/settings/connectors", "Conectores"),
 ]
 
 const outline = (routes: INavItem[]) =>
@@ -93,6 +94,8 @@ describe("the settings sidebar's groups", () => {
         collapsed: true,
         items: [
           ["app.nav.tabs.apiKeys", "/settings/publishable-api-keys"],
+          // Pagly: the connectors send the store's data to the merchant's systems, beside the keys theirs use.
+          ["Conectores", "/settings/connectors"],
           ["workflowExecutions.domain", "/settings/workflows"],
           ["searchIndexes.domain", "/settings/search"],
         ],
