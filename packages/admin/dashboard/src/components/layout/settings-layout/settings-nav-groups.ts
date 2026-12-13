@@ -72,6 +72,8 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
     collapsed: true,
     items: [
       { to: "/settings/publishable-api-keys" },
+      // Pagly: the connectors (storefront plugin) send the store's data to the merchant's systems.
+      { to: "/settings/connectors" },
       { to: "/settings/workflows" },
       { to: "/settings/search" },
       { to: "/settings/property-labels" },
