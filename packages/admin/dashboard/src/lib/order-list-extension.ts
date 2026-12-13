@@ -70,3 +70,5 @@ export const narrowedIds = (
   // The plugin keeps to the budget; past it the address would be too long.
   return both.length ? both.slice(0, TAB_ID_BUDGET) : ["none"]
 }
+
+export const orderListError = (_orders: { isError: boolean; error: unknown }, _extension: OrderListExtension): unknown => null

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
 
-import { ORDER_LIST_HOOK_KEY, narrowedIds, useOrderListExtension } from "../order-list-extension"
+import { ORDER_LIST_HOOK_KEY, narrowedIds, orderListError, useOrderListExtension } from "../order-list-extension"
 
 /**
  * Pagly: @pagly/storefront adds its own columns and filters to Pedidos (the
@@ -47,5 +47,21 @@ describe("the ids the list asks for", () => {
     expect(narrowedIds(undefined, [])).toEqual(["none"])
     expect(narrowedIds(["order_2"], ["order_1"])).toEqual(["none"])
     expect(narrowedIds(["none"], ["order_1"])).toEqual(["none"])
+  })
+})
+
+describe("the list's error", () => {
+  it("is the orders' own when their request fails", () => {
+    const failed = new Error("orders")
+    expect(orderListError({ isError: true, error: failed }, {})).toBe(failed)
+  })
+
+  it("is the plugin's when its ids can't be read, so a filter never spins forever or shows every order", () => {
+    const failed = new Error("ids")
+    expect(orderListError({ isError: false, error: null }, { ids: null, error: failed })).toBe(failed)
+  })
+
+  it("is none while both answer", () => {
+    expect(orderListError({ isError: false, error: null }, { ids: [] })).toBeNull()
   })
 })

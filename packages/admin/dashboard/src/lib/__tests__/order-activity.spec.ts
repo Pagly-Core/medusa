@@ -14,6 +14,7 @@ const change = (type: string, extra: Record<string, unknown> = {}) =>
   ({
     id: `ordch_${type}`,
     change_type: "update_order",
+    status: "confirmed",
     created_at: "2026-12-13T10:00:00.000Z",
     created_by: "user_1",
     actions: [{ details: { type, old: { date: "2026-12-16" }, new: { date: "2026-12-18" } } }],
@@ -52,6 +53,17 @@ describe("the plugin's entries in an order's Actividad", () => {
         change("email"),
         change("shipping_address"),
         change("delivery_slot", { change_type: "edit" }),
+      ])
+    ).toEqual([])
+  })
+
+  it("leave out a change that never took effect: pending, declined or canceled", () => {
+    ;(globalThis as Record<string, unknown>)[ORDER_ACTIVITY_KEY] = { delivery_slot: Moved }
+    expect(
+      pluginOrderActivity([
+        change("delivery_slot", { status: "pending" }),
+        change("delivery_slot", { status: "declined" }),
+        change("delivery_slot", { status: "canceled" }),
       ])
     ).toEqual([])
   })
