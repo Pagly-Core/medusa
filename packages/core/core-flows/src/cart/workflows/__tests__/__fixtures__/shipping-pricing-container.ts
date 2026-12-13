@@ -217,5 +217,5 @@ export const buildContainer = (
     }),
   })
 
-  return { container, captured }
+  return { container, captured, graph }
 }

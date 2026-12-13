@@ -21,6 +21,30 @@ const storeMetadata = {
 }
 
 describe("free shipping over an amount leaves out the products the store excludes", () => {
+  it("reads two stores at most, in every workflow, to tell one store from several", async () => {
+    const runs = [
+      (container: any) =>
+        listShippingOptionsForCartWorkflow(container).run({ input: { cart_id: "cart_1" } }),
+      (container: any) =>
+        listShippingOptionsForCartWithPricingWorkflow(container).run({ input: { cart_id: "cart_1" } }),
+      (container: any) =>
+        calculateShippingOptionsPricesWorkflow(container).run({
+          input: {
+            cart_id: "cart_1",
+            shipping_options: [{ id: "so_carrier", data: {} }],
+          },
+        }),
+    ]
+
+    for (const run of runs) {
+      const { container, graph } = buildContainer([sofa, tshirt], { storeMetadata })
+      await run(container)
+      const storeReads = graph.mock.calls.filter(([query]: any[]) => query.entity === "store")
+      expect(storeReads).toHaveLength(1)
+      expect(storeReads[0][0].pagination).toEqual({ take: 2, skip: 0 })
+    }
+  })
+
   it("in the options list", async () => {
     const { container, captured } = buildContainer([sofa, tshirt], { storeMetadata })
 
