@@ -36,6 +36,7 @@ const ALL_ROUTES: INavItem[] = [
   plugin("/settings/order-self-service", "Devoluciones y cambios"),
   plugin("/settings/domains", "Dominios"),
   plugin("/settings/asistente", "Asistente IA"),
+  plugin("/settings/envios", "Envíos"),
 ]
 
 const outline = (routes: INavItem[]) =>
@@ -56,6 +57,8 @@ describe("the settings sidebar's groups", () => {
         items: [
           ["app.nav.settings.storeGeneral", "/settings/store"],
           ["users.domain", "/settings/equipo"],
+          // Pagly: the locations are where the store keeps and sends from, named Ubicaciones.
+          ["stockLocations.domain", "/settings/locations"],
           ["Dominios", "/settings/domains"],
           ["Asistente IA", "/settings/asistente"],
         ],
@@ -67,7 +70,8 @@ describe("the settings sidebar's groups", () => {
         items: [
           ["Pagos", "/settings/pagos"],
           ["Checkout", "/settings/checkout"],
-          ["app.nav.settings.shipping", "/settings/locations"],
+          // Pagly: Envíos is the plugin's one shipping page.
+          ["app.nav.settings.shipping", "/settings/envios"],
           ["regions.domain", "/settings/regions"],
           ["taxRegions.domain", "/settings/tax-regions"],
           ["salesChannels.domain", "/settings/sales-channels"],
@@ -207,6 +211,7 @@ describe("searching the settings", () => {
     "app.nav.settings.storeGeneral": "General",
     "users.domain": "Usuarios",
     "app.nav.settings.shipping": "Envíos",
+    "stockLocations.domain": "Ubicaciones",
     "regions.domain": "Regiones",
     "taxRegions.domain": "Impuestos",
     "salesChannels.domain": "Canales de venta",
@@ -228,7 +233,8 @@ describe("searching the settings", () => {
     )
 
   test("matches entry labels, ignoring case and accents", () => {
-    expect(search("envios")).toEqual(["/settings/locations"])
+    expect(search("envios")).toEqual(["/settings/envios"])
+    expect(search("ubicaciones")).toEqual(["/settings/locations"])
     expect(search("PAGOS")).toEqual(["/settings/pagos"])
   })
 
