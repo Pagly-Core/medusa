@@ -35,6 +35,7 @@ const pluginPages = [
   { label: "Notificaciones", to: "/settings/notifications" },
   { label: "Dominios", to: "/settings/domains" },
   { label: "Asistente IA", to: "/settings/asistente" },
+  { label: "Envíos", to: "/settings/envios" },
 ]
 vi.mock("../../../../providers/extension-provider", () => ({
   useExtension: () => ({ getMenu: () => pluginPages }),
@@ -118,6 +119,7 @@ describe("the settings sidebar", () => {
       "app.nav.settings.header",
       "app.nav.settings.storeGeneral",
       "users.domain",
+      "stockLocations.domain",
       "Dominios",
       "Asistente IA",
       "Pagos",
