@@ -12,7 +12,7 @@ export const ConfigurableLocationListTable = () => {
       adapter={adapter}
       heading={t("stockLocations.domain")}
       subHeading={t("stockLocations.list.description")}
-      actions={[{ label: t("actions.create"), to: "create" }]}
+      actions={[{ label: t("stockLocations.list.create"), to: "create" }]}
       layout="fill"
     />
   )

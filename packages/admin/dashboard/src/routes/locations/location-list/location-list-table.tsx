@@ -72,7 +72,7 @@ export const LocationListTable = () => {
         }}
         actions={[
           {
-            label: t("actions.create"),
+            label: t("stockLocations.list.create"),
             to: "create",
           },
         ]}

@@ -2198,9 +2198,15 @@
     }
   },
   "stockLocations": {
-    "domain": "Envíos",
+    "domain": "Ubicaciones",
+    "shippingRow": {
+      "title": "Envíos",
+      "description": "Las zonas, los precios, los transportistas y el retiro de esta ubicación se configuran en Envíos.",
+      "action": "Ir a Envíos"
+    },
     "list": {
-      "description": "Gestioná las ubicaciones de inventario de tu tienda y las opciones de envío.",
+      "description": "Los lugares donde guardás tu stock y desde donde enviás o entregás.",
+      "create": "Crear ubicación",
       "noRecordsMessage": "Sin registros",
       "noRecordsMessageEmpty": "No se encontraron ubicaciones",
       "noRecordsMessageFiltered": "No se encontraron ubicaciones que coincidan con los filtros"

@@ -2151,9 +2151,15 @@
     }
   },
   "stockLocations": {
-    "domain": "Shipping",
+    "domain": "Locations",
+    "shippingRow": {
+      "title": "Shipping",
+      "description": "Zones, prices, carriers and pickup for this location are set in Shipping.",
+      "action": "Go to Shipping"
+    },
     "list": {
-      "description": "Manage your store's stock locations and shipping options.",
+      "description": "The places where you keep your stock and ship or hand over from.",
+      "create": "Create location",
       "noRecordsMessage": "No records",
       "noRecordsMessageEmpty": "No locations found",
       "noRecordsMessageFiltered": "No locations found matching the filters"
