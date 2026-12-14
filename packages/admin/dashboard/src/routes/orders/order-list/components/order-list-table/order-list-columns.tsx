@@ -63,6 +63,19 @@ export const orderWhen = (
  * their order count, the channel, payment and fulfillment as badges, and the
  * total with the destination's flag.
  */
+/** The order list's sort menu. */
+export const useOrderListSorts = () => {
+  const { t } = useTranslation()
+  return useMemo(
+    () => [
+      { key: "display_id", label: t("orders.fields.displayId") },
+      { key: "created_at", label: t("fields.createdAt") },
+      { key: "updated_at", label: t("fields.updatedAt") },
+    ],
+    [t]
+  )
+}
+
 export const useOrderListColumns = (
   perCustomer: Map<string, number> | null,
   /** A plugin's own columns (`__paglyUseOrderList`), drawn before the total. */
