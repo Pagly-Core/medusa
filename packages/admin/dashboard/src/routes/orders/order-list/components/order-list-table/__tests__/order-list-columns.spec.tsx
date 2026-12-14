@@ -9,13 +9,27 @@ vi.mock("react-i18next", () => {
   return { useTranslation: () => ({ t, i18n }) }
 })
 
-import { useOrderListColumns } from "../order-list-columns"
+import { useOrderListColumns, useOrderListSorts } from "../order-list-columns"
 
 /**
  * Pagly: a plugin's columns (the delivery day) sit with the order's own,
  * before the total, which stays last.
  */
 const Delivery = () => null
+
+describe("the order list's sorts", () => {
+  // Pagly: orders come from the store, Mercado Libre and other connectors;
+  // sorting by channel groups each one's orders together.
+  it("sort by number, the dates, and the sales channel the order came from", () => {
+    const { result } = renderHook(() => useOrderListSorts())
+    expect(result.current).toEqual([
+      { key: "display_id", label: "orders.fields.displayId" },
+      { key: "created_at", label: "fields.createdAt" },
+      { key: "updated_at", label: "fields.updatedAt" },
+      { key: "sales_channel_id", label: "fields.salesChannel" },
+    ])
+  })
+})
 
 describe("the order list's columns", () => {
   it("are core's alone without a plugin's", () => {
