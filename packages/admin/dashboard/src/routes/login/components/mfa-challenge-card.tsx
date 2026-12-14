@@ -1,5 +1,5 @@
 import type { AuthTypes } from "@medusajs/types"
-import AvatarBox from "../../../components/common/logo-box/avatar-box"
+import { LogoBox } from "../../../components/common/logo-box"
 import { MfaChallengeForm } from "./mfa-challenge-form"
 
 type MfaChallengeCardProps = {
@@ -15,7 +15,7 @@ export const MfaChallengeCard = ({
 }: MfaChallengeCardProps) => {
   return (
     <div className="m-4 flex w-full max-w-[280px] flex-col items-center">
-      <AvatarBox />
+      <LogoBox className="mb-4" />
       <MfaChallengeForm
         challenge={challenge}
         onSuccess={onSuccess}

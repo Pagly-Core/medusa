@@ -30,8 +30,8 @@ vi.mock("react-jwt", () => ({
   }),
 }))
 
-vi.mock("../../../components/common/logo-box/avatar-box", () => ({
-  default: () => null,
+vi.mock("../../../components/common/logo-box", () => ({
+  LogoBox: () => null,
 }))
 
 const signUp = vi.fn()
