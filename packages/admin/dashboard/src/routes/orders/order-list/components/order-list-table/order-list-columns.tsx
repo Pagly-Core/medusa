@@ -60,11 +60,6 @@ export const orderWhen = (
 }
 
 /**
- * Pagly: the Companion App order list. The number and when, the customer with
- * their order count, the channel, payment and fulfillment as badges, and the
- * total with the destination's flag.
- */
-/**
  * Pagly: the order list's sort menu. The sales channel groups each
  * channel's orders together (the store, Mercado Libre, a connector): it
  * sorts by the order's own channel id, as the channel is another module.
@@ -82,6 +77,11 @@ export const useOrderListSorts = (): DataTableOrderByKey<HttpTypes.AdminOrder>[]
   )
 }
 
+/**
+ * Pagly: the Companion App order list. The number and when, the customer with
+ * their order count, the channel, payment and fulfillment as badges, and the
+ * total with the destination's flag.
+ */
 export const useOrderListColumns = (
   perCustomer: Map<string, number> | null,
   /** A plugin's own columns (`__paglyUseOrderList`), drawn before the total. */
