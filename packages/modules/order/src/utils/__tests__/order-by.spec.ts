@@ -16,8 +16,13 @@ describe("a list's sort", () => {
     expect(withIdTiebreak({ id: "DESC" })).toEqual({ id: "DESC" })
   })
 
-  it("leaves a sort it can't extend as it is", () => {
-    const list = [{ created_at: "DESC" }]
-    expect(withIdTiebreak(list)).toBe(list)
+  it("sorts by id when the sort is empty", () => {
+    expect(withIdTiebreak({})).toEqual({ id: "ASC" })
+  })
+
+  it("breaks ties by id in a list of sorts too, unless one already sorts by id", () => {
+    expect(withIdTiebreak([{ created_at: "DESC" }])).toEqual([{ created_at: "DESC" }, { id: "ASC" }])
+    const byId = [{ created_at: "DESC" }, { id: "DESC" }]
+    expect(withIdTiebreak(byId)).toBe(byId)
   })
 })
