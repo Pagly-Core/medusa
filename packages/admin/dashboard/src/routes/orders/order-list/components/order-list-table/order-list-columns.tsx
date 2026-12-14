@@ -8,6 +8,7 @@ import {
   StatusBadge,
   StatusTone,
 } from "../../../../../components/common/status-badge"
+import type { DataTableOrderByKey } from "../../../../../components/table/data-table/data-table-order-by/data-table-order-by"
 import { PlaceholderCell } from "../../../../../components/table/table-cells/common/placeholder-cell"
 import { CountryCell } from "../../../../../components/table/table-cells/order/country-cell"
 import { countries } from "../../../../../lib/data/countries"
@@ -68,10 +69,10 @@ export const orderWhen = (
  * channel's orders together (the store, Mercado Libre, a connector): it
  * sorts by the order's own channel id, as the channel is another module.
  */
-export const useOrderListSorts = () => {
+export const useOrderListSorts = (): DataTableOrderByKey<HttpTypes.AdminOrder>[] => {
   const { t } = useTranslation()
   return useMemo(
-    () => [
+    (): DataTableOrderByKey<HttpTypes.AdminOrder>[] => [
       { key: "display_id", label: t("orders.fields.displayId") },
       { key: "created_at", label: t("fields.createdAt") },
       { key: "updated_at", label: t("fields.updatedAt") },
