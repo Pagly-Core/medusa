@@ -14,6 +14,7 @@ import {
 } from "@models"
 
 import { mapRepositoryToOrderModel } from "."
+import { withIdTiebreak } from "./order-by"
 
 /**
  * The order module replaces MikroORM repository `find`/`findAndCount` with
@@ -289,9 +290,8 @@ export function setFindMethods<T>(klass: Constructor<T>, entity: any) {
       }
     }
 
-    if (!config.options.orderBy) {
-      config.options.orderBy = { id: "ASC" }
-    }
+    // Pagly: ties on the asked sort break by id, so pages stay stable.
+    config.options.orderBy = withIdTiebreak(config.options.orderBy) as typeof config.options.orderBy
 
     config.where ??= {}
 
@@ -440,9 +440,8 @@ export function setFindMethods<T>(klass: Constructor<T>, entity: any) {
       manager
     )
 
-    if (!config.options.orderBy) {
-      config.options.orderBy = { id: "ASC" }
-    }
+    // Pagly: ties on the asked sort break by id, so pages stay stable.
+    config.options.orderBy = withIdTiebreak(config.options.orderBy) as typeof config.options.orderBy
 
     if (strategy === LoadStrategy.SELECT_IN) {
       ensureOrderItemFieldsSelection(config, isRelatedEntity)
