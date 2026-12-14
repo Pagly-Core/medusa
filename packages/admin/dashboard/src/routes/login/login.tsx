@@ -5,7 +5,7 @@ import { useMemo, useState } from "react"
 import { Trans, useTranslation } from "react-i18next"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 
-import AvatarBox from "../../components/common/logo-box/avatar-box"
+import { LogoBox } from "../../components/common/logo-box"
 import { useAuthProviders } from "../../hooks/api"
 import { useExtension } from "../../providers/extension-provider"
 import { CloudAuthLogin } from "./components/cloud-auth-login"
@@ -67,7 +67,7 @@ export const Login = () => {
   return (
     <div className="bg-ui-bg-subtle flex min-h-dvh w-dvw items-center justify-center">
       <div className="m-4 flex w-full max-w-[280px] flex-col items-center">
-        <AvatarBox />
+        <LogoBox className="mb-4" />
         <div className="mb-4 flex flex-col items-center">
           <Heading>{t("login.title")}</Heading>
           <Text size="small" className="text-ui-fg-subtle text-center">
