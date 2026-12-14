@@ -63,7 +63,11 @@ export const orderWhen = (
  * their order count, the channel, payment and fulfillment as badges, and the
  * total with the destination's flag.
  */
-/** The order list's sort menu. */
+/**
+ * Pagly: the order list's sort menu. The sales channel groups each
+ * channel's orders together (the store, Mercado Libre, a connector): it
+ * sorts by the order's own channel id, as the channel is another module.
+ */
 export const useOrderListSorts = () => {
   const { t } = useTranslation()
   return useMemo(
@@ -71,6 +75,7 @@ export const useOrderListSorts = () => {
       { key: "display_id", label: t("orders.fields.displayId") },
       { key: "created_at", label: t("fields.createdAt") },
       { key: "updated_at", label: t("fields.updatedAt") },
+      { key: "sales_channel_id", label: t("fields.salesChannel") },
     ],
     [t]
   )

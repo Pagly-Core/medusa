@@ -24,7 +24,7 @@ import {
 
 import { useOrderTableFilters } from "../../../../../hooks/table/filters"
 import { DEFAULT_FIELDS } from "../../const"
-import { useOrderListColumns } from "./order-list-columns"
+import { useOrderListColumns, useOrderListSorts } from "./order-list-columns"
 import { OrderBucket, useOrderStats } from "./order-stats"
 
 const PAGE_SIZE = 20
@@ -76,6 +76,7 @@ export const OrderListTable = () => {
     () => [...coreFilters, ...(extension.filters ?? [])],
     [coreFilters, extension.filters]
   )
+  const sorts = useOrderListSorts()
   const columns = useOrderListColumns(
     stats?.perCustomer ?? null,
     extension.columns
@@ -187,11 +188,7 @@ export const OrderListTable = () => {
               />
             ) : undefined
           }
-          orderBy={[
-            { key: "display_id", label: t("orders.fields.displayId") },
-            { key: "created_at", label: t("fields.createdAt") },
-            { key: "updated_at", label: t("fields.updatedAt") },
-          ]}
+          orderBy={sorts}
           queryObject={{
             ...raw,
             ...extension.query,
