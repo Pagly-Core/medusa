@@ -91,6 +91,10 @@ export class RedisDistributedTransactionStorage
 
   #isWorkerMode: boolean = false
 
+  // Pagly: tells a job a newer server registered from one that was retired.
+  // Set before this server registers its own jobs.
+  readonly #startedAt = Date.now()
+
   constructor({
     workflowExecutionService,
     redisConnection,
@@ -241,7 +245,8 @@ export class RedisDistributedTransactionStorage
           return await this.executeScheduledJob(
             job.data.jobId,
             job.data.schedulerOptions,
-            scheduledFor
+            scheduledFor,
+            job.data.registeredAt
           )
         },
         jobWorkerOptions
@@ -437,7 +442,8 @@ export class RedisDistributedTransactionStorage
   private async executeScheduledJob(
     jobId: string,
     schedulerOptions: SchedulerOptions,
-    scheduledFor: Date
+    scheduledFor: Date,
+    registeredAt?: number
   ) {
     try {
       // TODO: In the case of concurrency being forbidden, we want to generate a predictable transaction ID and rely on the idempotency
@@ -450,6 +456,17 @@ export class RedisDistributedTransactionStorage
       })
     } catch (e) {
       if (e instanceof MedusaError && e.type === MedusaError.Types.NOT_FOUND) {
+        // Pagly: servers share the queue, so in a rolling deploy the outgoing
+        // one picks up jobs only the new release has. Every server registers
+        // its jobs when it starts: a job registered after this server started
+        // belongs to another one, and an older one was retired.
+        if (registeredAt && registeredAt >= this.#startedAt) {
+          this.logger_?.warn(
+            `Could not run the scheduled workflow with ID ${jobId} on this server: ${e.message} It was registered after this server started, so it stays in the scheduler.`
+          )
+          return
+        }
+
         this.logger_?.warn(
           `Tried to execute a scheduled workflow with ID ${jobId} that does not exist, removing it from the scheduler.`
         )
@@ -819,6 +836,8 @@ export class RedisDistributedTransactionStorage
       {
         jobId,
         schedulerOptions,
+        // Pagly: BullMQ copies the data to each next run. See `executeScheduledJob`.
+        registeredAt: Date.now(),
       },
       {
         repeat: repeatOptions,
