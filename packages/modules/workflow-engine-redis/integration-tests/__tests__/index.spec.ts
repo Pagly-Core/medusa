@@ -9,12 +9,10 @@ import {
 } from "@medusajs/framework/orchestration"
 import {
   IWorkflowEngineService,
-  Logger,
   MedusaContainer,
   RemoteQueryFunction,
 } from "@medusajs/framework/types"
 import {
-  ContainerRegistrationKeys,
   Module,
   Modules,
   promiseAll,
@@ -1230,27 +1228,8 @@ moduleIntegrationTestRunner<IWorkflowEngineService>({
           WorkflowManager.unregister("num-execution")
         })
 
-        it("should remove scheduled workflow if workflow no longer exists", async () => {
-          const wait = times(1)
-          const logger = sharedContainer_.resolve<Logger>(
-            ContainerRegistrationKeys.LOGGER
-          )
-
-          const spy = createScheduled("remove-scheduled", wait.next, {
-            interval: 1000,
-          })
-          const logSpy = jest.spyOn(logger, "warn")
-
-          await wait.promise
-          expect(spy).toHaveBeenCalledTimes(1)
-          WorkflowManager["workflows"].delete("remove-scheduled")
-
-          await setTimeout(1100)
-          expect(spy).toHaveBeenCalledTimes(1)
-          expect(logSpy).toHaveBeenCalledWith(
-            "Tried to execute a scheduled workflow with ID remove-scheduled that does not exist, removing it from the scheduler."
-          )
-        })
+        // Pagly: removing a workflow that no longer exists is covered, unskipped,
+        // in scheduled-jobs.spec.ts.
 
         // TODO: investigate why sometimes flow doesn't have access to the new key registered
         describe.skip("Scheduled workflows", () => {
