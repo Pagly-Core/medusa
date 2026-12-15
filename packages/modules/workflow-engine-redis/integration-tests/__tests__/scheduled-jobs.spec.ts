@@ -69,11 +69,11 @@ describe("Scheduled jobs shared by several servers", () => {
     return { storage, run, logger }
   }
 
-  const waitForRun = async (run: jest.Mock, jobId: string) => {
+  const waitForRun = async (run: jest.Mock, jobId: string, times = 1) => {
     const deadline = Date.now() + 5000
-    while (!run.mock.calls.some(([id]) => id === jobId)) {
+    while (run.mock.calls.filter(([id]) => id === jobId).length < times) {
       if (Date.now() > deadline) {
-        throw new Error(`The server never picked up ${jobId}`)
+        throw new Error(`The server did not pick up ${jobId} ${times} time(s)`)
       }
       await setTimeout(20)
     }
@@ -107,7 +107,8 @@ describe("Scheduled jobs shared by several servers", () => {
     const incoming = await createServer(["new-job"])
     await incoming.storage.schedule("new-job", { interval: 500 })
 
-    await waitForRun(outgoing.run, "new-job")
+    // BullMQ creates the second run from the first, with the same data.
+    await waitForRun(outgoing.run, "new-job", 2)
     // Waits for the run in progress, so the server is done with the job.
     await outgoing.storage.onApplicationPrepareShutdown()
 
