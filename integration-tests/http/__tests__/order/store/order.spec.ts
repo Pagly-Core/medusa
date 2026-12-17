@@ -139,6 +139,25 @@ medusaIntegrationTestRunner({
         }
       })
 
+      it("should return the order's metadata only when asked for it", async () => {
+        const metadata = { delivery_slots: { so_moto: "2026-12-17" } }
+        await api.post(`/admin/orders/${order.id}`, { metadata }, adminHeaders)
+
+        const asked = await api.get(
+          `/store/orders/${order.id}?fields=+metadata`,
+          storeHeaders
+        )
+        expect(asked.data.order).toEqual(
+          expect.objectContaining({ id: order.id, metadata })
+        )
+
+        const unasked = await api.get(
+          `/store/orders/${order.id}`,
+          storeHeaders
+        )
+        expect(unasked.data.order).not.toHaveProperty("metadata")
+      })
+
       it("should still resolve the order's own customer and cart", async () => {
         const response = await api.get(
           `/store/orders/${order.id}?fields=+customer.email,+cart.id`,
