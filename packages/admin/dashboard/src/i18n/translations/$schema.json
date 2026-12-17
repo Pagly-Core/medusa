@@ -2497,6 +2497,18 @@
             },
             "altFailedToast": {
               "type": "string"
+            },
+            "videoLinkLabel": {
+              "type": "string"
+            },
+            "videoLinkHint": {
+              "type": "string"
+            },
+            "videoLinkAdd": {
+              "type": "string"
+            },
+            "videoLinkInvalid": {
+              "type": "string"
             }
           },
           "required": [
@@ -2522,7 +2534,11 @@
             "removeSelected",
             "altLabel",
             "altMissing",
-            "altFailedToast"
+            "altFailedToast",
+            "videoLinkLabel",
+            "videoLinkHint",
+            "videoLinkAdd",
+            "videoLinkInvalid"
           ],
           "additionalProperties": false
         },

@@ -143,8 +143,11 @@ const TU_IMPERATIVE = new RegExp(
   "iu"
 )
 
-/** Names the admin capitalizes inside a sentence. */
-const PROPER_NOUNS = ["Pagly Cloud", "Pagly"]
+/**
+ * Names the admin capitalizes inside a sentence. YouTube and Vimeo: the
+ * providers a product's video may be linked from (pagly-app row 8).
+ */
+const PROPER_NOUNS = ["Pagly Cloud", "Pagly", "YouTube", "Vimeo"]
 
 /**
  * Capitalized words a sentence keeps on purpose: example option values, and

@@ -23,4 +23,29 @@ describe("ProductMediaPreview", () => {
     expect(video?.hasAttribute("autoplay")).toBe(false)
     expect(container.querySelector("[data-video-mark]")).not.toBeNull()
   })
+
+  // Pagly: a linked YouTube or Vimeo video is drawn from the picture the store
+  // kept of it, or as its provider's name; the admin loads nothing from the
+  // provider.
+  it("draws a linked video as its kept picture, with a play mark", () => {
+    const url = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    const { container } = render(
+      <ProductMediaPreview url={url} poster="https://cdn.example/poster.jpg" className="size-full" />
+    )
+
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("https://cdn.example/poster.jpg")
+    expect(container.querySelector("video, iframe")).toBeNull()
+    expect(container.innerHTML).not.toContain("youtube.com")
+    expect(container.querySelector("[data-video-mark]")).not.toBeNull()
+  })
+
+  it("draws a linked video with no kept picture as its provider's name", () => {
+    const { container } = render(<ProductMediaPreview url="https://vimeo.com/76979871" className="size-full" />)
+
+    expect(container.querySelector("img, video, iframe")).toBeNull()
+    expect(container.textContent).toContain("Vimeo")
+    expect(container.innerHTML).not.toContain("vimeo.com")
+    expect(container.querySelector("[data-video-mark]")).not.toBeNull()
+  })
 })
+

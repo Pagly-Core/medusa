@@ -310,3 +310,103 @@ describe("EditProductMediaForm main photo", () => {
     )
   })
 })
+
+// Pagly: a public YouTube or Vimeo video, pasted beside the uploads, joins
+// the photos in the one form the store keeps (pagly-app row 8). It is never
+// the main photo, and the admin draws it from the picture the store kept of
+// it, loading nothing from the provider.
+describe("EditProductMediaForm video links", () => {
+  const LINK = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+  const POSTER = "http://localhost:9000/static/poster-aqz.jpg"
+
+  const linkField = () =>
+    screen.getByRole("textbox", {
+      name: "products.media.videoLinkLabel",
+    }) as HTMLInputElement
+
+  const paste = (link: string) => {
+    fireEvent.change(linkField(), { target: { value: link } })
+    fireEvent.click(
+      screen.getByRole("button", { name: "products.media.videoLinkAdd" })
+    )
+  }
+
+  it("adds a pasted link after the photos, in its kept form, and saves it", async () => {
+    render(<EditProductMediaForm product={product} />)
+
+    paste("https://youtu.be/aqz-KE-bpKQ?si=Xy12_ab-CD")
+    expect(linkField().value).toBe("")
+    save()
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled())
+    expect(mutateAsync).toHaveBeenCalledWith({
+      images: [
+        { id: "img_a", url: A },
+        { id: "img_b", url: B },
+        { id: expect.any(String), url: LINK },
+      ],
+      thumbnail: A,
+    })
+  })
+
+  it("keeps the first picture the main photo when the link goes first", async () => {
+    render(
+      <EditProductMediaForm
+        product={{ id: "prod_1", thumbnail: null, images: [] } as never}
+      />
+    )
+
+    paste("https://vimeo.com/76979871")
+    save()
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled())
+    expect(mutateAsync).toHaveBeenCalledWith({
+      images: [{ id: expect.any(String), url: "https://vimeo.com/76979871" }],
+      thumbnail: null,
+    })
+  })
+
+  it("refuses a playlist, says why and adds nothing", async () => {
+    render(<EditProductMediaForm product={product} />)
+
+    paste("https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI")
+    expect(screen.getByText("products.media.videoLinkInvalid")).toBeTruthy()
+    save()
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled())
+    expect(mutateAsync).toHaveBeenCalledWith({
+      images: [
+        { id: "img_a", url: A },
+        { id: "img_b", url: B },
+      ],
+      thumbnail: A,
+    })
+  })
+
+  it("draws a linked video from its kept picture, never from the provider", () => {
+    const { container } = render(
+      <EditProductMediaForm
+        product={
+          {
+            id: "prod_1",
+            thumbnail: A,
+            images: [
+              {
+                id: "img_v",
+                url: LINK,
+                metadata: { pagly_poster: { file_id: "file_p", url: POSTER } },
+              },
+              { id: "img_a", url: A },
+            ],
+          } as never
+        }
+      />
+    )
+    const sources = [...container.querySelectorAll("img, video, iframe")].map(
+      (el) => el.getAttribute("src")
+    )
+
+    expect(sources).toContain(POSTER)
+    expect(sources).not.toContain(LINK)
+  })
+})

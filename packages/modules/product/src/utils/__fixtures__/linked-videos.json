@@ -1,0 +1,139 @@
+{
+  "$comment": "A copy of pagly-app's packages/theme-document/fixtures/liquid.parity.json `linked_videos` (pagly-app 63e2dac0, row 8). The store keeps a linked video in one form per provider (`stored`); `accepted` are the links a merchant may paste and the form each is kept in; `refused` are the links refused, with why. Copy it again when pagly-app's list changes.",
+  "stored": {
+    "youtube": "^https:\\/\\/www\\.youtube\\.com\\/watch\\?v=([A-Za-z0-9_-]{11})$",
+    "vimeo": "^https:\\/\\/vimeo\\.com\\/(\\d{6,12})$"
+  },
+  "accepted": [
+    {
+      "given": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+      "host": "youtube",
+      "id": "aqz-KE-bpKQ",
+      "stored": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "given": "https://youtube.com/watch?v=aqz-KE-bpKQ&t=42s",
+      "host": "youtube",
+      "id": "aqz-KE-bpKQ",
+      "stored": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "given": "https://m.youtube.com/watch?v=aqz-KE-bpKQ",
+      "host": "youtube",
+      "id": "aqz-KE-bpKQ",
+      "stored": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "given": "http://www.youtube.com/watch?v=aqz-KE-bpKQ&list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI",
+      "host": "youtube",
+      "id": "aqz-KE-bpKQ",
+      "stored": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "given": "https://youtu.be/aqz-KE-bpKQ",
+      "host": "youtube",
+      "id": "aqz-KE-bpKQ",
+      "stored": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "given": "https://youtu.be/aqz-KE-bpKQ?si=Xy12_ab-CD",
+      "host": "youtube",
+      "id": "aqz-KE-bpKQ",
+      "stored": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "given": "youtu.be/aqz-KE-bpKQ",
+      "host": "youtube",
+      "id": "aqz-KE-bpKQ",
+      "stored": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "given": "https://www.youtube.com/shorts/aqz-KE-bpKQ",
+      "host": "youtube",
+      "id": "aqz-KE-bpKQ",
+      "stored": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "given": "https://www.youtube.com/embed/aqz-KE-bpKQ",
+      "host": "youtube",
+      "id": "aqz-KE-bpKQ",
+      "stored": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "given": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ",
+      "host": "youtube",
+      "id": "aqz-KE-bpKQ",
+      "stored": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "given": "https://vimeo.com/76979871",
+      "host": "vimeo",
+      "id": "76979871",
+      "stored": "https://vimeo.com/76979871"
+    },
+    {
+      "given": "  https://www.vimeo.com/76979871/  ",
+      "host": "vimeo",
+      "id": "76979871",
+      "stored": "https://vimeo.com/76979871"
+    },
+    {
+      "given": "https://vimeo.com/channels/staffpicks/76979871",
+      "host": "vimeo",
+      "id": "76979871",
+      "stored": "https://vimeo.com/76979871"
+    },
+    {
+      "given": "https://player.vimeo.com/video/76979871",
+      "host": "vimeo",
+      "id": "76979871",
+      "stored": "https://vimeo.com/76979871"
+    }
+  ],
+  "refused": [
+    {
+      "given": "https://vimeo.com/76979871/8272103f6e",
+      "why": "private"
+    },
+    {
+      "given": "https://player.vimeo.com/video/76979871?h=8272103f6e",
+      "why": "private"
+    },
+    {
+      "given": "https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI",
+      "why": "playlist"
+    },
+    {
+      "given": "https://vimeo.com/showcase/9876543",
+      "why": "playlist"
+    },
+    {
+      "given": "https://www.youtube.com/@pagly",
+      "why": "not_a_video"
+    },
+    {
+      "given": "https://www.youtube.com/watch?v=short",
+      "why": "not_a_video"
+    },
+    {
+      "given": "aqz-KE-bpKQ",
+      "why": "host"
+    },
+    {
+      "given": "https://www.dailymotion.com/video/x8abcd1",
+      "why": "host"
+    },
+    {
+      "given": "https://youtube.com.example.net/watch?v=aqz-KE-bpKQ",
+      "why": "host"
+    },
+    {
+      "given": "ftp://youtu.be/aqz-KE-bpKQ",
+      "why": "host"
+    },
+    {
+      "given": "javascript:alert(1)//youtu.be/aqz-KE-bpKQ",
+      "why": "host"
+    }
+  ]
+}

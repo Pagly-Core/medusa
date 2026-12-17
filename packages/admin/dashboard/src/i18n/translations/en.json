@@ -631,7 +631,11 @@
       "removeSelected": "Remove Selected",
       "altLabel": "Alt text",
       "altMissing": "No alt text",
-      "altFailedToast": "Media saved, but not the alt text. Try again."
+      "altFailedToast": "Media saved, but not the alt text. Try again.",
+      "videoLinkLabel": "YouTube or Vimeo video",
+      "videoLinkHint": "Paste the link to a public video.",
+      "videoLinkAdd": "Add video",
+      "videoLinkInvalid": "That link isn't to a public YouTube or Vimeo video."
     },
     "variantMedia": {
       "label": "Variant Media",
