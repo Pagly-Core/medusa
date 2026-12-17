@@ -58,7 +58,8 @@ export function CreateOrderTransferForm({
 
   const form = useForm<zod.infer<typeof CreateOrderTransferSchema>>({
     defaultValues: {
-      type: "registered",
+      // Pagly: the server refuses a transfer to a registered customer, so the form only offers a guest.
+      type: "guest",
       customer_id: "",
       email: "",
       current_customer_details: order.customer?.first_name
@@ -138,13 +139,6 @@ export function CreateOrderTransferForm({
                           form.setValue("email", "")
                         }}
                       >
-                        <RadioGroup.ChoiceBox
-                          value="registered"
-                          label={t("orders.transfer.registered")}
-                          description={t(
-                            "orders.transfer.registeredDescription"
-                          )}
-                        />
                         <RadioGroup.ChoiceBox
                           value="guest"
                           label={t("orders.transfer.guest")}

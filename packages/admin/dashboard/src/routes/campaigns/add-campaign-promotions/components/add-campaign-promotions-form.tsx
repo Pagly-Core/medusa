@@ -65,7 +65,14 @@ export const AddCampaignPromotionsForm = ({
     promotions,
     count,
     isPending: isLoading,
-  } = usePromotions({ ...searchParams }, { placeholderData: keepPreviousData })
+  } = usePromotions(
+    {
+      ...searchParams,
+      // Pagly: every type but "offer", which the server refuses in a campaign.
+      type: ["standard", "buyget", "bank"],
+    },
+    { placeholderData: keepPreviousData }
+  )
 
   const columns = useColumns()
   const filters = usePromotionTableFilters()
