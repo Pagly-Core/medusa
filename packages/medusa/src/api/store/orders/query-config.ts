@@ -94,6 +94,7 @@ export const allowedStoreOrderExtraFields = [
 ]
 
 export const allowedStoreOrderRetrieveExtraFields = [
+  "metadata",
   "items.id",
   "items.title",
   "items.subtitle",
