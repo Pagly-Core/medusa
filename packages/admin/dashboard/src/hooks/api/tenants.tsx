@@ -37,6 +37,24 @@ export const useMyStores = () =>
     staleTime: 60_000,
   })
 
+/**
+ * Pagly: the core pages only the platform may open, and whether the person
+ * signed in is offered each (Pagly-Core/pagly-app#252). The host serves
+ * `/admin/workflows-executions` to a platform admin alone, and
+ * `/admin/search-indexes` only to a platform admin with no store open: it
+ * manages every store's index. Nothing until `/admin/tenants` answers, and
+ * nothing if it fails, so a store never asks for what it is refused.
+ */
+export const usePlatformPages = () => {
+  const { data } = useMyStores()
+  const isPlatformAdmin = data?.is_platform_admin === true
+
+  return {
+    workflows: isPlatformAdmin,
+    searchIndexes: isPlatformAdmin && data?.active_tenant_id === null,
+  }
+}
+
 const home = () => (__BASE__ === "/" ? "/" : `${__BASE__}/`)
 
 /**

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next"
 import { Link, useLocation } from "react-router-dom"
 
 import { useSearchIndexes } from "../../../hooks/api/search-indexes"
+import { usePlatformPages } from "../../../hooks/api/tenants"
 import { useFeatureFlag } from "../../../providers/feature-flag-provider"
 import { usePermissions } from "../../../providers/permissions-provider"
 import { useExtension } from "../../../providers/extension-provider"
@@ -41,14 +42,20 @@ const useCoreSettingRoutes = (): INavItem[] => {
   const isRbacEnabled = useFeatureFlag("rbac")
   const isViewConfigEnabled = useFeatureFlag("view_configurations")
   const { hasPermission } = usePermissions()
-  // Pagly: asked once a session. A store on the cloud is refused (403), and a
-  // retry plus a refetch on every Settings page logged it again and again
-  // (Pagly-Core/pagly-app#252).
+  // Pagly: Workflows and Search indexes are the platform's. A store's owner
+  // or staff is refused both, so neither shows and the indexes are never
+  // asked for (Pagly-Core/pagly-app#252).
+  const platformPages = usePlatformPages()
+  // Pagly: asked once a session, with no retry and no refetch on every
+  // Settings page.
   const { enabled: isSearchEnabled } = useSearchIndexes({
+    enabled: platformPages.searchIndexes,
     retry: false,
     retryOnMount: false,
     staleTime: Infinity,
   })
+  const showWorkflows = platformPages.workflows
+  const showSearch = platformPages.searchIndexes && !!isSearchEnabled
   const { t } = useTranslation()
 
   const canReadRoles = isRbacEnabled && hasPermission("rbac_role:read")
@@ -86,8 +93,10 @@ const useCoreSettingRoutes = (): INavItem[] => {
         label: t("apiKeyManagement.domain.secret"),
         to: "/settings/secret-api-keys",
       },
-      { label: t("workflowExecutions.domain"), to: "/settings/workflows" },
-      ...(isSearchEnabled
+      ...(showWorkflows
+        ? [{ label: t("workflowExecutions.domain"), to: "/settings/workflows" }]
+        : []),
+      ...(showSearch
         ? [{ label: t("searchIndexes.domain"), to: "/settings/search" }]
         : []),
     ],
@@ -95,7 +104,8 @@ const useCoreSettingRoutes = (): INavItem[] => {
       t,
       isTranslationsEnabled,
       isViewConfigEnabled,
-      isSearchEnabled,
+      showWorkflows,
+      showSearch,
       canReadRoles,
       canReadPolicies,
     ]

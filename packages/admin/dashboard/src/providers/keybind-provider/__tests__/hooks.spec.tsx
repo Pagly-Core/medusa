@@ -57,6 +57,11 @@ vi.mock("../../extension-provider", () => ({
 vi.mock("../../../hooks/use-sign-out", () => ({
   useSignOut: () => () => {},
 }))
+// Who is signed in, as `/admin/tenants` tells it: a platform admin by default.
+const platform = vi.hoisted(() => ({ workflows: true, searchIndexes: true }))
+vi.mock("../../../hooks/api/tenants", () => ({
+  usePlatformPages: () => platform,
+}))
 
 import { useGlobalShortcuts } from "../hooks"
 
@@ -169,6 +174,29 @@ describe("useGlobalShortcuts", () => {
       expect(paths).not.toContain("/finances/transactions")
       expect(paths).not.toContain("/settings/checkout")
       expect(paths).toContain("/gift-cards")
+    })
+  })
+
+  // Pagly-Core/pagly-app#252: Workflows is the platform's; the host refuses
+  // it to a store's owner and staff.
+  describe("Go to workflows", () => {
+    afterEach(() => {
+      platform.workflows = true
+      platform.searchIndexes = true
+    })
+
+    it("is offered to a platform admin", () => {
+      const paths = shortcuts().map((shortcut) => shortcut.to)
+      expect(paths).toContain("/settings/workflows")
+    })
+
+    it("is not offered to a store's owner or staff", () => {
+      platform.workflows = false
+      platform.searchIndexes = false
+
+      const paths = shortcuts().map((shortcut) => shortcut.to)
+      expect(paths).not.toContain("/settings/workflows")
+      expect(paths).toContain("/settings/store")
     })
   })
 })

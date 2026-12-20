@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next"
 
 import { INavItem } from "../../components/layout/nav-item"
+import { usePlatformPages } from "../../hooks/api/tenants"
 import { useSignOut } from "../../hooks/use-sign-out"
 import { useHiddenNav } from "../../lib/hidden-nav"
 import {
@@ -31,6 +32,8 @@ export const useGlobalShortcuts = () => {
   const handleLogout = useSignOut()
   const { getMenu } = useExtension()
   const hidden = useHiddenNav()
+  // Pagly: Workflows is the platform's (Pagly-Core/pagly-app#252).
+  const platformPages = usePlatformPages()
 
   const menuLabel = (item: INavItem): string =>
     item.translationNs
@@ -65,14 +68,18 @@ export const useGlobalShortcuts = () => {
       type: "settingShortcut",
       to: "/settings/store",
     },
-    {
-      keys: {
-        Mac: ["G", ",", "W"],
-      },
-      label: t("app.keyboardShortcuts.settings.goToWorkflows"),
-      type: "settingShortcut",
-      to: "/settings/workflows",
-    },
+    ...(platformPages.workflows
+      ? [
+          {
+            keys: {
+              Mac: ["G", ",", "W"],
+            },
+            label: t("app.keyboardShortcuts.settings.goToWorkflows"),
+            type: "settingShortcut",
+            to: "/settings/workflows",
+          } satisfies Shortcut,
+        ]
+      : []),
     {
       keys: {
         Mac: ["G", ",", "M"],
