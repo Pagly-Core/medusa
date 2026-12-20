@@ -184,6 +184,14 @@ function prepareFulfillmentData({
       })
     : true
 
+  // Pagly: items that ship always go through an option (pagly-app#1219).
+  if (!shippingOption && someItemsRequireShipping) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `Cannot create a fulfillment for order ${order.id} without a shipping option.`
+    )
+  }
+
   const fulfillmentItems = fulfillableItems
     .map((i) => {
       const orderItem = orderItemsMap.get(i.id)! as OrderItemWithVariantDTO
@@ -505,6 +513,11 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
     )
 
     const shippingMethod = transform({ order, shippingOptionId }, (data) => {
+      // Pagly: nothing ships, no option: no method lends its data.
+      if (!data.shippingOptionId) {
+        return { data: undefined }
+      }
+
       return {
         data: data.order.shipping_methods?.find(
           (sm) => sm.shipping_option_id === data.shippingOptionId
