@@ -35,4 +35,47 @@ describe("fulfillmentShippingOptionId", () => {
     expect((error as MedusaError).type).toBe(MedusaError.Types.INVALID_DATA)
     expect((error as MedusaError).message).toMatch(/shipping option/i)
   })
+
+  it("takes the order's method that names an option, not just the first", () => {
+    expect(
+      fulfillmentShippingOptionId({
+        input: {},
+        order: {
+          shipping_methods: [{ shipping_option_id: null }, { shipping_option_id: "so_order" }],
+        },
+      })
+    ).toBe("so_order")
+  })
+
+  // Decided 2026-11-23: an order where nothing ships has no shipping method
+  // and is fulfilled with a location alone.
+  it("answers no option when nothing being fulfilled ships", () => {
+    expect(
+      fulfillmentShippingOptionId({
+        input: { items: [{ id: "oli_taller" }] },
+        order: {
+          items: [
+            { id: "oli_taller", requires_shipping: false },
+            { id: "oli_cushion", requires_shipping: true },
+          ],
+          shipping_methods: [],
+        },
+      })
+    ).toBeNull()
+  })
+
+  it("still refuses when one of the items being fulfilled ships", () => {
+    expect(() =>
+      fulfillmentShippingOptionId({
+        input: { items: [{ id: "oli_taller" }, { id: "oli_cushion" }] },
+        order: {
+          items: [
+            { id: "oli_taller", requires_shipping: false },
+            { id: "oli_cushion", requires_shipping: true },
+          ],
+          shipping_methods: [],
+        },
+      })
+    ).toThrow(/shipping option/i)
+  })
 })
