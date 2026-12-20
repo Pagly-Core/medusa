@@ -2,6 +2,7 @@ import { FetchError } from "@medusajs/js-sdk"
 import { useMutation, useQuery } from "@tanstack/react-query"
 
 import { sdk } from "../../lib/client"
+import { tabStore } from "../../lib/client/tab-store"
 
 /**
  * Pagly: the stores the signed-in person belongs to, for the store menu at
@@ -51,5 +52,10 @@ export const useSwitchStore = () =>
         method: "POST",
         body: { tenant_id: tenantId },
       }),
-    onSuccess: () => window.location.assign(home()),
+    onSuccess: () => {
+      // This tab is the one switching, and loads again in the new store: its
+      // last answers name the new store, which is no reason to ask to reload.
+      tabStore()?.leave()
+      window.location.assign(home())
+    },
   })

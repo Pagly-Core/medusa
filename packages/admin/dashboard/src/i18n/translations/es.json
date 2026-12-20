@@ -209,6 +209,11 @@
     "in": "En"
   },
   "app": {
+    "storeChanged": {
+      "title": "Cambiaste de tienda en otra pestaña",
+      "description": "Esta pestaña sigue en la tienda que tenías abierta, así que ya no guarda ni muestra cambios. Recargala para seguir en la tienda que elegiste.",
+      "reload": "Recargar"
+    },
     "search": {
       "label": "Buscar",
       "title": "Buscar",
