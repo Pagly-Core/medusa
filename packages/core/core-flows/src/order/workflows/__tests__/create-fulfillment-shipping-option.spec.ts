@@ -130,6 +130,28 @@ describe("createOrderFulfillmentWorkflow: the shipping option (pagly-app#1219)",
     expect(created[0].data ?? null).toBeNull()
   })
 
+  it("fulfils only the lines that don't ship of an order with a carrier's method, without the carrier", async () => {
+    const { container, created, optionReads } = setup({
+      items: [line("oli_cushion", true), line("oli_taller", false)],
+      shipping_methods: [{ id: "sm_1", shipping_option_id: "so_home", data: { service: "ues" } }],
+    })
+
+    const failed = await fulfil(container, {
+      items: [{ id: "oli_taller", quantity: 1 }],
+      location_id: "sloc_1",
+    })
+
+    expect(failed?.message).toBe(STOP)
+    expect(created[0]).toMatchObject({
+      location_id: "sloc_1",
+      provider_id: "manual_manual",
+      requires_shipping: false,
+    })
+    expect(created[0].shipping_option_id ?? null).toBeNull()
+    expect(created[0].data ?? null).toBeNull()
+    expect(optionReads()).toEqual([])
+  })
+
   it("refuses an order whose items ship when neither the request nor the order names an option", async () => {
     const { container, created } = setup({
       items: [line("oli_cushion", true)],

@@ -78,4 +78,31 @@ describe("fulfillmentShippingOptionId", () => {
       })
     ).toThrow(/shipping option/i)
   })
+
+  it("leaves the order's method out when nothing being fulfilled ships", () => {
+    expect(
+      fulfillmentShippingOptionId({
+        input: { items: [{ id: "oli_taller" }] },
+        order: {
+          items: [
+            { id: "oli_taller", requires_shipping: false },
+            { id: "oli_cushion", requires_shipping: true },
+          ],
+          shipping_methods: [{ shipping_option_id: "so_home" }],
+        },
+      })
+    ).toBeNull()
+  })
+
+  it("keeps the request's option when nothing being fulfilled ships", () => {
+    expect(
+      fulfillmentShippingOptionId({
+        input: { shipping_option_id: "so_request", items: [{ id: "oli_taller" }] },
+        order: {
+          items: [{ id: "oli_taller", requires_shipping: false }],
+          shipping_methods: [{ shipping_option_id: "so_home" }],
+        },
+      })
+    ).toBe("so_request")
+  })
 })
