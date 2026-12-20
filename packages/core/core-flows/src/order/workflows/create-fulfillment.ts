@@ -43,7 +43,10 @@ import {
 } from "../../reservation"
 import { registerOrderFulfillmentStep } from "../steps"
 import { buildReservationsMap } from "../utils/build-reservations-map"
-import { fulfillmentShippingOptionId } from "../utils/fulfillment-shipping-option"
+import {
+  fulfillmentShippingOptionId,
+  NO_SHIPPING_PROVIDER_ID,
+} from "../utils/fulfillment-shipping-option"
 import { pickupStockLocationId } from "../utils/pickup-stock-location"
 import {
   throwIfItemsAreNotGroupedByShippingRequirement,
@@ -153,12 +156,13 @@ function prepareFulfillmentData({
 }: {
   order: OrderDTO
   input: OrderWorkflow.CreateOrderFulfillmentWorkflowInput & AdditionalData
-  shippingOption: {
+  // Pagly: none when nothing being fulfilled ships (pagly-app#1219).
+  shippingOption?: {
     id: string
     provider_id: string
     service_zone: { fulfillment_set: { location?: { id: string } } }
     shipping_profile_id: string
-  }
+  } | null
   shippingMethod: { data?: Record<string, unknown> | null }
   reservations: ReservationItemDTO[]
   itemsList?: OrderLineItemDTO[]
@@ -186,6 +190,7 @@ function prepareFulfillmentData({
       const reservations = reservationItemMap.get(i.id)
 
       if (
+        shippingOption &&
         orderItem.requires_shipping &&
         orderItem.variant?.product &&
         orderItem.variant?.product.shipping_profile?.id !==
@@ -237,13 +242,16 @@ function prepareFulfillmentData({
   let locationId: string | undefined | null = input.location_id
 
   if (!locationId) {
-    locationId = shippingOption.service_zone.fulfillment_set.location?.id
+    locationId = shippingOption?.service_zone.fulfillment_set.location?.id
   }
 
   if (!locationId) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,
-      `Cannot create fulfillment without stock location, either provide a location or you should link the shipping option ${shippingOption.id} to a stock location.`
+      shippingOption
+        ? `Cannot create fulfillment without stock location, either provide a location or you should link the shipping option ${shippingOption.id} to a stock location.`
+        : // Pagly: nothing ships, so no option says where it leaves from.
+          `Cannot create fulfillment without stock location: provide location_id.`
     )
   }
 
@@ -261,8 +269,9 @@ function prepareFulfillmentData({
   return {
     input: {
       location_id: locationId,
-      provider_id: shippingOption.provider_id,
-      shipping_option_id: shippingOption.id,
+      // Pagly: nothing ships, no option: the manual provider, on purpose.
+      provider_id: shippingOption?.provider_id ?? NO_SHIPPING_PROVIDER_ID,
+      shipping_option_id: shippingOption?.id ?? null,
       order: order,
       data: shippingMethod.data,
       items: fulfillmentItems,
@@ -485,9 +494,14 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
       }, {})
     })
 
-    // Pagly: refused with INVALID_DATA when neither the request nor the order names an option.
+    // Pagly: refused with INVALID_DATA when items that ship have no option
+    // from the request or the order; null when nothing being fulfilled ships.
     const shippingOptionId = transform({ order, input }, (data) =>
-      fulfillmentShippingOptionId({ input: data.input, order: data.order })
+      fulfillmentShippingOptionId({
+        input: data.input,
+        order: data.order as any,
+        itemsList: data.input.items_list as any,
+      })
     )
 
     const shippingMethod = transform({ order, shippingOptionId }, (data) => {
@@ -498,7 +512,12 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
       }
     })
 
-    const shippingOption = useRemoteQueryStep({
+    const shippingOption = when(
+      "fulfillment-has-shipping-option",
+      { shippingOptionId },
+      ({ shippingOptionId }) => !!shippingOptionId
+    ).then(() =>
+      useRemoteQueryStep({
       entry_point: "shipping_options",
       fields: [
         "id",
@@ -515,6 +534,7 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
       // Pagly: an option that no longer exists is a clear not-found, not a TypeError.
       throw_if_key_not_found: true,
     }).config({ name: "get-shipping-option" })
+    )
 
     const lineItemIds = transform(
       { order, itemsList: input.items_list, inputItemsMap },
