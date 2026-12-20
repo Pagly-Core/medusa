@@ -36,9 +36,11 @@ export const RegionDetail = () => {
     isError: isPreferencesError,
     error: preferencesError,
   } = usePricePreferences(
+    // Pagly: the currency's row too, which a store's region falls back to when it has no row of its
+    // own (Pagly-Core/pagly-app#325). Region ids and currency codes never collide.
     {
-      attribute: "region_id",
-      value: id,
+      attribute: ["region_id", "currency_code"],
+      value: region ? [id!, region.currency_code] : [id!],
     },
     { enabled: !!region }
   )

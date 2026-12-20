@@ -8,6 +8,7 @@ import { DataGridReadonlyCell } from "../components/data-grid-readonly-cell"
 import { DataGridCurrencyCell } from "../components/data-grid-currency-cell"
 import { FieldContext } from "../types"
 import { createDataGridHelper } from "./create-data-grid-column-helper"
+import { currencyPricePreference, regionPricePreference } from "../../../lib/price-preferences"
 
 type CreateDataGridPriceColumnsProps<
   TData,
@@ -53,9 +54,7 @@ export const createDataGridPriceColumns = <
 
   return [
     ...(currencies?.map((currency) => {
-      const preference = pricePreferences?.find(
-        (p) => p.attribute === "currency_code" && p.value === currency
-      )
+      const preference = currencyPricePreference(pricePreferences, currency)
 
       const translatedCurrencyName = t("fields.priceTemplate", {
         regionOrCurrency: currency.toUpperCase(),
@@ -98,9 +97,7 @@ export const createDataGridPriceColumns = <
       })
     }) ?? []),
     ...(regions?.map((region) => {
-      const preference = pricePreferences?.find(
-        (p) => p.attribute === "region_id" && p.value === region.id
-      )
+      const preference = regionPricePreference(pricePreferences, region)
 
       const translatedRegionName = t("fields.priceTemplate", {
         regionOrCurrency: region.name,
