@@ -14,6 +14,7 @@ import { KeyboundForm } from "../../../../../components/utilities/keybound-form/
 import { useUpdateRegion } from "../../../../../hooks/api/regions.tsx"
 import { CurrencyInfo } from "../../../../../lib/data/currencies.ts"
 import { formatProvider } from "../../../../../lib/format-provider.ts"
+import { regionPricePreference } from "../../../../../lib/price-preferences.ts"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
 import { useComboboxData } from "../../../../../hooks/use-combobox-data.tsx"
 import { sdk } from "../../../../../lib/client/index.ts"
@@ -39,10 +40,14 @@ export const EditRegionForm = ({
 }: EditRegionFormProps) => {
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
-  const pricePreferenceForRegion = pricePreferences?.find(
+  // Pagly: the region's own row, else its currency's, which a store owns (UYU includes IVA); the
+  // region row alone opened a Uruguay region as not tax inclusive (F-258).
+  const pricePreferenceForRegion = regionPricePreference(pricePreferences, region)
+  const hasOwnPreference = pricePreferences?.some(
     (preference) =>
       preference.attribute === "region_id" && preference.value === region.id
   )
+  const taxInclusive = pricePreferenceForRegion?.is_tax_inclusive || false
   const direction = useDocumentDirection()
   const form = useForm<zod.infer<typeof EditRegionSchema>>({
     defaultValues: {
@@ -50,7 +55,7 @@ export const EditRegionForm = ({
       currency_code: region.currency_code.toUpperCase(),
       payment_providers: region.payment_providers?.map((pp) => pp.id) || [],
       automatic_taxes: region.automatic_taxes,
-      is_tax_inclusive: pricePreferenceForRegion?.is_tax_inclusive || false,
+      is_tax_inclusive: taxInclusive,
     },
   })
 
@@ -75,7 +80,11 @@ export const EditRegionForm = ({
         automatic_taxes: values.automatic_taxes,
         currency_code: values.currency_code.toLowerCase(),
         payment_providers: values.payment_providers,
-        is_tax_inclusive: values.is_tax_inclusive,
+        // Pagly: a region read from its currency's preference writes no row of its own unless
+        // the merchant changes the switch (F-258).
+        ...(hasOwnPreference || values.is_tax_inclusive !== taxInclusive
+          ? { is_tax_inclusive: values.is_tax_inclusive }
+          : {}),
       },
       {
         onSuccess: () => {

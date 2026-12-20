@@ -36,9 +36,11 @@ export const RegionEdit = () => {
     isError: isPreferenceError,
     error: preferenceError,
   } = usePricePreferences(
+    // Pagly: the currency's row too, which a store's region falls back to when it has no row of its
+    // own (F-258, as the detail page since Pagly-Core/medusa#160).
     {
-      attribute: "region_id",
-      value: id,
+      attribute: ["region_id", "currency_code"],
+      value: region ? [id!, region.currency_code] : [id!],
     },
     { enabled: !!region }
   )

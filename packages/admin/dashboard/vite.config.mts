@@ -30,6 +30,9 @@ export default defineConfig(({ mode }) => {
       __BASE__: JSON.stringify(BASE),
       __BACKEND_URL__: JSON.stringify(BACKEND_URL),
       __STOREFRONT_URL__: JSON.stringify(STOREFRONT_URL),
+      // Pagly: the catalog store's address, for the sign-in.
+      __PAGLY_ENTRY_URL__: JSON.stringify(env.VITE_PAGLY_ENTRY_URL || ""),
+      __PAGLY_MEDIA_URL__: JSON.stringify(env.VITE_PAGLY_MEDIA_URL || ""),
     },
     server: {
       open: true,

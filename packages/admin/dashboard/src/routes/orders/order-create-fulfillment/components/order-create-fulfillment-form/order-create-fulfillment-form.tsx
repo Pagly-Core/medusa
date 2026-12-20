@@ -103,7 +103,7 @@ export function OrderCreateFulfillmentForm({
         shippingOption,
       })),
     selectedValue: selectedShippingOptionId,
-    enabled: !!selectedLocationId,
+    enabled: requiresShipping && !!selectedLocationId,
   })
 
   const selectedShippingOption = shippingOptions.options.find(
@@ -121,7 +121,9 @@ export function OrderCreateFulfillmentForm({
   )
 
   const handleSubmit = form.handleSubmit(async (data) => {
-    if (!selectedShippingOption) {
+    // Pagly: items that don't ship need a location only; the server takes no option for them
+    // (Pagly-Core/medusa#158), and a carrier's would buy a label (F-274).
+    if (requiresShipping && !selectedShippingOption) {
       form.setError("shipping_option_id", {
         type: "manual",
         message: t("orders.fulfillment.error.noShippingOption"),
@@ -163,7 +165,9 @@ export function OrderCreateFulfillmentForm({
 
     const payload: HttpTypes.AdminCreateOrderFulfillment = {
       location_id: selectedLocationId,
-      shipping_option_id: selectedShippingOptionId,
+      ...(requiresShipping
+        ? { shipping_option_id: selectedShippingOptionId }
+        : {}),
       no_notification: !data.send_notification,
       items,
     }
@@ -189,8 +193,11 @@ export function OrderCreateFulfillmentForm({
       "location_id",
       initialShippingOption.service_zone.fulfillment_set.location.id
     )
-    form.setValue("shipping_option_id", initialShippingOption.id)
-  }, [initialShippingOption])
+    // Pagly: the order's option is never lent to the lines that don't ship (F-274).
+    if (requiresShipping) {
+      form.setValue("shipping_option_id", initialShippingOption.id)
+    }
+  }, [initialShippingOption, requiresShipping])
 
   const fulfilledQuantityArray = (order.items || []).map(
     (item) =>
@@ -226,6 +233,7 @@ export function OrderCreateFulfillmentForm({
   }, [...fulfilledQuantityArray, requiresShipping])
 
   const differentOptionSelected =
+    requiresShipping &&
     selectedShippingOptionId &&
     order.shipping_methods?.[0]?.shipping_option_id !== selectedShippingOptionId
 
@@ -276,54 +284,59 @@ export function OrderCreateFulfillmentForm({
                   />
                 </div>
 
-                <div className="py-8">
-                  <Form.Field
-                    control={form.control}
-                    name="shipping_option_id"
-                    render={({ field: { ...field } }) => {
-                      return (
-                        <Form.Item>
-                          <div className="flex flex-col gap-2 xl:flex-row xl:items-center">
-                            <div className="flex-1">
-                              <Form.Label>
-                                {t("fields.shippingMethod")}
-                              </Form.Label>
-                              <Form.Hint>
-                                {t("orders.fulfillment.methodDescription")}
-                              </Form.Hint>
+                {/* Pagly: no shipping method for items that don't ship (F-274). */}
+                {requiresShipping && (
+                  <div className="py-8">
+                    <Form.Field
+                      control={form.control}
+                      name="shipping_option_id"
+                      render={({ field: { ...field } }) => {
+                        return (
+                          <Form.Item>
+                            <div className="flex flex-col gap-2 xl:flex-row xl:items-center">
+                              <div className="flex-1">
+                                <Form.Label>
+                                  {t("fields.shippingMethod")}
+                                </Form.Label>
+                                <Form.Hint>
+                                  {t("orders.fulfillment.methodDescription")}
+                                </Form.Hint>
+                              </div>
+                              <div className="flex-1">
+                                <Form.Control>
+                                  <Combobox
+                                    {...field}
+                                    options={shippingOptions.options}
+                                    searchValue={shippingOptions.searchValue}
+                                    onSearchValueChange={
+                                      shippingOptions.onSearchValueChange
+                                    }
+                                    fetchNextPage={
+                                      shippingOptions.fetchNextPage
+                                    }
+                                    disabled={shippingOptions.disabled}
+                                  />
+                                </Form.Control>
+                              </div>
                             </div>
-                            <div className="flex-1">
-                              <Form.Control>
-                                <Combobox
-                                  {...field}
-                                  options={shippingOptions.options}
-                                  searchValue={shippingOptions.searchValue}
-                                  onSearchValueChange={
-                                    shippingOptions.onSearchValueChange
-                                  }
-                                  fetchNextPage={shippingOptions.fetchNextPage}
-                                  disabled={shippingOptions.disabled}
-                                />
-                              </Form.Control>
-                            </div>
-                          </div>
-                          <Form.ErrorMessage />
-                        </Form.Item>
-                      )
-                    }}
-                  />
+                            <Form.ErrorMessage />
+                          </Form.Item>
+                        )
+                      }}
+                    />
 
-                  {differentOptionSelected && (
-                    <Alert className="mt-4 p-4" variant="warning">
-                      <span className="-mt-[3px] block font-medium">
-                        {t("labels.beaware")}
-                      </span>
-                      <span className="text-ui-fg-muted">
-                        {t("orders.fulfillment.differentOptionSelected")}
-                      </span>
-                    </Alert>
-                  )}
-                </div>
+                    {differentOptionSelected && (
+                      <Alert className="mt-4 p-4" variant="warning">
+                        <span className="-mt-[3px] block font-medium">
+                          {t("labels.beaware")}
+                        </span>
+                        <span className="text-ui-fg-muted">
+                          {t("orders.fulfillment.differentOptionSelected")}
+                        </span>
+                      </Alert>
+                    )}
+                  </div>
+                )}
                 <div>
                   <Form.Item className="mt-8">
                     <Form.Label>
@@ -413,7 +426,7 @@ export function OrderCreateFulfillmentForm({
               size="small"
               type="submit"
               isLoading={isMutating}
-              disabled={!selectedShippingOptionId}
+              disabled={requiresShipping && !selectedShippingOptionId}
             >
               {t("orders.fulfillment.create")}
             </Button>
