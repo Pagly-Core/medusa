@@ -121,7 +121,9 @@ const openAdvanced = () => {
   fireEvent.click(
     within(heading.parentElement as HTMLElement).getByRole("button")
   )
-  expect(screen.getByRole("link", { name: "app.nav.tabs.apiKeys" })).toBeTruthy()
+  expect(
+    screen.getByRole("link", { name: "app.nav.tabs.apiKeys" })
+  ).toBeTruthy()
 }
 
 // Pagly-Core/pagly-app#252: Workflows and Search indexes are the platform's.
