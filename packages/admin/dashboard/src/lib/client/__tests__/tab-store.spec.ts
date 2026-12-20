@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { createTabStore, TAB_STORE_HEADER } from "../tab-store"
+import { createTabStore, NEW_TAB, TAB_STORE_HEADER } from "../tab-store"
 
 /**
  * Pagly (F-32, Pagly-Core/pagly-admin-app#417): the person's active store is
@@ -42,7 +42,9 @@ describe("createTabStore", () => {
     const tab = tabOn(api.fetch)
 
     await tab.fetch("/admin/users/me")
-    expect(api.calls[0].headers.has(TAB_STORE_HEADER)).toBe(false)
+    // Until it learns its store, the tab says it is new: the API reads the
+    // person afresh rather than from a server's few-seconds-old copy.
+    expect(api.calls[0].headers.get(TAB_STORE_HEADER)).toBe(NEW_TAB)
     expect(tab.store()).toBe("tnt_a")
 
     await tab.fetch("/admin/products", { method: "POST", headers: { "content-type": "application/json" } })
@@ -131,5 +133,46 @@ describe("createTabStore", () => {
     const tab = tabOn(api.fetch)
     await tab.fetch("/admin/users/me")
     expect(tab.store()).toBeNull()
+  })
+
+  it("forgets its store when the session ends, so the next sign-in starts afresh", async () => {
+    let active = "tnt_a"
+    let status = 200
+    const calls: Headers[] = []
+    const fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(new Headers(init?.headers))
+      return new Response("{}", {
+        status,
+        headers: status === 401 ? {} : { [TAB_STORE_HEADER]: active },
+      })
+    })
+    const tab = tabOn(fetch)
+    await tab.fetch("/admin/products")
+    expect(tab.store()).toBe("tnt_a")
+
+    // The session ended (signed out elsewhere, or expired).
+    status = 401
+    await tab.fetch("/admin/products")
+    expect(tab.store()).toBeNull()
+
+    // Signed in again, after a switch to B meanwhile.
+    status = 200
+    active = "tnt_b"
+    await tab.fetch("/admin/users/me")
+    expect(calls[2].get(TAB_STORE_HEADER)).toBe(NEW_TAB)
+    expect(tab.store()).toBe("tnt_b")
+    expect(tab.changed()).toBe(false)
+  })
+
+  it("forgets its store when the person signs out here", async () => {
+    let active = "tnt_a"
+    const api = backend(() => active)
+    const tab = tabOn(api.fetch)
+    await tab.fetch("/admin/products")
+    tab.forget()
+    active = "tnt_b"
+    await tab.fetch("/admin/users/me")
+    expect(tab.store()).toBe("tnt_b")
+    expect(tab.changed()).toBe(false)
   })
 })
