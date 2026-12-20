@@ -44,3 +44,14 @@ describe("core's return and refund reasons", () => {
     )
   })
 })
+
+// F-254: the three reasons core seeds are platform rows in English; a refund
+// made with one still shows its badge on the order, in the admin's language.
+describe("a refund's reason on the order", () => {
+  it("reads a reason core seeded in the admin's language", () => {
+    const source = read(
+      "routes/orders/order-detail/components/order-payment-section/order-payment-section.tsx"
+    )
+    expect(source).toMatch(/seededRefundReason\(t, refund\.refund_reason\.label\)/)
+  })
+})

@@ -15,8 +15,16 @@ import { queryClient } from "../../lib/query-client"
  * the address is sent to Settings rather than to a page the host refuses.
  * Nothing shows until `/admin/tenants` answers, so a platform admin opening
  * the address is never sent away, and a failed answer sends anyone away.
+ * `fallback`: where anyone else lands, Settings unless the page says (a new
+ * region's form sends them back to Regions).
  */
-export const PlatformRoute = ({ page }: { page: PlatformPage }) => {
+export const PlatformRoute = ({
+  page,
+  fallback = "/settings",
+}: {
+  page: PlatformPage
+  fallback?: string
+}) => {
   const { data, isPending } = useMyStores()
 
   if (isPending) {
@@ -26,7 +34,7 @@ export const PlatformRoute = ({ page }: { page: PlatformPage }) => {
   return platformPagesOf(data)[page] ? (
     <Outlet />
   ) : (
-    <Navigate to="/settings" replace />
+    <Navigate to={fallback} replace />
   )
 }
 

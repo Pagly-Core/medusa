@@ -101,6 +101,11 @@ describe("es.json has no English left", () => {
         label: "Estándar",
         description: "Envío o retiro con precio fijo",
       },
+      refundReason: {
+        shippingIssue: "Problema con el envío",
+        customerCareAdjustment: "Ajuste de atención al cliente",
+        pricingError: "Error de precio",
+      },
     })
   })
 })

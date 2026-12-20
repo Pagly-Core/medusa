@@ -4465,6 +4465,11 @@
     "shippingOptionType": {
       "label": "Standard",
       "description": "Standard delivery"
+    },
+    "refundReason": {
+      "shippingIssue": "Shipping issue",
+      "customerCareAdjustment": "Customer care adjustment",
+      "pricingError": "Pricing error"
     }
   }
 }

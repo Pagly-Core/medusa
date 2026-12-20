@@ -127,3 +127,15 @@ describe("the admin's first language", () => {
     expect((await start(["pt-BR"])).resolvedLanguage).toBe("es")
   })
 })
+
+// Pagly-Core/pagly-admin-app#155 (F-254): every upstream catalogue was in the
+// admin's entry bundle (about 4.8 MB of 11.7 MB) though only two can be read.
+// Both are needed in every session (Spanish, with English as its fallback),
+// so loading them on demand would save nothing: only those two ship.
+describe("the catalogues the admin ships", () => {
+  it("are the languages it offers, and no others", () => {
+    expect(Object.keys(translations).sort()).toEqual(
+      [...SUPPORTED_LANGUAGES].sort()
+    )
+  })
+})

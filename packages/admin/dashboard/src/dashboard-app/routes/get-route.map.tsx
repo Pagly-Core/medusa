@@ -1201,9 +1201,18 @@ export function getRouteMap({
                   path: "",
                   lazy: () => import("../../routes/regions/region-list"),
                   children: [
+                    // Pagly: the platform's, with no store open; the host refuses a new region to
+                    // a store, whose owner is sent back to Regions (F-254).
                     {
-                      path: "create",
-                      lazy: () => import("../../routes/regions/region-create"),
+                      element: (
+                        <PlatformRoute page="regionCreate" fallback="/settings/regions" />
+                      ),
+                      children: [
+                        {
+                          path: "create",
+                          lazy: () => import("../../routes/regions/region-create"),
+                        },
+                      ],
                     },
                   ],
                 },

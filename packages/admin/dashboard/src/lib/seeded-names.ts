@@ -103,3 +103,24 @@ export const withSeededOptionType = <T extends OptionType>(
         description: shippingOptionTypeDescription(t, type),
       }
     : type
+
+/**
+ * Pagly: the refund reasons core seeds (payment module migration
+ * `Migration20250924135437`) are one platform list in English that a store
+ * can't rename (Pagly-Core/pagly-admin-app#87, F-254). Shown in the admin's
+ * language, like the names above, rather than renamed by a migration.
+ */
+const SEEDED_REFUND_REASONS: Record<string, string> = {
+  "shipping issue": "defaultNames.refundReason.shippingIssue",
+  "customer care adjustment": "defaultNames.refundReason.customerCareAdjustment",
+  "pricing error": "defaultNames.refundReason.pricingError",
+}
+
+/** A refund reason's label, translated when core seeded it. */
+export const seededRefundReason = (
+  t: Translate,
+  label?: string | null
+): string => {
+  const key = SEEDED_REFUND_REASONS[normalized(label)]
+  return key ? (t as (key: string) => string)(key) : label ?? ""
+}

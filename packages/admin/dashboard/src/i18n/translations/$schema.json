@@ -17332,13 +17332,34 @@
           },
           "required": ["label", "description"],
           "additionalProperties": false
+        },
+        "refundReason": {
+          "type": "object",
+          "properties": {
+            "shippingIssue": {
+              "type": "string"
+            },
+            "customerCareAdjustment": {
+              "type": "string"
+            },
+            "pricingError": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "shippingIssue",
+            "customerCareAdjustment",
+            "pricingError"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
         "shippingProfile",
         "salesChannel",
         "salesChannelDescription",
-        "shippingOptionType"
+        "shippingOptionType",
+        "refundReason"
       ],
       "additionalProperties": false
     }

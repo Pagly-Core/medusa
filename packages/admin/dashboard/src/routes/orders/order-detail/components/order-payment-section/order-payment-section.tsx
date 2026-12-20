@@ -27,6 +27,7 @@ import { useExtension } from "../../../../../providers/extension-provider"
 import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import { getLoyaltyPlugin } from "../../../../../lib/plugins"
+import { seededRefundReason } from "../../../../../lib/seeded-names"
 import { ExtendedOrder, ExtendedRefund } from "../../constants"
 
 type OrderPaymentSectionProps = {
@@ -110,10 +111,12 @@ const Refund = ({
   const RefundReasonBadge = refund?.refund_reason && (
     <Badge
       size="2xsmall"
-      className="cursor-default select-none capitalize"
+      // Pagly: no capitalize; reasons read in sentence case.
+      className="cursor-default select-none"
       rounded="full"
     >
-      {refund.refund_reason.label}
+      {/* Pagly: the reasons core seeds read in the admin's language (F-254). */}
+      {seededRefundReason(t, refund.refund_reason.label)}
     </Badge>
   )
 
