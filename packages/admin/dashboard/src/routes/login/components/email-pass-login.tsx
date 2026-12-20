@@ -108,7 +108,9 @@ export const EmailPassLogin = ({
                 <Form.Item>
                   <Form.Label>{t("login.email")}</Form.Label>
                   <Form.Control>
-                    <Input autoComplete="email" type="email" {...field} />
+                    {/* Not type="email": the browser's own bubble would stop
+                        the form, in its language, before the form's check. */}
+                    <Input autoComplete="email" inputMode="email" {...field} />
                   </Form.Control>
                 </Form.Item>
               )
