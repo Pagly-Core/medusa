@@ -46,13 +46,19 @@ export const useMyStores = () => useQuery<MyStores, FetchError>(myStoresQuery)
  * `/admin/search-indexes` only to a platform admin with no store open: it
  * manages every store's index. Nothing until `/admin/tenants` answers, and
  * nothing if it fails, so a store never asks for what it is refused.
+ * `regionCreate`: the host refuses a new region to anyone acting in a store
+ * (`createRefusal`), so Create on Regions is offered with no store open only
+ * (Pagly-Core/pagly-admin-app#139, F-254).
  */
 export const platformPagesOf = (data: MyStores | undefined) => {
   const isPlatformAdmin = data?.is_platform_admin === true
 
+  const noStoreOpen = isPlatformAdmin && data?.active_tenant_id === null
+
   return {
     workflows: isPlatformAdmin,
-    searchIndexes: isPlatformAdmin && data?.active_tenant_id === null,
+    searchIndexes: noStoreOpen,
+    regionCreate: noStoreOpen,
   }
 }
 

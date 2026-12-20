@@ -8,6 +8,7 @@ import { Link } from "react-router-dom"
 
 import { _DataTable } from "../../../../../components/table/data-table"
 import { useRegions } from "../../../../../hooks/api/regions"
+import { usePlatformPages } from "../../../../../hooks/api/tenants"
 import { useRegionTableColumns } from "../../../../../hooks/table/columns/use-region-table-columns"
 import { useRegionTableFilters } from "../../../../../hooks/table/filters/use-region-table-filters"
 import { useRegionTableQuery } from "../../../../../hooks/table/query/use-region-table-query"
@@ -38,6 +39,9 @@ export const RegionListTable = () => {
 
   const filters = useRegionTableFilters()
   const columns = useColumns()
+  // Pagly: the host refuses a new region to a store, so only the platform with no store open is
+  // offered Create (F-254).
+  const { regionCreate } = usePlatformPages()
 
   const { table } = useDataTable({
     data: (regions ?? []) as HttpTypes.AdminRegion[],
@@ -58,11 +62,13 @@ export const RegionListTable = () => {
         <div>
           <Heading>{t("regions.domain")}</Heading>
         </div>
-        <Link to="/settings/regions/create">
-          <Button size="small" variant="secondary">
-            {t("actions.create")}
-          </Button>
-        </Link>
+        {regionCreate && (
+          <Link to="/settings/regions/create">
+            <Button size="small" variant="secondary">
+              {t("actions.create")}
+            </Button>
+          </Link>
+        )}
       </div>
 
       <_DataTable
@@ -83,10 +89,12 @@ export const RegionListTable = () => {
         queryObject={raw}
         noRecords={{
           kind: "regions",
-          action: {
-            to: "/settings/regions/create",
-            label: t("emptyStates.regions.action"),
-          },
+          action: regionCreate
+            ? {
+                to: "/settings/regions/create",
+                label: t("emptyStates.regions.action"),
+              }
+            : undefined,
         }}
       />
     </Container>
