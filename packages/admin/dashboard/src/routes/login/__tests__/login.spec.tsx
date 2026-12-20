@@ -15,8 +15,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
  * (2026-12-20, frames 9307:1592 and 9337:1089). A top bar with the language
  * switch, the capybara with the mate beside the card (a banner on a phone),
  * and a card with labelled fields, "¿La olvidaste?" by the password and a
- * link to create a store. The capybara and the link come from the catalog
- * store's address, and are left out when the admin build has none.
+ * link to create a store. The link goes to the catalog store's address and
+ * the capybara plays from Pagly's media CDN (owner's answer, 2026-12-20);
+ * each is left out when the admin build has no address for it.
  */
 
 const changeLanguage = vi.fn()
@@ -61,7 +62,12 @@ vi.mock("../components/sso-login", () => ({
 
 import { Login } from "../login"
 
-const globals = globalThis as { __PAGLY_ENTRY_URL__?: string }
+const globals = globalThis as {
+  __PAGLY_ENTRY_URL__?: string
+  __PAGLY_MEDIA_URL__?: string
+}
+
+const FILMS = "https://cdn.pagly-staging.link/platform/entry/v1"
 
 let wide = true
 let reduced = false
@@ -99,6 +105,7 @@ beforeEach(() => {
   reduced = false
   stubMedia()
   globals.__PAGLY_ENTRY_URL__ = "https://pagly-staging.link/"
+  globals.__PAGLY_MEDIA_URL__ = "https://cdn.pagly-staging.link/"
   signIn.mockReset()
   changeLanguage.mockReset()
   cacheUserLanguage.mockReset()
@@ -107,6 +114,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   delete globals.__PAGLY_ENTRY_URL__
+  delete globals.__PAGLY_MEDIA_URL__
 })
 
 describe("the panel's sign-in card", () => {
@@ -143,14 +151,23 @@ describe("the panel's sign-in card", () => {
     )
   })
 
-  it("leaves the link and the capybara out when the build has no catalog address", () => {
+  it("leaves the link out when the build has no catalog address", () => {
     delete globals.__PAGLY_ENTRY_URL__
-    const { container } = renderLogin()
+    renderLogin()
 
     expect(screen.queryByRole("link", { name: "login.createStore" })).toBeNull()
     expect(screen.queryByText("login.noStore")).toBeNull()
+    expect(screen.getAllByRole("img", { name: "login.media" }).length).toBeGreaterThan(0)
+  })
+
+  it("leaves the capybara out when the build has no media address", () => {
+    delete globals.__PAGLY_MEDIA_URL__
+    const { container } = renderLogin()
+
     expect(screen.queryByRole("img", { name: "login.media" })).toBeNull()
     expect(container.querySelector("video")).toBeNull()
+    expect(container.querySelector("img")).toBeNull()
+    expect(screen.getByRole("link", { name: "login.createStore" })).toBeTruthy()
   })
 
   it("keeps the widget zones, the cloud and SSO sign-ins", () => {
@@ -193,8 +210,8 @@ describe("the capybara beside the card", () => {
 
     await waitFor(() => expect(sources(container).length).toBe(2))
     expect(sources(container)).toEqual([
-      "https://pagly-staging.link/onboarding/capybara/entry/mate-tall.webm",
-      "https://pagly-staging.link/onboarding/capybara/entry/mate-tall.mp4",
+      `${FILMS}/mate-tall.webm`,
+      `${FILMS}/mate-tall.mp4`,
     ])
   })
 
@@ -204,9 +221,7 @@ describe("the capybara beside the card", () => {
     const { container } = renderLogin()
 
     await waitFor(() => expect(sources(container).length).toBe(2))
-    expect(sources(container)[0]).toBe(
-      "https://pagly-staging.link/onboarding/capybara/entry/mate-wide.webm"
-    )
+    expect(sources(container)[0]).toBe(`${FILMS}/mate-wide.webm`)
   })
 
   it("shows the still and no film under reduced motion", async () => {
@@ -219,9 +234,7 @@ describe("the capybara beside the card", () => {
     const stills = [...container.querySelectorAll("img")].map((i) =>
       i.getAttribute("src")
     )
-    expect(stills).toContain(
-      "https://pagly-staging.link/onboarding/capybara/entry/mate-tall.webp"
-    )
+    expect(stills).toContain(`${FILMS}/mate-tall.webp`)
   })
 })
 
