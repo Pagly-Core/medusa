@@ -2,16 +2,17 @@ import { Spinner } from "@medusajs/icons"
 import type { AuthTypes } from "@medusajs/types"
 import { Heading, InlineTip, Text } from "@medusajs/ui"
 import { useMemo, useState } from "react"
-import { Trans, useTranslation } from "react-i18next"
-import { Link, useLocation, useNavigate } from "react-router-dom"
+import { useTranslation } from "react-i18next"
+import { useLocation, useNavigate } from "react-router-dom"
 
-import { LogoBox } from "../../components/common/logo-box"
 import { useAuthProviders } from "../../hooks/api"
 import { useExtension } from "../../providers/extension-provider"
 import { CloudAuthLogin } from "./components/cloud-auth-login"
 import { EmailPassLogin } from "./components/email-pass-login"
+import { EntryCard, EntryShell } from "./components/entry-shell"
 import { MfaChallengeCard } from "./components/mfa-challenge-card"
 import { SsoLogin } from "./components/sso-login"
+import { signupHref } from "./entry-links"
 import { hasEmailPassProvider } from "./utils"
 
 export const Login = () => {
@@ -45,7 +46,8 @@ export const Login = () => {
 
   if (mfaChallenge) {
     return (
-      <div className="bg-ui-bg-subtle flex min-h-dvh w-dvw items-center justify-center">
+      // Pagly: the two-step code sits where the sign-in card was.
+      <EntryShell>
         <MfaChallengeCard
           challenge={mfaChallenge}
           onSuccess={(token) => {
@@ -60,39 +62,63 @@ export const Login = () => {
             setMfaSuccessHandler(null)
           }}
         />
-      </div>
+      </EntryShell>
     )
   }
 
+  // Pagly: the Companion App Figma's sign-in (2026-12-20): the card's title,
+  // labelled fields with "¿La olvidaste?" by the password, Ingresar, and a
+  // link to create a store on the catalog store.
+  const signup = signupHref()
+  const signupLine = signup ? (
+    <Text size="small" className="text-ui-fg-subtle text-center">
+      {t("login.noStore")}{" "}
+      <a
+        href={signup}
+        className="text-ui-fg-interactive transition-fg hover:text-ui-fg-interactive-hover focus-visible:text-ui-fg-interactive-hover font-medium outline-none"
+      >
+        {t("login.createStore")}
+      </a>
+    </Text>
+  ) : null
+
   return (
-    <div className="bg-ui-bg-subtle flex min-h-dvh w-dvw items-center justify-center">
-      <div className="m-4 flex w-full max-w-[280px] flex-col items-center">
-        <LogoBox className="mb-4" />
-        <div className="mb-4 flex flex-col items-center">
+    <EntryShell>
+      <EntryCard>
+        <div className="flex flex-col gap-y-1 px-5 py-4">
           <Heading>{t("login.title")}</Heading>
-          <Text size="small" className="text-ui-fg-subtle text-center">
+          <Text size="small" className="text-ui-fg-subtle">
             {t("login.hint")}
           </Text>
         </div>
-        <div className="flex w-full flex-col gap-y-3">
-          {getWidgets("login.before").map((Component, i) => {
-            return <Component key={i} />
-          })}
-          {isProvidersLoading ? (
-            <div className="flex w-full items-center justify-center py-6">
-              <Spinner className="text-ui-fg-subtle animate-spin" />
+        {getWidgets("login.before").map((Component, i) => {
+          return (
+            <div key={i} className="px-5 py-4">
+              <Component />
             </div>
-          ) : !providerList.length ? (
-            <div>
-              <InlineTip label={t("general.tip")}>
-                {t("auth.login.noProviders")}
-              </InlineTip>
-            </div>
-          ) : (
-            isEmailPassInstalled && (
-              <EmailPassLogin onMfaChallenge={handleMfaChallenge} />
-            )
-          )}
+          )
+        })}
+        {isProvidersLoading ? (
+          <div className="flex w-full items-center justify-center py-6">
+            <Spinner className="text-ui-fg-subtle animate-spin" />
+          </div>
+        ) : !providerList.length ? (
+          <div className="px-5 py-4">
+            <InlineTip label={t("general.tip")}>
+              {t("auth.login.noProviders")}
+            </InlineTip>
+          </div>
+        ) : isEmailPassInstalled ? (
+          <EmailPassLogin
+            onMfaChallenge={handleMfaChallenge}
+            footer={signupLine}
+          />
+        ) : (
+          signupLine && <div className="px-5 py-4">{signupLine}</div>
+        )}
+        {/* Other ways in, when the backend has them: the section stays
+            hidden while none of them draws anything. */}
+        <div className="flex flex-col gap-y-3 px-5 py-4 empty:hidden">
           {getWidgets("login.after").map((Component, i) => {
             return <Component key={i} />
           })}
@@ -102,21 +128,7 @@ export const Login = () => {
             onMfaChallenge={handleMfaChallenge}
           />
         </div>
-        {isEmailPassInstalled && (
-          <span className="text-ui-fg-muted txt-small my-6">
-            <Trans
-              i18nKey="login.forgotPassword"
-              components={[
-                <Link
-                  key="reset-password-link"
-                  to="/reset-password"
-                  className="text-ui-fg-interactive transition-fg hover:text-ui-fg-interactive-hover focus-visible:text-ui-fg-interactive-hover font-medium outline-none"
-                />,
-              ]}
-            />
-          </span>
-        )}
-      </div>
-    </div>
+      </EntryCard>
+    </EntryShell>
   )
 }

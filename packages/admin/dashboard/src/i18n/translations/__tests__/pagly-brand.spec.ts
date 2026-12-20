@@ -120,12 +120,14 @@ describe("Pagly brand in admin copy", () => {
     expect(es.auth.login.cloud).toBe("Iniciar sesión con Pagly Cloud")
   })
 
-  test("the login screen welcomes merchants to Pagly", () => {
+  // The Companion App Figma's sign-in (2026-12-20) welcomes the merchant
+  // back; the Pagly name is in the top bar beside it.
+  test("the login screen welcomes merchants back", () => {
     const en = JSON.parse(readFileSync(join(dir, "en.json"), "utf8"))
     const es = JSON.parse(readFileSync(join(dir, "es.json"), "utf8"))
 
-    expect(en.login.title).toBe("Welcome to Pagly")
-    expect(es.login.title).toBe("Bienvenido a Pagly")
+    expect(en.login.title).toBe("Welcome back")
+    expect(es.login.title).toBe("Bienvenido de nuevo")
   })
 
   test("the HTML shell is titled Pagly", () => {
