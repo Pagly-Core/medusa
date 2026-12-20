@@ -21,3 +21,5 @@ declare const __JWT_TOKEN_STORAGE_KEY__: string | undefined
 declare const __MAX_UPLOAD_FILE_SIZE__: number | undefined
 // Pagly: the catalog store's address, for the sign-in (routes/login/entry-links.ts).
 declare const __PAGLY_ENTRY_URL__: string | undefined
+// Pagly: the media CDN's address, for the sign-in's films.
+declare const __PAGLY_MEDIA_URL__: string | undefined

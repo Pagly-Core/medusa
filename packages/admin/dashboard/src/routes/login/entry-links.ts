@@ -1,9 +1,13 @@
 /**
- * Pagly: what the sign-in takes from the catalog store, the store on the
- * storefronts apex that hosts "Crear tienda" (pagly-staging.link on uat,
- * pagly.app in production). The admin build names its address in
- * `ADMIN_PAGLY_ENTRY_URL` (admin-bundler), as `__PAGLY_ENTRY_URL__`. With no
- * address the sign-in shows neither the link nor the capybara.
+ * Pagly: what the sign-in takes from outside the admin, each from an address
+ * the admin build names (admin-bundler); without one, that part is left out.
+ *
+ * - The link to create a store goes to the catalog store, the store on the
+ *   storefronts apex that hosts "Crear tienda" (pagly-staging.link on uat,
+ *   pagly.app in production): `ADMIN_PAGLY_ENTRY_URL`, `__PAGLY_ENTRY_URL__`.
+ * - The capybara plays from Pagly's media CDN (cdn.<storefronts>), under its
+ *   platform files (`platform/entry/v1/`): `ADMIN_PAGLY_MEDIA_URL`,
+ *   `__PAGLY_MEDIA_URL__`. The owner chose these two sources on 2026-12-20.
  */
 
 export type EntryShape = "tall" | "wide"
@@ -15,31 +19,37 @@ export type EntryFilm = {
   mp4: string
 }
 
-const entryOrigin = (): string | null => {
-  const value =
-    typeof __PAGLY_ENTRY_URL__ === "string" ? __PAGLY_ENTRY_URL__.trim() : ""
+// Where the sign-in's films sit on the media CDN; a new cut gets a new version.
+const FILMS_PATH = "platform/entry/v1"
 
-  return value ? value.replace(/\/+$/, "") : null
+const origin = (value: string | undefined): string | null => {
+  const trimmed = typeof value === "string" ? value.trim() : ""
+
+  return trimmed ? trimmed.replace(/\/+$/, "") : null
 }
 
 /** The catalog's sign-up page; the store answers it in the visitor's country. */
 export const signupHref = (): string | null => {
-  const origin = entryOrigin()
+  const catalog = origin(
+    typeof __PAGLY_ENTRY_URL__ === "string" ? __PAGLY_ENTRY_URL__ : undefined
+  )
 
-  return origin ? `${origin}/crear-tienda` : null
+  return catalog ? `${catalog}/crear-tienda` : null
 }
 
 /**
- * The capybara with the mate, as the catalog serves it beside its own entry
- * films: tall for the column on a wide screen, wide for the card's banner.
+ * The capybara with the mate: tall for the column on a wide screen, wide for
+ * the card's banner on a phone.
  */
 export const entryFilm = (shape: EntryShape): EntryFilm | null => {
-  const origin = entryOrigin()
-  if (!origin) {
+  const media = origin(
+    typeof __PAGLY_MEDIA_URL__ === "string" ? __PAGLY_MEDIA_URL__ : undefined
+  )
+  if (!media) {
     return null
   }
 
-  const base = `${origin}/onboarding/capybara/entry/mate-${shape}`
+  const base = `${media}/${FILMS_PATH}/mate-${shape}`
 
   return { poster: `${base}.webp`, webm: `${base}.webm`, mp4: `${base}.mp4` }
 }

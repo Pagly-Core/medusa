@@ -27,8 +27,10 @@ export async function getViteConfig(
   const jwtTokenStorageKey =
     process.env.ADMIN_JWT_TOKEN_STORAGE_KEY ?? undefined
   // Pagly: the catalog store's address (the storefronts apex), where the
-  // sign-in links to create a store and plays its capybara from.
+  // sign-in links to create a store, and the media CDN's (cdn.<storefronts>),
+  // where it plays its capybara from.
   const paglyEntryUrl = process.env.ADMIN_PAGLY_ENTRY_URL ?? ""
+  const paglyMediaUrl = process.env.ADMIN_PAGLY_MEDIA_URL ?? ""
 
   const baseConfig: InlineConfig = {
     root,
@@ -81,6 +83,7 @@ export async function getViteConfig(
       __JWT_TOKEN_STORAGE_KEY__: JSON.stringify(jwtTokenStorageKey),
       __STOREFRONT_URL__: JSON.stringify(storefrontUrl),
       __PAGLY_ENTRY_URL__: JSON.stringify(paglyEntryUrl),
+      __PAGLY_MEDIA_URL__: JSON.stringify(paglyMediaUrl),
       __MAX_UPLOAD_FILE_SIZE__:
         options.maxUploadFileSize === Infinity
           ? "Infinity"
