@@ -46,6 +46,11 @@ const Copy = React.forwardRef<HTMLButtonElement, CopyProps>(
     const [done, setDone] = useState(false)
     const [open, setOpen] = useState(false)
     const [text, setText] = useState("Copy")
+    // Pagly: both timers are cleared on unmount, so none fires after the component (or a test's
+    // window) is gone (Pagly-Core/pagly-app#1225).
+    const doneTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+    React.useEffect(() => () => clearTimeout(doneTimer.current), [])
 
     const copyToClipboard = (
       e:
@@ -57,7 +62,8 @@ const Copy = React.forwardRef<HTMLButtonElement, CopyProps>(
       setDone(true)
       copy(content)
 
-      setTimeout(() => {
+      clearTimeout(doneTimer.current)
+      doneTimer.current = setTimeout(() => {
         setDone(false)
       }, 2000)
     }
@@ -68,9 +74,11 @@ const Copy = React.forwardRef<HTMLButtonElement, CopyProps>(
         return
       }
 
-      setTimeout(() => {
+      const textTimer = setTimeout(() => {
         setText("Copy")
       }, 500)
+
+      return () => clearTimeout(textTimer)
     }, [done])
 
     const isDefaultVariant = (
