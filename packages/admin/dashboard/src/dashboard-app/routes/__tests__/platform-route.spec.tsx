@@ -125,6 +125,23 @@ const open = (url: string) => {
             ],
           },
           {
+            path: "regions",
+            element: (
+              <>
+                <p>region list</p>
+                <Outlet />
+              </>
+            ),
+            children: [
+              {
+                element: (
+                  <PlatformRoute page="regionCreate" fallback="/settings/regions" />
+                ),
+                children: [{ path: "create", element: <p>region form</p> }],
+              },
+            ],
+          },
+          {
             element: <PlatformRoute page="searchIndexes" />,
             children: [
               {
@@ -231,7 +248,31 @@ describe("a platform admin opening a platform page by its address", () => {
   })
 })
 
+// F-254: the host refuses a new region to anyone acting in a store, so its
+// form is the platform's with no store open; anyone else stays on the list.
+describe("opening a new region's form by its address", () => {
+  it("sends a store's owner or staff back to Regions", async () => {
+    signedIn({ is_platform_admin: false, active_tenant_id: "tnt_1" })
+
+    await endsAt(open("/settings/regions/create"), "/settings/regions", "region list")
+    expect(screen.queryByText("region form")).toBeNull()
+  })
+
+  it("sends a platform admin with a store open back to Regions", async () => {
+    signedIn({ is_platform_admin: true, active_tenant_id: "tnt_1" })
+
+    await endsAt(open("/settings/regions/create"), "/settings/regions", "region list")
+  })
+
+  it("opens for a platform admin with no store open", async () => {
+    signedIn({ is_platform_admin: true, active_tenant_id: null })
+
+    await endsAt(open("/settings/regions/create"), "/settings/regions/create", "region form")
+  })
+})
+
 describe("the route map", () => {
+
   const map = fs.readFileSync(
     path.join(__dirname, "..", "get-route.map.tsx"),
     "utf8"
@@ -243,6 +284,12 @@ describe("the route map", () => {
     )
     expect(map).toMatch(
       /element: <PlatformRoute page="searchIndexes" \/>,\s*children: \[\s*\{\s*path: "search",/
+    )
+  })
+
+  it("puts a new region's form behind the gate, falling back to Regions", () => {
+    expect(map).toMatch(
+      /element: \(\s*<PlatformRoute page="regionCreate" fallback="\/settings\/regions" \/>\s*\),\s*children: \[\s*\{\s*path: "create",/
     )
   })
 

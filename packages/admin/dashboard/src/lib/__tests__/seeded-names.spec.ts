@@ -5,6 +5,7 @@ import es from "../../i18n/translations/es.json"
 import {
   seededDescription,
   seededName,
+  seededRefundReason,
   shippingOptionTypeDescription,
   shippingOptionTypeLabel,
 } from "../seeded-names"
@@ -74,5 +75,28 @@ describe("seeded names", () => {
     expect(seededName(tFor(en), "Default Shipping Profile")).toBe(
       "General profile"
     )
+  })
+})
+
+// Pagly: core seeds three refund reasons in English, platform rows a store
+// can't rename; a refund's badge on the order showed them as written
+// (Pagly-Core/pagly-admin-app#87, F-254).
+describe("seeded refund reasons", () => {
+  test("read in the admin's language", () => {
+    expect(seededRefundReason(t, "Shipping Issue")).toBe("Problema con el envío")
+    expect(seededRefundReason(t, "Customer Care Adjustment")).toBe(
+      "Ajuste de atención al cliente"
+    )
+    expect(seededRefundReason(t, " pricing error ")).toBe("Error de precio")
+    expect(seededRefundReason(tFor(en), "Shipping Issue")).toBe("Shipping issue")
+    expect(seededRefundReason(tFor(en), "Customer Care Adjustment")).toBe(
+      "Customer care adjustment"
+    )
+    expect(seededRefundReason(tFor(en), "Pricing Error")).toBe("Pricing error")
+  })
+
+  test("a reason someone else named stays as written", () => {
+    expect(seededRefundReason(t, "Producto fallado")).toBe("Producto fallado")
+    expect(seededRefundReason(t, undefined)).toBe("")
   })
 })
