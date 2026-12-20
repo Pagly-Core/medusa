@@ -9,7 +9,7 @@ import { SettingsLayout } from "../../components/layout/settings-layout"
 import { ErrorBoundary } from "../../components/utilities/error-boundary"
 import { HydrateFallback } from "../../components/utilities/hydrate-fallback"
 import { MovedRoute } from "./moved-route"
-import { PlatformRoute, whenPlatformPage } from "./platform-route"
+import { PlatformRoute, whenLoaded, whenPlatformPage } from "./platform-route"
 import { withSectionTabs } from "./with-section-tabs"
 
 export function getRouteMap({
@@ -1821,10 +1821,12 @@ export function getRouteMap({
                           Component,
                           loader: whenPlatformPage("workflows", loader),
                           handle: {
-                            breadcrumb: (
-                              // eslint-disable-next-line max-len
-                              match: UIMatch<HttpTypes.AdminWorkflowExecutionResponse>
-                            ) => <Breadcrumb {...match} />,
+                            breadcrumb: whenLoaded(
+                              (
+                                // eslint-disable-next-line max-len
+                                match: UIMatch<HttpTypes.AdminWorkflowExecutionResponse>
+                              ) => <Breadcrumb {...match} />
+                            ),
                             seo,
                           },
                         }

@@ -52,6 +52,8 @@ describe("the languages a store may add", () => {
       .filter((code) => /^(es|en|pt)(-|$)/.test(code))
 
     expect(known.length).toBeGreaterThan(0)
-    expect([...STOREFRONT_LOCALE_CODES].sort()).toEqual([...new Set(known)].sort())
+    expect([...STOREFRONT_LOCALE_CODES].sort()).toEqual(
+      [...new Set(known)].sort()
+    )
   })
 })

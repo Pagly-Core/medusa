@@ -45,3 +45,15 @@ export const whenPlatformPage =
 
     return platformPagesOf(stores)[page] ? await loader(args) : null
   }
+
+/**
+ * Pagly: a breadcrumb drawn only once its route's loader answered. The
+ * shell draws every matched route's breadcrumb, even under a
+ * `PlatformRoute` that is sending the person away, and a workflow's asks
+ * the host for the execution: with `whenPlatformPage`'s empty answer it
+ * draws nothing.
+ */
+export const whenLoaded =
+  <M extends { loaderData?: unknown }, R>(breadcrumb: (match: M) => R) =>
+  (match: M): R | null =>
+    match.loaderData == null ? null : breadcrumb(match)

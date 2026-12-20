@@ -7,8 +7,11 @@ import {
   createMemoryRouter,
   Outlet,
   RouterProvider,
+  UIMatch,
   useLoaderData,
+  useMatches,
 } from "react-router-dom"
+import { useEffect } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.hoisted(() => {
@@ -27,7 +30,7 @@ vi.mock("../../../lib/client", () => ({
 }))
 
 import { queryClient } from "../../../lib/query-client"
-import { PlatformRoute, whenPlatformPage } from "../platform-route"
+import { PlatformRoute, whenLoaded, whenPlatformPage } from "../platform-route"
 
 afterEach(() => {
   cleanup()
@@ -51,6 +54,29 @@ const signedIn = (who: {
 // What the host answers for a workflow execution: 403 to a store.
 const retrieveExecution = vi.fn(async (id: string) => ({ id }))
 
+// The shell draws every matched route's breadcrumb, gate or not; a
+// workflow's asks the host for the execution, as `useWorkflowExecution` does.
+const Crumb = ({ id }: { id: string }) => {
+  useEffect(() => {
+    void retrieveExecution(id)
+  }, [id])
+  return <span>crumb {id}</span>
+}
+
+type CrumbHandle = { breadcrumb?: (match: UIMatch) => JSX.Element | null }
+
+const Crumbs = () => (
+  <nav>
+    {useMatches().map((match) => (
+      <span key={match.id}>
+        {(match.handle as CrumbHandle | undefined)?.breadcrumb?.(
+          match as UIMatch
+        )}
+      </span>
+    ))}
+  </nav>
+)
+
 const Detail = () => {
   const data = useLoaderData() as { id: string }
   return <p>workflow {data.id}</p>
@@ -65,7 +91,12 @@ const open = (url: string) => {
     [
       {
         path: "/settings",
-        element: <Outlet />,
+        element: (
+          <>
+            <Crumbs />
+            <Outlet />
+          </>
+        ),
         children: [
           { index: true, element: <p>settings home</p> },
           {
@@ -83,6 +114,11 @@ const open = (url: string) => {
                       retrieveExecution(params.id!)
                     ),
                     element: <Detail />,
+                    handle: {
+                      breadcrumb: whenLoaded((match: UIMatch) => (
+                        <Crumb id={match.params.id!} />
+                      )),
+                    },
                   },
                 ],
               },
@@ -140,6 +176,7 @@ describe("a store's owner or staff opening a platform page by its address", () =
 
     await endsAt(open("/settings/workflows/wf_1"), "/settings", "settings home")
     expect(retrieveExecution).not.toHaveBeenCalled()
+    expect(screen.queryByText("crumb wf_1")).toBeNull()
   })
 
   it("is sent to Settings from Search indexes", async () => {
@@ -162,7 +199,11 @@ describe("a platform admin opening a platform page by its address", () => {
   it("stays on Workflows and a workflow, once the host has answered", async () => {
     signedIn({ is_platform_admin: true, active_tenant_id: "tnt_1" })
 
-    await endsAt(open("/settings/workflows"), "/settings/workflows", "workflow list")
+    await endsAt(
+      open("/settings/workflows"),
+      "/settings/workflows",
+      "workflow list"
+    )
     cleanup()
     queryClient.clear()
 
@@ -173,6 +214,7 @@ describe("a platform admin opening a platform page by its address", () => {
       "workflow wf_1"
     )
     expect(retrieveExecution).toHaveBeenCalledWith("wf_1")
+    expect(screen.getByText("crumb wf_1")).toBeTruthy()
   })
 
   it("stays on Search indexes with no store open", async () => {
@@ -206,5 +248,6 @@ describe("the route map", () => {
 
   it("asks for a workflow only when the person may open it", () => {
     expect(map).toMatch(/loader: whenPlatformPage\("workflows", loader\)/)
+    expect(map).toMatch(/breadcrumb: whenLoaded\(/)
   })
 })
