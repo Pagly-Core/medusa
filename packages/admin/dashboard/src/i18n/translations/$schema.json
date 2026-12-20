@@ -748,6 +748,22 @@
     "app": {
       "type": "object",
       "properties": {
+        "storeChanged": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "reload": {
+              "type": "string"
+            }
+          },
+          "required": ["title", "description", "reload"],
+          "additionalProperties": false
+        },
         "search": {
           "type": "object",
           "properties": {
@@ -1339,7 +1355,13 @@
           "additionalProperties": false
         }
       },
-      "required": ["search", "keyboardShortcuts", "menus", "nav"],
+      "required": [
+        "storeChanged",
+        "search",
+        "keyboardShortcuts",
+        "menus",
+        "nav"
+      ],
       "additionalProperties": false
     },
     "layout": {

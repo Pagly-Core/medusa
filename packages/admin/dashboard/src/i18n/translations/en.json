@@ -177,6 +177,11 @@
     "in": "In"
   },
   "app": {
+    "storeChanged": {
+      "title": "You switched store in another tab",
+      "description": "This tab is still on the store you had open, so it no longer saves or shows changes. Reload it to keep working in the store you chose.",
+      "reload": "Reload"
+    },
     "search": {
       "label": "Search",
       "title": "Search",

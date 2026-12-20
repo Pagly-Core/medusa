@@ -1,8 +1,14 @@
 import Medusa from "@medusajs/js-sdk"
 
+import { installTabStore } from "./tab-store"
+
 export const backendUrl = __BACKEND_URL__ ?? "/"
 const authType = __AUTH_TYPE__ ?? "session"
 const jwtTokenStorageKey = __JWT_TOKEN_STORAGE_KEY__ || undefined
+
+// Pagly (F-32): every admin request names the store this tab was opened on,
+// before the first one goes out (lib/client/tab-store.ts).
+installTabStore(backendUrl)
 
 export const sdk = new Medusa({
   baseUrl: backendUrl,

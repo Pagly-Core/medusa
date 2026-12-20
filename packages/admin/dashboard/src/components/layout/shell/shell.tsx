@@ -39,6 +39,7 @@ import {
 } from "../sidebar-collapse-button"
 import { SHELL_FRAME_BG } from "./frame"
 import { breadcrumbLabel, type CrumbHandle } from "./breadcrumb-label"
+import { StoreChangedNotice } from "./store-changed-notice"
 
 /** Pagly: marks the desktop sidebar's container, for the focus handoff below. */
 const DESKTOP_SIDEBAR_ATTRIBUTE = "data-desktop-sidebar"
@@ -86,6 +87,8 @@ export const Shell = ({ children }: PropsWithChildren) => {
   return (
     <>
       <DocumentTitle />
+      {/* Pagly (F-32): another tab switched store; this one asks to reload. */}
+      <StoreChangedNotice />
       <LayoutCustomizerHostProvider>
         {/* Pagly: isolate, so nothing in the shell with a z-index paints over a portaled drawer or modal overlay. */}
         {/* Pagly: the sidebar sits on a grey frame and the page on a sheet inset from the window. */}
