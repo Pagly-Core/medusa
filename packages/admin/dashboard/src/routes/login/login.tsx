@@ -85,7 +85,7 @@ export const Login = () => {
   return (
     <EntryShell>
       <EntryCard>
-        <div className="flex flex-col gap-y-1 px-6 py-4">
+        <div className="flex flex-col gap-y-1 px-5 py-4">
           <Heading>{t("login.title")}</Heading>
           <Text size="small" className="text-ui-fg-subtle">
             {t("login.hint")}
@@ -93,7 +93,7 @@ export const Login = () => {
         </div>
         {getWidgets("login.before").map((Component, i) => {
           return (
-            <div key={i} className="px-6 py-4">
+            <div key={i} className="px-5 py-4">
               <Component />
             </div>
           )
@@ -103,7 +103,7 @@ export const Login = () => {
             <Spinner className="text-ui-fg-subtle animate-spin" />
           </div>
         ) : !providerList.length ? (
-          <div className="px-6 py-4">
+          <div className="px-5 py-4">
             <InlineTip label={t("general.tip")}>
               {t("auth.login.noProviders")}
             </InlineTip>
@@ -114,11 +114,11 @@ export const Login = () => {
             footer={signupLine}
           />
         ) : (
-          signupLine && <div className="px-6 py-4">{signupLine}</div>
+          signupLine && <div className="px-5 py-4">{signupLine}</div>
         )}
         {/* Other ways in, when the backend has them: the section stays
             hidden while none of them draws anything. */}
-        <div className="flex flex-col gap-y-3 px-6 py-4 empty:hidden">
+        <div className="flex flex-col gap-y-3 px-5 py-4 empty:hidden">
           {getWidgets("login.after").map((Component, i) => {
             return <Component key={i} />
           })}

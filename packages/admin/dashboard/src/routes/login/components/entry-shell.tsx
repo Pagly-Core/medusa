@@ -93,7 +93,7 @@ const EntryTopBar = () => {
           viewBox={PAGLY_ISOTYPE.viewBox}
           aria-hidden="true"
           focusable="false"
-          className="size-7"
+          className="size-[30px]"
         >
           <path d={PAGLY_ISOTYPE.d} fill={PAGLY_BLUE} />
         </svg>
@@ -135,14 +135,14 @@ const EntryTopBar = () => {
 }
 
 /**
- * The sign-in's card: 420px wide, its sections divided by the admin's
+ * The sign-in's card: the frames' 500px wide, its sections divided by the admin's
  * hairline, and on a phone the capybara as its banner on top.
  */
 export const EntryCard = ({ children }: { children: ReactNode }) => {
   const hasMedia = useContext(HasMediaContext)
 
   return (
-    <div className="bg-ui-bg-base shadow-elevation-card-rest divide-ui-border-base flex w-full max-w-[420px] flex-col divide-y overflow-hidden rounded-xl">
+    <div className="bg-ui-bg-base shadow-elevation-card-rest divide-ui-border-base flex w-full max-w-[500px] flex-col divide-y overflow-hidden rounded-xl">
       {hasMedia && (
         <div
           className="relative h-[200px] shrink-0 overflow-hidden lg:hidden"

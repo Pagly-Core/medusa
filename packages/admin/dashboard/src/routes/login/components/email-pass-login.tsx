@@ -99,7 +99,7 @@ export const EmailPassLogin = ({
         onSubmit={handleSubmit}
         className="divide-ui-border-base flex w-full flex-col divide-y"
       >
-        <div className="flex flex-col gap-y-4 px-6 py-4">
+        <div className="flex flex-col gap-y-5 px-5 py-4">
           <Form.Field
             control={form.control}
             name="email"
@@ -110,7 +110,12 @@ export const EmailPassLogin = ({
                   <Form.Control>
                     {/* Not type="email": the browser's own bubble would stop
                         the form, in its language, before the form's check. */}
-                    <Input autoComplete="email" inputMode="email" {...field} />
+                    <Input
+                      autoComplete="email"
+                      inputMode="email"
+                      className="h-10"
+                      {...field}
+                    />
                   </Form.Control>
                 </Form.Item>
               )
@@ -141,7 +146,7 @@ export const EmailPassLogin = ({
                         autoComplete="current-password"
                         {...field}
                         className={clx(
-                          "caret-ui-fg-base bg-ui-bg-field hover:bg-ui-bg-field-hover shadow-borders-base text-ui-fg-base transition-fg txt-compact-small relative h-8 w-full min-w-0 flex-1 appearance-none rounded-l-md px-2 py-1.5 outline-none",
+                          "caret-ui-fg-base bg-ui-bg-field hover:bg-ui-bg-field-hover shadow-borders-base text-ui-fg-base transition-fg txt-compact-small relative h-10 w-full min-w-0 flex-1 appearance-none rounded-l-md px-2 py-1.5 outline-none",
                           "focus-visible:shadow-borders-interactive-with-active aria-[invalid=true]:!shadow-borders-error"
                         )}
                       />
@@ -152,7 +157,7 @@ export const EmailPassLogin = ({
                         showPassword ? "login.hidePassword" : "login.showPassword"
                       )}
                       onClick={() => setShowPassword((shown) => !shown)}
-                      className="bg-ui-bg-field shadow-borders-base text-ui-fg-muted hover:text-ui-fg-subtle focus-visible:shadow-borders-focus -ml-px flex w-9 shrink-0 items-center justify-center rounded-r-md outline-none transition-fg"
+                      className="bg-ui-bg-field shadow-borders-base text-ui-fg-muted hover:text-ui-fg-subtle focus-visible:shadow-borders-focus -ml-px flex w-10 shrink-0 items-center justify-center rounded-r-md outline-none transition-fg"
                     >
                       {showPassword ? <EyeSlash /> : <Eye />}
                     </button>
@@ -176,8 +181,8 @@ export const EmailPassLogin = ({
             </Alert>
           )}
         </div>
-        <div className="flex flex-col gap-y-3 px-6 py-4">
-          <Button className="w-full" type="submit" isLoading={isPending}>
+        <div className="flex flex-col gap-y-3.5 px-5 py-5">
+          <Button className="h-9 w-full" type="submit" isLoading={isPending}>
             {t("login.submit")}
           </Button>
           {footer}
