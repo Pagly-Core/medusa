@@ -14787,6 +14787,36 @@
         "hint": {
           "type": "string"
         },
+        "email": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "forgot": {
+          "type": "string"
+        },
+        "showPassword": {
+          "type": "string"
+        },
+        "hidePassword": {
+          "type": "string"
+        },
+        "submit": {
+          "type": "string"
+        },
+        "noStore": {
+          "type": "string"
+        },
+        "createStore": {
+          "type": "string"
+        },
+        "media": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
         "mfa": {
           "type": "object",
           "properties": {
@@ -14844,7 +14874,22 @@
           "additionalProperties": false
         }
       },
-      "required": ["forgotPassword", "title", "hint", "mfa"],
+      "required": [
+        "forgotPassword",
+        "title",
+        "hint",
+        "email",
+        "password",
+        "forgot",
+        "showPassword",
+        "hidePassword",
+        "submit",
+        "noStore",
+        "createStore",
+        "media",
+        "language",
+        "mfa"
+      ],
       "additionalProperties": false
     },
     "invite": {
