@@ -43,6 +43,7 @@ import {
 } from "../../reservation"
 import { registerOrderFulfillmentStep } from "../steps"
 import { buildReservationsMap } from "../utils/build-reservations-map"
+import { fulfillmentShippingOptionId } from "../utils/fulfillment-shipping-option"
 import { pickupStockLocationId } from "../utils/pickup-stock-location"
 import {
   throwIfItemsAreNotGroupedByShippingRequirement,
@@ -484,12 +485,10 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
       }, {})
     })
 
-    const shippingOptionId = transform({ order, input }, (data) => {
-      return (
-        data.input.shipping_option_id ??
-        data.order.shipping_methods?.[0]?.shipping_option_id
-      )
-    })
+    // Pagly: refused with INVALID_DATA when neither the request nor the order names an option.
+    const shippingOptionId = transform({ order, input }, (data) =>
+      fulfillmentShippingOptionId({ input: data.input, order: data.order })
+    )
 
     const shippingMethod = transform({ order, shippingOptionId }, (data) => {
       return {
@@ -513,6 +512,8 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
         id: shippingOptionId,
       },
       list: false,
+      // Pagly: an option that no longer exists is a clear not-found, not a TypeError.
+      throw_if_key_not_found: true,
     }).config({ name: "get-shipping-option" })
 
     const lineItemIds = transform(
