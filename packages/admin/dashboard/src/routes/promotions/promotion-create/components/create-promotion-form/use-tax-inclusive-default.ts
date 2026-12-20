@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 import { UseFormReturn, useWatch } from "react-hook-form"
 import { usePricePreferences } from "../../../../../hooks/api/price-preferences"
+import { currencyPricePreference } from "../../../../../lib/price-preferences"
 
 /**
  * Pagly: an amount off follows its currency's prices, including tax where
@@ -21,8 +22,9 @@ export const useTaxInclusiveDefault = (
     { enabled: enabled && !!currencyCode }
   )
 
-  const isTaxInclusive = price_preferences?.find(
-    (preference) => preference.value === currencyCode
+  const isTaxInclusive = currencyPricePreference(
+    price_preferences,
+    currencyCode
   )?.is_tax_inclusive
 
   useEffect(() => {

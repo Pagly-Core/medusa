@@ -11,6 +11,7 @@ import { currencyName } from "../../../../../lib/currency-name.ts"
 import { currencies } from "../../../../../lib/data/currencies.ts"
 import { formatProvider } from "../../../../../lib/format-provider.ts"
 import { SectionRow } from "../../../../../components/common/section/section-row.tsx"
+import { regionPricePreference } from "../../../../../lib/price-preferences.ts"
 
 type RegionGeneralSectionProps = {
   region: HttpTypes.AdminRegion
@@ -22,10 +23,8 @@ export const RegionGeneralSection = ({
   pricePreferences,
 }: RegionGeneralSectionProps) => {
   const { t, i18n } = useTranslation()
-  const pricePreferenceForRegion = pricePreferences?.find(
-    (preference) =>
-      preference.attribute === "region_id" && preference.value === region.id
-  )
+  // Pagly: the region's own row, else its currency's (Pagly-Core/pagly-app#325).
+  const pricePreferenceForRegion = regionPricePreference(pricePreferences, region)
 
   return (
     <Container className="divide-y p-0">

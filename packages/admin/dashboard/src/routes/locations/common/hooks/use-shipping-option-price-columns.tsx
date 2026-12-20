@@ -12,6 +12,7 @@ import {
 import { useHiddenRegionIds } from "../../../../components/data-grid/helpers/get-price-column-regions"
 import { FieldContext } from "../../../../components/data-grid/types"
 import { ShippingOptionPriceCell } from "../components/shipping-option-price-cell"
+import { currencyPricePreference, regionPricePreference } from "../../../../lib/price-preferences"
 
 const columnHelper = createDataGridHelper()
 
@@ -109,9 +110,7 @@ export const createDataGridPriceColumns = <
 
   return [
     ...(currencies?.map((currency) => {
-      const preference = pricePreferences?.find(
-        (p) => p.attribute === "currency_code" && p.value === currency
-      )
+      const preference = currencyPricePreference(pricePreferences, currency)
 
       const translatedCurrencyName = t("fields.priceTemplate", {
         regionOrCurrency: currency.toUpperCase(),
@@ -147,9 +146,7 @@ export const createDataGridPriceColumns = <
       })
     }) ?? []),
     ...(regions?.map((region) => {
-      const preference = pricePreferences?.find(
-        (p) => p.attribute === "region_id" && p.value === region.id
-      )
+      const preference = regionPricePreference(pricePreferences, region)
 
       const translatedRegionName = t("fields.priceTemplate", {
         regionOrCurrency: region.name,
