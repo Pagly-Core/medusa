@@ -171,7 +171,7 @@ const Gutter = ({ children }: PropsWithChildren) => {
   )
 }
 
-const Breadcrumbs = () => {
+const Breadcrumbs = ({ className }: { className?: string }) => {
   const { t } = useTranslation()
   const matches = useMatches() as unknown as UIMatch<unknown, CrumbHandle>[]
 
@@ -194,7 +194,8 @@ const Breadcrumbs = () => {
   return (
     <ol
       className={clx(
-        "text-ui-fg-muted txt-compact-small-plus flex select-none items-center"
+        "text-ui-fg-muted txt-compact-small-plus flex select-none items-center",
+        className
       )}
     >
       {crumbs.map((crumb, index) => {
@@ -282,13 +283,29 @@ const ToggleSidebar = () => {
   )
 }
 
+/**
+ * Pagly: where a page puts its own controls in the top bar, by portal into
+ * the element with this attribute: `start`, where the breadcrumbs give way to
+ * whatever it holds, and `center`, between the two sides. Empty, neither
+ * takes any room.
+ */
+export const TOPBAR_SLOT_ATTRIBUTE = "data-topbar-slot"
+
 const Topbar = () => {
   return (
-    <div className="grid w-full grid-cols-2 border-b p-3">
-      <div className="flex items-center gap-x-1.5">
+    <div className="grid w-full grid-cols-[1fr_auto_1fr] border-b p-3">
+      <div className="flex min-w-0 items-center gap-x-1.5">
         <ToggleSidebar />
-        <Breadcrumbs />
+        <div
+          {...{ [TOPBAR_SLOT_ATTRIBUTE]: "start" }}
+          className="peer flex min-w-0 items-center empty:hidden"
+        />
+        <Breadcrumbs className="peer-[:not(:empty)]:hidden" />
       </div>
+      <div
+        {...{ [TOPBAR_SLOT_ATTRIBUTE]: "center" }}
+        className="flex min-w-0 items-center justify-center"
+      />
       <div className="flex items-center justify-end gap-x-3">
         {/* Single trigger for every host; while editing, the active composer's
             controls portal into the adjacent slot in its place. */}

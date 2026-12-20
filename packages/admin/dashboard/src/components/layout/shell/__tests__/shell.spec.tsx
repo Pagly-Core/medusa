@@ -196,6 +196,47 @@ describe("the top bar's sidebar button", () => {
 })
 
 /**
+ * Pagly: a page can put its own controls in the top bar, by portal: at its
+ * start, where the breadcrumbs give way to them, and in its middle. Home's
+ * ideas and the day's numbers stand there (the Companion App's Home, Figma
+ * 9460-2128).
+ */
+describe("the top bar's spots for a page", () => {
+  const spot = (name: string) =>
+    document.querySelector(`[data-topbar-slot="${name}"]`) as HTMLElement | null
+
+  it("has a start spot and a middle spot, empty until a page fills them", () => {
+    renderShell()
+    expect(spot("start")).not.toBeNull()
+    expect(spot("start")?.childElementCount).toBe(0)
+    expect(spot("center")).not.toBeNull()
+    expect(spot("center")?.childElementCount).toBe(0)
+  })
+
+  it("takes no room while the start spot is empty, so the breadcrumbs keep their place", () => {
+    renderShell()
+    expect(spot("start")?.classList).toContain("empty:hidden")
+    expect(spot("start")?.parentElement?.classList).toContain("gap-x-1.5")
+  })
+
+  it("hides the breadcrumbs once a page fills the start spot", () => {
+    renderShell()
+    const start = spot("start") as HTMLElement
+    expect(start.classList).toContain("peer")
+    const crumbs = start.nextElementSibling as HTMLElement
+    expect(crumbs.tagName).toBe("OL")
+    expect(crumbs.classList).toContain("peer-[:not(:empty)]:hidden")
+  })
+
+  it("keeps the middle spot centred between the two sides", () => {
+    renderShell()
+    const bar = spot("center")?.parentElement as HTMLElement
+    expect(bar.classList).toContain("grid-cols-[1fr_auto_1fr]")
+    expect(Array.from(bar.children).indexOf(spot("center") as HTMLElement)).toBe(1)
+  })
+})
+
+/**
  * Pagly: the button that hides the sidebar lives in the sidebar and the one
  * that brings it back in the top bar, so focus follows from one to the other
  * instead of falling to the page's body.
