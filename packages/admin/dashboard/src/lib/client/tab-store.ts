@@ -16,11 +16,20 @@
  * backend's own admin extensions call the API with plain `fetch`, and every
  * one of those requests must name the tab's store.
  *
+ * When the session ends (a 401, or signing out here) the tab forgets its
+ * store: whoever signs in next in it starts afresh.
+ *
  * A backend without the header (plain core) names no store, and nothing
  * changes.
  */
 
 export const TAB_STORE_HEADER = "x-pagly-store"
+/**
+ * What the tab sends until it learns its store: the backend then reads the
+ * person afresh, not from one server's few-seconds-old copy, so a tab that
+ * loads right after a switch learns the new store.
+ */
+export const NEW_TAB = "new"
 
 type Fetch = typeof globalThis.fetch
 
@@ -34,6 +43,8 @@ export type TabStore = {
   subscribe: (listener: () => void) => () => void
   /** This tab is switching store itself and is about to load again. */
   leave: () => void
+  /** The session ended: the next one learns its store afresh. */
+  forget: () => void
 }
 
 const urlOf = (input: RequestInfo | URL): string =>
@@ -72,7 +83,12 @@ export const createTabStore = ({
   let leaving = false
   const listeners = new Set<() => void>()
 
-  const observe = (named: string | null) => {
+  const observe = (response: Response) => {
+    if (response.status === 401) {
+      store = null
+      return
+    }
+    const named = response.headers?.get(TAB_STORE_HEADER) ?? null
     if (!named) {
       return
     }
@@ -90,19 +106,14 @@ export const createTabStore = ({
     if (!isAdminRequest(input)) {
       return fetch(input, init)
     }
-    let response: Response
-    if (store === null) {
-      response = await fetch(input, init)
-    } else {
-      const headers = new Headers(
-        init?.headers ?? (input instanceof Request ? input.headers : undefined)
-      )
-      if (!headers.has(TAB_STORE_HEADER)) {
-        headers.set(TAB_STORE_HEADER, store)
-      }
-      response = await fetch(input, { ...init, headers })
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined)
+    )
+    if (!headers.has(TAB_STORE_HEADER)) {
+      headers.set(TAB_STORE_HEADER, store ?? NEW_TAB)
     }
-    observe(response.headers?.get(TAB_STORE_HEADER) ?? null)
+    const response = await fetch(input, { ...init, headers })
+    observe(response)
     return response
   }
 
@@ -119,6 +130,9 @@ export const createTabStore = ({
     leave: () => {
       leaving = true
     },
+    forget: () => {
+      store = null
+    },
   }
 }
 
@@ -129,7 +143,11 @@ let installed: TabStore | null = null
  * SDK is made, before any request goes out.
  */
 export const installTabStore = (backendUrl: string): TabStore | null => {
-  if (installed || typeof window === "undefined" || typeof window.fetch !== "function") {
+  if (
+    installed ||
+    typeof window === "undefined" ||
+    typeof window.fetch !== "function"
+  ) {
     return installed
   }
   installed = createTabStore({

@@ -2,6 +2,7 @@ import { FetchError } from "@medusajs/js-sdk"
 import { toast } from "@medusajs/ui"
 import { useNavigate } from "react-router-dom"
 
+import { tabStore } from "../lib/client/tab-store"
 import { queryClient } from "../lib/query-client"
 import { useLogout } from "./api"
 
@@ -32,6 +33,8 @@ export const useSignOut = () => {
     }
     // Nothing read as the user who left is kept for the next one.
     queryClient.clear()
+    // Pagly (F-32): nor the store this tab was on; the next sign-in learns its own.
+    tabStore()?.forget()
     navigate("/login")
   }
 }
