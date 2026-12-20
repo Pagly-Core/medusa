@@ -19,6 +19,7 @@ import { RouteFocusModal } from "../../../../../components/modals/route-focus-mo
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { _DataTable } from "../../../../../components/table/data-table"
 import { useLocalesTableColumns } from "../../../common/hooks/use-locales-table-columns"
+import { withStorefrontLocales } from "../../../common/storefront-locales"
 
 type AddLocalesFormProps = {
   store: HttpTypes.AdminStore
@@ -46,7 +47,7 @@ export const AddLocalesForm = ({ store }: AddLocalesFormProps) => {
     isPending: isLoading,
     isError,
     error,
-  } = useLocales(searchParams, {
+  } = useLocales(withStorefrontLocales(searchParams), {
     placeholderData: keepPreviousData,
   })
 
