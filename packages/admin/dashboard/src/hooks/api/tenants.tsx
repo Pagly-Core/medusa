@@ -29,13 +29,15 @@ export type MyStores = {
 // The same key pagly-admin-app's useTenants uses, so both share one read.
 export const myStoresQueryKey = ["tenancy", "tenants"] as const
 
-export const useMyStores = () =>
-  useQuery<MyStores, FetchError>({
-    queryKey: myStoresQueryKey,
-    queryFn: () => sdk.client.fetch<MyStores>("/admin/tenants"),
-    retry: false,
-    staleTime: 60_000,
-  })
+// One read for the hook and for a route's loader (`whenPlatformPage`).
+export const myStoresQuery = {
+  queryKey: myStoresQueryKey,
+  queryFn: () => sdk.client.fetch<MyStores>("/admin/tenants"),
+  retry: false,
+  staleTime: 60_000,
+} as const
+
+export const useMyStores = () => useQuery<MyStores, FetchError>(myStoresQuery)
 
 /**
  * Pagly: the core pages only the platform may open, and whether the person
@@ -45,8 +47,7 @@ export const useMyStores = () =>
  * manages every store's index. Nothing until `/admin/tenants` answers, and
  * nothing if it fails, so a store never asks for what it is refused.
  */
-export const usePlatformPages = () => {
-  const { data } = useMyStores()
+export const platformPagesOf = (data: MyStores | undefined) => {
   const isPlatformAdmin = data?.is_platform_admin === true
 
   return {
@@ -54,6 +55,10 @@ export const usePlatformPages = () => {
     searchIndexes: isPlatformAdmin && data?.active_tenant_id === null,
   }
 }
+
+export type PlatformPage = keyof ReturnType<typeof platformPagesOf>
+
+export const usePlatformPages = () => platformPagesOf(useMyStores().data)
 
 const home = () => (__BASE__ === "/" ? "/" : `${__BASE__}/`)
 

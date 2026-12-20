@@ -1,4 +1,13 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+// Pagly: quantities follow the admin's language (F29-75). With no language
+// set the formatter took the machine's, so a decimal-comma machine read
+// "98,25" (F-324): the spec pins one.
+const locale = vi.hoisted(() => ({ current: "en-US" }))
+vi.mock("../money-amount-helpers", () => ({
+  getAmountLocale: () => locale.current,
+}))
+
 import { formatQuantity } from "../format-quantity"
 
 describe("formatQuantity", () => {
@@ -28,5 +37,14 @@ describe("formatQuantity", () => {
 
   it("renders zero rather than the placeholder", () => {
     expect(formatQuantity(0, "lb")).toBe("0 lb")
+  })
+
+  it("writes the decimals the way the admin's language does", () => {
+    locale.current = "es-UY"
+    try {
+      expect(formatQuantity(98.25, "lb")).toBe("98,25 lb")
+    } finally {
+      locale.current = "en-US"
+    }
   })
 })
