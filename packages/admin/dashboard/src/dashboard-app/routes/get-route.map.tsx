@@ -9,6 +9,7 @@ import { SettingsLayout } from "../../components/layout/settings-layout"
 import { ErrorBoundary } from "../../components/utilities/error-boundary"
 import { HydrateFallback } from "../../components/utilities/hydrate-fallback"
 import { MovedRoute } from "./moved-route"
+import { PlatformRoute, whenPlatformPage } from "./platform-route"
 import { withSectionTabs } from "./with-section-tabs"
 
 export function getRouteMap({
@@ -1790,51 +1791,63 @@ export function getRouteMap({
               path: "product-types/*",
               element: <MovedRoute from="/settings/product-types" to="/product-types" />,
             },
+            // Pagly: the platform's; anyone else is sent to Settings (F-323).
             {
-              path: "workflows",
-              errorElement: <ErrorBoundary />,
-              element: <Outlet />,
-              handle: {
-                breadcrumb: () => t("workflowExecutions.domain"),
-              },
+              element: <PlatformRoute page="workflows" />,
               children: [
                 {
-                  path: "",
-                  lazy: () =>
-                    import(
-                      "../../routes/workflow-executions/workflow-execution-list"
-                    ),
-                },
-                {
-                  path: ":id",
-                  lazy: async () => {
-                    const { Component, Breadcrumb, loader, seo } = await import(
-                      "../../routes/workflow-executions/workflow-execution-detail"
-                    )
-
-                    return {
-                      Component,
-                      loader,
-                      handle: {
-                        breadcrumb: (
-                          // eslint-disable-next-line max-len
-                          match: UIMatch<HttpTypes.AdminWorkflowExecutionResponse>
-                        ) => <Breadcrumb {...match} />,
-                        seo,
-                      },
-                    }
+                  path: "workflows",
+                  errorElement: <ErrorBoundary />,
+                  element: <Outlet />,
+                  handle: {
+                    breadcrumb: () => t("workflowExecutions.domain"),
                   },
+                  children: [
+                    {
+                      path: "",
+                      lazy: () =>
+                        import(
+                          "../../routes/workflow-executions/workflow-execution-list"
+                        ),
+                    },
+                    {
+                      path: ":id",
+                      lazy: async () => {
+                        const { Component, Breadcrumb, loader, seo } = await import(
+                          "../../routes/workflow-executions/workflow-execution-detail"
+                        )
+
+                        return {
+                          Component,
+                          loader: whenPlatformPage("workflows", loader),
+                          handle: {
+                            breadcrumb: (
+                              // eslint-disable-next-line max-len
+                              match: UIMatch<HttpTypes.AdminWorkflowExecutionResponse>
+                            ) => <Breadcrumb {...match} />,
+                            seo,
+                          },
+                        }
+                      },
+                    },
+                  ],
                 },
               ],
             },
+            // Pagly: the platform's, with no store open (F-323).
             {
-              path: "search",
-              errorElement: <ErrorBoundary />,
-              handle: {
-                breadcrumb: () => t("searchIndexes.domain"),
-              },
-              lazy: () =>
-                import("../../routes/search-indexes/search-index-list"),
+              element: <PlatformRoute page="searchIndexes" />,
+              children: [
+                {
+                  path: "search",
+                  errorElement: <ErrorBoundary />,
+                  handle: {
+                    breadcrumb: () => t("searchIndexes.domain"),
+                  },
+                  lazy: () =>
+                    import("../../routes/search-indexes/search-index-list"),
+                },
+              ],
             },
             {
               path: "publishable-api-keys",
