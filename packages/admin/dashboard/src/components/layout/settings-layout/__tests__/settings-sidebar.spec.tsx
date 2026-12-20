@@ -20,6 +20,10 @@ vi.mock("../../../../providers/keybind-provider/hooks", () => ({
 vi.mock("../../../../hooks/api/search-indexes", () => ({
   useSearchIndexes: () => ({ enabled: true }),
 }))
+// A platform admin with no store open: every core page shows.
+vi.mock("../../../../hooks/api/tenants", () => ({
+  usePlatformPages: () => ({ workflows: true, searchIndexes: true }),
+}))
 vi.mock("../../../../providers/feature-flag-provider", () => ({
   useFeatureFlag: () => false,
 }))
