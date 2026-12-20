@@ -115,6 +115,21 @@ describe("createOrderFulfillmentWorkflow: the shipping option (pagly-app#1219)",
     expect(optionReads()).toEqual([])
   })
 
+  it("lends no method's data to a fulfillment where nothing ships", async () => {
+    const { container, created } = setup({
+      items: [line("oli_taller", false)],
+      shipping_methods: [{ id: "sm_1", shipping_option_id: null, data: { service: "ues" } }],
+    })
+
+    const failed = await fulfil(container, {
+      items: [{ id: "oli_taller", quantity: 1 }],
+      location_id: "sloc_1",
+    })
+
+    expect(failed?.message).toBe(STOP)
+    expect(created[0].data ?? null).toBeNull()
+  })
+
   it("refuses an order whose items ship when neither the request nor the order names an option", async () => {
     const { container, created } = setup({
       items: [line("oli_cushion", true)],
