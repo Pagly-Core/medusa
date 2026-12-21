@@ -19,9 +19,10 @@ import { EntryShape, entryFilm } from "../entry-links"
 const COLUMN_QUERY = "(min-width: 1024px)"
 const REDUCED_QUERY = "(prefers-reduced-motion: reduce)"
 
-// The frames' own values: the lilac the films are shot on, and the glows
+// The frames' own values: the lilac the films are shot on (the poster's own
+// ground, so the column and the film meet without a seam), and the glows
 // beside the card (the brand blue, a green and a lime).
-const MEDIA_GROUND = "#e5daf1"
+const MEDIA_GROUND = "#e5d8f1"
 const CANVAS_GLOWS = [
   "radial-gradient(circle 537px at 100% 100%, rgba(83, 113, 233, 0.15), rgba(83, 113, 233, 0.05) 50%, rgba(83, 113, 233, 0))",
   "radial-gradient(288px 342px at 100% 0%, rgba(39, 125, 83, 0.2), rgba(39, 125, 83, 0.05) 50%, rgba(39, 125, 83, 0))",
@@ -158,7 +159,10 @@ export const EntryCard = ({ children }: { children: ReactNode }) => {
 
 /**
  * The capybara with the mate: its film over its still, or the still alone
- * under reduced motion. Only the shape on screen plays: display:none does
+ * under reduced motion. The tall film (3:4, the capybara standing on its
+ * bottom edge) is shown whole, on the column's bottom: covering the column
+ * cut its head off on a large screen (the merchant, 2026-12-20), and its
+ * ground is the column's. The phone's banner still covers its card. Only the shape on screen plays: display:none does
  * not stop an autoplay video from downloading, so the hidden shape draws
  * its still, lazily loaded.
  */
@@ -174,8 +178,8 @@ const EntryMedia = ({ shape }: { shape: EntryShape }) => {
   const shown = column === null ? null : column ? "tall" : "wide"
   const playing = reduce === false && shown === shape
   const fit = clx(
-    "absolute inset-0 h-full w-full object-cover",
-    shape === "tall" ? "object-bottom" : "object-center"
+    "absolute inset-0 h-full w-full",
+    shape === "tall" ? "object-contain object-bottom" : "object-cover object-center"
   )
 
   return (
