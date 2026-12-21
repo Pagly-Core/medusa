@@ -1,5 +1,6 @@
 import { AdminStore } from "@medusajs/types"
 import { ComponentType } from "react"
+import { useTranslation } from "react-i18next"
 import { useLoaderData } from "react-router-dom"
 
 import { useStore } from "../../../hooks/api/store"
@@ -8,6 +9,7 @@ import { storeLoader } from "./loader"
 
 import { SingleColumnPageSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
+import { PageHeader } from "../../../components/layout/pagly-page"
 import { useExtension } from "../../../providers/extension-provider"
 import { useFeatureFlag } from "../../../providers/feature-flag-provider"
 import { StoreCurrencySection } from "./components/store-currency-section"
@@ -23,6 +25,7 @@ export type StoreCardPartProps = { data: AdminStore }
  * `store.details.main` (Contacto de la tienda), then Metadatos.
  */
 export const StoreDetail = () => {
+  const { t } = useTranslation()
   const initialData = useLoaderData() as Awaited<ReturnType<typeof storeLoader>>
   const isTranslationsEnabled = useFeatureFlag("translation")
   const { getWidgets } = useExtension()
@@ -48,6 +51,12 @@ export const StoreDetail = () => {
       data={store}
       showMetadata
       hasOutlet
+      header={
+        <PageHeader
+          title={t("store.page.general.title")}
+          subtitle={t("store.page.general.description")}
+        />
+      }
     >
       <StoreGeneralSection store={store} />
       <StoreCurrencySection store={store} />

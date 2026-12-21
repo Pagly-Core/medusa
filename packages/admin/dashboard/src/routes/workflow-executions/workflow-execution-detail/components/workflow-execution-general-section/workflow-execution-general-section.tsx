@@ -1,16 +1,7 @@
-import {
-  Badge,
-  Container,
-  Copy,
-  Heading,
-  StatusBadge,
-  Text,
-  clx,
-} from "@medusajs/ui"
+import { Badge, Container, Text, clx } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { getTransactionState, getTransactionStateColor } from "../../../utils"
 import { HttpTypes } from "@medusajs/types"
-import { TransactionState, TransactionStepState } from "../../../types"
+import { TransactionStepState } from "../../../types"
 
 type WorkflowExecutionGeneralSectionProps = {
   execution: HttpTypes.AdminWorkflowExecution
@@ -21,24 +12,8 @@ export const WorkflowExecutionGeneralSection = ({
 }: WorkflowExecutionGeneralSectionProps) => {
   const { t } = useTranslation()
 
-  const cleanId = execution.id.replace("wf_exec_", "")
-  const translatedState = getTransactionState(
-    t,
-    execution.state as TransactionState
-  )
-  const stateColor = getTransactionStateColor(
-    execution.state as TransactionState
-  )
-
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div className="flex items-center gap-x-0.5">
-          <Heading>{cleanId}</Heading>
-          <Copy content={cleanId} className="text-ui-fg-muted" />
-        </div>
-        <StatusBadge color={stateColor}>{translatedState}</StatusBadge>
-      </div>
       <div className="text-ui-fg-subtle grid grid-cols-2 px-6 py-4">
         <Text size="small" leading="compact" weight="plus">
           {t("workflowExecutions.workflowIdLabel")}

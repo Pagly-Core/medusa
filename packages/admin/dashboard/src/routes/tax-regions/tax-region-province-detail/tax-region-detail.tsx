@@ -1,13 +1,33 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
+import { HttpTypes } from "@medusajs/types"
 import { useLoaderData, useParams } from "react-router-dom"
 
 import { useTaxRegion } from "../../../hooks/api/tax-regions"
 import { TaxRegionProvinceDetailSection } from "./components/tax-region-province-detail-section"
 
 import { SingleColumnPageSkeleton } from "../../../components/common/skeleton"
-import { LayoutComposer, detailPageDefaultEntries } from "../../../components/layout-composer"
+import {
+  LayoutComposer,
+  detailPageDefaultEntries,
+} from "../../../components/layout-composer"
+import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
+import { useTaxRegionHeader } from "../common/components/tax-region-card"
 import { TaxRegionProvinceOverrideSection } from "./components/tax-region-province-override-section"
 import { taxRegionLoader } from "./loader"
+
+/** Pagly: the region's flag, name, warnings and menu, drawn in the page header. */
+const TaxRegionPageHeader = ({
+  taxRegion,
+}: {
+  taxRegion: HttpTypes.AdminTaxRegion
+}) => {
+  const header = useTaxRegionHeader(taxRegion)
+
+  return <PageHeader {...header} />
+}
 
 export const TaxRegionDetail = () => {
   const { province_id } = useParams()
@@ -32,23 +52,29 @@ export const TaxRegionDetail = () => {
   }
 
   return (
-    <LayoutComposer
-      widgetsZonePrefix="tax.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-      data={taxRegion}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="TaxRegionProvinceDetailSection">
-              <TaxRegionProvinceDetailSection taxRegion={taxRegion} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="TaxRegionProvinceOverrideSection">
-              <TaxRegionProvinceOverrideSection taxRegion={taxRegion} />
-            </LayoutComposer.Entry>
-            {detailPageDefaultEntries(taxRegion, { metadata: false, permissions: false })}
-          </>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <TaxRegionPageHeader taxRegion={taxRegion} />
+      <LayoutComposer
+        widgetsZonePrefix="tax.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
+        data={taxRegion}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="TaxRegionProvinceDetailSection">
+                <TaxRegionProvinceDetailSection taxRegion={taxRegion} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="TaxRegionProvinceOverrideSection">
+                <TaxRegionProvinceOverrideSection taxRegion={taxRegion} />
+              </LayoutComposer.Entry>
+              {detailPageDefaultEntries(taxRegion, {
+                metadata: false,
+                permissions: false,
+              })}
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }

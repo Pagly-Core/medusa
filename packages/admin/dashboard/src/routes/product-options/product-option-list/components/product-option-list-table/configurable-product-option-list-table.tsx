@@ -1,18 +1,9 @@
-import { useTranslation } from "react-i18next"
-
 import { ConfigurableDataTable } from "../../../../../components/table/configurable-data-table"
 import { useProductOptionTableAdapter } from "./product-option-table-adapter"
 
+/** Pagly: the page header holds the title and the actions. */
 export const ConfigurableProductOptionListTable = () => {
-  const { t } = useTranslation()
   const adapter = useProductOptionTableAdapter()
 
-  return (
-    <ConfigurableDataTable
-      adapter={adapter}
-      heading={t("productOptions.domain")}
-      subHeading={t("productOptions.subtitle")}
-      actions={[{ label: t("actions.create"), to: "create" }]}
-    />
-  )
+  return <ConfigurableDataTable hideHeading adapter={adapter} />
 }

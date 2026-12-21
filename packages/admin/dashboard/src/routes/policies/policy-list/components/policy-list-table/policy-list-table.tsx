@@ -82,9 +82,9 @@ export const PolicyListTable = () => {
         rowHref={(row) => `${row.id}`}
         rowCount={count}
         pageSize={PAGE_SIZE}
-        heading={t("policies.domain")}
-        subHeading={t("policies.subtitle")}
         isLoading={isPending}
+        // Pagly: a Create, once policies open to admins, goes in the page
+        // header (policy-list.tsx), not here.
         // action={{
         //   label: t("actions.create"),
         //   to: "create",

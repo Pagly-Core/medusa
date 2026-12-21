@@ -17,8 +17,17 @@ import {
 import { useFeatureFlag } from "../../../providers/feature-flag-provider"
 import { CampaignConfigurationSection } from "./components/campaign-configuration-section"
 import { CAMPAIGN_DETAIL_FIELDS } from "./constants"
+import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
+import { StatusBadge } from "@medusajs/ui"
+import { useTranslation } from "react-i18next"
+import { campaignStatus, statusColor } from "../common/utils/campaign-status"
+import { CampaignHeaderMenu } from "./components/campaign-general-section/campaign-header-menu"
 
 export const CampaignDetail = () => {
+  const { t } = useTranslation()
   const initialData = useLoaderData() as Awaited<
     ReturnType<typeof campaignLoader>
   >
@@ -46,41 +55,54 @@ export const CampaignDetail = () => {
     throw error
   }
 
+  const status = campaignStatus(campaign)
+
   return (
-    <LayoutComposer
-      widgetsZonePrefix="campaign.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.TWO_COLUMN}
-      data={campaign}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="CampaignGeneralSection">
-              <CampaignGeneralSection campaign={campaign} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="CampaignPromotionSection">
-              {isViewConfigEnabled ? (
-                <ConfigurableCampaignPromotionSection campaign={campaign} />
-              ) : (
-                <CampaignPromotionSection campaign={campaign} />
-              )}
-            </LayoutComposer.Entry>
-            {detailPageDefaultEntries(campaign)}
-          </>
-        ),
-        side: (
-          <>
-            <LayoutComposer.Entry id="CampaignConfigurationSection">
-              <CampaignConfigurationSection campaign={campaign} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="CampaignSpend">
-              <CampaignSpend campaign={campaign} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="CampaignBudget">
-              <CampaignBudget campaign={campaign} />
-            </LayoutComposer.Entry>
-          </>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <PageHeader
+        title={campaign.name}
+        badges={
+          <StatusBadge color={statusColor(status)}>
+            {t(`campaigns.status.${status}`)}
+          </StatusBadge>
+        }
+        menu={<CampaignHeaderMenu campaign={campaign} />}
+      />
+      <LayoutComposer
+        widgetsZonePrefix="campaign.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.TWO_COLUMN}
+        data={campaign}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="CampaignGeneralSection">
+                <CampaignGeneralSection campaign={campaign} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="CampaignPromotionSection">
+                {isViewConfigEnabled ? (
+                  <ConfigurableCampaignPromotionSection campaign={campaign} />
+                ) : (
+                  <CampaignPromotionSection campaign={campaign} />
+                )}
+              </LayoutComposer.Entry>
+              {detailPageDefaultEntries(campaign)}
+            </>
+          ),
+          side: (
+            <>
+              <LayoutComposer.Entry id="CampaignConfigurationSection">
+                <CampaignConfigurationSection campaign={campaign} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="CampaignSpend">
+                <CampaignSpend campaign={campaign} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="CampaignBudget">
+                <CampaignBudget campaign={campaign} />
+              </LayoutComposer.Entry>
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }

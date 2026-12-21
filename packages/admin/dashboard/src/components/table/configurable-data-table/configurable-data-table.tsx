@@ -55,6 +55,11 @@ function expandDottedKeys(params: Record<string, any>): Record<string, any> {
 export interface ConfigurableDataTableProps<TData> {
   adapter: TableAdapter<TData>
   heading?: string
+  /**
+   * Pagly: a list page whose PageHeader already names it draws its table
+   * without a title of its own.
+   */
+  hideHeading?: boolean
   subHeading?: string
   pageSize?: number
   queryPrefix?: string
@@ -65,6 +70,7 @@ export interface ConfigurableDataTableProps<TData> {
 export function ConfigurableDataTable<TData>({
   adapter,
   heading,
+  hideHeading,
   subHeading,
   pageSize: pageSizeProp,
   queryPrefix: queryPrefixProp,
@@ -260,7 +266,11 @@ export function ConfigurableDataTable<TData>({
         }
         layout={layout}
         heading={
-          heading || entityName || (entity ? t(`${entity}.domain` as any) : "")
+          hideHeading
+            ? undefined
+            : heading ||
+              entityName ||
+              (entity ? t(`${entity}.domain` as any) : "")
         }
         subHeading={subHeading}
         enableColumnVisibility={isViewConfigEnabled}

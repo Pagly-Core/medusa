@@ -1,15 +1,14 @@
-import { Button, Container } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
-import { Link, Outlet, useLocation, useSearchParams } from "react-router-dom"
+import { Link, Outlet, useSearchParams } from "react-router-dom"
 
 import {
-  PaglyListPage,
+  SegmentTab,
+  StatCards,
   tabIds,
   TAB_ID_BUDGET,
-  SegmentedTabs,
-  StatCards,
 } from "../../../../../components/layout/pagly-page"
 import { _DataTable } from "../../../../../components/table/data-table/data-table"
 import { useOrders } from "../../../../../hooks/api/orders"
@@ -25,18 +24,17 @@ import {
 import { useOrderTableFilters } from "../../../../../hooks/table/filters"
 import { DEFAULT_FIELDS } from "../../const"
 import { useOrderListColumns, useOrderListSorts } from "./order-list-columns"
-import { OrderBucket, useOrderStats } from "./order-stats"
+import { OrderBucket, OrderStats, useOrderStats } from "./order-stats"
 
 const PAGE_SIZE = 20
 
 /**
  * Pagly: the Companion App order list. Today's figures over the list, tabs
  * for what needs doing (to prepare, to collect, shipped) and badges for the
- * payment and fulfillment.
+ * payment and fulfillment. The tabs are the page header's (order-list.tsx).
  */
 export const OrderListTable = () => {
   const { t } = useTranslation()
-  const location = useLocation()
   const [params] = useSearchParams()
 
   const { searchParams, raw } = useOrderTableQuery({
@@ -50,7 +48,9 @@ export const OrderListTable = () => {
       : "all"
   // The API has no payment or fulfillment filter: a tab narrows to its orders.
   const bucketIds =
-    stats && bucket !== "all" ? tabIds(stats.ids[bucket]) ?? undefined : undefined
+    stats && bucket !== "all"
+      ? tabIds(stats.ids[bucket]) ?? undefined
+      : undefined
 
   // A plugin's columns and filters (the delivery day); its filters narrow by id.
   const extension = useOrderListExtension(params)
@@ -102,14 +102,7 @@ export const OrderListTable = () => {
       : String(amount)
 
   return (
-    <PaglyListPage
-      title={t("orders.domain")}
-      actions={
-        <Button size="small" variant="secondary" asChild>
-          <Link to={`export${location.search}`}>{t("actions.export")}</Link>
-        </Button>
-      }
-    >
+    <div className="flex flex-col gap-y-5">
       {stats && (
         <StatCards
           cards={[
@@ -129,7 +122,10 @@ export const OrderListTable = () => {
                   {t("orders.list.stats.prepareHint")}
                   {stats.counts.prepare > 0 && (
                     <>
-                      <span aria-hidden className="bg-ui-fg-muted size-0.5 rounded-full" />
+                      <span
+                        aria-hidden
+                        className="bg-ui-fg-muted size-0.5 rounded-full"
+                      />
                       <Link
                         to="?tab=prepare"
                         className="text-ui-fg-interactive hover:text-ui-fg-interactive-hover"
@@ -170,24 +166,6 @@ export const OrderListTable = () => {
           search
           isLoading={isLoading || ids === null}
           pageSize={PAGE_SIZE}
-          tabs={
-            stats ? (
-              <SegmentedTabs
-                param="tab"
-                // A tab past the address budget isn't offered (tab-ids.ts).
-                tabs={(["all", "prepare", "unpaid", "shipped"] as const)
-                  .filter(
-                    (value) =>
-                      value === "all" || stats.counts[value] <= TAB_ID_BUDGET
-                  )
-                  .map((value) => ({
-                    value,
-                    label: t(`orders.list.tabs.${value}`),
-                    count: stats.counts[value],
-                  }))}
-              />
-            ) : undefined
-          }
           orderBy={sorts}
           queryObject={{
             ...raw,
@@ -200,6 +178,27 @@ export const OrderListTable = () => {
         />
       </Container>
       <Outlet />
-    </PaglyListPage>
+    </div>
   )
+}
+
+/**
+ * The tabs for what needs doing (to prepare, to collect, shipped), bound to
+ * the `tab` param. A tab past the address budget isn't offered (tab-ids.ts).
+ */
+export const useOrderListTabs = (
+  stats: OrderStats | null
+): SegmentTab[] | undefined => {
+  const { t } = useTranslation()
+  return stats
+    ? (["all", "prepare", "unpaid", "shipped"] as const)
+        .filter(
+          (value) => value === "all" || stats.counts[value] <= TAB_ID_BUDGET
+        )
+        .map((value) => ({
+          value,
+          label: t(`orders.list.tabs.${value}`),
+          count: stats.counts[value],
+        }))
+    : undefined
 }

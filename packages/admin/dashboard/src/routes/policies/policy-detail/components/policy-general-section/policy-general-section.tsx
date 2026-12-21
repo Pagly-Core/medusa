@@ -1,12 +1,13 @@
 // TODO: V1 policies are read-only in the dashboard (defined in code via
 // `definePolicies()``). The Edit / Delete action menu is commented out
-// below — uncomment to re-enable when policy management is opened to admins.
+// below — when policy management is opened to admins, re-enable it as a small
+// menu component passed to the page header's `menu` (policy-detail.tsx), with
+// edit and delete groups gated by rbac_policy:update / rbac_policy:delete.
 
 // import { PencilSquare, Trash } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import {
   Container,
-  Heading,
   // Hint,
   // toast,
   // usePrompt,
@@ -58,45 +59,6 @@ export const PolicyGeneralSection = ({ policy }: PolicyGeneralSectionProps) => {
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Heading>{policy.name ?? policy.key}</Heading>
-        {/*
-        <ActionMenu
-          groups={[
-            {
-              actions: [
-                {
-                  icon: <PencilSquare />,
-                  label: t("actions.edit"),
-                  to: `edit`,
-                  disabled: !canUpdate,
-                  disabledTooltip: (
-                    <Hint variant="error">
-                      {t("permissions.accessDenied.action")}
-                    </Hint>
-                  ),
-                },
-              ],
-            },
-            {
-              actions: [
-                {
-                  icon: <Trash />,
-                  label: t("actions.delete"),
-                  onClick: handleDelete,
-                  disabled: !canDelete || isDeleting,
-                  disabledTooltip: (
-                    <Hint variant="error">
-                      {t("permissions.accessDenied.action")}
-                    </Hint>
-                  ),
-                },
-              ],
-            },
-          ]}
-        />
-        */}
-      </div>
       <SectionRow title={t("fields.key")} value={policy.key} />
       <SectionRow title={t("fields.resource")} value={policy.resource} />
       <SectionRow title={t("fields.operation")} value={policy.operation} />

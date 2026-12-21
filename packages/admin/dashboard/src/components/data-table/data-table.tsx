@@ -118,7 +118,7 @@ export const DataTable = <TData,>({
   autoFocusSearch = false,
   rowHref,
   heading,
-  headingLevel = "h1",
+  headingLevel = "h2",
   subHeading,
   prefix,
   pageSize = 10,

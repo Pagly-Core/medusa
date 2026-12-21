@@ -18,7 +18,8 @@ type TaxRegionTableProps = {
   queryObject: Record<string, any>
   count?: number
   table: Table<HttpTypes.AdminTaxRegion>
-  action: { label: string; to: string }
+  /** Pagly: a list page offers Create in its page header instead. */
+  action?: { label: string; to: string }
   prefix?: string
   children?: ReactNode
   /** Pagly: the list page passes its kind; detail sections keep the plain block. */
@@ -58,31 +59,38 @@ export const TaxRegionTable = ({
   const noRecords = !isPending && count === 0 && noQuery
 
   const { pageIndex, pageSize } = table.getState().pagination
+  // Pagly: with no regions and Create in the page header, the toolbar would be
+  // an empty strip over the empty state.
+  const hasToolbar = Boolean(children) || !noRecords || Boolean(action)
 
   return (
     <div className="flex flex-col divide-y">
-      <div className="flex flex-col justify-between gap-x-4 gap-y-3 px-6 py-4 md:flex-row md:items-center">
-        <div>{children}</div>
-        <div className="flex items-center gap-x-2">
-          {!noRecords && (
-            <div className="flex w-full items-center gap-x-2 md:w-fit">
-              {/* Re-enable when we allow searching tax regions by country name rather than country_code */}
-              {/* <div className="w-full md:w-fit">
+      {hasToolbar && (
+        <div className="flex flex-col justify-between gap-x-4 gap-y-3 px-6 py-4 md:flex-row md:items-center">
+          <div>{children}</div>
+          <div className="flex items-center gap-x-2">
+            {!noRecords && (
+              <div className="flex w-full items-center gap-x-2 md:w-fit">
+                {/* Re-enable when we allow searching tax regions by country name rather than country_code */}
+                {/* <div className="w-full md:w-fit">
                 <DataTableSearch prefix={prefix} />
               </div> */}
-              <DataTableOrderBy
-                keys={["updated_at", "created_at"] as any}
-                prefix={prefix}
-              />
-            </div>
-          )}
-          <Link to={action.to}>
-            <Button size="small" variant="secondary">
-              {action.label}
-            </Button>
-          </Link>
+                <DataTableOrderBy
+                  keys={["updated_at", "created_at"] as any}
+                  prefix={prefix}
+                />
+              </div>
+            )}
+            {action && (
+              <Link to={action.to}>
+                <Button size="small" variant="secondary">
+                  {action.label}
+                </Button>
+              </Link>
+            )}
+          </div>
         </div>
-      </div>
+      )}
       {noResults && <NoResults />}
       {noRecords && <NoRecords {...noRecordsProps} />}
       {!noRecords && !noResults

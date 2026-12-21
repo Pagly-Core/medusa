@@ -73,11 +73,15 @@ const rows = () =>
     .map((el) => el.dataset.testid!.replace(/^(row|part):/, ""))
 
 describe("StoreGeneralSection as the Figma's Tienda card", () => {
-  it("heads the card with its title, description and a named pencil to the edit drawer", () => {
+  it("heads the card as its details, with a named pencil to the edit drawer", () => {
     renderGeneral()
 
-    expect(screen.getByText("store.page.general.title")).toBeTruthy()
-    expect(screen.getByText("store.page.general.description")).toBeTruthy()
+    // The page's name and description are the page header's (store-detail.tsx).
+    expect(screen.queryByText("store.page.general.title")).toBeNull()
+    expect(screen.queryByText("store.page.general.description")).toBeNull()
+    expect(
+      screen.getByRole("heading", { level: 2, name: "fields.details" })
+    ).toBeTruthy()
     const pencil = screen.getByRole("link", {
       name: "store.page.general.editLabel",
     })

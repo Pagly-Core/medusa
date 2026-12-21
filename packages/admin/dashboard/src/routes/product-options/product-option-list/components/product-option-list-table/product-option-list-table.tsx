@@ -1,9 +1,9 @@
 import { Button, Container, createDataTableColumnHelper } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { keepPreviousData } from "@tanstack/react-query"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { HttpTypes } from "@medusajs/types"
-import { Link, useNavigate, useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 
 import { EmptyState } from "../../../../../components/common/empty-state"
 import { useProductOptions } from "../../../../../hooks/api/product-options"
@@ -19,7 +19,6 @@ const DEFAULT_IS_EXCLUSIVE_FILTER = JSON.stringify("false")
 export const ProductOptionListTable = () => {
   const { t } = useTranslation()
   const [urlSearchParams, setUrlSearchParams] = useSearchParams()
-  const navigate = useNavigate()
   const hasExclusiveFilter = urlSearchParams.has("is_exclusive")
   const [hasInitialized, setHasInitialized] = useState(hasExclusiveFilter)
 
@@ -50,12 +49,6 @@ export const ProductOptionListTable = () => {
 
   const filters = useProductOptionTableFilters()
   const columns = useColumns()
-  const handleCreate = useCallback(() => {
-    const params = urlSearchParams.toString()
-    navigate("create", {
-      state: params ? { restore_params: params } : undefined,
-    })
-  }, [navigate, urlSearchParams])
 
   if (isError) {
     throw error
@@ -79,6 +72,7 @@ export const ProductOptionListTable = () => {
     ),
   }
 
+  // Pagly: the page header (product-option-list.tsx) holds the title and Crear.
   return (
     <Container className="divide-y p-0">
       <DataTable
@@ -88,7 +82,6 @@ export const ProductOptionListTable = () => {
         rowCount={count}
         pageSize={PAGE_SIZE}
         getRowId={(row) => row.id}
-        heading={t("productOptions.domain")}
         emptyState={{
           empty,
           filtered: onlyDefaultFilter
@@ -98,12 +91,6 @@ export const ProductOptionListTable = () => {
                 description: t("general.noRecordsMessageFiltered"),
               },
         }}
-        actions={[
-          {
-            label: t("actions.create"),
-            onClick: handleCreate,
-          },
-        ]}
         isLoading={isLoading}
         enableSearch={true}
         rowHref={(row) => `/product-options/${row.id}`}

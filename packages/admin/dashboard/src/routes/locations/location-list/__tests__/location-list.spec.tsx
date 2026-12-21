@@ -10,12 +10,24 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import en from "../../../../i18n/translations/en.json"
 import es from "../../../../i18n/translations/es.json"
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock("../../../../providers/feature-flag-provider", () => ({ useFeatureFlag: () => false }))
-vi.mock("../location-list-table", () => ({ LocationListTable: () => <div>the table</div> }))
-vi.mock("../configurable-location-list-table", () => ({ ConfigurableLocationListTable: () => <div>the table</div> }))
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
+vi.mock("../../../../providers/feature-flag-provider", () => ({
+  useFeatureFlag: () => false,
+}))
+vi.mock("../location-list-table", () => ({
+  LocationListTable: () => <div>the table</div>,
+}))
+vi.mock("../configurable-location-list-table", () => ({
+  ConfigurableLocationListTable: () => <div>the table</div>,
+}))
 vi.mock("../../../../components/layout-composer", () => {
-  const LayoutComposer = ({ sections }: { sections: Record<string, unknown> }) => (
+  const LayoutComposer = ({
+    sections,
+  }: {
+    sections: Record<string, unknown>
+  }) => (
     <div>
       {Object.entries(sections).map(([name, node]) => (
         <section key={name} data-section={name}>
@@ -24,7 +36,9 @@ vi.mock("../../../../components/layout-composer", () => {
       ))}
     </div>
   )
-  LayoutComposer.Entry = ({ children }: { children: unknown }) => <>{children as never}</>
+  LayoutComposer.Entry = ({ children }: { children: unknown }) => (
+    <>{children as never}</>
+  )
   return { LayoutComposer }
 })
 
@@ -41,14 +55,35 @@ describe("Ubicaciones", () => {
     )
     expect(screen.getByText("the table")).toBeTruthy()
     expect(container.querySelector('a[href*="shipping-profiles"]')).toBeNull()
-    expect(container.querySelector('a[href*="shipping-option-types"]')).toBeNull()
+    expect(
+      container.querySelector('a[href*="shipping-option-types"]')
+    ).toBeNull()
     expect(container.querySelector('[data-section="side"]')).toBeNull()
+  })
+
+  it("names the page in its header, with Crear ubicación there", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <LocationList />
+      </MemoryRouter>
+    )
+    const header = container.querySelector("[data-page-header]") as HTMLElement
+    expect(header.querySelector("h1")?.textContent).toBe(
+      "stockLocations.domain"
+    )
+    const create = header.querySelector("[data-page-header-actions] a")
+    expect(create?.textContent).toBe("stockLocations.list.create")
+    expect(create?.getAttribute("href")).toBe("/create")
   })
 
   it("is called Ubicaciones, and its button says what it makes", () => {
     expect(es.stockLocations.domain).toBe("Ubicaciones")
     expect(en.stockLocations.domain).toBe("Locations")
-    expect((es.stockLocations.list as Record<string, string>).create).toBe("Crear ubicación")
-    expect((en.stockLocations.list as Record<string, string>).create).toBe("Create location")
+    expect((es.stockLocations.list as Record<string, string>).create).toBe(
+      "Crear ubicación"
+    )
+    expect((en.stockLocations.list as Record<string, string>).create).toBe(
+      "Create location"
+    )
   })
 })

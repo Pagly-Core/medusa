@@ -76,11 +76,6 @@ export const SalesChannelListTable = () => {
             ),
           },
         }}
-        heading={t("salesChannels.domain")}
-        action={{
-          label: t("actions.create"),
-          to: "/settings/sales-channels/create",
-        }}
         rowHref={(row) => `/settings/sales-channels/${row.id}`}
       />
     </Container>

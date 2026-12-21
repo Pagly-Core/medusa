@@ -1,12 +1,8 @@
-import { PencilSquare, Trash } from "@medusajs/icons"
-import { Badge, Container, Heading, Text, toast, usePrompt } from "@medusajs/ui"
+import { Badge, Container, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 
 import { HttpTypes } from "@medusajs/types"
-import { useNavigate } from "react-router-dom"
-import { ActionMenu } from "../../../../../components/common/action-menu/index.ts"
 import { ListSummary } from "../../../../../components/common/list-summary/index.ts"
-import { useDeleteRegion } from "../../../../../hooks/api/regions.tsx"
 import { currencyName } from "../../../../../lib/currency-name.ts"
 import { currencies } from "../../../../../lib/data/currencies.ts"
 import { formatProvider } from "../../../../../lib/format-provider.ts"
@@ -24,14 +20,13 @@ export const RegionGeneralSection = ({
 }: RegionGeneralSectionProps) => {
   const { t, i18n } = useTranslation()
   // Pagly: the region's own row, else its currency's (Pagly-Core/pagly-app#325).
-  const pricePreferenceForRegion = regionPricePreference(pricePreferences, region)
+  const pricePreferenceForRegion = regionPricePreference(
+    pricePreferences,
+    region
+  )
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Heading>{region.name}</Heading>
-        <RegionActions region={region} />
-      </div>
       <SectionRow
         title={t("fields.currency")}
         value={
@@ -80,64 +75,5 @@ export const RegionGeneralSection = ({
         }
       />
     </Container>
-  )
-}
-
-const RegionActions = ({ region }: { region: HttpTypes.AdminRegion }) => {
-  const navigate = useNavigate()
-  const { t } = useTranslation()
-  const { mutateAsync } = useDeleteRegion(region.id)
-  const prompt = usePrompt()
-
-  const handleDelete = async () => {
-    const res = await prompt({
-      title: t("general.areYouSure"),
-      description: t("regions.deleteRegionWarning", {
-        name: region.name,
-      }),
-      verificationText: region.name,
-      verificationInstruction: t("general.typeToConfirm"),
-      confirmText: t("actions.delete"),
-      cancelText: t("actions.cancel"),
-    })
-
-    if (!res) {
-      return
-    }
-
-    await mutateAsync(undefined, {
-      onSuccess: () => {
-        toast.success(t("regions.toast.delete"))
-        navigate("/settings/regions", { replace: true })
-      },
-      onError: (e) => {
-        toast.error(e.message)
-      },
-    })
-  }
-
-  return (
-    <ActionMenu
-      groups={[
-        {
-          actions: [
-            {
-              icon: <PencilSquare />,
-              label: t("actions.edit"),
-              to: `/settings/regions/${region.id}/edit`,
-            },
-          ],
-        },
-        {
-          actions: [
-            {
-              icon: <Trash />,
-              label: t("actions.delete"),
-              onClick: handleDelete,
-            },
-          ],
-        },
-      ]}
-    />
   )
 }

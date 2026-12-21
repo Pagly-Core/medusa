@@ -1,17 +1,10 @@
-import { Key, PencilSquare, Trash } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
-import { Container, Heading, toast, usePrompt } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
-import { useNavigate } from "react-router-dom"
 
-import {
-  ActionGroup,
-  ActionMenu,
-} from "../../../../../components/common/action-menu"
 import { ListSummary } from "../../../../../components/common/list-summary"
 import { SectionRow } from "../../../../../components/common/section"
-import { useDeleteRbacRole } from "../../../../../hooks/api/rbac-roles"
 import { usePermissions } from "../../../../../providers/permissions-provider"
 
 type RoleWithUsers = HttpTypes.AdminRbacRole & {
@@ -25,33 +18,6 @@ type RoleGeneralSectionProps = {
 export const RoleGeneralSection = ({ role }: RoleGeneralSectionProps) => {
   const { t } = useTranslation()
   const { hasPermission } = usePermissions()
-  const prompt = usePrompt()
-  const navigate = useNavigate()
-
-  const { mutateAsync: deleteRole, isPending: isDeleting } = useDeleteRbacRole(
-    role.id
-  )
-
-  const handleDelete = async () => {
-    const confirmed = await prompt({
-      title: t("roles.delete.title"),
-      description: t("roles.delete.description", { name: role.name }),
-      confirmText: t("actions.delete"),
-      cancelText: t("actions.cancel"),
-    })
-
-    if (!confirmed) {
-      return
-    }
-
-    try {
-      await deleteRole()
-      toast.success(t("roles.delete.successToast", { name: role.name }))
-      navigate("/settings/roles", { replace: true })
-    } catch (error) {
-      toast.error((error as Error).message)
-    }
-  }
 
   const users = useMemo(() => {
     return (
@@ -87,47 +53,8 @@ export const RoleGeneralSection = ({ role }: RoleGeneralSectionProps) => {
     )
   }, [role.policies])
 
-  const canUpdate = hasPermission("rbac_role:update")
-  const canDelete = hasPermission("rbac_role:delete")
-
-  const groups: ActionGroup[] = []
-
-  if (canUpdate) {
-    groups.push({
-      actions: [
-        {
-          icon: <PencilSquare />,
-          label: t("actions.edit"),
-          to: `edit`,
-        },
-        {
-          icon: <Key />,
-          label: t("roles.actions.managePermissions"),
-          to: `permissions`,
-        },
-      ],
-    })
-  }
-
-  if (canDelete) {
-    groups.push({
-      actions: [
-        {
-          icon: <Trash />,
-          label: t("actions.delete"),
-          onClick: handleDelete,
-          disabled: isDeleting,
-        },
-      ],
-    })
-  }
-
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Heading>{role.name}</Heading>
-        {groups.length && <ActionMenu groups={groups} />}
-      </div>
       <SectionRow title={t("fields.description")} value={role.description} />
       {hasPermission("user:read") && (
         <SectionRow

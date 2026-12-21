@@ -1,4 +1,6 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
+import { StatusBadge } from "@medusajs/ui"
+import { useTranslation } from "react-i18next"
 import { useLoaderData, useParams } from "react-router-dom"
 
 import { SingleColumnPageSkeleton } from "../../../components/common/skeleton"
@@ -6,6 +8,12 @@ import {
   LayoutComposer,
   detailPageDefaultEntries,
 } from "../../../components/layout-composer"
+import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
+import { ApiKeyHeaderMenu } from "./components/api-key-header-menu"
+import { getApiKeyStatusProps } from "../common/utils"
 import { useApiKey } from "../../../hooks/api/api-keys"
 import { useFeatureFlag } from "../../../providers/feature-flag-provider"
 import { ApiKeyType } from "../common/constants"
@@ -19,6 +27,7 @@ export const ApiKeyManagementDetail = () => {
     ReturnType<typeof apiKeyLoader>
   >
 
+  const { t } = useTranslation()
   const { id } = useParams()
   const isViewConfigEnabled = useFeatureFlag("view_configurations")
 
@@ -36,33 +45,46 @@ export const ApiKeyManagementDetail = () => {
     throw error
   }
 
+  const apiKeyStatus = getApiKeyStatusProps(api_key.revoked_at, t)
+
   return (
-    <LayoutComposer
-      widgetsZonePrefix="api_key.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-      data={api_key}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="ApiKeyGeneralSection">
-              <ApiKeyGeneralSection apiKey={api_key} />
-            </LayoutComposer.Entry>
-            {isPublishable && (
-              <LayoutComposer.Entry id="ApiKeySalesChannelSection">
-                {isViewConfigEnabled ? (
-                  <ConfigurableApiKeySalesChannelSection apiKey={api_key} />
-                ) : (
-                  <ApiKeySalesChannelSection apiKey={api_key} />
-                )}
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <PageHeader
+        title={api_key.title}
+        badges={
+          <StatusBadge color={apiKeyStatus.color}>
+            {apiKeyStatus.label}
+          </StatusBadge>
+        }
+        menu={<ApiKeyHeaderMenu apiKey={api_key} />}
+      />
+      <LayoutComposer
+        widgetsZonePrefix="api_key.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
+        data={api_key}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="ApiKeyGeneralSection">
+                <ApiKeyGeneralSection apiKey={api_key} />
               </LayoutComposer.Entry>
-            )}
-            {detailPageDefaultEntries(api_key, {
-              metadata: false,
-              permissions: false,
-            })}
-          </>
-        ),
-      }}
-    />
+              {isPublishable && (
+                <LayoutComposer.Entry id="ApiKeySalesChannelSection">
+                  {isViewConfigEnabled ? (
+                    <ConfigurableApiKeySalesChannelSection apiKey={api_key} />
+                  ) : (
+                    <ApiKeySalesChannelSection apiKey={api_key} />
+                  )}
+                </LayoutComposer.Entry>
+              )}
+              {detailPageDefaultEntries(api_key, {
+                metadata: false,
+                permissions: false,
+              })}
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }

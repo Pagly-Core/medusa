@@ -1,4 +1,4 @@
-import { Container, Heading } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
@@ -39,13 +39,9 @@ export const ShippingOptionTypeListTable = () => {
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div>
-          {/* Pagly: no Create, edit or delete; a store only reads the
-              platform's types (Pagly-Core/pagly-app#252). */}
-          <Heading>{t("shippingOptionTypes.domain")}</Heading>
-        </div>
-      </div>
+      {/* Pagly: no Create, edit or delete; a store only reads the
+          platform's types (Pagly-Core/pagly-app#252). The title is the page
+          header's (shipping-option-type-list.tsx). */}
       <_DataTable
         noRecords={{
           kind: "shippingOptionTypes",

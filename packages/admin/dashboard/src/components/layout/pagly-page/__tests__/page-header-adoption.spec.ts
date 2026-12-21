@@ -1,0 +1,211 @@
+import { readdirSync, readFileSync, statSync } from "fs"
+import path from "path"
+import { describe, expect, it } from "vitest"
+
+/**
+ * Pagly: every full page of the admin draws its title with PageHeader (user,
+ * 2026-12-20: "We need to homogenise the headers in the admin … a universal
+ * header with optional tabs"), and nothing else on a page is a page title:
+ * card titles are h2, smaller than the page's name (user, the same day:
+ * "A · Smaller than the page name"). Drawers and focus modals keep their own
+ * titles. The plugin's pages have the same spec
+ * (`@pagly/storefront` admin, components/common/__tests__).
+ */
+
+const SRC = path.resolve(__dirname, "../../../..")
+const ROUTES = path.join(SRC, "routes")
+
+/** Every full-page route's folder under routes/, by the page it is. */
+const PAGES: Record<string, string> = {
+  products: "products/product-list",
+  product: "products/product-detail",
+  variant: "product-variants/product-variant-detail",
+  productOptions: "product-options/product-option-list",
+  productOption: "product-options/product-option-detail",
+  productOptionValue: "product-options/product-option-value-detail",
+  categories: "categories/category-list",
+  category: "categories/category-detail",
+  productTypes: "product-types/product-type-list",
+  productType: "product-types/product-type-detail",
+  productTags: "product-tags/product-tag-list",
+  productTag: "product-tags/product-tag-detail",
+  orders: "orders/order-list",
+  order: "orders/order-detail",
+  promotions: "promotions/promotion-list",
+  promotion: "promotions/promotion-detail",
+  campaigns: "campaigns/campaign-list",
+  campaign: "campaigns/campaign-detail",
+  collections: "collections/collection-list",
+  collection: "collections/collection-detail",
+  priceLists: "price-lists/price-list-list",
+  priceList: "price-lists/price-list-detail",
+  customers: "customers/customer-list",
+  customer: "customers/customer-detail",
+  customerGroups: "customer-groups/customer-group-list",
+  customerGroup: "customer-groups/customer-group-detail",
+  reservations: "reservations/reservation-list",
+  reservation: "reservations/reservation-detail",
+  inventory: "inventory/inventory-list",
+  inventoryItem: "inventory/inventory-detail",
+  profile: "profile/profile-detail",
+  regions: "regions/region-list",
+  region: "regions/region-detail",
+  propertyLabels: "property-labels",
+  store: "store/store-detail",
+  user: "users/user-detail",
+  roles: "roles/role-list",
+  role: "roles/role-detail",
+  policies: "policies/policy-list",
+  policy: "policies/policy-detail",
+  salesChannels: "sales-channels/sales-channel-list",
+  salesChannel: "sales-channels/sales-channel-detail",
+  locations: "locations/location-list",
+  location: "locations/location-detail",
+  shippingProfiles: "shipping-profiles/shipping-profiles-list",
+  shippingProfile: "shipping-profiles/shipping-profile-detail",
+  shippingOptionTypes: "shipping-option-types/shipping-option-type-list",
+  shippingOptionType: "shipping-option-types/shipping-option-type-detail",
+  workflows: "workflow-executions/workflow-execution-list",
+  workflow: "workflow-executions/workflow-execution-detail",
+  search: "search-indexes/search-index-list",
+  apiKeys: "api-key-management/api-key-management-list",
+  apiKey: "api-key-management/api-key-management-detail",
+  taxRegions: "tax-regions/tax-region-list",
+  taxRegion: "tax-regions/tax-region-detail",
+  taxProvince: "tax-regions/tax-region-province-detail",
+  translations: "translations/translation-list",
+}
+
+/** The header itself; the only place an h1 is written. */
+const HEADER_FILES = ["components/layout/pagly-page/page-header.tsx"]
+
+/** Overlays name themselves; their titles are not page titles. */
+const OVERLAY = /\b(RouteDrawer|RouteFocusModal|FocusModal|Drawer|Prompt|Dialog)\b/
+
+const sources = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const full = path.join(dir, name)
+    if (statSync(full).isDirectory()) {
+      return name === "__tests__" ? [] : sources(full)
+    }
+    return /\.tsx$/.test(name) ? [full] : []
+  })
+
+const rel = (file: string) => path.relative(SRC, file).split(path.sep).join("/")
+
+const DRAWS_HEADER = /<(PageHeader|PaglyListPage)\b/
+
+/** Every way a file writes a page title of its own: an h1, or a Heading left at its h1 default. */
+const ownTitles = (text: string): string[] => {
+  const found: string[] = []
+  for (const match of text.matchAll(/<Heading\b([^>]*)>/g)) {
+    const level = /\blevel=(?:"(h[1-6])"|\{[^}]*\})/.exec(match[1])
+    if (!level || level[1] === "h1") found.push(match[0].replace(/\s+/g, " "))
+  }
+  for (const match of text.matchAll(/<h1\b[^>]*>/g)) found.push(match[0])
+  return found
+}
+
+describe("one page header", () => {
+  it("lists folders that exist", () => {
+    const missing = Object.values(PAGES).filter((dir) => {
+      try {
+        return !statSync(path.join(ROUTES, dir)).isDirectory()
+      } catch {
+        return true
+      }
+    })
+    expect(missing).toEqual([])
+  })
+
+  it("draws PageHeader on every full page, once", () => {
+    const wrong = Object.entries(PAGES).flatMap(([page, dir]) => {
+      const drawing = sources(path.join(ROUTES, dir)).filter(
+        (file) => !OVERLAY.test(readFileSync(file, "utf8")) && DRAWS_HEADER.test(readFileSync(file, "utf8"))
+      )
+      return drawing.length === 1 ? [] : [`${page}: ${drawing.length} files draw a header`]
+    })
+    expect(wrong).toEqual([])
+  })
+
+  it("leaves no other page title on a page: card titles are h2 or smaller", () => {
+    const files = Object.values(PAGES).flatMap((dir) => sources(path.join(ROUTES, dir)))
+    const wrong = [...new Set(files)]
+      .filter((file) => !HEADER_FILES.includes(rel(file)))
+      .flatMap((file) => {
+        const text = readFileSync(file, "utf8")
+        if (OVERLAY.test(text)) return []
+        return ownTitles(text).map((title) => `${rel(file)}: ${title}`)
+      })
+    expect(wrong).toEqual([])
+  })
+
+  it("titles a card's table as an h2 unless told otherwise", () => {
+    const table = readFileSync(path.join(SRC, "components/data-table/data-table.tsx"), "utf8")
+    expect(table).toMatch(/headingLevel = "h2"/)
+  })
+
+  it("leaves list tables without a title of their own", () => {
+    const lists = Object.values(PAGES).filter((dir) => /-list$|^property-labels$/.test(dir))
+    expect(lists).toHaveLength(27)
+    const wrong = lists.flatMap((dir) =>
+      sources(path.join(ROUTES, dir))
+        .filter((file) => /\b(heading|subHeading)=/.test(readFileSync(file, "utf8")))
+        .map(rel)
+    )
+    expect(wrong).toEqual([])
+  })
+
+  it("keeps a list's configurable table from naming the page again", () => {
+    const lists = Object.values(PAGES).filter((dir) => /-list$|^property-labels$/.test(dir))
+    const wrong = lists.flatMap((dir) =>
+      sources(path.join(ROUTES, dir)).flatMap((file) =>
+        [...readFileSync(file, "utf8").matchAll(/<ConfigurableDataTable\b[^>]*>/g)]
+          .filter((match) => !/\bhideHeading\b/.test(match[0]))
+          .map(() => rel(file))
+      )
+    )
+    expect(wrong).toEqual([])
+  })
+
+  it("keeps the line a flag-on list's table had under its name, now in the header", () => {
+    // With view_configurations on, these tables drew a description under their
+    // title; the title moved to PageHeader, so its subtitle carries the line.
+    // Flag off, the plain tables had none, so the header shows none there.
+    const LINES: Record<string, string[]> = {
+      "api-key-management/api-key-management-list": [
+        "apiKeyManagement.subtitle.publishable",
+        "apiKeyManagement.subtitle.secret",
+      ],
+      "collections/collection-list": ["collections.subtitle"],
+      "inventory/inventory-list": ["inventory.subtitle"],
+      "locations/location-list": ["stockLocations.list.description"],
+      "price-lists/price-list-list": ["priceLists.subtitle"],
+      "product-options/product-option-list": ["productOptions.subtitle"],
+      "product-types/product-type-list": ["productTypes.subtitle"],
+      "regions/region-list": ["regions.subtitle"],
+      "reservations/reservation-list": ["reservations.subtitle"],
+      "sales-channels/sales-channel-list": ["salesChannels.subtitle"],
+      "shipping-option-types/shipping-option-type-list": ["shippingOptionTypes.subtitle"],
+      "shipping-profiles/shipping-profiles-list": ["shippingProfile.subtitle"],
+    }
+    const wrong = Object.entries(LINES).flatMap(([dir, keys]) => {
+      const header = sources(path.join(ROUTES, dir))
+        .map((file) => readFileSync(file, "utf8"))
+        .find((text) => DRAWS_HEADER.test(text))
+      const subtitle = header ? /\bsubtitle=\{([\s\S]*?)\}\s*\n\s*(?:[a-z]+=|\/>)/.exec(header)?.[1] ?? "" : ""
+      return keys
+        .filter((key) => !subtitle.includes(`"${key}"`) || !/isViewConfigEnabled/.test(subtitle))
+        .map((key) => `${dir}: ${key}`)
+    })
+    expect(wrong).toEqual([])
+  })
+
+  it("reads what it checks", () => {
+    expect(ownTitles(`<Heading>A</Heading><Heading level="h2">B</Heading>`)).toEqual(["<Heading>"])
+    expect(ownTitles(`<Heading\n  level="h1"\n  className="x">`)).toHaveLength(1)
+    expect(ownTitles(`<Heading level={level}>`)).toEqual([])
+    expect(ownTitles(`<h1 className="a">`)).toEqual([`<h1 className="a">`])
+    expect(OVERLAY.test(`<RouteDrawer.Header>`)).toBe(true)
+  })
+})

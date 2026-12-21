@@ -17,7 +17,9 @@ vi.mock("react-i18next", () => ({
 vi.mock("../../../../../../hooks/api/orders", () => ({
   useCancelOrder: () => ({ mutateAsync: vi.fn() }),
   useOrders: (query: { order?: string }) => ({
-    orders: [{ id: query.order === "created_at" ? "order_next" : "order_prev" }],
+    orders: [
+      { id: query.order === "created_at" ? "order_next" : "order_prev" },
+    ],
   }),
 }))
 
@@ -28,6 +30,14 @@ vi.mock("../../../../../../hooks/use-date", () => ({
 afterEach(() => {
   cleanup()
 })
+
+/** The facts under the title, one per piece, in order (the dots between them are empty). */
+const facts = (container: HTMLElement) =>
+  Array.from(
+    container.querySelector("[data-page-header-facts]")?.children ?? []
+  )
+    .map((el) => el.textContent)
+    .filter(Boolean)
 
 const renderHeader = (order = makeOrder()) =>
   render(
@@ -40,10 +50,23 @@ const renderHeader = (order = makeOrder()) =>
 
 describe("OrderGeneralSection as the header", () => {
   it("says when, where and who in one line", () => {
-    renderHeader()
+    const { container } = renderHeader()
+    expect(facts(container)).toEqual([
+      "20 nov 2026, 10:19",
+      "Tienda online",
+      "Ana Pérez",
+    ])
+  })
+
+  it("is the page header: the order's number is the page's only h1, with the menu by the arrows", () => {
+    const { container } = renderHeader()
+    expect(container.querySelector("[data-page-header]")).toBeTruthy()
+    expect(container.querySelectorAll("h1")).toHaveLength(1)
+    const actions = container.querySelector("[data-page-header-actions]")!
     expect(
-      screen.getByText("20 nov 2026, 10:19 · Tienda online · Ana Pérez")
-    ).toBeTruthy()
+      actions.contains(screen.getByRole("link", { name: "orders.page.next" }))
+    ).toBe(true)
+    expect(actions.querySelectorAll("button").length).toBeGreaterThan(0)
   })
 
   it("links to the orders placed before and after this one", () => {
@@ -54,28 +77,37 @@ describe("OrderGeneralSection as the header", () => {
         .getAttribute("href")
     ).toBe("/orders/order_prev")
     expect(
-      screen.getByRole("link", { name: "orders.page.next" }).getAttribute("href")
+      screen
+        .getByRole("link", { name: "orders.page.next" })
+        .getAttribute("href")
     ).toBe("/orders/order_next")
   })
 
   // Pagly: each store numbers its own orders from 1001 (custom_display_id); Medusa's display_id is
   // shared by every store.
   it("heads the order with the store's own number, and copies that one", () => {
-    renderHeader(makeOrder({ display_id: 4562, custom_display_id: "1001" } as never))
+    renderHeader(
+      makeOrder({ display_id: 4562, custom_display_id: "1001" } as never)
+    )
 
     expect(
-      screen.getByRole("heading", { name: 'orders.page.title {"number":"#1001"}' })
+      screen.getByRole("heading", {
+        name: 'orders.page.title {"number":"#1001"}',
+      })
     ).toBeTruthy()
     expect(screen.queryByText("#4562")).toBeNull()
   })
 
-  it("lets the badges wrap below the date on a narrow screen", () => {
-    const { container } = renderHeader()
-    expect(container.firstElementChild?.className).toContain("flex-wrap")
+  it("lets the badges wrap below the number on a narrow screen", () => {
+    renderHeader()
+    const title = screen.getByRole("heading", { level: 1 })
+    expect(title.parentElement?.className).toContain("flex-wrap")
   })
 
   it("leaves the customer out when the order has none", () => {
-    renderHeader(makeOrder({ customer: null, email: null }))
-    expect(screen.getByText("20 nov 2026, 10:19 · Tienda online")).toBeTruthy()
+    const { container } = renderHeader(
+      makeOrder({ customer: null, email: null })
+    )
+    expect(facts(container)).toEqual(["20 nov 2026, 10:19", "Tienda online"])
   })
 })

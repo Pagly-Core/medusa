@@ -1,12 +1,10 @@
-import { Button, Container, Heading } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { createColumnHelper } from "@tanstack/react-table"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
-import { Link, useLocation } from "react-router-dom"
 
 import { HttpTypes } from "@medusajs/types"
-import { PermissionGuard } from "../../../../../components/common/permission-guard"
 import { _DataTable } from "../../../../../components/table/data-table"
 import { useCustomers } from "../../../../../hooks/api/customers"
 import { useCustomerTableColumns } from "../../../../../hooks/table/columns/use-customer-table-columns"
@@ -19,7 +17,6 @@ const PAGE_SIZE = 20
 
 export const CustomerListTable = () => {
   const { t } = useTranslation()
-  const location = useLocation()
 
   const { searchParams, raw } = useCustomerTableQuery({ pageSize: PAGE_SIZE })
   const { customers, count, isLoading, isError, error } = useCustomers(
@@ -49,21 +46,6 @@ export const CustomerListTable = () => {
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Heading>{t("customers.domain")}</Heading>
-        <div className="flex items-center gap-x-2">
-          <Button size="small" variant="secondary" asChild>
-            <Link to={`export${location.search}`}>{t("actions.export")}</Link>
-          </Button>
-          <PermissionGuard resource="customer" operation="create">
-            <Link to="/customers/create">
-              <Button size="small" variant="secondary">
-                {t("actions.create")}
-              </Button>
-            </Link>
-          </PermissionGuard>
-        </div>
-      </div>
       <_DataTable
         table={table}
         columns={columns}

@@ -13,8 +13,17 @@ import {
   detailPageDefaultEntries,
 } from "../../../components/layout-composer"
 import { useFeatureFlag } from "../../../providers/feature-flag-provider"
+import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
+import { StatusBadge } from "@medusajs/ui"
+import { useTranslation } from "react-i18next"
+import { getPriceListStatus } from "../common/utils"
+import { PriceListHeaderMenu } from "./components/price-list-general-section/price-list-header-menu"
 
 export const PriceListDetails = () => {
+  const { t } = useTranslation()
   const { id } = useParams()
   const isViewConfigEnabled = useFeatureFlag("view_configurations")
 
@@ -35,35 +44,44 @@ export const PriceListDetails = () => {
     throw error
   }
 
+  const status = getPriceListStatus(t, price_list)
+
   return (
-    <LayoutComposer
-      widgetsZonePrefix="price_list.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.TWO_COLUMN}
-      data={price_list}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="PriceListGeneralSection">
-              <PriceListGeneralSection priceList={price_list} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="PriceListProductSection">
-              {isViewConfigEnabled ? (
-                <ConfigurablePriceListProductSection priceList={price_list} />
-              ) : (
-                <PriceListProductSection priceList={price_list} />
-              )}
-            </LayoutComposer.Entry>
-            {detailPageDefaultEntries(price_list)}
-          </>
-        ),
-        side: (
-          <>
-            <LayoutComposer.Entry id="PriceListConfigurationSection">
-              <PriceListConfigurationSection priceList={price_list} />
-            </LayoutComposer.Entry>
-          </>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <PageHeader
+        title={price_list.title}
+        badges={<StatusBadge color={status.color}>{status.text}</StatusBadge>}
+        menu={<PriceListHeaderMenu priceList={price_list} />}
+      />
+      <LayoutComposer
+        widgetsZonePrefix="price_list.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.TWO_COLUMN}
+        data={price_list}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="PriceListGeneralSection">
+                <PriceListGeneralSection priceList={price_list} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="PriceListProductSection">
+                {isViewConfigEnabled ? (
+                  <ConfigurablePriceListProductSection priceList={price_list} />
+                ) : (
+                  <PriceListProductSection priceList={price_list} />
+                )}
+              </LayoutComposer.Entry>
+              {detailPageDefaultEntries(price_list)}
+            </>
+          ),
+          side: (
+            <>
+              <LayoutComposer.Entry id="PriceListConfigurationSection">
+                <PriceListConfigurationSection priceList={price_list} />
+              </LayoutComposer.Entry>
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }

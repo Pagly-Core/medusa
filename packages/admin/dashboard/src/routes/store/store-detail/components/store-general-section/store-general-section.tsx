@@ -29,7 +29,8 @@ export type StoreRowPartProps = { data: AdminStore }
  * defaults as rows, with the plugin rows in their places: `content` parts
  * (the content language and its country) after the default currency,
  * `prices` parts (how prices show their currency) last. One pencil edits
- * them all in the drawer.
+ * them all in the drawer. The page header names the page; this card is
+ * its details.
  */
 export const StoreGeneralSection = ({ store }: StoreGeneralSectionProps) => {
   const { t, i18n } = useTranslation()
@@ -66,10 +67,11 @@ export const StoreGeneralSection = ({ store }: StoreGeneralSectionProps) => {
 
   return (
     <Container className="divide-y p-0">
+      {/* Pagly: the page's name and its description are the page header's
+       * (store-detail.tsx); the card keeps its pencil, titled by what it holds. */}
       <SettingsCardHeader
         icon={<StoreTileIcon />}
-        title={t("store.page.general.title")}
-        description={t("store.page.general.description")}
+        title={t("fields.details")}
         editTo="edit"
         editLabel={t("store.page.general.editLabel")}
       />
@@ -97,7 +99,9 @@ export const StoreGeneralSection = ({ store }: StoreGeneralSectionProps) => {
         {defaultCurrency ? (
           <>
             {currencyCountry && <Flag country={currencyCountry} />}
-            <CodeBadge>{defaultCurrency.currency_code?.toUpperCase()}</CodeBadge>
+            <CodeBadge>
+              {defaultCurrency.currency_code?.toUpperCase()}
+            </CodeBadge>
             {/* Pagly: in the admin's language (Pagly-Core/pagly-app#267). */}
             <span>
               {currencyName(

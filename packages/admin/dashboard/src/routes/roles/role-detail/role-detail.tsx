@@ -5,11 +5,19 @@ import { PermissionGuard } from "../../../components/common/permission-guard"
 import { useRbacRole } from "../../../hooks/api/rbac-roles"
 import { useRequireRbacFeature } from "../../../hooks/use-require-rbac-feature"
 import { RoleGeneralSection } from "./components/role-general-section"
+import { RoleHeaderMenu } from "./components/role-header-menu"
 import { RoleUsersSection } from "./components/role-users-section"
 import { roleLoader } from "./loader"
 
 import { SingleColumnPageSkeleton } from "../../../components/common/skeleton"
-import { LayoutComposer, detailPageDefaultEntries } from "../../../components/layout-composer"
+import {
+  LayoutComposer,
+  detailPageDefaultEntries,
+} from "../../../components/layout-composer"
+import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
 import { ROLE_DETAIL_FIELDS } from "./constants"
 
 export const RoleDetail = () => {
@@ -44,25 +52,28 @@ export const RoleDetail = () => {
   }
 
   return (
-    <LayoutComposer
-      widgetsZonePrefix="role.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-      data={role}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="RoleGeneralSection">
-              <RoleGeneralSection role={role} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="RoleUsersSection">
-              <PermissionGuard permission="user:read">
-                <RoleUsersSection role={role} />
-              </PermissionGuard>
-            </LayoutComposer.Entry>
-            {detailPageDefaultEntries(role, { permissions: false })}
-          </>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <PageHeader title={role.name} menu={<RoleHeaderMenu role={role} />} />
+      <LayoutComposer
+        widgetsZonePrefix="role.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
+        data={role}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="RoleGeneralSection">
+                <RoleGeneralSection role={role} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="RoleUsersSection">
+                <PermissionGuard permission="user:read">
+                  <RoleUsersSection role={role} />
+                </PermissionGuard>
+              </LayoutComposer.Entry>
+              {detailPageDefaultEntries(role, { permissions: false })}
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }

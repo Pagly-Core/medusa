@@ -18,6 +18,10 @@ import { useNavigate } from "react-router-dom"
 
 import { LayoutComposer } from "../../../components/layout-composer"
 import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
+import {
   useDeleteSearchIndex,
   useSearchIndexes,
 } from "../../../hooks/api/search-indexes"
@@ -166,43 +170,41 @@ export const SearchIndexList = () => {
   }
 
   return (
-    <LayoutComposer
-      widgetsZonePrefix="search.list"
-      preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-      hasOutlet={false}
-      sections={{
-        main: (
-          <LayoutComposer.Entry id="SearchIndexList">
-            <div className="flex flex-col gap-y-3">
-              <Container className="p-0">
-                <div className="px-6 py-4">
-                  <Heading>{t("searchIndexes.domain")}</Heading>
-                  <Text className="text-ui-fg-subtle" size="small">
-                    {t("searchIndexes.subtitle")}
-                  </Text>
-                </div>
-              </Container>
-              {search_indexes?.length ? (
-                search_indexes.map((index) => (
-                  <SearchIndexCard key={index.name} index={index} />
-                ))
-              ) : (
-                <Container className="p-0">
-                  <div className="px-6 py-4">
-                    <Text
-                      size="small"
-                      leading="compact"
-                      className="text-ui-fg-subtle"
-                    >
-                      {t("searchIndexes.list.noRecordsMessage")}
-                    </Text>
-                  </div>
-                </Container>
-              )}
-            </div>
-          </LayoutComposer.Entry>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <PageHeader
+        title={t("searchIndexes.domain")}
+        subtitle={t("searchIndexes.subtitle")}
+      />
+      <LayoutComposer
+        widgetsZonePrefix="search.list"
+        preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
+        hasOutlet={false}
+        sections={{
+          main: (
+            <LayoutComposer.Entry id="SearchIndexList">
+              <div className="flex flex-col gap-y-3">
+                {search_indexes?.length ? (
+                  search_indexes.map((index) => (
+                    <SearchIndexCard key={index.name} index={index} />
+                  ))
+                ) : (
+                  <Container className="p-0">
+                    <div className="px-6 py-4">
+                      <Text
+                        size="small"
+                        leading="compact"
+                        className="text-ui-fg-subtle"
+                      >
+                        {t("searchIndexes.list.noRecordsMessage")}
+                      </Text>
+                    </div>
+                  </Container>
+                )}
+              </div>
+            </LayoutComposer.Entry>
+          ),
+        }}
+      />
+    </div>
   )
 }

@@ -1,16 +1,12 @@
-import { Button, Container } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import { Link, Outlet, useLocation } from "react-router-dom"
+import { Outlet } from "react-router-dom"
 
 import { HttpTypes } from "@medusajs/types"
-import {
-  PaglyListPage,
-  SegmentedTabs,
-} from "../../../../../components/layout/pagly-page"
+import { SegmentedTabs } from "../../../../../components/layout/pagly-page"
 import { _DataTable } from "../../../../../components/table/data-table"
 import { useProducts } from "../../../../../hooks/api/products"
-import { useVariants } from "../../../../../hooks/api/product-variants"
 import { useStore } from "../../../../../hooks/api/store"
 import { useProductTableFilters } from "../../../../../hooks/table/filters/use-product-table-filters"
 import { useProductTableQuery } from "../../../../../hooks/table/query/use-product-table-query"
@@ -23,7 +19,8 @@ const PAGE_SIZE = 20
 /** The status tabs, in the Figma's order. Each count is one light read. */
 const TABS = ["all", "published", "draft"] as const
 
-const useStatusCounts = () => {
+/** The status counts: the tabs' and the page header's. */
+export const useStatusCounts = () => {
   const base = { limit: 1, fields: "id", is_giftcard: false }
   const all = useProducts(base)
   const published = useProducts({ ...base, status: ["published"] } as any)
@@ -33,7 +30,6 @@ const useStatusCounts = () => {
 
 export const ProductListTable = () => {
   const { t } = useTranslation()
-  const location = useLocation()
 
   const { searchParams, raw } = useProductTableQuery({ pageSize: PAGE_SIZE })
   const { products, count, isLoading, isError, error } = useProducts(
@@ -47,7 +43,6 @@ export const ProductListTable = () => {
   )
 
   const counts = useStatusCounts()
-  const { count: variantCount } = useVariants({ limit: 1, fields: "id" })
   const { store } = useStore()
   const currency =
     store?.supported_currencies?.find((c) => c.is_default)?.currency_code ??
@@ -71,31 +66,9 @@ export const ProductListTable = () => {
     throw error
   }
 
-  const facts = [
-    counts.all !== undefined &&
-      t("products.list.productCount", { count: counts.all }),
-    variantCount !== undefined &&
-      t("products.variantCount", { count: variantCount }),
-  ].filter(Boolean) as string[]
-
+  // Pagly: the page header (product-list.tsx) holds the title and the actions.
   return (
-    <PaglyListPage
-      title={t("products.domain")}
-      facts={facts}
-      actions={
-        <>
-          <Button size="small" variant="secondary" asChild>
-            <Link to={`export${location.search}`}>{t("actions.export")}</Link>
-          </Button>
-          <Button size="small" variant="secondary" asChild>
-            <Link to={`import${location.search}`}>{t("actions.import")}</Link>
-          </Button>
-          <Button size="small" variant="primary" asChild>
-            <Link to="create">{t("products.list.create")}</Link>
-          </Button>
-        </>
-      }
-    >
+    <>
       <Container className="divide-y overflow-hidden p-0">
         <_DataTable
           table={table}
@@ -133,6 +106,6 @@ export const ProductListTable = () => {
         />
       </Container>
       <Outlet />
-    </PaglyListPage>
+    </>
   )
 }
