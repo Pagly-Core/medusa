@@ -37,13 +37,18 @@ const NAMED_CSS: Record<string, number> = {
   bolder: 700,
 }
 
+// A class after a space, quote or variant (`sm:`), with Tailwind's important
+// mark before (v3) or after (v4) it, ended by a space, quote or ; , ) } as in
+// @apply and cva(…).
 const CLASS = new RegExp(
-  `(?:^|[\\s"'\`:])font-(${Object.keys(NAMED_CLASSES).join("|")}|\\[(\\d{3})\\])(?=$|[\\s"'\`])`,
+  `(?:^|[\\s"'\`:])!?font-(${Object.keys(NAMED_CLASSES).join("|")}|\\[(\\d{3})\\])!?(?=$|[\\s"'\`;,)}])`,
   "g"
 )
 const INLINE =
   /(?:fontWeight|font-weight)\s*[:=]\s*\{?\s*["'`]?(\d{3}|bold|bolder|normal)\b/g
-const LABEL = /\bweight=(?:\{\s*(\d{3})\s*\}|"(\d{3})")/g
+const SHORTHAND =
+  /(?:^|[\s;{"'`])font:\s*(?:(?:italic|oblique|normal|small-caps)\s+)*(\d{3}|bold)\b/g
+const LABEL = /\bweight=(?:\{\s*["'`]?(\d{3})["'`]?\s*\}|["'](\d{3})["'])/g
 
 /** The weights a class string asks for: `font-<name>` and `font-[NNN]`, after any variant. */
 export const weightsInClasses = (classes: string): number[] =>
@@ -65,13 +70,14 @@ export type AskedWeight = { line: number; weight: number; text: string }
 /**
  * Every weight a source file asks for, by line: classes (`font-semibold`,
  * `font-[600]`), inline `fontWeight` (a style or an SVG attribute), CSS
- * `font-weight`, and the empty-state drawings' `<Label weight={…}>`.
+ * `font-weight` and the `font` shorthand, and the empty-state drawings' `<Label weight={…}>`.
  */
 export const weightsInSource = (source: string): AskedWeight[] =>
   source.split("\n").flatMap((text, index) => {
     const weights = [
       ...weightsInClasses(text),
       ...[...text.matchAll(INLINE)].map(([, value]) => weightOfStyle(value)!),
+      ...[...text.matchAll(SHORTHAND)].map(([, value]) => weightOfStyle(value)!),
       ...[...text.matchAll(LABEL)].map(([, braced, quoted]) =>
         Number(braced ?? quoted)
       ),
