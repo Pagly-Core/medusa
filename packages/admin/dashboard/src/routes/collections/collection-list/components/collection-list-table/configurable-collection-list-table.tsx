@@ -5,5 +5,5 @@ import { useCollectionTableAdapter } from "./collection-table-adapter"
 export const ConfigurableCollectionListTable = () => {
   const adapter = useCollectionTableAdapter()
 
-  return <ConfigurableDataTable adapter={adapter} />
+  return <ConfigurableDataTable hideHeading adapter={adapter} />
 }

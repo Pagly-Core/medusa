@@ -5,5 +5,5 @@ import { useProductTypeTableAdapter } from "./product-type-table-adapter"
 export const ConfigurableProductTypeListTable = () => {
   const adapter = useProductTypeTableAdapter()
 
-  return <ConfigurableDataTable adapter={adapter} />
+  return <ConfigurableDataTable hideHeading adapter={adapter} />
 }

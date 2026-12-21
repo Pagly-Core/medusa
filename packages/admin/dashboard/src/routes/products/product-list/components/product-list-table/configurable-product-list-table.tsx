@@ -9,7 +9,7 @@ export const ConfigurableProductListTable = () => {
 
   return (
     <>
-      <ConfigurableDataTable adapter={adapter} />
+      <ConfigurableDataTable hideHeading adapter={adapter} />
       <Outlet />
     </>
   )

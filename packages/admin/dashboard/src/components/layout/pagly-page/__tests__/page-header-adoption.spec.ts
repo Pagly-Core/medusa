@@ -156,6 +156,18 @@ describe("one page header", () => {
     expect(wrong).toEqual([])
   })
 
+  it("keeps a list's configurable table from naming the page again", () => {
+    const lists = Object.values(PAGES).filter((dir) => /-list$|^property-labels$/.test(dir))
+    const wrong = lists.flatMap((dir) =>
+      sources(path.join(ROUTES, dir)).flatMap((file) =>
+        [...readFileSync(file, "utf8").matchAll(/<ConfigurableDataTable\b[^>]*>/g)]
+          .filter((match) => !/\bhideHeading\b/.test(match[0]))
+          .map(() => rel(file))
+      )
+    )
+    expect(wrong).toEqual([])
+  })
+
   it("reads what it checks", () => {
     expect(ownTitles(`<Heading>A</Heading><Heading level="h2">B</Heading>`)).toEqual(["<Heading>"])
     expect(ownTitles(`<Heading\n  level="h1"\n  className="x">`)).toHaveLength(1)
