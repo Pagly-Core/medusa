@@ -11,6 +11,7 @@ import * as z from "zod"
 import { Form } from "../../../components/common/form"
 import { useSignInWithEmailPass } from "../../../hooks/api"
 import { isFetchError } from "../../../lib/is-fetch-error"
+import { signInLanding } from "../sign-in-landing"
 
 const EmailPassSchema = z.object({
   email: z.string().email(),
@@ -35,7 +36,8 @@ export const EmailPassLogin = ({
   const location = useLocation()
   const navigate = useNavigate()
 
-  const from = location.state?.from?.pathname || "/orders"
+  // Pagly: Home when the sign-in came from no page (sign-in-landing.ts).
+  const from = signInLanding(location.state)
 
   const form = useForm<z.infer<typeof EmailPassSchema>>({
     resolver: zodResolver(EmailPassSchema),
