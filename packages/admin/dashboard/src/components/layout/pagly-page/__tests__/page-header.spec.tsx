@@ -4,8 +4,6 @@ import { createInstance } from "i18next"
 import { ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
 import { MemoryRouter, useLocation, useNavigationType } from "react-router-dom"
-import { readFileSync } from "fs"
-import path from "path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.hoisted(() => {
@@ -22,6 +20,11 @@ import en from "../../../../i18n/translations/en.json"
 import es from "../../../../i18n/translations/es.json"
 import { SingleColumnPage } from "../../pages/single-column-page"
 import { TwoColumnPage } from "../../pages/two-column-page"
+import {
+  SHIPPED_FONT_WEIGHTS,
+  weightsInClasses as weightsIn,
+  weightsOfElement,
+} from "../../../../lib/__tests__/font-weights"
 import { PAGE_HEADER_CLASSES, PageHeader } from "../page-header"
 
 /**
@@ -53,39 +56,10 @@ const GOLDEN = {
 /**
  * Pagly: the admin draws Medusa's own font everywhere (user, 2026-12-21:
  * "Can you keep the default medusa font everywhere instead of this new
- * font?"). The dashboard ships Inter only at the weights in index.css, so a
- * heavier class makes the browser fake a bold Inter that reads as another
- * font. Medusa's own Heading is `font-sans font-medium`.
+ * font?"). The weights the dashboard ships, and the ways a weight is asked
+ * for, live in lib/__tests__/font-weights.ts.
  */
-const SHIPPED_WEIGHTS = (() => {
-  const css = readFileSync(
-    path.resolve(__dirname, "../../../../index.css"),
-    "utf8"
-  )
-  return [...css.matchAll(/@font-face\s*{([^}]*)}/g)]
-    .filter(([, body]) => /font-family:\s*"Inter"/.test(body))
-    .map(([, body]) => Number(/font-weight:\s*(\d+)/.exec(body)?.[1]))
-})()
-
-const WEIGHTS: Record<string, number> = {
-  "font-thin": 100,
-  "font-extralight": 200,
-  "font-light": 300,
-  "font-normal": 400,
-  "font-medium": 500,
-  "font-semibold": 600,
-  "font-bold": 700,
-  "font-extrabold": 800,
-  "font-black": 900,
-}
-
-/** The weights a class string asks for, by its Tailwind weight classes. */
-const weightsIn = (classes: string) =>
-  classes
-    .split(/\s+/)
-    .map((token) => token.split(":").pop() ?? token)
-    .filter((token) => token in WEIGHTS)
-    .map((token) => WEIGHTS[token])
+const SHIPPED_WEIGHTS = SHIPPED_FONT_WEIGHTS
 
 const Where = () => {
   const location = useLocation()
@@ -180,7 +154,7 @@ describe("PageHeader", () => {
         header,
         ...header.querySelectorAll<HTMLElement>("[class]"),
       ].flatMap((element) =>
-        weightsIn(element.getAttribute("class") ?? "")
+        weightsOfElement(element)
           .filter((weight) => !SHIPPED_WEIGHTS.includes(weight))
           .map((weight) => `${element.tagName.toLowerCase()}: ${weight}`)
       )
