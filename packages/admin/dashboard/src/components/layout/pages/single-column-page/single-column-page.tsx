@@ -4,6 +4,7 @@ import {
   SHOW_DETAIL_PAGE_JSON_VIEW,
 } from "../../../common/json-view-section"
 import { MetadataSection } from "../../../common/metadata-section"
+import { PAGE_HEADER_CLASSES } from "../../pagly-page/page-header"
 import { PageProps } from "../types"
 
 export const SingleColumnPage = <TData,>({
@@ -25,6 +26,7 @@ export const SingleColumnPage = <TData,>({
    * Whether to show metadata view of the data. Defaults to false.
    */
   showMetadata,
+  header,
 }: PageProps<TData>) => {
   const { before, after } = widgets
   const widgetProps = { data }
@@ -49,7 +51,7 @@ export const SingleColumnPage = <TData,>({
     showMetadata = false
   }
 
-  return (
+  const page = (
     <div className="flex flex-col gap-y-3">
       {before.map((Component, i) => {
         return <Component {...widgetProps} key={i} />
@@ -63,6 +65,18 @@ export const SingleColumnPage = <TData,>({
         <JsonViewSection data={data!} />
       )}
       {hasOutlet && <Outlet />}
+    </div>
+  )
+
+  // Pagly: the page header, 20px over the content.
+  if (!header) {
+    return page
+  }
+
+  return (
+    <div className={PAGE_HEADER_CLASSES.page}>
+      {header}
+      {page}
     </div>
   )
 }

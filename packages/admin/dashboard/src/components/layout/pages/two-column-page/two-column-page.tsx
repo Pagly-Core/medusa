@@ -6,6 +6,7 @@ import {
   SHOW_DETAIL_PAGE_JSON_VIEW,
 } from "../../../common/json-view-section"
 import { MetadataSection } from "../../../common/metadata-section"
+import { PAGE_HEADER_CLASSES } from "../../pagly-page/page-header"
 import { PageProps, WidgetProps } from "../types"
 import { RequiredPermissionsSection } from "../../../common/required-permissions-section"
 
@@ -54,6 +55,7 @@ const Root = <TData,>({
    */
   hasOutlet = true,
   spacing,
+  header,
 }: TwoColumnPageProps<TData>) => {
   const pagly = spacing === "pagly"
   const widgetProps = { data }
@@ -88,7 +90,7 @@ const Root = <TData,>({
   const [main, sidebar] = childrenArray
   const showExtraData = showJSON || showMetadata
 
-  return (
+  const page = (
     <div className={clx("flex w-full flex-col", pagly ? "gap-y-5" : "gap-y-3")}>
       {before.map((Component, i) => {
         return <Component {...widgetProps} key={i} />
@@ -146,6 +148,18 @@ const Root = <TData,>({
         </div>
       </div>
       {hasOutlet && <Outlet />}
+    </div>
+  )
+
+  // Pagly: the page header spans both columns, 20px over them.
+  if (!header) {
+    return page
+  }
+
+  return (
+    <div className={PAGE_HEADER_CLASSES.page}>
+      {header}
+      {page}
     </div>
   )
 }
