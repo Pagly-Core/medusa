@@ -19,10 +19,15 @@ import {
 
 const SRC = path.resolve(__dirname, "../..")
 
-/** Files that may ask for a heavier weight, and why. */
-const ALLOWED: Record<string, string> = {
-  "components/common/rich-text-view/rich-text-view.tsx":
-    "rich text: the merchant's own bold, as they wrote it",
+/**
+ * Files that may ask for a heavier weight, how many times, and why. The count
+ * keeps a new heavy weight from hiding in a file that is already allowed.
+ */
+const ALLOWED: Record<string, { asks: number; why: string }> = {
+  "components/common/rich-text-view/rich-text-view.tsx": {
+    asks: 2,
+    why: "rich text: the merchant's own bold (strong, b), as they wrote it",
+  },
 }
 
 const filesIn = (dir: string): string[] =>
@@ -78,15 +83,20 @@ describe("font weights", () => {
     expect(faked).toEqual([])
   })
 
-  it("keeps no file on the allowed list that no longer needs it", () => {
-    const stale = Object.keys(ALLOWED).filter((file) => {
-      const full = path.join(SRC, file)
-      try {
-        return heavy(full).length === 0
-      } catch {
-        return true
-      }
-    })
-    expect(stale).toEqual([])
+  it("asks for heavier weights in an allowed file only as often as allowed", () => {
+    const counts = Object.fromEntries(
+      Object.keys(ALLOWED).map((file) => {
+        try {
+          return [file, heavy(path.join(SRC, file)).length]
+        } catch {
+          return [file, 0]
+        }
+      })
+    )
+    expect(counts).toEqual(
+      Object.fromEntries(
+        Object.entries(ALLOWED).map(([file, { asks }]) => [file, asks])
+      )
+    )
   })
 })
