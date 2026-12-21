@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import { createInstance } from "i18next"
 import { ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
@@ -65,7 +65,8 @@ describe("TaxRegionTable", () => {
       (child) => child.textContent?.trim() === "" && !child.querySelector("button, a, svg, img")
     )
     expect(blank).toEqual([])
-    expect(screen.queryByRole("button", { name: /orden|sort/i })).toBeNull()
+    // No toolbar, so none of its controls (the sort trigger has no name: look for any button).
+    expect(within(root as HTMLElement).queryAllByRole("button")).toEqual([])
   })
 
   it("keeps the toolbar when it has a button to show", async () => {
