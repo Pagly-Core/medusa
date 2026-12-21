@@ -168,6 +168,39 @@ describe("one page header", () => {
     expect(wrong).toEqual([])
   })
 
+  it("keeps the line a flag-on list's table had under its name, now in the header", () => {
+    // With view_configurations on, these tables drew a description under their
+    // title; the title moved to PageHeader, so its subtitle carries the line.
+    // Flag off, the plain tables had none, so the header shows none there.
+    const LINES: Record<string, string[]> = {
+      "api-key-management/api-key-management-list": [
+        "apiKeyManagement.subtitle.publishable",
+        "apiKeyManagement.subtitle.secret",
+      ],
+      "collections/collection-list": ["collections.subtitle"],
+      "inventory/inventory-list": ["inventory.subtitle"],
+      "locations/location-list": ["stockLocations.list.description"],
+      "price-lists/price-list-list": ["priceLists.subtitle"],
+      "product-options/product-option-list": ["productOptions.subtitle"],
+      "product-types/product-type-list": ["productTypes.subtitle"],
+      "regions/region-list": ["regions.subtitle"],
+      "reservations/reservation-list": ["reservations.subtitle"],
+      "sales-channels/sales-channel-list": ["salesChannels.subtitle"],
+      "shipping-option-types/shipping-option-type-list": ["shippingOptionTypes.subtitle"],
+      "shipping-profiles/shipping-profiles-list": ["shippingProfile.subtitle"],
+    }
+    const wrong = Object.entries(LINES).flatMap(([dir, keys]) => {
+      const header = sources(path.join(ROUTES, dir))
+        .map((file) => readFileSync(file, "utf8"))
+        .find((text) => DRAWS_HEADER.test(text))
+      const subtitle = header ? /\bsubtitle=\{([\s\S]*?)\}\s*\n\s*(?:[a-z]+=|\/>)/.exec(header)?.[1] ?? "" : ""
+      return keys
+        .filter((key) => !subtitle.includes(`"${key}"`) || !/isViewConfigEnabled/.test(subtitle))
+        .map((key) => `${dir}: ${key}`)
+    })
+    expect(wrong).toEqual([])
+  })
+
   it("reads what it checks", () => {
     expect(ownTitles(`<Heading>A</Heading><Heading level="h2">B</Heading>`)).toEqual(["<Heading>"])
     expect(ownTitles(`<Heading\n  level="h1"\n  className="x">`)).toHaveLength(1)

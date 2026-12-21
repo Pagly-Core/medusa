@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { createInstance } from "i18next"
 import { ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
-import { MemoryRouter, useLocation } from "react-router-dom"
+import { MemoryRouter, useLocation, useNavigationType } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.hoisted(() => {
@@ -32,14 +32,15 @@ import { PAGE_HEADER_CLASSES, PageHeader } from "../page-header"
 
 const GOLDEN = {
   root: "flex flex-col gap-y-4",
-  row: "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
-  lead: "flex min-w-0 items-center gap-x-3",
+  row: "flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between",
+  lead: "flex min-w-0 flex-auto items-center gap-x-3",
   titleRow: "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
-  title: "text-ui-fg-base min-w-0 truncate text-[18px] font-semibold leading-[26px]",
+  title:
+    "text-ui-fg-base line-clamp-2 min-w-0 break-words text-[18px] font-semibold leading-[26px]",
   subtitle: "txt-small text-ui-fg-subtle line-clamp-2 max-w-[640px]",
   facts: "txt-small text-ui-fg-subtle flex flex-wrap items-center gap-x-1.5",
   dot: "bg-ui-fg-muted size-0.5 rounded-full",
-  actions: "flex shrink-0 flex-wrap items-center gap-2",
+  actions: "flex flex-wrap items-center gap-2",
   tabs: "dark:bg-ui-bg-component flex w-fit max-w-full items-center gap-[3px] overflow-x-auto rounded-lg bg-[#f4f4f4] p-[3px]",
   tab: "txt-compact-small-plus flex h-[30px] shrink-0 items-center gap-x-[5px] whitespace-nowrap rounded-md px-2.5 outline-none transition-colors focus-visible:shadow-borders-focus",
   tabOn: "bg-ui-bg-base text-ui-fg-base shadow-borders-base",
@@ -49,7 +50,12 @@ const GOLDEN = {
 
 const Where = () => {
   const location = useLocation()
-  return <output data-testid="where">{location.search}</output>
+  const how = useNavigationType()
+  return (
+    <output data-testid="where" data-how={how}>
+      {location.search}
+    </output>
+  )
 }
 
 const renderIn = async (ui: ReactNode, url = "/", lng = "es") => {
@@ -69,6 +75,7 @@ const renderIn = async (ui: ReactNode, url = "/", lng = "es") => {
 }
 
 const where = () => screen.getByTestId("where").textContent
+const how = () => screen.getByTestId("where").getAttribute("data-how")
 
 const NO_WIDGETS = { before: [], after: [] }
 
@@ -88,6 +95,37 @@ describe("PageHeader", () => {
     expect(headings[0].className).toContain("font-semibold")
     expect(headings[0].className).toContain("leading-[26px]")
     expect(headings[0].className).not.toContain("font-medium")
+  })
+
+  it("never cuts a long title to one line: it wraps, up to two, and the whole name stays on hover", async () => {
+    const long =
+      "Remera de algodón orgánico peinado manga corta cuello redondo edición limitada"
+    await renderIn(
+      <PageHeader title={long} actions={<button type="button">Exportar</button>} />
+    )
+    const heading = screen.getByRole("heading", { level: 1 })
+    expect(heading.className).not.toContain("truncate")
+    expect(heading.className).toContain("line-clamp-2")
+    expect(heading.className).toContain("break-words")
+    expect(heading.getAttribute("title")).toBe(long)
+  })
+
+  it("gives the title the room and lets the buttons drop to a line of their own", async () => {
+    const { container } = await renderIn(
+      <PageHeader title="Pedidos" actions={<button type="button">Exportar</button>} />
+    )
+    const actions = container.querySelector("[data-page-header-actions]")!
+    const row = actions.parentElement!
+    expect(row.className).toContain("sm:flex-wrap")
+    expect(actions.className).not.toContain("shrink-0")
+    const lead = row.firstElementChild!
+    expect(lead.className).toContain("min-w-0")
+    expect(lead.className).toContain("flex-auto")
+  })
+
+  it("puts no hover text on a title that isn't plain text", async () => {
+    await renderIn(<PageHeader title={<span>#1001</span>} />)
+    expect(screen.getByRole("heading", { level: 1 }).hasAttribute("title")).toBe(false)
   })
 
   it("draws nothing it wasn't given", async () => {
@@ -187,6 +225,13 @@ describe("PageHeader", () => {
       fireEvent.click(screen.getByRole("tab", { name: /Por preparar/ }))
       expect(where()).toBe("?q=x&status=to_fulfill")
       expect(screen.getByRole("tab", { name: /Por preparar/ }).getAttribute("aria-selected")).toBe("true")
+    })
+
+    it("swaps the address instead of adding a step to the browser's history", async () => {
+      await renderIn(<PageHeader title="Pedidos" tabs={tabs} />, "/orders")
+      fireEvent.click(screen.getByRole("tab", { name: /Por preparar/ }))
+      expect(where()).toBe("?status=to_fulfill")
+      expect(how()).toBe("REPLACE")
     })
 
     it("clears the address for the first tab", async () => {
