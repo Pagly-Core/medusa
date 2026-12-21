@@ -53,6 +53,10 @@ describe("font weights", () => {
     expect(weightsInClasses("text-base font-semibold sm:font-bold")).toEqual([600, 700])
     expect(weightsInClasses("[&_h2]:font-semibold font-[650] font-medium")).toEqual([600, 650, 500])
     expect(weightsInClasses("font-sans font-mono fontsize-12")).toEqual([])
+    // Tailwind's important marks, and classes ended by ; , ) } as in @apply and cva(…).
+    expect(weightsInClasses("!font-bold font-semibold! x")).toEqual([700, 600])
+    expect(weightsInSource("@apply font-semibold;\ncva({ base: [\"font-bold\"] })").map(({ weight }) => weight)).toEqual([600, 700])
+    expect(weightsInSource("font: 600 14px Inter;\n<Label weight='700'>\n<Label weight={\"700\"}>").map(({ weight }) => weight)).toEqual([600, 700, 700])
     expect(
       weightsInSource(
         [

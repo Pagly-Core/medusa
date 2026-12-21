@@ -152,7 +152,7 @@ describe("PageHeader", () => {
       const header = container.querySelector("[data-page-header]")!
       const faked = [
         header,
-        ...header.querySelectorAll<HTMLElement>("[class]"),
+        ...header.querySelectorAll<HTMLElement>("*"),
       ].flatMap((element) =>
         weightsOfElement(element)
           .filter((weight) => !SHIPPED_WEIGHTS.includes(weight))
