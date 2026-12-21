@@ -13,7 +13,7 @@ export const Illustration = () => (
           strokeDasharray="3 4"
           strokeWidth={1.5}
         />
-        <Label x={52} y={70} size={13} weight={700}>
+        <Label x={52} y={70} size={13} weight={500}>
           SUMMER20
         </Label>
         <Bar x={52} y={80} w={44} tone="soft" />
@@ -21,7 +21,7 @@ export const Illustration = () => (
           x={162}
           y={76}
           size={18}
-          weight={700}
+          weight={500}
           tone="mint"
           anchor="middle"
         >

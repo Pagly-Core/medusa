@@ -14,7 +14,7 @@ export const Illustration = () => (
           strokeDasharray="3 4"
           strokeWidth={1.5}
         />
-        <Label x={48} y={66} size={12} weight={700}>
+        <Label x={48} y={66} size={12} weight={500}>
           BLACK10
         </Label>
         <Bar x={48} y={74} w={40} tone="soft" />
@@ -22,7 +22,7 @@ export const Illustration = () => (
           x={148}
           y={70}
           size={15}
-          weight={700}
+          weight={500}
           tone="mint"
           anchor="middle"
         >
@@ -45,7 +45,7 @@ export const Illustration = () => (
           height={6}
           fill="var(--es-tint-violet)"
         />
-        <Label x={182} y={48} size={15} weight={700} anchor="middle">
+        <Label x={182} y={48} size={15} weight={500} anchor="middle">
           28
         </Label>
       </Card>

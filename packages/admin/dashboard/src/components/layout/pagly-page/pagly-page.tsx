@@ -95,7 +95,7 @@ export const StatCards = ({ cards }: { cards: StatCard[] }) => (
           )}
           {card.label}
         </div>
-        <div className="text-ui-fg-base text-[20px] leading-[30px] font-semibold tabular-nums">
+        <div className="text-ui-fg-base text-[20px] leading-[30px] font-medium tabular-nums">
           {card.value}
         </div>
         {card.hint && (

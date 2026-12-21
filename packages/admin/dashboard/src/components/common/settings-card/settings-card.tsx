@@ -36,7 +36,7 @@ export const SettingsCardHeader = ({
       <div className="flex min-w-0 flex-col">
         <Heading
           level="h2"
-          className="text-ui-fg-base text-[16px] font-semibold leading-5"
+          className="text-ui-fg-base text-[16px] font-medium leading-5"
         >
           {title}
         </Heading>
@@ -130,7 +130,7 @@ export const currencyFlag = (code?: string | null): string | null => {
 
 /** The brand-blue code badge of the default currency ("UYU"). */
 export const CodeBadge = ({ children }: { children: ReactNode }) => (
-  <span className="rounded-[5px] border border-[#acb1f1] bg-[#5371e926] px-1.5 text-[13px] font-semibold leading-5 text-[#5371e9]">
+  <span className="rounded-[5px] border border-[#acb1f1] bg-[#5371e926] px-1.5 text-[13px] font-medium leading-5 text-[#5371e9]">
     {children}
   </span>
 )
