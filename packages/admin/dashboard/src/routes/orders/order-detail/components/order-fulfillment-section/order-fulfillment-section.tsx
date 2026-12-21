@@ -115,7 +115,12 @@ export const OrderFulfillmentSection = ({
         <div key={method.id} className="px-6 py-4">
           <Text size="small" leading="compact" weight="plus">
             {method.name}
-            {/* Only an exchange's or claim's method has something to say here. */}
+            {/* In words, not only in the icon's tooltip: a phone can't hover. */}
+            {method.detail?.exchange_id
+              ? ` (${t("orders.shipping.exchange")})`
+              : method.detail?.claim_id
+              ? ` (${t("orders.shipping.claim")})`
+              : null}
             <ShippingInfoPopover shippingMethod={method} />
           </Text>
         </div>

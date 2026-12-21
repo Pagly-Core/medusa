@@ -8298,9 +8298,22 @@
             },
             "printLabel": {
               "type": "string"
+            },
+            "exchange": {
+              "type": "string"
+            },
+            "claim": {
+              "type": "string"
             }
           },
-          "required": ["title", "shipmentOf", "guide", "printLabel"],
+          "required": [
+            "title",
+            "shipmentOf",
+            "guide",
+            "printLabel",
+            "exchange",
+            "claim"
+          ],
           "additionalProperties": false
         },
         "page": {
