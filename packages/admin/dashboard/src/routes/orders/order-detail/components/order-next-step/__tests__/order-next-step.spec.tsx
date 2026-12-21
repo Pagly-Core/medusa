@@ -20,6 +20,8 @@ vi.mock("react-i18next", () => ({
     t: (key: string, values?: Record<string, unknown>) =>
       key === "orders.nextStep.prepare.detail"
         ? `${values?.count} · ${values?.method}`
+        : key === "general.items"
+        ? `${values?.count} items`
         : key,
     i18n: { language: "es" },
   }),
@@ -140,7 +142,7 @@ describe("OrderNextStep", () => {
     ).toBeTruthy()
   })
 
-  it("names no method once part of the order was prepared: which one is left isn't known", () => {
+  it("names none of several methods once part of the order was prepared, and keeps the count", () => {
     const [method] = makeOrder().shipping_methods
     renderStep(
       makeOrder({
@@ -155,8 +157,38 @@ describe("OrderNextStep", () => {
       })
     )
 
-    expect(screen.getByText("orders.nextStep.prepare.title")).toBeTruthy()
+    expect(screen.getByText("2 items")).toBeTruthy()
     expect(screen.queryByText(/Envío de/)).toBeNull()
+  })
+
+  it("keeps naming the order's only method once part of it was prepared, an exchange by the same one included", () => {
+    const [method] = makeOrder().shipping_methods
+    renderStep(
+      makeOrder({
+        items: [
+          orderItem("item_mug", { detail: { fulfilled_quantity: 1 } }),
+          orderItem("item_apron", { detail: { fulfilled_quantity: 2 } }),
+        ],
+        shipping_methods: [
+          method,
+          { ...method, id: "sm_exc", detail: { exchange_id: "exc_1" } },
+          {
+            ...method,
+            id: "sm_ret",
+            name: "Retiro en domicilio",
+            detail: { return_id: "ret_1" },
+          },
+        ],
+      })
+    )
+
+    expect(screen.getByText("1 · UES a domicilio")).toBeTruthy()
+  })
+
+  it("counts the products of an order without a shipping method", () => {
+    renderStep(makeOrder({ shipping_methods: [] }))
+
+    expect(screen.getByText("3 items")).toBeTruthy()
   })
 
   it("gives a plugin's next step the order and a claim, and hides its own step while it is claimed", () => {
