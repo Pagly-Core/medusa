@@ -4,8 +4,13 @@ import { useLoaderData, useParams } from "react-router-dom"
 import { useProductVariant } from "../../../hooks/api/products"
 
 import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
-import { LayoutComposer, detailPageDefaultEntries } from "../../../components/layout-composer"
+import {
+  LayoutComposer,
+  detailPageDefaultEntries,
+} from "../../../components/layout-composer"
+import { PAGE_HEADER_CLASSES } from "../../../components/layout/pagly-page"
 import { VariantGeneralSection } from "./components/variant-general-section"
+import { VariantHeader } from "./components/variant-header"
 import {
   InventorySectionPlaceholder,
   VariantInventorySection,
@@ -32,11 +37,7 @@ export const ProductVariantDetail = () => {
 
   if (isLoading || !variant) {
     return (
-      <TwoColumnPageSkeleton
-        mainSections={2}
-        sidebarSections={1}
-        showJSON
-      />
+      <TwoColumnPageSkeleton mainSections={2} sidebarSections={1} showJSON />
     )
   }
 
@@ -45,48 +46,51 @@ export const ProductVariantDetail = () => {
   }
 
   return (
-    <LayoutComposer
-      widgetsZonePrefix="product_variant.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.TWO_COLUMN}
-      data={variant}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="VariantGeneralSection">
-              <VariantGeneralSection variant={variant as ExtendedVariant} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="VariantMediaSection">
-              <VariantMediaSection variant={variant as ExtendedVariant} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="VariantInventorySection">
-              {!variant.manage_inventory ? (
-                <InventorySectionPlaceholder />
-              ) : (
-                <VariantInventorySection
-                  inventoryItems={(variant.inventory_items ?? [])
-                    .filter((i) => i.inventory)
-                    .map((i) => {
-                      return {
-                        ...i.inventory!,
-                        required_quantity: i.required_quantity,
-                        variant,
-                      }
-                    })}
-                />
-              )}
-            </LayoutComposer.Entry>
-            {/* Pagly: metadata is edited through metaobjects, not as raw keys. */}
-            {detailPageDefaultEntries(variant, { metadata: false })}
-          </>
-        ),
-        side: (
-          <>
-            <LayoutComposer.Entry id="VariantPricesSection">
-              <VariantPricesSection variant={variant as ExtendedVariant} />
-            </LayoutComposer.Entry>
-          </>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <VariantHeader variant={variant as ExtendedVariant} />
+      <LayoutComposer
+        widgetsZonePrefix="product_variant.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.TWO_COLUMN}
+        data={variant}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="VariantGeneralSection">
+                <VariantGeneralSection variant={variant as ExtendedVariant} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="VariantMediaSection">
+                <VariantMediaSection variant={variant as ExtendedVariant} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="VariantInventorySection">
+                {!variant.manage_inventory ? (
+                  <InventorySectionPlaceholder />
+                ) : (
+                  <VariantInventorySection
+                    inventoryItems={(variant.inventory_items ?? [])
+                      .filter((i) => i.inventory)
+                      .map((i) => {
+                        return {
+                          ...i.inventory!,
+                          required_quantity: i.required_quantity,
+                          variant,
+                        }
+                      })}
+                  />
+                )}
+              </LayoutComposer.Entry>
+              {/* Pagly: metadata is edited through metaobjects, not as raw keys. */}
+              {detailPageDefaultEntries(variant, { metadata: false })}
+            </>
+          ),
+          side: (
+            <>
+              <LayoutComposer.Entry id="VariantPricesSection">
+                <VariantPricesSection variant={variant as ExtendedVariant} />
+              </LayoutComposer.Entry>
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }

@@ -6,9 +6,13 @@ import {
   LayoutComposer,
   detailPageDefaultEntries,
 } from "../../../components/layout-composer"
+import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
 import { useProductOptionValue } from "../../../hooks/api"
 import { productOptionValueLoader } from "./loader.ts"
-import { ProductOptionValueGeneralSection } from "./components/product-option-value-general-section"
+import { ProductOptionValueHeaderMenu } from "./components/product-option-value-header-menu"
 
 export const ProductOptionValueDetail = () => {
   const { id, value_id } = useParams()
@@ -30,26 +34,32 @@ export const ProductOptionValueDetail = () => {
     throw error
   }
 
+  // Pagly: the general card held only the value and the menu: both are the header now.
   return (
-    <LayoutComposer
-      widgetsZonePrefix="product_option_value.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-      data={product_option_value}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="ProductOptionValueGeneralSection">
-              <ProductOptionValueGeneralSection
-                optionId={id!}
-                productOptionValue={product_option_value}
-              />
-            </LayoutComposer.Entry>
-            {detailPageDefaultEntries(product_option_value, {
-              permissions: false,
-            })}
-          </>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <PageHeader
+        title={product_option_value.value}
+        menu={
+          <ProductOptionValueHeaderMenu
+            optionId={id!}
+            productOptionValue={product_option_value}
+          />
+        }
+      />
+      <LayoutComposer
+        widgetsZonePrefix="product_option_value.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
+        data={product_option_value}
+        sections={{
+          main: (
+            <>
+              {detailPageDefaultEntries(product_option_value, {
+                permissions: false,
+              })}
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }

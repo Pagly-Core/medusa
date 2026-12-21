@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ProductVariantDetailBreadcrumb, seo } from "../breadcrumb"
 import { VariantGeneralSection } from "../components/variant-general-section"
+import { VariantHeader } from "../components/variant-header"
 import { VARIANT_DETAIL_FIELDS } from "../constants"
 
 vi.mock("react-i18next", () => ({
@@ -88,18 +89,44 @@ const renderSection = (variant: any) =>
     </MemoryRouter>
   )
 
+// Pagly: the variant's name is the page header's title.
+const renderHeader = (variant: any) =>
+  render(
+    <MemoryRouter>
+      <VariantHeader variant={variant} />
+    </MemoryRouter>
+  )
+
 const match = (variant: any) =>
   ({
     params: { id: variant.product_id, variant_id: variant.id },
     loaderData: { variant },
   } as any)
 
-describe("VariantGeneralSection", () => {
+describe("VariantHeader", () => {
   it("heads a product's one variant with the product's title", () => {
-    renderSection(keychain)
+    renderHeader(keychain)
 
-    expect(screen.getByRole("heading").textContent).toBe("Llavero de cuero")
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Llavero de cuero"
+    )
     expect(screen.queryByText(/Default variant/)).toBeNull()
+  })
+
+  it("keeps a variant's own title", () => {
+    renderHeader(shirt)
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "M / Negro"
+    )
+  })
+})
+
+describe("VariantGeneralSection", () => {
+  it("leaves the name to the page header", () => {
+    renderSection(shirt)
+
+    expect(screen.queryByRole("heading")).toBeNull()
   })
 
   it("leaves out the default option's row", () => {
@@ -109,10 +136,9 @@ describe("VariantGeneralSection", () => {
     expect(screen.getByText("LLAVERO")).toBeTruthy()
   })
 
-  it("keeps a variant's own title and option rows", () => {
+  it("keeps a variant's option rows", () => {
     renderSection(shirt)
 
-    expect(screen.getByRole("heading").textContent).toBe("M / Negro")
     expect(screen.getByText("Talle")).toBeTruthy()
     expect(screen.getByText("M")).toBeTruthy()
     expect(screen.getByText("Color")).toBeTruthy()

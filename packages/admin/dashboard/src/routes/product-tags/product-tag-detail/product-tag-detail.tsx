@@ -6,9 +6,13 @@ import {
   LayoutComposer,
   detailPageDefaultEntries,
 } from "../../../components/layout-composer"
+import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
 import { useProductTag } from "../../../hooks/api"
 import { useFeatureFlag } from "../../../providers/feature-flag-provider"
-import { ProductTagGeneralSection } from "./components/product-tag-general-section"
+import { ProductTagHeaderMenu } from "./components/product-tag-header-menu"
 import { ProductTagProductSection } from "./components/product-tag-product-section"
 import { ConfigurableProductTagProductSection } from "./components/product-tag-product-section/configurable-product-tag-product-section"
 import { productTagLoader } from "./loader"
@@ -37,30 +41,39 @@ export const ProductTagDetail = () => {
     throw error
   }
 
+  // Pagly: the general card held only the name and the menu: both are the header now.
   return (
-    <LayoutComposer
-      widgetsZonePrefix="product_tag.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-      data={product_tag}
-      sections={{
-        main: (
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <PageHeader
+        title={
           <>
-            <LayoutComposer.Entry id="ProductTagGeneralSection">
-              <ProductTagGeneralSection productTag={product_tag} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="ProductTagProductSection">
-              {isViewConfigEnabled ? (
-                <ConfigurableProductTagProductSection
-                  productTag={product_tag}
-                />
-              ) : (
-                <ProductTagProductSection productTag={product_tag} />
-              )}
-            </LayoutComposer.Entry>
-            {detailPageDefaultEntries(product_tag, { permissions: false })}
+            <span className="text-ui-fg-muted">#</span>
+            {product_tag.value}
           </>
-        ),
-      }}
-    />
+        }
+        menu={<ProductTagHeaderMenu productTag={product_tag} />}
+      />
+      <LayoutComposer
+        widgetsZonePrefix="product_tag.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
+        data={product_tag}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="ProductTagProductSection">
+                {isViewConfigEnabled ? (
+                  <ConfigurableProductTagProductSection
+                    productTag={product_tag}
+                  />
+                ) : (
+                  <ProductTagProductSection productTag={product_tag} />
+                )}
+              </LayoutComposer.Entry>
+              {detailPageDefaultEntries(product_tag, { permissions: false })}
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }

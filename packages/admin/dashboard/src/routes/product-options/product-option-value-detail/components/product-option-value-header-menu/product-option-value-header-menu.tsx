@@ -1,11 +1,12 @@
 import { Trash } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
-import { Container, Heading } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
+
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import { useDeleteProductOptionValueAction } from "../../../common/hooks/use-delete-product-option-value-action.tsx"
 
-export const ProductOptionValueGeneralSection = ({
+/** Pagly: the option value's "…" menu, drawn in the page header. */
+export const ProductOptionValueHeaderMenu = ({
   optionId,
   productOptionValue,
 }: {
@@ -21,21 +22,18 @@ export const ProductOptionValueGeneralSection = ({
   )
 
   return (
-    <Container className="flex items-center justify-between">
-      <Heading>{productOptionValue.value}</Heading>
-      <ActionMenu
-        groups={[
-          {
-            actions: [
-              {
-                label: t("actions.delete"),
-                icon: <Trash />,
-                onClick: handleDelete,
-              },
-            ],
-          },
-        ]}
-      />
-    </Container>
+    <ActionMenu
+      groups={[
+        {
+          actions: [
+            {
+              label: t("actions.delete"),
+              icon: <Trash />,
+              onClick: handleDelete,
+            },
+          ],
+        },
+      ]}
+    />
   )
 }

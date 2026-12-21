@@ -1,6 +1,5 @@
-import { Button, Container, Heading } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 
 import { HttpTypes } from "@medusajs/types"
 import { keepPreviousData } from "@tanstack/react-query"
@@ -43,18 +42,9 @@ export const CollectionListTable = () => {
     throw error
   }
 
+  // Pagly: the page header (collection-list.tsx) holds the title and Crear.
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div>
-          <Heading>{t("collections.domain")}</Heading>
-        </div>
-        <Link to="/collections/create">
-          <Button size="small" variant="secondary">
-            {t("actions.create")}
-          </Button>
-        </Link>
-      </div>
       <_DataTable
         noRecords={{
           kind: "collections",

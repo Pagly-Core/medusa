@@ -6,8 +6,13 @@ import {
   LayoutComposer,
   detailPageDefaultEntries,
 } from "../../../components/layout-composer"
+import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
 import { useCollection } from "../../../hooks/api/collections"
 import { CollectionGeneralSection } from "./components/collection-general-section"
+import { CollectionHeaderMenu } from "./components/collection-header-menu"
 import { collectionLoader } from "./loader"
 
 export const CollectionDetail = () => {
@@ -29,25 +34,31 @@ export const CollectionDetail = () => {
   }
 
   return (
-    <LayoutComposer
-      widgetsZonePrefix="product_collection.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-      data={collection}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="CollectionGeneralSection">
-              <CollectionGeneralSection collection={collection} />
-            </LayoutComposer.Entry>
-            {/* Pagly: membership lives in the collection-sources plugin, which renders its own products card. */}
-            {/* Pagly: metadata is edited through metaobjects, not as raw keys. */}
-            {detailPageDefaultEntries(collection, {
-              permissions: false,
-              metadata: false,
-            })}
-          </>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <PageHeader
+        title={collection.title}
+        menu={<CollectionHeaderMenu collection={collection} />}
+      />
+      <LayoutComposer
+        widgetsZonePrefix="product_collection.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
+        data={collection}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="CollectionGeneralSection">
+                <CollectionGeneralSection collection={collection} />
+              </LayoutComposer.Entry>
+              {/* Pagly: membership lives in the collection-sources plugin, which renders its own products card. */}
+              {/* Pagly: metadata is edited through metaobjects, not as raw keys. */}
+              {detailPageDefaultEntries(collection, {
+                permissions: false,
+                metadata: false,
+              })}
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }

@@ -245,12 +245,13 @@ describe("Ver en tienda online", { timeout: 60_000 }, () => {
   })
 
   it("opens the variant on the store's public address", async () => {
-    const { VariantGeneralSection } = await import(
-      "../../routes/product-variants/product-variant-detail/components/variant-general-section"
+    // Pagly: the link is in the "…" menu of the variant's page header.
+    const { VariantHeaderMenu } = await import(
+      "../../routes/product-variants/product-variant-detail/components/variant-header"
     )
 
     renderWithProviders(
-      <VariantGeneralSection
+      <VariantHeaderMenu
         variant={
           {
             id: "variant_1",
@@ -267,12 +268,13 @@ describe("Ver en tienda online", { timeout: 60_000 }, () => {
   })
 
   it("opens the category on the store's public address", async () => {
-    const { CategoryGeneralSection } = await import(
-      "../../routes/categories/category-detail/components/category-general-section"
+    // Pagly: the link is in the "…" menu of the category's page header.
+    const { CategoryHeaderMenu } = await import(
+      "../../routes/categories/category-detail/components/category-header-menu"
     )
 
     renderWithProviders(
-      <CategoryGeneralSection
+      <CategoryHeaderMenu
         category={
           {
             id: "pcat_1",
@@ -289,12 +291,13 @@ describe("Ver en tienda online", { timeout: 60_000 }, () => {
   })
 
   it("opens the collection on the store's public address", async () => {
-    const { CollectionGeneralSection } = await import(
-      "../../routes/collections/collection-detail/components/collection-general-section"
+    // Pagly: the link is in the "…" menu of the collection's page header.
+    const { CollectionHeaderMenu } = await import(
+      "../../routes/collections/collection-detail/components/collection-header-menu"
     )
 
     renderWithProviders(
-      <CollectionGeneralSection
+      <CollectionHeaderMenu
         collection={{ id: "pcol_1", title: "Verano", handle: "verano" } as any}
       />
     )

@@ -79,18 +79,21 @@ const ProductPage = ({ product }: { product: HttpTypes.AdminProduct }) => {
     "product.details.side" as any
   ) as ComponentType<CardPartProps>[]
 
-  // Pagly: the header and a draft's checklist span both columns.
+  // Pagly: the header and a draft's checklist span both columns, 20px apart.
   return (
-    <div className="flex flex-col gap-y-5">
-      <ProductHeader product={product} facts={facts} />
-      <ProductBlockers product={product} facts={facts} />
-      <TwoColumnPage
-        widgets={NO_PAGE_WIDGETS}
-        data={product}
-        showJSON
-        hasOutlet
-        spacing="pagly"
-      >
+    <TwoColumnPage
+      widgets={NO_PAGE_WIDGETS}
+      data={product}
+      showJSON
+      hasOutlet
+      spacing="pagly"
+      header={
+        <>
+          <ProductHeader product={product} facts={facts} />
+          <ProductBlockers product={product} facts={facts} />
+        </>
+      }
+    >
       <TwoColumnPage.Main>
         <ProductMediaSection product={product} />
         <ProductVariantSection product={product} facts={facts} />
@@ -109,8 +112,7 @@ const ProductPage = ({ product }: { product: HttpTypes.AdminProduct }) => {
           <Card key={index} data={product} />
         ))}
       </TwoColumnPage.Sidebar>
-      </TwoColumnPage>
-    </div>
+    </TwoColumnPage>
   )
 }
 

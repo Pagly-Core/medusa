@@ -1,50 +1,25 @@
 import { GlobeEurope, PencilSquare, Trash } from "@medusajs/icons"
 import { AdminProductCategoryResponse } from "@medusajs/types"
-import { Button, Container, Heading } from "@medusajs/ui"
-import { keepPreviousData } from "@tanstack/react-query"
+import { Container } from "@medusajs/ui"
 import { createColumnHelper } from "@tanstack/react-table"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
-import { Link } from "react-router-dom"
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import { _DataTable } from "../../../../../components/table/data-table"
-import { useProductCategories } from "../../../../../hooks/api/categories"
 import { useDataTable } from "../../../../../hooks/use-data-table"
 import { useDeleteProductCategoryAction } from "../../../common/hooks/use-delete-product-category-action"
 import { useCategoryTableColumns } from "./use-category-table-columns"
-import { useCategoryTableQuery } from "./use-category-table-query"
+import { CATEGORY_PAGE_SIZE, useCategoryList } from "./use-category-list"
 import { useFeatureFlag } from "../../../../../providers/feature-flag-provider"
 
-const PAGE_SIZE = 20
+const PAGE_SIZE = CATEGORY_PAGE_SIZE
 
 export const CategoryListTable = () => {
   const { t } = useTranslation()
 
-  const { raw, searchParams } = useCategoryTableQuery({ pageSize: PAGE_SIZE })
-
-  const query = raw.q
-    ? {
-        include_ancestors_tree: true,
-        fields: "id,name,handle,is_active,is_internal,parent_category",
-        ...searchParams,
-      }
-    : {
-        include_descendants_tree: true,
-        parent_category_id: "null",
-        fields: "id,name,category_children,handle,is_internal,is_active",
-        ...searchParams,
-      }
-
-  const { product_categories, count, isLoading, isError, error } =
-    useProductCategories(
-      {
-        ...query,
-      },
-      {
-        placeholderData: keepPreviousData,
-      }
-    )
+  const { product_categories, count, isLoading, isError, error, raw } =
+    useCategoryList()
 
   const columns = useColumns()
 
@@ -58,30 +33,13 @@ export const CategoryListTable = () => {
     pageSize: PAGE_SIZE,
   })
 
-  const showRankingAction =
-    !!product_categories && product_categories.length > 0
-
   if (isError) {
     throw error
   }
 
+  // Pagly: the page header (category-list.tsx) holds the title and the actions.
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div>
-          <Heading>{t("categories.domain")}</Heading>
-        </div>
-        <div className="flex items-center gap-x-2">
-          {showRankingAction && (
-            <Button size="small" variant="secondary" asChild>
-              <Link to="organize">{t("categories.organize.action")}</Link>
-            </Button>
-          )}
-          <Button size="small" variant="secondary" asChild>
-            <Link to="create">{t("actions.create")}</Link>
-          </Button>
-        </div>
-      </div>
       <_DataTable
         noRecords={{
           kind: "categories",

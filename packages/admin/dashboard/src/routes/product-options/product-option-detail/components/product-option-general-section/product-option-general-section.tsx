@@ -1,10 +1,8 @@
-import { PencilSquare, Trash } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
-import { Badge, Container, Heading, Text } from "@medusajs/ui"
+import { Badge, Container, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { ActionMenu } from "../../../../../components/common/action-menu"
-import { useDeleteProductOptionAction } from "../../../common/hooks/use-delete-product-option-action.tsx"
 
+/** Pagly: the option's name and menu are in the page header. */
 export const ProductOptionGeneralSection = ({
   productOption,
 }: {
@@ -12,37 +10,8 @@ export const ProductOptionGeneralSection = ({
 }) => {
   const { t } = useTranslation()
 
-  const handleDelete = useDeleteProductOptionAction(productOption)
-
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Heading>{productOption.title}</Heading>
-        <div className="flex items-center">
-          <ActionMenu
-            groups={[
-              {
-                actions: [
-                  {
-                    label: t("actions.edit"),
-                    icon: <PencilSquare />,
-                    to: "edit",
-                  },
-                ],
-              },
-              {
-                actions: [
-                  {
-                    label: t("actions.delete"),
-                    icon: <Trash />,
-                    onClick: handleDelete,
-                  },
-                ],
-              },
-            ]}
-          />
-        </div>
-      </div>
       <div className="px-6 py-4">
         <div className="text-ui-fg-subtle grid grid-cols-2 items-center">
           <Text size="small" leading="compact" weight="plus">

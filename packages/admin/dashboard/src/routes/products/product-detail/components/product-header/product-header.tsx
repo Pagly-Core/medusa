@@ -6,20 +6,14 @@ import {
   Trash,
 } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
-import {
-  Button,
-  Heading,
-  Text,
-  Tooltip,
-  toast,
-  usePrompt,
-} from "@medusajs/ui"
-import { ComponentType, Fragment, ReactNode } from "react"
+import { Button, Tooltip, toast, usePrompt } from "@medusajs/ui"
+import { ComponentType, ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
 
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import { StatusBadge } from "../../../../../components/common/status-badge"
+import { PageHeader } from "../../../../../components/layout/pagly-page"
 import {
   useDeleteProduct,
   useUpdateProduct,
@@ -56,9 +50,9 @@ export const isInStore = (
     product.sales_channels.length > 0)
 
 /**
- * Pagly: the product page's header. Its photo, name and state, one line with
- * the price, the variants and the stock, the plugin parts (asking the catalog
- * agent), the store link and a menu for the rest.
+ * Pagly: the product page's header, drawn by PageHeader. Its photo, name and
+ * state, one line with the price, the variants and the stock, a menu for the
+ * rest, the plugin parts (asking the catalog agent) and the store link.
  */
 export const ProductHeader = ({
   product,
@@ -120,49 +114,37 @@ export const ProductHeader = ({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-4">
-      <div className="flex size-[50px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#e4e4e4] bg-[#fef9f6]">
-        {product.thumbnail ? (
-          <img
-            src={product.thumbnail}
-            alt=""
-            className="size-full object-contain"
-          />
-        ) : (
-          <Photo className="text-ui-fg-muted" />
-        )}
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Heading className="text-[18px] leading-[25px]">{product.title}</Heading>
-          <StatusBadge tone={statusTone(product.status)}>
-            {t(`products.productStatus.${product.status}`)}
-          </StatusBadge>
+    <PageHeader
+      leading={
+        <div className="flex size-[50px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#e4e4e4] bg-[#fef9f6]">
+          {product.thumbnail ? (
+            <img
+              src={product.thumbnail}
+              alt=""
+              className="size-full object-contain"
+            />
+          ) : (
+            <Photo className="text-ui-fg-muted" />
+          )}
         </div>
-        {line.length > 0 && (
-          <Text size="small" className="text-ui-fg-subtle tabular-nums">
-            {line.map((fact, index) => (
-              <Fragment key={index}>
-                {index > 0 && (
-                  <span
-                    aria-hidden
-                    className="bg-ui-fg-muted mx-1.5 inline-block size-0.5 rounded-full align-middle"
-                  />
-                )}
-                <span>{fact}</span>
-              </Fragment>
-            ))}
-          </Text>
-        )}
-      </div>
-      <div className="flex items-center gap-x-5">
-        {parts.map((Part, index) => (
-          <Part key={index} data={product} />
-        ))}
-        <StoreLink product={product} />
-        <HeaderMenu product={product} />
-      </div>
-    </div>
+      }
+      title={product.title}
+      badges={
+        <StatusBadge tone={statusTone(product.status)}>
+          {t(`products.productStatus.${product.status}`)}
+        </StatusBadge>
+      }
+      facts={line}
+      menu={<HeaderMenu product={product} />}
+      actions={
+        <>
+          {parts.map((Part, index) => (
+            <Part key={index} data={product} />
+          ))}
+          <StoreLink product={product} />
+        </>
+      }
+    />
   )
 }
 
