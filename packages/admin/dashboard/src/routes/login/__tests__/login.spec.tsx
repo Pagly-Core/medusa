@@ -215,6 +215,20 @@ describe("the capybara beside the card", () => {
     ])
   })
 
+  // The merchant, 2026-12-20: on a large screen the film filled the column's width and its head was cut off at the
+  // top. The tall film is 3:4 on a flat lilac ground: shown whole, standing on the column's bottom, on that lilac.
+  it("shows the whole tall film on a wide screen, standing on the bottom, never cropped", async () => {
+    const { container } = renderLogin()
+
+    await waitFor(() => expect(container.querySelector("video")).toBeTruthy())
+    const film = container.querySelector("video") as HTMLElement
+    expect(film.className).toContain("object-contain")
+    expect(film.className).toContain("object-bottom")
+    expect(film.className).not.toContain("object-cover")
+    const column = film.closest("[role=img]")?.parentElement as HTMLElement
+    expect(column.style.backgroundColor).toBe("rgb(229, 216, 241)")
+  })
+
   it("plays only the wide film as the banner on a phone", async () => {
     wide = false
     stubMedia()
