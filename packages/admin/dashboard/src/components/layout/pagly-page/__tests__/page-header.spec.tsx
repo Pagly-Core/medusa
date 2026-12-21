@@ -4,6 +4,8 @@ import { createInstance } from "i18next"
 import { ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
 import { MemoryRouter, useLocation, useNavigationType } from "react-router-dom"
+import { readFileSync } from "fs"
+import path from "path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.hoisted(() => {
@@ -36,7 +38,7 @@ const GOLDEN = {
   lead: "flex min-w-0 flex-auto items-center gap-x-3",
   titleRow: "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
   title:
-    "text-ui-fg-base line-clamp-2 min-w-0 break-words text-[18px] font-semibold leading-[26px]",
+    "text-ui-fg-base line-clamp-2 min-w-0 break-words font-sans text-[18px] font-medium leading-[26px]",
   subtitle: "txt-small text-ui-fg-subtle line-clamp-2 max-w-[640px]",
   facts: "txt-small text-ui-fg-subtle flex flex-wrap items-center gap-x-1.5",
   dot: "bg-ui-fg-muted size-0.5 rounded-full",
@@ -47,6 +49,43 @@ const GOLDEN = {
   tabOff: "text-ui-fg-subtle hover:text-ui-fg-base",
   page: "flex flex-col gap-y-5",
 }
+
+/**
+ * Pagly: the admin draws Medusa's own font everywhere (user, 2026-12-21:
+ * "Can you keep the default medusa font everywhere instead of this new
+ * font?"). The dashboard ships Inter only at the weights in index.css, so a
+ * heavier class makes the browser fake a bold Inter that reads as another
+ * font. Medusa's own Heading is `font-sans font-medium`.
+ */
+const SHIPPED_WEIGHTS = (() => {
+  const css = readFileSync(
+    path.resolve(__dirname, "../../../../index.css"),
+    "utf8"
+  )
+  return [...css.matchAll(/@font-face\s*{([^}]*)}/g)]
+    .filter(([, body]) => /font-family:\s*"Inter"/.test(body))
+    .map(([, body]) => Number(/font-weight:\s*(\d+)/.exec(body)?.[1]))
+})()
+
+const WEIGHTS: Record<string, number> = {
+  "font-thin": 100,
+  "font-extralight": 200,
+  "font-light": 300,
+  "font-normal": 400,
+  "font-medium": 500,
+  "font-semibold": 600,
+  "font-bold": 700,
+  "font-extrabold": 800,
+  "font-black": 900,
+}
+
+/** The weights a class string asks for, by its Tailwind weight classes. */
+const weightsIn = (classes: string) =>
+  classes
+    .split(/\s+/)
+    .map((token) => token.split(":").pop() ?? token)
+    .filter((token) => token in WEIGHTS)
+    .map((token) => WEIGHTS[token])
 
 const Where = () => {
   const location = useLocation()
@@ -86,15 +125,67 @@ describe("PageHeader", () => {
     expect(PAGE_HEADER_CLASSES).toEqual(GOLDEN)
   })
 
-  it("draws the title as the page's only h1, in the one size and weight", async () => {
+  it("draws the title as the page's only h1, in the one size and Medusa's heading font", async () => {
     await renderIn(<PageHeader title="Pedidos" />)
     const headings = screen.getAllByRole("heading", { level: 1 })
     expect(headings).toHaveLength(1)
     expect(headings[0].textContent).toBe("Pedidos")
     expect(headings[0].className).toContain("text-[18px]")
-    expect(headings[0].className).toContain("font-semibold")
     expect(headings[0].className).toContain("leading-[26px]")
-    expect(headings[0].className).not.toContain("font-medium")
+    // Medusa's Heading: `font-sans font-medium` (Inter at 500).
+    expect(headings[0].className).toContain("font-sans")
+    expect(headings[0].className).toContain("font-medium")
+    expect(headings[0].className).not.toContain("font-semibold")
+    expect(headings[0].className).not.toContain("font-bold")
+  })
+
+  describe("Medusa's default font (user, 2026-12-21)", () => {
+    it("knows which Inter weights the dashboard ships", () => {
+      expect(SHIPPED_WEIGHTS).toEqual([400, 500])
+    })
+
+    it("asks for no weight the dashboard has no Inter face for, so none is faked", () => {
+      const faked = Object.entries(PAGE_HEADER_CLASSES).flatMap(
+        ([part, classes]) =>
+          weightsIn(classes)
+            .filter((weight) => !SHIPPED_WEIGHTS.includes(weight))
+            .map((weight) => `${part}: ${weight}`)
+      )
+      expect(faked).toEqual([])
+    })
+
+    it("names no font of its own: the family is Medusa's", () => {
+      const own = Object.entries(PAGE_HEADER_CLASSES).filter(([, classes]) =>
+        /(^|\s)(font-\[|font-(serif|mono)(\s|$))/.test(classes)
+      )
+      expect(own).toEqual([])
+    })
+
+    it("draws a whole header (back, badges, facts, subtitle, tabs) with no faked weight", async () => {
+      const { container } = await renderIn(
+        <PageHeader
+          title="Pedido #12"
+          subtitle="Una línea"
+          facts={["Ayer", "Agus"]}
+          badges={<span>Pagado</span>}
+          back="/orders"
+          tabs={{
+            items: [{ value: "all", label: "Todos", count: 3 }],
+            param: "tab",
+          }}
+        />
+      )
+      const header = container.querySelector("[data-page-header]")!
+      const faked = [
+        header,
+        ...header.querySelectorAll<HTMLElement>("[class]"),
+      ].flatMap((element) =>
+        weightsIn(element.getAttribute("class") ?? "")
+          .filter((weight) => !SHIPPED_WEIGHTS.includes(weight))
+          .map((weight) => `${element.tagName.toLowerCase()}: ${weight}`)
+      )
+      expect(faked).toEqual([])
+    })
   })
 
   it("never cuts a long title to one line: it wraps, up to two, and the whole name stays on hover", async () => {
