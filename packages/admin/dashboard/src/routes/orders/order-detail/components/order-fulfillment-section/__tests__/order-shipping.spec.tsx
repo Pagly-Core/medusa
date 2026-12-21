@@ -152,7 +152,7 @@ describe("OrderFulfillmentSection as Envío", () => {
     expect(screen.queryByText("Vuelta del reclamo")).toBeNull()
   })
 
-  it("lists what an exchange or a claim sends to the customer, marked apart from the order's own method", () => {
+  it("lists what an exchange or a claim sends to the customer, and says in words which it is", () => {
     renderShipping(
       makeOrder({
         shipping_methods: [
@@ -167,12 +167,11 @@ describe("OrderFulfillmentSection as Envío", () => {
       })
     )
 
-    const rows = screen.getAllByText("UES a domicilio")
-    expect(rows).toHaveLength(3)
-    expect(rows.map((row) => !!row.querySelector("svg"))).toEqual([
-      false,
-      true,
-      true,
+    const rows = screen.getAllByText(/^UES a domicilio/)
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "UES a domicilio",
+      "UES a domicilio (orders.shipping.exchange)",
+      "UES a domicilio (orders.shipping.claim)",
     ])
   })
 

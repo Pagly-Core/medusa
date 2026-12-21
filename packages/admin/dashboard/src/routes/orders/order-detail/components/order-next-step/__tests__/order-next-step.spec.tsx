@@ -136,8 +136,27 @@ describe("OrderNextStep", () => {
     )
 
     expect(
-      screen.getByText(/^\d+ · Envío de árbol, Envío de adornos$/)
+      screen.getByText(/^\d+ · Envío de árbol \+ Envío de adornos$/)
     ).toBeTruthy()
+  })
+
+  it("names no method once part of the order was prepared: which one is left isn't known", () => {
+    const [method] = makeOrder().shipping_methods
+    renderStep(
+      makeOrder({
+        items: [
+          orderItem("item_ornaments", { detail: { fulfilled_quantity: 2 } }),
+          orderItem("item_tree"),
+        ],
+        shipping_methods: [
+          { ...method, id: "sm_1", name: "Envío de árbol" },
+          { ...method, id: "sm_2", name: "Envío de adornos" },
+        ],
+      })
+    )
+
+    expect(screen.getByText("orders.nextStep.prepare.title")).toBeTruthy()
+    expect(screen.queryByText(/Envío de/)).toBeNull()
   })
 
   it("gives a plugin's next step the order and a claim, and hides its own step while it is claimed", () => {
