@@ -16,7 +16,7 @@ export const Illustration = () => (
           $ 1.200
         </Label>
         <rect x={76} y={79} width={52} height={1.5} fill="var(--es-ink-soft)" />
-        <Label x={78} y={102} size={18} weight={700}>
+        <Label x={78} y={102} size={18} weight={500}>
           $ 990
         </Label>
       </Card>

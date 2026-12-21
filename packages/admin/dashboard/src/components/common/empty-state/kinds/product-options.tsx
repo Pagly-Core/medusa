@@ -18,7 +18,7 @@ export const Illustration = () => (
           x={69}
           y={66}
           size={10}
-          weight={700}
+          weight={500}
           tone="onInk"
           anchor="middle"
         >

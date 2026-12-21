@@ -19,7 +19,7 @@ export const Illustration = () => (
           fill="var(--es-tint-violet)"
         />
         <Bar x={78} y={78} w={30} tone="violet" />
-        <Label x={162} y={85} size={10} weight={700} tone="violet" anchor="end">
+        <Label x={162} y={85} size={10} weight={500} tone="violet" anchor="end">
           22%
         </Label>
         <rect x={78} y={100} width={84} height={1} fill="var(--es-ink-faint)" />
