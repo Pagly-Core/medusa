@@ -28,7 +28,12 @@ export type StatOrder = {
 
 const UNPAID = new Set(["not_paid", "awaiting", "requires_action"])
 const TO_PREPARE = new Set(["not_fulfilled", "partially_fulfilled"])
-const SHIPPED = new Set(["shipped", "partially_shipped", "delivered", "partially_delivered"])
+const SHIPPED = new Set([
+  "shipped",
+  "partially_shipped",
+  "delivered",
+  "partially_delivered",
+])
 
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() &&
@@ -48,7 +53,12 @@ export const orderBuckets = (order: StatOrder): OrderBucket[] => {
 
 /** What the cards over the orders say, and the orders each tab holds. */
 export const orderStats = (orders: StatOrder[], now = new Date()) => {
-  const ids: Record<OrderBucket, string[]> = { all: [], prepare: [], unpaid: [], shipped: [] }
+  const ids: Record<OrderBucket, string[]> = {
+    all: [],
+    prepare: [],
+    unpaid: [],
+    shipped: [],
+  }
   const perCustomer = new Map<string, number>()
   let today = 0
   let todaySales = 0
@@ -97,13 +107,21 @@ export const orderStats = (orders: StatOrder[], now = new Date()) => {
   }
 }
 
-export const useOrderStats = () => {
-  const { orders, count, isPending } = useOrders({
-    limit: ORDER_STATS_LIMIT,
-    order: "-created_at",
-    fields:
-      "id,created_at,total,currency_code,status,payment_status,fulfillment_status,customer_id,email,fulfillments.shipped_at,fulfillments.labels.tracking_number",
-  })
+export type OrderStats = ReturnType<typeof orderStats>
+
+/** `enabled: false` asks nothing and reads as no stats (the configurable table has none). */
+export const useOrderStats = ({
+  enabled = true,
+}: { enabled?: boolean } = {}) => {
+  const { orders, count, isPending } = useOrders(
+    {
+      limit: ORDER_STATS_LIMIT,
+      order: "-created_at",
+      fields:
+        "id,created_at,total,currency_code,status,payment_status,fulfillment_status,customer_id,email,fulfillments.shipped_at,fulfillments.labels.tracking_number",
+    },
+    { enabled }
+  )
   if (isPending || !orders || (count ?? 0) > ORDER_STATS_LIMIT) {
     return null
   }

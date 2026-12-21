@@ -1,17 +1,17 @@
-import { ArrowUpRightOnBox, PencilSquare, Photo } from "@medusajs/icons"
+import { ArrowUpRightOnBox, Photo } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
-import { Button, Heading, Text, clx } from "@medusajs/ui"
-import { Fragment } from "react"
+import { Button, clx } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
-import { ActionMenu } from "../../../../components/common/action-menu"
+import { PageHeader } from "../../../../components/layout/pagly-page"
 import { StatusBadge } from "../../../../components/common/status-badge"
 import { useProductVariants } from "../../../../hooks/api/products"
 import { formatQuantity } from "../../../../lib/format-quantity"
 import { useStorefrontHref } from "../../../../lib/storefront"
 import { isColourOption } from "../../../../lib/colour-swatches"
 import { LOW_STOCK } from "../../../../lib/stock-levels"
+import { InventoryItemHeaderMenu } from "./inventory-item-header-menu"
 
 type Item = HttpTypes.AdminInventoryItemResponse["inventory_item"]
 
@@ -27,18 +27,20 @@ export type ItemVariant = {
     thumbnail?: string | null
   } | null
   thumbnail?: string | null
-  options?: {
-    option_id?: string | null
-    value?: string | null
-    option?: { title?: string | null } | null
-  }[] | null
+  options?:
+    | {
+        option_id?: string | null
+        value?: string | null
+        option?: { title?: string | null } | null
+      }[]
+    | null
 }
 
 const DEFAULT_OPTION = "Default option"
 
 /** The one variant this item stocks, if it stocks exactly one. */
 export const itemVariant = (item: Item): ItemVariant | null => {
-  const variants = ((item as { variants?: ItemVariant[] }).variants ?? [])
+  const variants = (item as { variants?: ItemVariant[] }).variants ?? []
   return variants.length === 1 ? variants[0] : null
 }
 
@@ -49,9 +51,9 @@ export const variantValues = (variant: ItemVariant | null) =>
     .map((o) => o.value as string)
 
 /**
- * Pagly: the inventory item's header, as the Companion App draws it: the
- * product's photo and name with the variant, its SKU and units with how they
- * stand, the store link and a menu to edit.
+ * Pagly: the inventory item's page header, as the Companion App draws it:
+ * the product's photo and name with the variant, its SKU and units with how
+ * they stand, the store link and a menu to edit.
  */
 export const InventoryItemHeader = ({ item }: { item: Item }) => {
   const { t } = useTranslation()
@@ -66,77 +68,58 @@ export const InventoryItemHeader = ({ item }: { item: Item }) => {
   )
   const thumbnail = variant?.thumbnail ?? variant?.product?.thumbnail
 
-  const line = [
+  const facts = [
     item.sku ? <span className="font-mono">{item.sku}</span> : null,
-    t("inventory.item.units", {
-      count: stocked,
-      units: formatQuantity(stocked, item.unit_of_measure),
-    }),
-  ].filter(Boolean)
+    <span className="tabular-nums">
+      {t("inventory.item.units", {
+        count: stocked,
+        units: formatQuantity(stocked, item.unit_of_measure),
+      })}
+    </span>,
+  ]
 
   return (
-    <div className="flex flex-wrap items-center gap-4">
-      <div className="flex size-[50px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#e4e4e4] bg-[#fef9f6]">
-        {thumbnail ? (
-          <img src={thumbnail} alt="" className="size-full object-contain" />
-        ) : (
-          <Photo className="text-ui-fg-muted" />
-        )}
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-y-0.5">
-        <Heading className="flex flex-wrap items-center gap-x-2 text-[18px] leading-[25px]">
-          <span>{title}</span>
+    <PageHeader
+      leading={
+        <div className="flex size-[50px] shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#e4e4e4] bg-[#fef9f6]">
+          {thumbnail ? (
+            <img src={thumbnail} alt="" className="size-full object-contain" />
+          ) : (
+            <Photo className="text-ui-fg-muted" />
+          )}
+        </div>
+      }
+      title={
+        <>
+          {title}
           {values.length > 0 && (
             <>
-              <span aria-hidden className="bg-ui-fg-muted size-0.5 rounded-full" />
+              <span
+                aria-hidden
+                className="bg-ui-fg-muted mx-2 inline-block size-0.5 rounded-full align-middle"
+              />
               <span className="text-ui-fg-subtle font-normal">
                 {values.join(" / ")}
               </span>
             </>
           )}
-        </Heading>
-        <Text
-          size="small"
-          className="text-ui-fg-subtle flex flex-wrap items-center gap-x-1.5 tabular-nums"
-          asChild
-        >
-          <div>
-            {line.map((fact, i) => (
-              <Fragment key={i}>
-                {i > 0 && (
-                  <span aria-hidden className="bg-ui-fg-muted size-0.5 rounded-full" />
-                )}
-                <span>{fact}</span>
-              </Fragment>
-            ))}
-            <StockBadge stocked={stocked} />
-          </div>
-        </Text>
-      </div>
-      <div className="flex items-center gap-x-5">
-        {storeHref && variant?.product?.status === "published" && (
+        </>
+      }
+      badges={<StockBadge stocked={stocked} />}
+      facts={facts}
+      menu={<InventoryItemHeaderMenu />}
+      actions={
+        storeHref &&
+        variant?.product?.status === "published" && (
           <Button size="small" variant="secondary" asChild>
             <a href={storeHref} target="_blank" rel="noopener noreferrer">
               <ArrowUpRightOnBox />
               {t("onlineStore.view")}
             </a>
           </Button>
-        )}
-        <ActionMenu
-          groups={[
-            {
-              actions: [
-                {
-                  icon: <PencilSquare />,
-                  label: t("actions.edit"),
-                  to: "edit",
-                },
-              ],
-            },
-          ]}
-        />
-      </div>
-    </div>
+        )
+      }
+    />
   )
 }
 
@@ -154,10 +137,14 @@ export const StockBadge = ({ stocked }: { stocked: number }) => {
 type SiblingVariant = {
   id: string
   options?: { option_id?: string | null; value?: string | null }[] | null
-  inventory_items?: {
-    inventory_item_id?: string | null
-    inventory?: { location_levels?: { stocked_quantity?: number | null }[] | null } | null
-  }[] | null
+  inventory_items?:
+    | {
+        inventory_item_id?: string | null
+        inventory?: {
+          location_levels?: { stocked_quantity?: number | null }[] | null
+        } | null
+      }[]
+    | null
 }
 
 /**
@@ -169,7 +156,9 @@ export const siblingsOf = (
   variant: ItemVariant | null,
   variants: SiblingVariant[]
 ) => {
-  const own = (variant?.options ?? []).filter((o) => o.option?.title !== DEFAULT_OPTION)
+  const own = (variant?.options ?? []).filter(
+    (o) => o.option?.title !== DEFAULT_OPTION
+  )
   if (!variant || !own.length) return []
   // The colour stays and the other option varies (the sizes of one colour);
   // without a colour, the last option the variant lists varies.
@@ -183,7 +172,9 @@ export const siblingsOf = (
   return variants
     .filter((v) =>
       fixed.every((f) =>
-        v.options?.some((o) => o.option_id === f.option_id && o.value === f.value)
+        v.options?.some(
+          (o) => o.option_id === f.option_id && o.value === f.value
+        )
       )
     )
     .map((v) => {
@@ -237,7 +228,12 @@ export const InventoryItemSiblings = ({ item }: { item: Item }) => {
           )}
         >
           {s.label}
-          <span className={clx("txt-compact-small tabular-nums", s.current ? "text-ui-fg-subtle" : "text-ui-fg-muted")}>
+          <span
+            className={clx(
+              "txt-compact-small tabular-nums",
+              s.current ? "text-ui-fg-subtle" : "text-ui-fg-muted"
+            )}
+          >
             {s.units}
           </span>
         </Link>

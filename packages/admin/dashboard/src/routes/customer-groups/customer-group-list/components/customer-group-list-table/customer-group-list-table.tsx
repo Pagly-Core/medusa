@@ -55,14 +55,9 @@ export const CustomerGroupListTable = () => {
         data={customer_groups}
         columns={columns}
         filters={filters}
-        heading={t("customerGroups.domain")}
         rowCount={count}
         getRowId={(row) => row.id}
         rowHref={(row) => `/customer-groups/${row.id}`}
-        action={{
-          label: t("actions.create"),
-          to: "/customer-groups/create",
-        }}
         emptyState={{
           empty: {
             custom: (

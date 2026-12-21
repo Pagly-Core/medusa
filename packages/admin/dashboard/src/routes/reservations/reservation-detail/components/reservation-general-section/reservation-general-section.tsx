@@ -1,8 +1,6 @@
 import { AdminReservationResponse } from "@medusajs/types"
-import { Container, Heading } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 
-import { ActionMenu } from "../../../../../components/common/action-menu"
-import { PencilSquare } from "@medusajs/icons"
 import { SectionRow } from "../../../../../components/common/section"
 import { useInventoryItem } from "../../../../../hooks/api/inventory"
 import { useStockLocation } from "../../../../../hooks/api/stock-locations"
@@ -13,6 +11,10 @@ type ReservationGeneralSectionProps = {
   reservation: AdminReservationResponse["reservation"]
 }
 
+/**
+ * Pagly: the reservation's rows. Its title and "…" menu are the page
+ * header's (reservation-detail.tsx).
+ */
 export const ReservationGeneralSection = ({
   reservation,
 }: ReservationGeneralSectionProps) => {
@@ -39,26 +41,6 @@ export const ReservationGeneralSection = ({
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Heading>
-          {t("inventory.reservation.header", {
-            itemName: inventoryItem.title ?? inventoryItem.sku,
-          })}
-        </Heading>
-        <ActionMenu
-          groups={[
-            {
-              actions: [
-                {
-                  icon: <PencilSquare />,
-                  label: t("actions.edit"),
-                  to: `edit`,
-                },
-              ],
-            },
-          ]}
-        />
-      </div>
       <SectionRow
         title={t("inventory.reservation.lineItemId")}
         value={reservation.line_item_id} // TODO fetch order instead + add link

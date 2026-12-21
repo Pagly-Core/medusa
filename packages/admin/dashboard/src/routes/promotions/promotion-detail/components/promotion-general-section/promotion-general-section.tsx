@@ -1,22 +1,9 @@
-import { PencilSquare, Trash } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
-import {
-  Badge,
-  Container,
-  Copy,
-  Heading,
-  StatusBadge,
-  Text,
-  usePrompt,
-} from "@medusajs/ui"
+import { Badge, Container, Copy, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { useNavigate } from "react-router-dom"
 
-import { ActionMenu } from "../../../../../components/common/action-menu"
-import { useDeletePromotion } from "../../../../../hooks/api/promotions"
 import { formatCurrency } from "../../../../../lib/format-currency"
 import { formatPercentage } from "../../../../../lib/percentage-helpers"
-import { getPromotionStatus } from "../../../../../lib/promotions"
 
 type PromotionGeneralSectionProps = {
   promotion: HttpTypes.AdminPromotion
@@ -44,74 +31,18 @@ function getDisplayValue(promotion: HttpTypes.AdminPromotion) {
   return null
 }
 
+/**
+ * Pagly: the promotion's rows. Its code, status and "…" menu are the page
+ * header's (promotion-detail.tsx).
+ */
 export const PromotionGeneralSection = ({
   promotion,
 }: PromotionGeneralSectionProps) => {
   const { t } = useTranslation()
-  const prompt = usePrompt()
-  const navigate = useNavigate()
-  const { mutateAsync } = useDeletePromotion(promotion.id)
-
-  const handleDelete = async () => {
-    const confirm = await prompt({
-      title: t("general.areYouSure"),
-      description: t("promotions.deleteWarning", {
-        code: promotion.code,
-      }),
-      verificationInstruction: t("general.typeToConfirm"),
-      verificationText: promotion.code,
-      confirmText: t("actions.delete"),
-      cancelText: t("actions.cancel"),
-    })
-
-    if (!confirm) {
-      return
-    }
-
-    await mutateAsync(undefined, {
-      onSuccess: () => {
-        navigate("/promotions", { replace: true })
-      },
-    })
-  }
-
-  const [color, text] = getPromotionStatus(promotion)
   const displayValue = getDisplayValue(promotion)
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div className="flex flex-col">
-          <Heading>{promotion.code}</Heading>
-        </div>
-
-        <div className="flex items-center gap-x-2">
-          <StatusBadge color={color}>{text}</StatusBadge>
-          <ActionMenu
-            groups={[
-              {
-                actions: [
-                  {
-                    icon: <PencilSquare />,
-                    label: t("actions.edit"),
-                    to: `/promotions/${promotion.id}/edit`,
-                  },
-                ],
-              },
-              {
-                actions: [
-                  {
-                    icon: <Trash />,
-                    label: t("actions.delete"),
-                    onClick: handleDelete,
-                  },
-                ],
-              },
-            ]}
-          />
-        </div>
-      </div>
-
       <div className="text-ui-fg-subtle grid grid-cols-2 items-start px-6 py-4">
         {/* Pagly: this row is how the promotion applies; the campaign has its
             own section (Pagly-Core/pagly-app#356). */}

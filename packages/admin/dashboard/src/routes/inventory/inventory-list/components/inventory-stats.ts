@@ -25,7 +25,12 @@ export const bucketOf = (item: StatItem): Exclude<StockBucket, "all"> => {
 
 /** What the cards over the list say, and which items each tab holds. */
 export const inventoryStats = (items: StatItem[]) => {
-  const ids: Record<StockBucket, string[]> = { all: [], stocked: [], low: [], out: [] }
+  const ids: Record<StockBucket, string[]> = {
+    all: [],
+    stocked: [],
+    low: [],
+    out: [],
+  }
   let units = 0
   let reserved = 0
   const products = new Set<string>()
@@ -60,11 +65,20 @@ export const inventoryStats = (items: StatItem[]) => {
   }
 }
 
-export const useInventoryStats = () => {
-  const { inventory_items, count, isPending } = useInventoryItems({
-    limit: STATS_LIMIT,
-    fields: "id,stocked_quantity,reserved_quantity,variants.id,variants.product_id",
-  })
+export type InventoryStats = ReturnType<typeof inventoryStats>
+
+/** `enabled: false` asks nothing and reads as no stats (the configurable table has none). */
+export const useInventoryStats = ({
+  enabled = true,
+}: { enabled?: boolean } = {}) => {
+  const { inventory_items, count, isPending } = useInventoryItems(
+    {
+      limit: STATS_LIMIT,
+      fields:
+        "id,stocked_quantity,reserved_quantity,variants.id,variants.product_id",
+    },
+    { enabled }
+  )
   if (isPending || !inventory_items || (count ?? 0) > STATS_LIMIT) {
     return null
   }

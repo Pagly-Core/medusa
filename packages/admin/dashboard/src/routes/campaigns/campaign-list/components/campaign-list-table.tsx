@@ -1,10 +1,9 @@
 import { AdminCampaign } from "@medusajs/types"
-import { Button, Container, Heading } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { createColumnHelper } from "@tanstack/react-table"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 import { _DataTable } from "../../../../components/table/data-table"
 import { useCampaigns } from "../../../../hooks/api/campaigns"
 import { useCampaignTableColumns } from "../../../../hooks/table/columns/use-campaign-table-columns"
@@ -45,15 +44,6 @@ export const CampaignListTable = () => {
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Heading level="h1">{t("campaigns.domain")}</Heading>
-        <Link to="/campaigns/create">
-          <Button size="small" variant="secondary">
-            {t("actions.create")}
-          </Button>
-        </Link>
-      </div>
-
       <_DataTable
         noRecords={{
           kind: "campaigns",

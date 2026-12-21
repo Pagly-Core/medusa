@@ -1,22 +1,25 @@
-import { Button, Container } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 
 import { RowSelectionState } from "@tanstack/react-table"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import {
-  PaglyListPage,
+  SegmentTab,
+  StatCards,
   tabIds,
   TAB_ID_BUDGET,
-  SegmentedTabs,
-  StatCards,
 } from "../../../../components/layout/pagly-page"
 import { _DataTable } from "../../../../components/table/data-table"
 import { useInventoryItems } from "../../../../hooks/api/inventory"
 import { useDataTable } from "../../../../hooks/use-data-table"
 import { INVENTORY_ITEM_IDS_KEY } from "../../common/constants"
 import { LOW_STOCK } from "../../../../lib/stock-levels"
-import { StockBucket, useInventoryStats } from "./inventory-stats"
+import {
+  InventoryStats,
+  StockBucket,
+  useInventoryStats,
+} from "./inventory-stats"
 import {
   INVENTORY_LIST_FIELDS,
   useInventoryTableColumns,
@@ -26,10 +29,10 @@ import { useInventoryTableQuery } from "./use-inventory-table-query"
 
 const PAGE_SIZE = 20
 
+/** Pagly: the figures and the list. The title, actions and stock tabs are the page header's (inventory-list.tsx). */
 export const InventoryListTable = () => {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const location = useLocation()
 
   const [selection, setSelection] = useState<RowSelectionState>({})
 
@@ -43,7 +46,9 @@ export const InventoryListTable = () => {
     asked === "stocked" || asked === "low" || asked === "out" ? asked : "all"
   // Pagly: a stock tab narrows the list to its items (the API has no stock filter).
   const bucketIds =
-    stats && bucket !== "all" ? tabIds(stats.ids[bucket]) ?? undefined : undefined
+    stats && bucket !== "all"
+      ? tabIds(stats.ids[bucket]) ?? undefined
+      : undefined
 
   const {
     inventory_items,
@@ -51,13 +56,11 @@ export const InventoryListTable = () => {
     isPending: isLoading,
     isError,
     error,
-  } = useInventoryItems(
-    {
-      ...searchParams,
-      fields: INVENTORY_LIST_FIELDS,
-      ...(bucketIds ? { id: bucketIds } : {}),
-    },
-  )
+  } = useInventoryItems({
+    ...searchParams,
+    fields: INVENTORY_LIST_FIELDS,
+    ...(bucketIds ? { id: bucketIds } : {}),
+  })
 
   const filters = useInventoryTableFilters()
   const columns = useInventoryTableColumns()
@@ -81,19 +84,7 @@ export const InventoryListTable = () => {
   }
 
   return (
-    <PaglyListPage
-      title={t("inventory.domain")}
-      actions={
-        <>
-          <Button size="small" variant="secondary" asChild>
-            <Link to={`export${location.search}`}>{t("actions.export")}</Link>
-          </Button>
-          <Button size="small" variant="primary" asChild>
-            <Link to="create">{t("inventory.list.create")}</Link>
-          </Button>
-        </>
-      }
-    >
+    <div className="flex flex-col gap-y-5">
       {stats && (
         <StatCards
           cards={[
@@ -126,63 +117,63 @@ export const InventoryListTable = () => {
         />
       )}
       <Container className="divide-y overflow-hidden p-0">
-      <_DataTable
-        noRecords={{
-          kind: "inventory",
-          action: {
-            to: "create",
-            label: t("emptyStates.inventory.action"),
-          },
-        }}
-        table={table}
-        columns={columns}
-        pageSize={PAGE_SIZE}
-        count={count}
-        isLoading={isLoading}
-        pagination
-        search
-        filters={filters}
-        queryObject={{ ...raw, stock: bucketIds ? bucket : undefined }}
-        orderBy={[
-          { key: "title", label: t("fields.title") },
-          { key: "sku", label: t("fields.sku") },
-          { key: "stocked_quantity", label: t("fields.inStock") },
-          { key: "reserved_quantity", label: t("inventory.reserved") },
-        ]}
-        navigateTo={(row) => `${row.id}`}
-        tabs={
-          stats ? (
-            <SegmentedTabs
-              param="stock"
-              // A tab past the address budget isn't offered (tab-ids.ts).
-              tabs={(["all", "stocked", "low", "out"] as const)
-                .filter(
-                  (value) =>
-                    value === "all" || stats.counts[value] <= TAB_ID_BUDGET
-                )
-                .map((value) => ({
-                  value,
-                  label: t(`inventory.list.tabs.${value}`),
-                  count: stats.counts[value],
-                }))}
-            />
-          ) : undefined
-        }
-        commands={[
-          {
-            action: async (selection) => {
-              navigate(
-                `stock?${INVENTORY_ITEM_IDS_KEY}=${Object.keys(selection).join(
-                  ","
-                )}`
-              )
+        <_DataTable
+          noRecords={{
+            kind: "inventory",
+            action: {
+              to: "create",
+              label: t("emptyStates.inventory.action"),
             },
-            label: t("inventory.stock.action"),
-            shortcut: "i",
-          },
-        ]}
-      />
+          }}
+          table={table}
+          columns={columns}
+          pageSize={PAGE_SIZE}
+          count={count}
+          isLoading={isLoading}
+          pagination
+          search
+          filters={filters}
+          queryObject={{ ...raw, stock: bucketIds ? bucket : undefined }}
+          orderBy={[
+            { key: "title", label: t("fields.title") },
+            { key: "sku", label: t("fields.sku") },
+            { key: "stocked_quantity", label: t("fields.inStock") },
+            { key: "reserved_quantity", label: t("inventory.reserved") },
+          ]}
+          navigateTo={(row) => `${row.id}`}
+          commands={[
+            {
+              action: async (selection) => {
+                navigate(
+                  `stock?${INVENTORY_ITEM_IDS_KEY}=${Object.keys(
+                    selection
+                  ).join(",")}`
+                )
+              },
+              label: t("inventory.stock.action"),
+              shortcut: "i",
+            },
+          ]}
+        />
       </Container>
-    </PaglyListPage>
+    </div>
   )
+}
+
+/** The stock tabs, bound to the `stock` param. A tab past the address budget isn't offered (tab-ids.ts). */
+export const useInventoryListTabs = (
+  stats: InventoryStats | null
+): SegmentTab[] | undefined => {
+  const { t } = useTranslation()
+  return stats
+    ? (["all", "stocked", "low", "out"] as const)
+        .filter(
+          (value) => value === "all" || stats.counts[value] <= TAB_ID_BUDGET
+        )
+        .map((value) => ({
+          value,
+          label: t(`inventory.list.tabs.${value}`),
+          count: stats.counts[value],
+        }))
+    : undefined
 }

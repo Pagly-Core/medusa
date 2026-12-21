@@ -1,14 +1,14 @@
-import { ChevronLeft, ChevronRight, XCircle } from "@medusajs/icons"
+import { ChevronLeft, ChevronRight } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
-import { Copy, Heading, IconButton, Text, toast, usePrompt } from "@medusajs/ui"
+import { Copy, IconButton } from "@medusajs/ui"
 import { Link } from "react-router-dom"
 import { useTranslation } from "react-i18next"
-import { ActionMenu } from "../../../../../components/common/action-menu"
+import { PageHeader } from "../../../../../components/layout/pagly-page"
 import {
   StatusBadge,
   StatusTone,
 } from "../../../../../components/common/status-badge"
-import { useCancelOrder, useOrders } from "../../../../../hooks/api/orders"
+import { useOrders } from "../../../../../hooks/api/orders"
 import { useDate } from "../../../../../hooks/use-date"
 import {
   getCanceledOrderStatus,
@@ -17,91 +17,49 @@ import {
 } from "../../../../../lib/order-helpers"
 import { ExtendedOrder } from "../../constants"
 import { orderNumber } from "../../../../../lib/order-number"
+import { OrderHeaderMenu } from "./order-header-menu"
 
 type OrderGeneralSectionProps = {
   order: ExtendedOrder
 }
 
+/**
+ * Pagly: the page's header (Companion App), drawn by PageHeader: the order's
+ * number with its badges, when, where and who, arrows to the orders before
+ * and after it, and its "…" menu.
+ */
 export const OrderGeneralSection = ({ order }: OrderGeneralSectionProps) => {
   const { t } = useTranslation()
-  const prompt = usePrompt()
   const { getFullDate } = useDate()
 
-  const { mutateAsync: cancelOrder } = useCancelOrder(order.id)
   const customer =
     [order.customer?.first_name, order.customer?.last_name]
       .filter(Boolean)
       .join(" ") || order.email
 
-  const handleCancel = async () => {
-    const res = await prompt({
-      title: t("general.areYouSure"),
-      description: t("orders.cancelWarning", {
-        id: orderNumber(order) ?? "",
-      }),
-      confirmText: t("actions.continue"),
-      cancelText: t("actions.cancel"),
-    })
-
-    if (!res) {
-      return
-    }
-
-    await cancelOrder(undefined, {
-      onSuccess: () => {
-        toast.success(t("orders.orderCanceled"))
-      },
-      onError: (e) => {
-        toast.error(e.message)
-      },
-    })
-  }
-
-  // Pagly: the page's header (Companion App): the order's number with its
-  // badges, when and where, and arrows to the orders before and after it.
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <div className="min-w-[240px] flex-1">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <div className="flex items-center gap-x-1">
-            {/* Pagly: the store's own number (custom_display_id) when the order has one. */}
-            <Heading className="text-[18px] leading-[25px]">
-              {t("orders.page.title", { number: orderNumber(order) })}
-            </Heading>
-            <Copy content={orderNumber(order) ?? ""} className="text-ui-fg-muted" />
-          </div>
+    <PageHeader
+      // Pagly: the store's own number (custom_display_id) when the order has one.
+      title={t("orders.page.title", { number: orderNumber(order) })}
+      badges={
+        <>
+          <Copy
+            content={orderNumber(order) ?? ""}
+            className="text-ui-fg-muted"
+          />
           <OrderBadge order={order} />
           <PaymentBadge order={order} />
           <FulfillmentBadge order={order} />
-        </div>
-        <Text size="small" className="text-ui-fg-subtle">
-          {[
-            getFullDate({ date: order.created_at, includeTime: true }),
-            order.sales_channel?.name,
-            customer,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </Text>
-      </div>
-      <div className="flex items-center gap-x-2.5">
-        <Neighbours order={order} />
-        <ActionMenu
-          groups={[
-            {
-              actions: [
-                {
-                  label: t("actions.cancel"),
-                  onClick: handleCancel,
-                  disabled: !!order.canceled_at,
-                  icon: <XCircle />,
-                },
-              ],
-            },
-          ]}
-        />
-      </div>
-    </div>
+        </>
+      }
+      facts={[
+        getFullDate({ date: order.created_at, includeTime: true }),
+        order.sales_channel?.name,
+        customer,
+      ]}
+      menu={<OrderHeaderMenu order={order} />}
+      actions={<Neighbours order={order} />}
+    />
   )
 }
 
@@ -158,9 +116,7 @@ const FulfillmentBadge = ({ order }: { order: HttpTypes.AdminOrder }) => {
     order.fulfillment_status
   )
 
-  return (
-    <StatusBadge tone={TONE[color] ?? "grey"}>{label}</StatusBadge>
-  )
+  return <StatusBadge tone={TONE[color] ?? "grey"}>{label}</StatusBadge>
 }
 
 const PaymentBadge = ({ order }: { order: HttpTypes.AdminOrder }) => {
@@ -168,9 +124,7 @@ const PaymentBadge = ({ order }: { order: HttpTypes.AdminOrder }) => {
 
   const { label, color } = getOrderPaymentStatus(t, order.payment_status)
 
-  return (
-    <StatusBadge tone={TONE[color] ?? "grey"}>{label}</StatusBadge>
-  )
+  return <StatusBadge tone={TONE[color] ?? "grey"}>{label}</StatusBadge>
 }
 
 const OrderBadge = ({ order }: { order: HttpTypes.AdminOrder }) => {

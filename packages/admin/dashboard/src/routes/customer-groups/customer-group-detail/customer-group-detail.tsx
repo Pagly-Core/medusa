@@ -13,6 +13,11 @@ import { ConfigurableCustomerGroupCustomerSection } from "./components/customer-
 import { CustomerGroupGeneralSection } from "./components/customer-group-general-section"
 import { CUSTOMER_GROUP_DETAIL_FIELDS } from "./constants"
 import { customerGroupLoader } from "./loader"
+import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
+import { CustomerGroupHeaderMenu } from "./components/customer-group-general-section/customer-group-header-menu"
 
 export const CustomerGroupDetail = () => {
   const initialData = useLoaderData() as Awaited<
@@ -38,29 +43,35 @@ export const CustomerGroupDetail = () => {
   }
 
   return (
-    <LayoutComposer
-      widgetsZonePrefix="customer_group.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-      data={customer_group}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="CustomerGroupGeneralSection">
-              <CustomerGroupGeneralSection group={customer_group} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="CustomerGroupCustomerSection">
-              {isViewConfigEnabled ? (
-                <ConfigurableCustomerGroupCustomerSection
-                  group={customer_group}
-                />
-              ) : (
-                <CustomerGroupCustomerSection group={customer_group} />
-              )}
-            </LayoutComposer.Entry>
-            {detailPageDefaultEntries(customer_group, { permissions: false })}
-          </>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <PageHeader
+        title={customer_group.name}
+        menu={<CustomerGroupHeaderMenu group={customer_group} />}
+      />
+      <LayoutComposer
+        widgetsZonePrefix="customer_group.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
+        data={customer_group}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="CustomerGroupGeneralSection">
+                <CustomerGroupGeneralSection group={customer_group} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="CustomerGroupCustomerSection">
+                {isViewConfigEnabled ? (
+                  <ConfigurableCustomerGroupCustomerSection
+                    group={customer_group}
+                  />
+                ) : (
+                  <CustomerGroupCustomerSection group={customer_group} />
+                )}
+              </LayoutComposer.Entry>
+              {detailPageDefaultEntries(customer_group, { permissions: false })}
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }
