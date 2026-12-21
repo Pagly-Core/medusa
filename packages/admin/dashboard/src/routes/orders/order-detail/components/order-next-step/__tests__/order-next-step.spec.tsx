@@ -17,7 +17,10 @@ const returns = vi.hoisted(() => ({ current: [] as any[] }))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, values?: Record<string, unknown>) =>
+      key === "orders.nextStep.prepare.detail"
+        ? `${values?.count} · ${values?.method}`
+        : key,
     i18n: { language: "es" },
   }),
 }))
@@ -107,6 +110,34 @@ describe("OrderNextStep", () => {
     expect(action.getAttribute("href")).toBe(
       "/orders/order_1/fulfillment?requires_shipping=true"
     )
+  })
+
+  it("names every method the order ships with, each once, and never a return's", () => {
+    const [method] = makeOrder().shipping_methods
+    renderStep(
+      makeOrder({
+        shipping_methods: [
+          { ...method, id: "sm_1", name: "Envío de árbol" },
+          { ...method, id: "sm_2", name: "Envío de adornos" },
+          {
+            ...method,
+            id: "sm_exc",
+            name: "Envío de árbol",
+            detail: { exchange_id: "exc_1" },
+          },
+          {
+            ...method,
+            id: "sm_ret",
+            name: "Retiro en domicilio",
+            detail: { return_id: "ret_1" },
+          },
+        ],
+      })
+    )
+
+    expect(
+      screen.getByText(/^\d+ · Envío de árbol, Envío de adornos$/)
+    ).toBeTruthy()
   })
 
   it("gives a plugin's next step the order and a claim, and hides its own step while it is claimed", () => {
