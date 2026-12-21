@@ -20,6 +20,7 @@ export const ProductOptionList = () => {
   return (
     <PaglyListPage
       title={t("productOptions.domain")}
+      subtitle={isViewConfigEnabled ? t("productOptions.subtitle") : undefined}
       actions={
         <Button size="small" variant="primary" asChild>
           <Link

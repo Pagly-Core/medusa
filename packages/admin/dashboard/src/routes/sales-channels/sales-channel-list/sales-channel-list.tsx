@@ -20,6 +20,7 @@ export const SalesChannelList = () => {
     <div className={PAGE_HEADER_CLASSES.page}>
       <PageHeader
         title={t("salesChannels.domain")}
+        subtitle={isViewConfigEnabled ? t("salesChannels.subtitle") : undefined}
         actions={
           <Button size="small" variant="primary" asChild>
             <Link to="/settings/sales-channels/create">

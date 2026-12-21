@@ -28,6 +28,13 @@ export const ApiKeyManagementList = () => {
             ? t("apiKeyManagement.domain.publishable")
             : t("apiKeyManagement.domain.secret")
         }
+        subtitle={
+          isViewConfigEnabled
+            ? keyType === "publishable"
+              ? t("apiKeyManagement.subtitle.publishable")
+              : t("apiKeyManagement.subtitle.secret")
+            : undefined
+        }
         actions={
           <Button size="small" variant="primary" asChild>
             <Link to="create">{t("actions.create")}</Link>

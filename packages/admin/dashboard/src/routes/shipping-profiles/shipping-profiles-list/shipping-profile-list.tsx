@@ -20,6 +20,9 @@ export const ShippingProfileList = () => {
     <div className={PAGE_HEADER_CLASSES.page}>
       <PageHeader
         title={t("shippingProfile.domain")}
+        subtitle={
+          isViewConfigEnabled ? t("shippingProfile.subtitle") : undefined
+        }
         actions={
           <Button size="small" variant="primary" asChild>
             <Link to="create">{t("actions.create")}</Link>

@@ -25,6 +25,7 @@ export const InventoryItemListTable = () => {
   return (
     <PaglyListPage
       title={t("inventory.domain")}
+      subtitle={isViewConfigEnabled ? t("inventory.subtitle") : undefined}
       actions={
         <>
           <Button size="small" variant="secondary" asChild>

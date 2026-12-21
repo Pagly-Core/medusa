@@ -20,6 +20,9 @@ export function LocationList() {
     <div className={PAGE_HEADER_CLASSES.page}>
       <PageHeader
         title={t("stockLocations.domain")}
+        subtitle={
+          isViewConfigEnabled ? t("stockLocations.list.description") : undefined
+        }
         actions={
           <Button size="small" variant="primary" asChild>
             <Link to="create">{t("stockLocations.list.create")}</Link>

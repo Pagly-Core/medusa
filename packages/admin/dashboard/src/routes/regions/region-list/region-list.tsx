@@ -24,6 +24,7 @@ export const RegionList = () => {
     <div className={PAGE_HEADER_CLASSES.page}>
       <PageHeader
         title={t("regions.domain")}
+        subtitle={isViewConfigEnabled ? t("regions.subtitle") : undefined}
         actions={
           regionCreate && (
             <Button size="small" variant="primary" asChild>

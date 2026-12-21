@@ -16,6 +16,7 @@ export const CollectionList = () => {
   return (
     <PaglyListPage
       title={t("collections.domain")}
+      subtitle={isViewConfigEnabled ? t("collections.subtitle") : undefined}
       actions={
         <Button size="small" variant="primary" asChild>
           <Link to="/collections/create">{t("actions.create")}</Link>

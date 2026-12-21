@@ -14,15 +14,15 @@ import type { SegmentTab } from "./pagly-page"
  */
 export const PAGE_HEADER_CLASSES = {
   root: "flex flex-col gap-y-4",
-  row: "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
-  lead: "flex min-w-0 items-center gap-x-3",
+  row: "flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between",
+  lead: "flex min-w-0 flex-auto items-center gap-x-3",
   titleRow: "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
   title:
-    "text-ui-fg-base min-w-0 truncate text-[18px] font-semibold leading-[26px]",
+    "text-ui-fg-base line-clamp-2 min-w-0 break-words text-[18px] font-semibold leading-[26px]",
   subtitle: "txt-small text-ui-fg-subtle line-clamp-2 max-w-[640px]",
   facts: "txt-small text-ui-fg-subtle flex flex-wrap items-center gap-x-1.5",
   dot: "bg-ui-fg-muted size-0.5 rounded-full",
-  actions: "flex shrink-0 flex-wrap items-center gap-2",
+  actions: "flex flex-wrap items-center gap-2",
   tabs: "dark:bg-ui-bg-component flex w-fit max-w-full items-center gap-[3px] overflow-x-auto rounded-lg bg-[#f4f4f4] p-[3px]",
   tab: "txt-compact-small-plus flex h-[30px] shrink-0 items-center gap-x-[5px] whitespace-nowrap rounded-md px-2.5 outline-none transition-colors focus-visible:shadow-borders-focus",
   tabOn: "bg-ui-bg-base text-ui-fg-base shadow-borders-base",
@@ -33,7 +33,11 @@ export const PAGE_HEADER_CLASSES = {
 const C = PAGE_HEADER_CLASSES
 
 /** Tabs bound to one search param, as the list pages use them. */
-export type AddressTabs = { items: SegmentTab[]; param: string; prefix?: string }
+export type AddressTabs = {
+  items: SegmentTab[]
+  param: string
+  prefix?: string
+}
 /** Tabs the page holds in its own state. */
 export type HeldTabs = {
   items: SegmentTab[]
@@ -74,7 +78,10 @@ export const PageHeader = ({
   actions,
   tabs,
 }: PageHeaderProps) => {
-  const shown = facts?.filter((fact) => fact !== null && fact !== undefined && fact !== false && fact !== "")
+  const shown = facts?.filter(
+    (fact) =>
+      fact !== null && fact !== undefined && fact !== false && fact !== ""
+  )
 
   return (
     <div className={C.root} data-page-header="">
@@ -83,9 +90,18 @@ export const PageHeader = ({
           {back ? <BackLink to={back} /> : leading}
           <div className="flex min-w-0 flex-col gap-y-0.5">
             <div className={C.titleRow}>
-              <h1 className={C.title}>{title}</h1>
+              {/* A long name wraps to two lines and the buttons drop below it; past
+                  two lines the whole name stays on hover. */}
+              <h1
+                className={C.title}
+                title={typeof title === "string" ? title : undefined}
+              >
+                {title}
+              </h1>
               {badges && (
-                <div className="flex shrink-0 items-center gap-x-1.5">{badges}</div>
+                <div className="flex shrink-0 items-center gap-x-1.5">
+                  {badges}
+                </div>
               )}
             </div>
             {subtitle && (
@@ -114,7 +130,10 @@ export const PageHeader = ({
       </div>
       {tabs &&
         ("param" in tabs ? (
-          <AddressTabStrip tabs={tabs} label={typeof title === "string" ? title : undefined} />
+          <AddressTabStrip
+            tabs={tabs}
+            label={typeof title === "string" ? title : undefined}
+          />
         ) : (
           <TabStrip
             items={tabs.items}
@@ -138,25 +157,38 @@ const BackLink = ({ to }: { to: string }) => {
   )
 }
 
-export const AddressTabStrip = ({ tabs, label }: { tabs: AddressTabs; label?: string }) => {
+export const AddressTabStrip = ({
+  tabs,
+  label,
+}: {
+  tabs: AddressTabs
+  label?: string
+}) => {
   const [searchParams, setSearchParams] = useSearchParams()
   const { items, param, prefix } = tabs
   const key = prefix ? `${prefix}_${param}` : param
   const offsetKey = prefix ? `${prefix}_offset` : "offset"
   // A value no tab has (an old link) reads as the first tab.
   const asked = searchParams.get(key)
-  const value = items.some((tab) => tab.value === asked) ? asked! : items[0]?.value
+  const value = items.some((tab) => tab.value === asked)
+    ? asked!
+    : items[0]?.value
 
   const select = (next: string) =>
-    setSearchParams((prev) => {
-      const params = new URLSearchParams(prev)
-      if (next === items[0]?.value) params.delete(key)
-      else params.set(key, next)
-      params.delete(offsetKey)
-      return params
-    })
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev)
+        if (next === items[0]?.value) params.delete(key)
+        else params.set(key, next)
+        params.delete(offsetKey)
+        return params
+      },
+      { replace: true }
+    )
 
-  return <TabStrip items={items} value={value} onChange={select} label={label} />
+  return (
+    <TabStrip items={items} value={value} onChange={select} label={label} />
+  )
 }
 
 /** The grey pills with their counts; one is always chosen. */
@@ -186,7 +218,9 @@ export const TabStrip = ({
           <span>{tab.label}</span>
           {tab.count !== undefined && (
             <span
-              className={`txt-compact-small tabular-nums ${active ? "text-ui-fg-subtle" : "text-ui-fg-muted"}`}
+              className={`txt-compact-small tabular-nums ${
+                active ? "text-ui-fg-subtle" : "text-ui-fg-muted"
+              }`}
             >
               {tab.count}
             </span>

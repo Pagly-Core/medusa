@@ -18,7 +18,12 @@ export const ShippingOptionTypeList = () => {
     <div className={PAGE_HEADER_CLASSES.page}>
       {/* Pagly: no Create; a store only reads the platform's types
           (Pagly-Core/pagly-app#252). */}
-      <PageHeader title={t("shippingOptionTypes.domain")} />
+      <PageHeader
+        title={t("shippingOptionTypes.domain")}
+        subtitle={
+          isViewConfigEnabled ? t("shippingOptionTypes.subtitle") : undefined
+        }
+      />
       <LayoutComposer
         widgetsZonePrefix="shipping_option_type.list"
         preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
