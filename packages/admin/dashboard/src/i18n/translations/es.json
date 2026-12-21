@@ -1757,7 +1757,7 @@
         "confirmedSuccessfully": "Edición de pedido confirmada"
       },
       "validation": {
-        "quantityLowerThanFulfillment": "No se puede establecer la cantidad menor o igual a la cantidad cumplida"
+        "quantityLowerThanFulfillment": "No se puede establecer la cantidad menor o igual a la cantidad preparada"
       }
     },
     "returns": {
@@ -1924,7 +1924,7 @@
       }
     },
     "shipment": {
-      "title": "Marcar cumplimiento enviado",
+      "title": "Marcar preparación como enviada",
       "trackingNumber": "Número de seguimiento",
       "trackingUrl": "URL de seguimiento",
       "labelUrl": "URL de etiqueta",
@@ -1934,34 +1934,34 @@
       "toastCreated": "Envío creado correctamente."
     },
     "fulfillment": {
-      "cancelWarning": "Estás a punto de cancelar un cumplimiento. Esta acción no puede deshacerse.",
-      "markAsDeliveredWarning": "Estás a punto de marcar el cumplimiento como entregado. Esta acción no puede deshacerse.",
-      "unfulfilledItems": "Artículos no cumplidos",
-      "statusLabel": "Estado del cumplimiento",
-      "statusTitle": "Estado del cumplimiento",
+      "cancelWarning": "Estás a punto de cancelar una preparación. Esta acción no puede deshacerse.",
+      "markAsDeliveredWarning": "Estás a punto de marcar la preparación como entregada. Esta acción no puede deshacerse.",
+      "unfulfilledItems": "Artículos sin preparar",
+      "statusLabel": "Estado de la preparación",
+      "statusTitle": "Estado de la preparación",
       "fulfillItems": "Preparar pedido",
-      "awaitingFulfillmentBadge": "Esperando cumplimiento",
+      "awaitingFulfillmentBadge": "Esperando preparación",
       "requiresShipping": "Requiere envío",
-      "number": "Cumplimiento #{{number}}",
-      "itemsToFulfill": "Artículos a cumplir",
-      "create": "Crear cumplimiento",
+      "number": "Preparación #{{number}}",
+      "itemsToFulfill": "Artículos a preparar",
+      "create": "Preparar",
       "available": "Disponible",
       "inStock": "En stock",
       "markAsShipped": "Marcar como enviado",
       "markAsDelivered": "Marcar como entregado",
-      "itemsToFulfillDesc": "Elegí los artículos y las cantidades para cumplir",
-      "locationDescription": "Elegí desde qué ubicación querés cumplir los artículos.",
+      "itemsToFulfillDesc": "Elegí los artículos y las cantidades para preparar",
+      "locationDescription": "Elegí desde qué ubicación querés preparar los artículos.",
       "locationUnavailable": "Ubicación eliminada/no disponible",
-      "sendNotificationHint": "Notificar a los clientes sobre el cumplimiento creado.",
+      "sendNotificationHint": "Notificar a los clientes sobre la preparación creada.",
       "methodDescription": "Elegí un método de envío diferente al que eligió el cliente",
       "differentOptionSelected": "La opción de envío seleccionada es diferente a la seleccionada por el cliente.",
-      "disabledItemTooltip": "La opción de envío seleccionada no permite el cumplimiento de este artículo",
+      "disabledItemTooltip": "La opción de envío seleccionada no permite preparar este artículo",
       "markAsPickedUp": "Marcar como recogido",
       "error": {
-        "wrongQuantity": "Solo hay un artículo disponible para cumplir",
-        "wrongQuantity_one": "Solo un artículo está disponible para cumplimiento",
+        "wrongQuantity": "Solo hay un artículo disponible para preparar",
+        "wrongQuantity_one": "Solo hay un artículo disponible para preparar",
         "wrongQuantity_other": "La cantidad debe ser un número entre 1 y {{number}}",
-        "noItems": "No hay artículos para cumplir.",
+        "noItems": "No hay artículos para preparar.",
         "noShippingOption": "La opción de envío es obligatoria",
         "noLocation": "La ubicación es obligatoria"
       },
@@ -1982,11 +1982,11 @@
         "awaitingDelivery": "Esperando entrega"
       },
       "toast": {
-        "created": "Cumplimiento creado correctamente",
-        "canceled": "Cumplimiento cancelado correctamente",
-        "fulfillmentShipped": "No se puede cancelar un cumplimiento ya enviado",
-        "fulfillmentDelivered": "Cumplimiento marcado como entregado correctamente",
-        "fulfillmentPickedUp": "Cumplimiento marcado como recogido correctamente"
+        "created": "Preparación creada correctamente",
+        "canceled": "Preparación cancelada correctamente",
+        "fulfillmentShipped": "No se puede cancelar una preparación ya enviada",
+        "fulfillmentDelivered": "Preparación marcada como entregada correctamente",
+        "fulfillmentPickedUp": "Preparación marcada como recogida correctamente"
       },
       "trackingLabel": "Seguimiento",
       "shippingFromLabel": "Enviado desde",
@@ -2048,8 +2048,8 @@
           "refunded": "Pago reembolsado"
         },
         "fulfillment": {
-          "created": "Artículos cumplidos",
-          "canceled": "Cumplimiento cancelado",
+          "created": "Artículos preparados",
+          "canceled": "Preparación cancelada",
           "shipped": "Artículos enviados",
           "delivered": "Artículos entregados",
           "items_one": "{{count}} artículo",
@@ -2231,13 +2231,13 @@
       "successToast": "Ubicación \"{{name}}\" eliminada correctamente."
     },
     "fulfillmentProviders": {
-      "header": "Proveedores de cumplimiento",
+      "header": "Proveedores de preparación",
       "shippingOptionsTooltip": "Este menú desplegable solo muestra los proveedores habilitados para esta ubicación. Agregalos a la ubicación si el menú está deshabilitado.",
-      "label": "Proveedores de cumplimiento conectados",
-      "connectedTo": "Conectado a {{count}} de {{total}} proveedores de cumplimiento",
-      "noProviders": "Esta ubicación de inventario no está conectada a ningún proveedor de cumplimiento.",
+      "label": "Proveedores de preparación conectados",
+      "connectedTo": "Conectado a {{count}} de {{total}} proveedores de preparación",
+      "noProviders": "Esta ubicación de inventario no está conectada a ningún proveedor de preparación.",
       "action": "Conectar proveedores",
-      "successToast": "Proveedores de cumplimiento para la ubicación de inventario actualizados correctamente."
+      "successToast": "Proveedores de preparación para la ubicación de inventario actualizados correctamente."
     },
     "fulfillmentSets": {
       "pickup": {
@@ -2374,7 +2374,7 @@
             },
             "calculated": {
               "label": "Calculado",
-              "hint": "El precio de la opción de envío es calculado por el proveedor de cumplimiento durante el proceso de pago."
+              "hint": "El precio de la opción de envío es calculado por el proveedor de preparación durante el proceso de pago."
             }
           }
         },
@@ -2382,10 +2382,10 @@
           "label": "Habilitar en tienda",
           "hint": "Si los clientes pueden usar esta opción durante el proceso de pago."
         },
-        "provider": "Proveedor de cumplimiento",
+        "provider": "Proveedor de preparación",
         "profile": "Perfil de envío",
         "type": "Tipo de opción de envío",
-        "fulfillmentOption": "Opción de cumplimiento",
+        "fulfillmentOption": "Opción de preparación",
         "free": "Gratis",
         "carrierRate": "Tarifa {{name}}",
         "hiddenInStore": "Oculta en la tienda",
@@ -3631,7 +3631,7 @@
       "createShippingOption": "Crear opción de envío",
       "createShippingOptionHint": "Creá una opción de envío para la región.",
       "editShippingOption": "Editar opción de envío",
-      "fulfillmentMethod": "Método de cumplimiento",
+      "fulfillmentMethod": "Método de preparación",
       "type": {
         "outbound": "Envío",
         "outboundHint": "Usá esto si estás creando una opción de envío para enviar productos al cliente.",
@@ -4202,8 +4202,8 @@
     "countries": "Países",
     "paymentProviders": "Proveedores de pago",
     "refundReason": "Razón de reembolso",
-    "fulfillmentProviders": "Proveedores de cumplimiento",
-    "fulfillmentProvider": "Proveedor de cumplimiento",
+    "fulfillmentProviders": "Proveedores de preparación",
+    "fulfillmentProvider": "Proveedor de preparación",
     "providers": "Proveedores",
     "availability": "Disponibilidad",
     "inventory": "Inventario",
@@ -4240,7 +4240,7 @@
     "customer": "Cliente",
     "date": "Fecha",
     "order": "Pedido",
-    "fulfillment": "Cumplimiento",
+    "fulfillment": "Preparación",
     "provider": "Proveedor",
     "payment": "Pago",
     "items": "Artículos",
