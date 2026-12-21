@@ -1,5 +1,4 @@
-import { Button, Container, Heading } from "@medusajs/ui"
-import { Link } from "react-router-dom"
+import { Container } from "@medusajs/ui"
 
 import { keepPreviousData } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
@@ -42,16 +41,6 @@ export const ShippingProfileListTable = () => {
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div>
-          <Heading>{t("shippingProfile.domain")}</Heading>
-        </div>
-        <div>
-          <Button size="small" variant="secondary" asChild>
-            <Link to="create">{t("actions.create")}</Link>
-          </Button>
-        </div>
-      </div>
       <_DataTable
         noRecords={{
           kind: "shippingProfiles",

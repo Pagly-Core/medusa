@@ -51,7 +51,6 @@ export const LocationListTable = () => {
         rowCount={count}
         pageSize={PAGE_SIZE}
         getRowId={(row) => row.id}
-        heading={t("stockLocations.domain")}
         emptyState={{
           empty: {
             custom: (
@@ -70,12 +69,6 @@ export const LocationListTable = () => {
             description: t("stockLocations.list.noRecordsMessageFiltered"),
           },
         }}
-        actions={[
-          {
-            label: t("stockLocations.list.create"),
-            to: "create",
-          },
-        ]}
         isLoading={isLoading}
         rowHref={(row) => `/settings/locations/${row.id}`}
         enableSearch={true}

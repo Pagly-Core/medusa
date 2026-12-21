@@ -1,4 +1,4 @@
-import { Container, Heading } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 import { _DataTable } from "../../../../../components/table/data-table"
@@ -44,11 +44,6 @@ export const WorkflowExecutionListTable = () => {
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div>
-          <Heading>{t("workflowExecutions.domain")}</Heading>
-        </div>
-      </div>
       <_DataTable
         table={table}
         columns={columns}

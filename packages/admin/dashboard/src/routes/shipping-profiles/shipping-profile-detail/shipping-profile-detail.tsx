@@ -2,7 +2,15 @@ import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
 import { useLoaderData, useParams } from "react-router-dom"
 
 import { SingleColumnPageSkeleton } from "../../../components/common/skeleton"
-import { LayoutComposer, detailPageDefaultEntries } from "../../../components/layout-composer"
+import {
+  LayoutComposer,
+  detailPageDefaultEntries,
+} from "../../../components/layout-composer"
+import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
+import { ShippingProfileHeaderMenu } from "./components/shipping-profile-header-menu"
 import { useShippingProfile } from "../../../hooks/api/shipping-profiles"
 import { ShippingProfileGeneralSection } from "./components/shipping-profile-general-section"
 
@@ -30,20 +38,28 @@ export const ShippingProfileDetail = () => {
   }
 
   return (
-    <LayoutComposer
-      widgetsZonePrefix="shipping_profile.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-      data={shipping_profile}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="ShippingProfileGeneralSection">
-              <ShippingProfileGeneralSection profile={shipping_profile} />
-            </LayoutComposer.Entry>
-            {detailPageDefaultEntries(shipping_profile, { permissions: false })}
-          </>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <PageHeader
+        title={shipping_profile.name}
+        menu={<ShippingProfileHeaderMenu profile={shipping_profile} />}
+      />
+      <LayoutComposer
+        widgetsZonePrefix="shipping_profile.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
+        data={shipping_profile}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="ShippingProfileGeneralSection">
+                <ShippingProfileGeneralSection profile={shipping_profile} />
+              </LayoutComposer.Entry>
+              {detailPageDefaultEntries(shipping_profile, {
+                permissions: false,
+              })}
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }

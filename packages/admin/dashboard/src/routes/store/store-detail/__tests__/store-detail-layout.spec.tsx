@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { makeStore } from "../../__fixtures__/store"
@@ -18,6 +18,10 @@ vi.mock("react-router-dom", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-router-dom")>()),
   useLoaderData: () => undefined,
   Outlet: () => <div data-testid="outlet" />,
+}))
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "es" } }),
 }))
 
 vi.mock("../../../../hooks/api/store", () => ({
@@ -54,10 +58,22 @@ const { markerModule } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock("../components/store-general-section", markerModule("StoreGeneralSection", "general"))
-vi.mock("../components/store-currency-section", markerModule("StoreCurrencySection", "currencies"))
-vi.mock("../components/store-locale-section", markerModule("StoreLocaleSection", "locales"))
-vi.mock("../../../../components/common/metadata-section", markerModule("MetadataSection", "metadata"))
+vi.mock(
+  "../components/store-general-section",
+  markerModule("StoreGeneralSection", "general")
+)
+vi.mock(
+  "../components/store-currency-section",
+  markerModule("StoreCurrencySection", "currencies")
+)
+vi.mock(
+  "../components/store-locale-section",
+  markerModule("StoreLocaleSection", "locales")
+)
+vi.mock(
+  "../../../../components/common/metadata-section",
+  markerModule("MetadataSection", "metadata")
+)
 
 afterEach(() => {
   cleanup()
@@ -106,6 +122,24 @@ describe("StoreDetail", () => {
     flags.translation = true
     render(<StoreDetail />)
     expect(order(["currencies", "locales"])).toEqual(["currencies", "locales"])
+  })
+
+  it("names the page in its header, with the card's former description under it", () => {
+    render(<StoreDetail />)
+
+    const header = document.querySelector("[data-page-header]") as HTMLElement
+    expect(header).toBeTruthy()
+    expect(within(header).getByRole("heading", { level: 1 }).textContent).toBe(
+      "store.page.general.title"
+    )
+    expect(
+      within(header).getByText("store.page.general.description")
+    ).toBeTruthy()
+    // The header comes before the cards.
+    expect(
+      header.compareDocumentPosition(screen.getByTestId("general")) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
   })
 
   it("keeps the outlet for the store's drawers", () => {

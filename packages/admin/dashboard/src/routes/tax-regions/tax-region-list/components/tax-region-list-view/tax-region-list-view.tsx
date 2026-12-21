@@ -1,4 +1,4 @@
-import { Container, Heading, Text } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 
@@ -39,10 +39,6 @@ export const TaxRegionListView = () => {
   return (
     <Container className="divide-y p-0">
       <TaxRegionTable
-        action={{
-          to: "create",
-          label: t("actions.create"),
-        }}
         noRecords={{
           kind: "taxRegions",
           action: {
@@ -54,12 +50,7 @@ export const TaxRegionListView = () => {
         queryObject={raw}
         table={table}
         count={count}
-      >
-        <Heading>{t("taxes.domain")}</Heading>
-        <Text size="small" className="text-ui-fg-subtle text-pretty">
-          {t("taxRegions.list.hint")}
-        </Text>
-      </TaxRegionTable>
+      />
     </Container>
   )
 }

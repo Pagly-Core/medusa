@@ -1,7 +1,6 @@
-import { Button, Container, Heading } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 import { _DataTable } from "../../../../../components/table/data-table"
 import { useApiKeys } from "../../../../../hooks/api/api-keys"
 import { useDataTable } from "../../../../../hooks/use-data-table"
@@ -51,20 +50,6 @@ export const ApiKeyManagementListTable = ({
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div>
-          <Heading level="h1">
-            {keyType === "publishable"
-              ? t(`apiKeyManagement.domain.publishable`)
-              : t("apiKeyManagement.domain.secret")}
-          </Heading>
-        </div>
-        <Link to="create">
-          <Button variant="secondary" size="small">
-            {t("actions.create")}
-          </Button>
-        </Link>
-      </div>
       <_DataTable
         noRecords={{
           kind: "apiKeys",

@@ -2,7 +2,14 @@ import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
 import { useLoaderData, useParams } from "react-router-dom"
 
 import { SingleColumnPageSkeleton } from "../../../components/common/skeleton"
-import { LayoutComposer, detailPageDefaultEntries } from "../../../components/layout-composer"
+import {
+  LayoutComposer,
+  detailPageDefaultEntries,
+} from "../../../components/layout-composer"
+import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
 import { useShippingOptionType } from "../../../hooks/api"
 import { ShippingOptionTypeGeneralSection } from "./components/shipping-option-type-general-section"
 import { shippingOptionTypeLoader } from "./loader"
@@ -27,22 +34,29 @@ export const ShippingOptionTypeDetail = () => {
   }
 
   return (
-    <LayoutComposer
-      widgetsZonePrefix="shipping_option_type.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-      data={shipping_option_type}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="ShippingOptionTypeGeneralSection">
-              <ShippingOptionTypeGeneralSection
-                shippingOptionType={shipping_option_type}
-              />
-            </LayoutComposer.Entry>
-            {detailPageDefaultEntries(shipping_option_type, { permissions: false })}
-          </>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      {/* Pagly: no edit or delete, so no menu; a store only reads the platform's
+          types (Pagly-Core/pagly-app#252). */}
+      <PageHeader title={shipping_option_type.label} />
+      <LayoutComposer
+        widgetsZonePrefix="shipping_option_type.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
+        data={shipping_option_type}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="ShippingOptionTypeGeneralSection">
+                <ShippingOptionTypeGeneralSection
+                  shippingOptionType={shipping_option_type}
+                />
+              </LayoutComposer.Entry>
+              {detailPageDefaultEntries(shipping_option_type, {
+                permissions: false,
+              })}
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }

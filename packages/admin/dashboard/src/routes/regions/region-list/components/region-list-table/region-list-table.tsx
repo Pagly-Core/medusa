@@ -1,10 +1,9 @@
 import type { HttpTypes } from "@medusajs/types"
-import { Button, Container, Heading } from "@medusajs/ui"
+import { Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { createColumnHelper } from "@tanstack/react-table"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 
 import { _DataTable } from "../../../../../components/table/data-table"
 import { useRegions } from "../../../../../hooks/api/regions"
@@ -40,7 +39,7 @@ export const RegionListTable = () => {
   const filters = useRegionTableFilters()
   const columns = useColumns()
   // Pagly: the host refuses a new region to a store, so only the platform with no store open is
-  // offered Create (F-254).
+  // offered Create on the empty state (F-254); the page header offers it the same way.
   const { regionCreate } = usePlatformPages()
 
   const { table } = useDataTable({
@@ -58,19 +57,6 @@ export const RegionListTable = () => {
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div>
-          <Heading>{t("regions.domain")}</Heading>
-        </div>
-        {regionCreate && (
-          <Link to="/settings/regions/create">
-            <Button size="small" variant="secondary">
-              {t("actions.create")}
-            </Button>
-          </Link>
-        )}
-      </div>
-
       <_DataTable
         table={table}
         columns={columns}

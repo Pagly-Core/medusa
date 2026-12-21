@@ -4,10 +4,18 @@ import { useLoaderData, useParams } from "react-router-dom"
 import { useRegion } from "../../../hooks/api/regions"
 import { RegionCountrySection } from "./components/region-country-section"
 import { RegionGeneralSection } from "./components/region-general-section"
+import { RegionHeaderMenu } from "./components/region-header-menu"
 import { regionLoader } from "./loader"
 
 import { SingleColumnPageSkeleton } from "../../../components/common/skeleton"
-import { LayoutComposer, detailPageDefaultEntries } from "../../../components/layout-composer"
+import {
+  LayoutComposer,
+  detailPageDefaultEntries,
+} from "../../../components/layout-composer"
+import {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "../../../components/layout/pagly-page"
 import { usePricePreferences } from "../../../hooks/api/price-preferences"
 import { REGION_DETAIL_FIELDS } from "./constants"
 
@@ -58,26 +66,32 @@ export const RegionDetail = () => {
   }
 
   return (
-    <LayoutComposer
-      widgetsZonePrefix="region.details"
-      preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-      data={region}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="RegionGeneralSection">
-              <RegionGeneralSection
-                region={region}
-                pricePreferences={pricePreferences ?? []}
-              />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="RegionCountrySection">
-              <RegionCountrySection region={region} />
-            </LayoutComposer.Entry>
-            {detailPageDefaultEntries(region, { permissions: false })}
-          </>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <PageHeader
+        title={region.name}
+        menu={<RegionHeaderMenu region={region} />}
+      />
+      <LayoutComposer
+        widgetsZonePrefix="region.details"
+        preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
+        data={region}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="RegionGeneralSection">
+                <RegionGeneralSection
+                  region={region}
+                  pricePreferences={pricePreferences ?? []}
+                />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="RegionCountrySection">
+                <RegionCountrySection region={region} />
+              </LayoutComposer.Entry>
+              {detailPageDefaultEntries(region, { permissions: false })}
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }

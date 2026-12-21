@@ -1,31 +1,11 @@
-import { PencilSquare, Trash, XCircle } from "@medusajs/icons"
 import { ApiKeyDTO } from "@medusajs/types"
-import {
-  Badge,
-  Container,
-  Copy,
-  Heading,
-  StatusBadge,
-  Text,
-  toast,
-  usePrompt,
-} from "@medusajs/ui"
+import { Badge, Container, Copy, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { useNavigate } from "react-router-dom"
-import {
-  Action,
-  ActionMenu,
-} from "../../../../../components/common/action-menu"
 import { Skeleton } from "../../../../../components/common/skeleton"
 import { UserLink } from "../../../../../components/common/user-link"
-import {
-  useDeleteApiKey,
-  useRevokeApiKey,
-} from "../../../../../hooks/api/api-keys"
 import { useUser } from "../../../../../hooks/api/users"
 import { useDate } from "../../../../../hooks/use-date"
 import {
-  getApiKeyStatusProps,
   getApiKeyTypeProps,
   prettifyRedactedToken,
 } from "../../../common/utils"
@@ -36,119 +16,12 @@ type ApiKeyGeneralSectionProps = {
 
 export const ApiKeyGeneralSection = ({ apiKey }: ApiKeyGeneralSectionProps) => {
   const { t } = useTranslation()
-  const navigate = useNavigate()
-  const prompt = usePrompt()
   const { getFullDate } = useDate()
 
-  const { mutateAsync: revokeAsync } = useRevokeApiKey(apiKey.id)
-  const { mutateAsync: deleteAsync } = useDeleteApiKey(apiKey.id)
-
-  const handleDelete = async () => {
-    const res = await prompt({
-      title: t("general.areYouSure"),
-      description: t("apiKeyManagement.delete.warning", {
-        title: apiKey.title,
-      }),
-      confirmText: t("actions.delete"),
-      cancelText: t("actions.cancel"),
-    })
-
-    if (!res) {
-      return
-    }
-
-    await deleteAsync(undefined, {
-      onSuccess: () => {
-        toast.success(
-          t("apiKeyManagement.delete.successToast", {
-            title: apiKey.title,
-          })
-        )
-        navigate("..", { replace: true })
-      },
-      onError: (err) => {
-        toast.error(err.message)
-      },
-    })
-  }
-
-  const handleRevoke = async () => {
-    const res = await prompt({
-      title: t("general.areYouSure"),
-      description: t("apiKeyManagement.revoke.warning", {
-        title: apiKey.title,
-      }),
-      confirmText: t("apiKeyManagement.actions.revoke"),
-      cancelText: t("actions.cancel"),
-    })
-
-    if (!res) {
-      return
-    }
-
-    await revokeAsync(undefined, {
-      onSuccess: () => {
-        toast.success(
-          t("apiKeyManagement.revoke.successToast", {
-            title: apiKey.title,
-          })
-        )
-      },
-      onError: (err) => {
-        toast.error(err.message)
-      },
-    })
-  }
-
-  const dangerousActions: Action[] = [
-    {
-      icon: <Trash />,
-      label: t("actions.delete"),
-      onClick: handleDelete,
-      disabled: !apiKey.revoked_at,
-    },
-  ]
-
-  if (!apiKey.revoked_at) {
-    dangerousActions.unshift({
-      icon: <XCircle />,
-      label: t("apiKeyManagement.actions.revoke"),
-      onClick: handleRevoke,
-      disabled: !!apiKey.revoked_at,
-    })
-  }
-
-  const apiKeyStatus = getApiKeyStatusProps(apiKey.revoked_at, t)
   const apiKeyType = getApiKeyTypeProps(apiKey.type, t)
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <Heading>{apiKey.title}</Heading>
-        <div className="flex items-center gap-x-4">
-          <div className="flex items-center gap-x-2">
-            <StatusBadge color={apiKeyStatus.color}>
-              {apiKeyStatus.label}
-            </StatusBadge>
-          </div>
-          <ActionMenu
-            groups={[
-              {
-                actions: [
-                  {
-                    label: t("actions.edit"),
-                    icon: <PencilSquare />,
-                    to: "edit",
-                  },
-                ],
-              },
-              {
-                actions: dangerousActions,
-              },
-            ]}
-          />
-        </div>
-      </div>
       <div className="text-ui-fg-subtle grid grid-cols-2 items-center px-6 py-4">
         <Text size="small" leading="compact" weight="plus">
           {t("fields.key")}

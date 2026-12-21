@@ -58,8 +58,6 @@ export const RoleListTable = () => {
     throw error
   }
 
-  const canCreate = hasPermission("rbac_role:create")
-
   return (
     <Container className="divide-y p-0">
       <DataTable
@@ -70,17 +68,7 @@ export const RoleListTable = () => {
         rowHref={(row) => `${row.id}`}
         rowCount={count}
         pageSize={PAGE_SIZE}
-        heading={t("roles.domain")}
-        subHeading={t("roles.subtitle")}
         isLoading={isPending}
-        action={
-          canCreate
-            ? {
-                label: t("actions.create"),
-                to: "create",
-              }
-            : undefined
-        }
         emptyState={{
           empty: {
             heading: t("roles.list.empty.heading"),

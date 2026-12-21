@@ -18,7 +18,8 @@ type TaxRegionTableProps = {
   queryObject: Record<string, any>
   count?: number
   table: Table<HttpTypes.AdminTaxRegion>
-  action: { label: string; to: string }
+  /** Pagly: a list page offers Create in its page header instead. */
+  action?: { label: string; to: string }
   prefix?: string
   children?: ReactNode
   /** Pagly: the list page passes its kind; detail sections keep the plain block. */
@@ -76,11 +77,13 @@ export const TaxRegionTable = ({
               />
             </div>
           )}
-          <Link to={action.to}>
-            <Button size="small" variant="secondary">
-              {action.label}
-            </Button>
-          </Link>
+          {action && (
+            <Link to={action.to}>
+              <Button size="small" variant="secondary">
+                {action.label}
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
       {noResults && <NoResults />}
