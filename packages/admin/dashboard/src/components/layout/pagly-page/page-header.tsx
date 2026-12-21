@@ -11,6 +11,11 @@ import type { SegmentTab } from "./pagly-page"
  * header with optional tabs", then "an optional subtitle"). The plugin's twin
  * (`@pagly/storefront` admin, components/common/page-header.tsx) holds these
  * same classes, and both specs pin them, so the two pages look alike.
+ *
+ * The title is Medusa's own heading font, Inter at 500 (`font-sans
+ * font-medium`, as `Heading` draws it). User, 2026-12-21: "keep the default
+ * medusa font everywhere": the dashboard ships Inter only at 400 and 500, so
+ * a heavier weight is a faked bold that reads as another font.
  */
 export const PAGE_HEADER_CLASSES = {
   root: "flex flex-col gap-y-4",
@@ -18,7 +23,7 @@ export const PAGE_HEADER_CLASSES = {
   lead: "flex min-w-0 flex-auto items-center gap-x-3",
   titleRow: "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
   title:
-    "text-ui-fg-base line-clamp-2 min-w-0 break-words text-[18px] font-semibold leading-[26px]",
+    "text-ui-fg-base line-clamp-2 min-w-0 break-words font-sans text-[18px] font-medium leading-[26px]",
   subtitle: "txt-small text-ui-fg-subtle line-clamp-2 max-w-[640px]",
   facts: "txt-small text-ui-fg-subtle flex flex-wrap items-center gap-x-1.5",
   dot: "bg-ui-fg-muted size-0.5 rounded-full",
