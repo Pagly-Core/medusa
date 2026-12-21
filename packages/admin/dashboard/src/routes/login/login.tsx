@@ -13,6 +13,7 @@ import { EntryCard, EntryShell } from "./components/entry-shell"
 import { MfaChallengeCard } from "./components/mfa-challenge-card"
 import { SsoLogin } from "./components/sso-login"
 import { signupHref } from "./entry-links"
+import { signInLanding } from "./sign-in-landing"
 import { hasEmailPassProvider } from "./utils"
 
 export const Login = () => {
@@ -26,7 +27,8 @@ export const Login = () => {
     ((token: string) => void | Promise<void>) | null
   >(null)
 
-  const from = location.state?.from?.pathname || "/orders"
+  // Pagly: Home when the sign-in came from no page (sign-in-landing.ts).
+  const from = signInLanding(location.state)
 
   const { providers, isLoading: isProvidersLoading } = useAuthProviders()
 
