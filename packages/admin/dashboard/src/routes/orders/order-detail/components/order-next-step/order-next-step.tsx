@@ -29,6 +29,7 @@ import { useReturns } from "../../../../../hooks/api/returns"
 import { useDate } from "../../../../../hooks/use-date"
 import { formatCurrency } from "../../../../../lib/format-currency"
 import { isAmountLessThenRoundingError } from "../../../../../lib/money-amount-helpers"
+import { getOutboundShippingMethods } from "../../../../../lib/orders"
 import { useExtension } from "../../../../../providers/extension-provider"
 import { ExtendedOrder, ExtendedOrderFulfillment } from "../../constants"
 import { ActiveOrderClaimSection } from "../active-order-claim-section"
@@ -246,9 +247,9 @@ const PrepareStep = ({
     0
   )
   const method = requiresShipping
-    ? order.shipping_methods?.find(
-        (shippingMethod) => !shippingMethod.detail?.return_id
-      )?.name
+    ? [
+        ...new Set(getOutboundShippingMethods(order).map(({ name }) => name)),
+      ].join(", ")
     : undefined
 
   return (

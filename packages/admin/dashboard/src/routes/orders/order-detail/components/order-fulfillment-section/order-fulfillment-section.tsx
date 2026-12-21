@@ -25,9 +25,11 @@ import {
 } from "../../../../../hooks/api/orders"
 import { useStockLocation } from "../../../../../hooks/api/stock-locations"
 import { getVariantTitle } from "../../../../../lib/default-names"
+import { getOutboundShippingMethods } from "../../../../../lib/orders"
 import { useExtension } from "../../../../../providers/extension-provider"
 import { FulfillmentSetType } from "../../../../locations/common/constants"
 import { ExtendedOrderFulfillment, ExtendedOrder } from "../../constants"
+import ShippingInfoPopover from "../order-summary-section/shipping-info-popover"
 
 type OrderFulfillmentSectionProps = {
   order: ExtendedOrder
@@ -38,7 +40,7 @@ type ShippingPartProps = { data: ExtendedOrder }
 
 /**
  * Pagly: one Envío card in the main column, where its buttons are. It says
- * how the order ships in one line, then each shipment once: its status, its
+ * how the order ships, one line per method, then each shipment once: its status, its
  * guía (the tracking link), and its buttons. The products and where they
  * leave from show only when a shipment carries part of the order, and the
  * address lives in Cliente. Plugin parts (a carrier's "Crear envío") sit
@@ -57,9 +59,7 @@ export const OrderFulfillmentSection = ({
   // A canceled shipment still shows (its guía struck through) but isn't
   // counted: one redone in full is "the" shipment again.
   const live = fulfillments.filter((f) => !f.canceled_at)
-  const method = order.shipping_methods?.find(
-    (shippingMethod) => !shippingMethod.detail?.return_id
-  )
+  const methods = getOutboundShippingMethods(order)
   const open = order.status !== "canceled"
   const toPrepare = (requiresShipping: boolean) =>
     open &&
@@ -93,7 +93,7 @@ export const OrderFulfillmentSection = ({
   // card with a lone title in the main column.
   // (A canceled order's plugin parts have nothing to ship either.)
   if (
-    !method &&
+    !methods.length &&
     !fulfillments.length &&
     !actions.length &&
     (!open || !parts.length)
@@ -111,13 +111,15 @@ export const OrderFulfillmentSection = ({
         {!!actions.length && <ActionMenu groups={[{ actions }]} />}
       </div>
 
-      {method && (
-        <div className="px-6 py-4">
+      {methods.map((method) => (
+        <div key={method.id} className="px-6 py-4">
           <Text size="small" leading="compact" weight="plus">
             {method.name}
+            {/* Only an exchange's or claim's method has something to say here. */}
+            <ShippingInfoPopover shippingMethod={method} />
           </Text>
         </div>
-      )}
+      ))}
 
       {fulfillments.map((f) => (
         <Fulfillment
