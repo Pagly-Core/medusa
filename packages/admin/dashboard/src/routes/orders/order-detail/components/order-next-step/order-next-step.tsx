@@ -246,14 +246,13 @@ const PrepareStep = ({
     (sum, item) => sum + item.quantity - item.detail.fulfilled_quantity,
     0
   )
-  // Once something was prepared, which method is left isn't known: no names.
+  const methods = requiresShipping
+    ? [...new Set(getOutboundShippingMethods(order).map(({ name }) => name))]
+    : []
+  // Of several methods, which one is left isn't known once something was prepared: no names then.
   const untouched = order.items.every((item) => !item.detail.fulfilled_quantity)
   const method =
-    requiresShipping && untouched
-      ? [
-          ...new Set(getOutboundShippingMethods(order).map(({ name }) => name)),
-        ].join(" + ")
-      : undefined
+    methods.length === 1 || untouched ? methods.join(" + ") : undefined
 
   return (
     <Step
@@ -261,7 +260,7 @@ const PrepareStep = ({
       detail={
         method
           ? t("orders.nextStep.prepare.detail", { count, method })
-          : undefined
+          : t("general.items", { count })
       }
       body={
         <ul className="flex flex-col gap-y-2.5">
