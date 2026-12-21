@@ -1,0 +1,266 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { createInstance } from "i18next"
+import { ReactNode } from "react"
+import { I18nextProvider } from "react-i18next"
+import { MemoryRouter, useLocation } from "react-router-dom"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+vi.hoisted(() => {
+  Object.assign(globalThis, {
+    __BASE__: "/",
+    __BACKEND_URL__: "/",
+    __STOREFRONT_URL__: "/",
+    __AUTH_TYPE__: "session",
+    __JWT_TOKEN_STORAGE_KEY__: undefined,
+  })
+})
+
+import en from "../../../../i18n/translations/en.json"
+import es from "../../../../i18n/translations/es.json"
+import { SingleColumnPage } from "../../pages/single-column-page"
+import { TwoColumnPage } from "../../pages/two-column-page"
+import { PAGE_HEADER_CLASSES, PageHeader } from "../page-header"
+
+/**
+ * Pagly: every admin page draws its title with one header (user, 2026-12-20:
+ * "We need to create a universal header with optional tabs"). The plugin has a
+ * twin (`@pagly/storefront` admin, components/common/page-header.tsx) whose
+ * spec holds the same golden classes as this one, so the two can't drift
+ * apart without both specs changing.
+ */
+
+const GOLDEN = {
+  root: "flex flex-col gap-y-4",
+  row: "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
+  lead: "flex min-w-0 items-center gap-x-3",
+  titleRow: "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
+  title: "text-ui-fg-base min-w-0 truncate text-[18px] font-semibold leading-[26px]",
+  subtitle: "txt-small text-ui-fg-subtle line-clamp-2 max-w-[640px]",
+  facts: "txt-small text-ui-fg-subtle flex flex-wrap items-center gap-x-1.5",
+  dot: "bg-ui-fg-muted size-0.5 rounded-full",
+  actions: "flex shrink-0 flex-wrap items-center gap-2",
+  tabs: "dark:bg-ui-bg-component flex w-fit max-w-full items-center gap-[3px] overflow-x-auto rounded-lg bg-[#f4f4f4] p-[3px]",
+  tab: "txt-compact-small-plus flex h-[30px] shrink-0 items-center gap-x-[5px] whitespace-nowrap rounded-md px-2.5 outline-none transition-colors focus-visible:shadow-borders-focus",
+  tabOn: "bg-ui-bg-base text-ui-fg-base shadow-borders-base",
+  tabOff: "text-ui-fg-subtle hover:text-ui-fg-base",
+  page: "flex flex-col gap-y-5",
+}
+
+const Where = () => {
+  const location = useLocation()
+  return <output data-testid="where">{location.search}</output>
+}
+
+const renderIn = async (ui: ReactNode, url = "/", lng = "es") => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng,
+    resources: { en: { translation: en }, es: { translation: es } },
+  })
+  return render(
+    <I18nextProvider i18n={i18n as never}>
+      <MemoryRouter initialEntries={[url]}>
+        {ui}
+        <Where />
+      </MemoryRouter>
+    </I18nextProvider>
+  )
+}
+
+const where = () => screen.getByTestId("where").textContent
+
+const NO_WIDGETS = { before: [], after: [] }
+
+afterEach(() => cleanup())
+
+describe("PageHeader", () => {
+  it("keeps the classes the plugin's twin holds too", () => {
+    expect(PAGE_HEADER_CLASSES).toEqual(GOLDEN)
+  })
+
+  it("draws the title as the page's only h1, in the one size and weight", async () => {
+    await renderIn(<PageHeader title="Pedidos" />)
+    const headings = screen.getAllByRole("heading", { level: 1 })
+    expect(headings).toHaveLength(1)
+    expect(headings[0].textContent).toBe("Pedidos")
+    expect(headings[0].className).toContain("text-[18px]")
+    expect(headings[0].className).toContain("font-semibold")
+    expect(headings[0].className).toContain("leading-[26px]")
+    expect(headings[0].className).not.toContain("font-medium")
+  })
+
+  it("draws nothing it wasn't given", async () => {
+    const { container } = await renderIn(<PageHeader title="Pedidos" />)
+    expect(container.querySelector("[data-page-header-subtitle]")).toBeNull()
+    expect(container.querySelector("[data-page-header-facts]")).toBeNull()
+    expect(container.querySelector("[data-page-header-actions]")).toBeNull()
+    expect(screen.queryByRole("tablist")).toBeNull()
+    expect(screen.queryByRole("link")).toBeNull()
+  })
+
+  it("puts a subtitle under the title, grey and at most two lines", async () => {
+    const { container } = await renderIn(
+      <PageHeader
+        title="Mi equipo"
+        subtitle="Tu equipo con IA. Cada agente se encarga de un área de tu tienda."
+      />
+    )
+    const subtitle = container.querySelector("[data-page-header-subtitle]")!
+    expect(subtitle.textContent).toBe(
+      "Tu equipo con IA. Cada agente se encarga de un área de tu tienda."
+    )
+    expect(subtitle.className).toBe(GOLDEN.subtitle)
+  })
+
+  it("joins facts with a small dot and skips empty ones", async () => {
+    const { container } = await renderIn(
+      <PageHeader title="#1001" facts={["Ayer, 20:44", null, "AI Test"]} />
+    )
+    const facts = container.querySelector("[data-page-header-facts]")!
+    expect(facts.textContent).toBe("Ayer, 20:44AI Test")
+    expect(facts.querySelectorAll("[aria-hidden]")).toHaveLength(1)
+  })
+
+  it("draws badges right after the title", async () => {
+    await renderIn(
+      <PageHeader title="#1001" badges={<span data-testid="badge">Pagado</span>} />
+    )
+    const heading = screen.getByRole("heading", { level: 1 })
+    expect(heading.nextElementSibling?.contains(screen.getByTestId("badge"))).toBe(true)
+  })
+
+  it("leads with a back link named in the merchant's language", async () => {
+    await renderIn(<PageHeader title="#1001" back="/orders" />)
+    const back = screen.getByRole("link", { name: es.actions.back })
+    expect(back.getAttribute("href")).toBe("/orders")
+  })
+
+  it("leads with what the page gives instead, such as a photo", async () => {
+    await renderIn(
+      <PageHeader title="Remera" leading={<img alt="" data-testid="photo" />} />
+    )
+    expect(screen.getByTestId("photo")).toBeTruthy()
+  })
+
+  it("puts the … menu before the other actions, on the right", async () => {
+    const { container } = await renderIn(
+      <PageHeader
+        title="#1001"
+        menu={<button type="button">Más</button>}
+        actions={<button type="button">Exportar</button>}
+      />
+    )
+    const actions = container.querySelector("[data-page-header-actions]")!
+    expect(within(actions as HTMLElement).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Más",
+      "Exportar",
+    ])
+  })
+
+  describe("tabs", () => {
+    const tabs = {
+      param: "status",
+      items: [
+        { value: "all", label: "Todos", count: 12 },
+        { value: "to_fulfill", label: "Por preparar", count: 4 },
+        { value: "shipped", label: "Despachados" },
+      ],
+    }
+
+    it("draws them as tabs with their counts, under the title", async () => {
+      await renderIn(<PageHeader title="Pedidos" tabs={tabs} />)
+      const list = screen.getByRole("tablist")
+      expect(list.className).toBe(GOLDEN.tabs)
+      const items = within(list).getAllByRole("tab")
+      expect(items.map((tab) => tab.textContent)).toEqual(["Todos12", "Por preparar4", "Despachados"])
+      expect(items[0].getAttribute("aria-selected")).toBe("true")
+    })
+
+    it("names the tab list after the page", async () => {
+      await renderIn(<PageHeader title="Pedidos" tabs={tabs} />)
+      expect(screen.getByRole("tablist").getAttribute("aria-label")).toBe("Pedidos")
+    })
+
+    it("keeps the chosen tab in the address and starts the list from the top", async () => {
+      await renderIn(<PageHeader title="Pedidos" tabs={tabs} />, "/orders?offset=40&q=x")
+      fireEvent.click(screen.getByRole("tab", { name: /Por preparar/ }))
+      expect(where()).toBe("?q=x&status=to_fulfill")
+      expect(screen.getByRole("tab", { name: /Por preparar/ }).getAttribute("aria-selected")).toBe("true")
+    })
+
+    it("clears the address for the first tab", async () => {
+      await renderIn(<PageHeader title="Pedidos" tabs={tabs} />, "/orders?status=shipped")
+      expect(screen.getByRole("tab", { name: /Despachados/ }).getAttribute("aria-selected")).toBe("true")
+      fireEvent.click(screen.getByRole("tab", { name: /Todos/ }))
+      expect(where()).toBe("")
+    })
+
+    it("reads an unknown tab in an old link as the first", async () => {
+      await renderIn(<PageHeader title="Pedidos" tabs={tabs} />, "/orders?status=gone")
+      expect(screen.getByRole("tab", { name: /Todos/ }).getAttribute("aria-selected")).toBe("true")
+    })
+
+    it("keeps a prefixed list's own param and offset", async () => {
+      await renderIn(
+        <PageHeader title="Pedidos" tabs={{ ...tabs, prefix: "o" }} />,
+        "/orders?o_offset=20&offset=10"
+      )
+      fireEvent.click(screen.getByRole("tab", { name: /Despachados/ }))
+      expect(where()).toBe("?offset=10&o_status=shipped")
+    })
+
+    it("can be driven by the page instead of the address", async () => {
+      const picked: string[] = []
+      await renderIn(
+        <PageHeader
+          title="Promociones"
+          tabs={{ items: tabs.items, value: "shipped", onChange: (value) => picked.push(value) }}
+        />
+      )
+      expect(screen.getByRole("tab", { name: /Despachados/ }).getAttribute("aria-selected")).toBe("true")
+      fireEvent.click(screen.getByRole("tab", { name: /Todos/ }))
+      expect(picked).toEqual(["all"])
+      expect(where()).toBe("")
+    })
+  })
+})
+
+describe("page layouts with a header", () => {
+  it("puts the header first in a one-column page, 20px over the content", async () => {
+    const { container } = await renderIn(
+      <SingleColumnPage widgets={NO_WIDGETS} hasOutlet={false} header={<PageHeader title="Clientes" />}>
+        <section data-testid="content" />
+      </SingleColumnPage>
+    )
+    const root = container.firstElementChild!
+    expect(root.className).toBe(GOLDEN.page)
+    expect(root.firstElementChild?.querySelector("h1")?.textContent).toBe("Clientes")
+  })
+
+  it("puts the header over both columns of a detail page", async () => {
+    const { container } = await renderIn(
+      <TwoColumnPage widgets={{ ...NO_WIDGETS, sideBefore: [], sideAfter: [] }} hasOutlet={false} header={<PageHeader title="#1001" />}>
+        <TwoColumnPage.Main>
+          <section data-testid="main" />
+        </TwoColumnPage.Main>
+        <TwoColumnPage.Sidebar>
+          <section data-testid="side" />
+        </TwoColumnPage.Sidebar>
+      </TwoColumnPage>
+    )
+    const root = container.firstElementChild!
+    expect(root.className).toBe(GOLDEN.page)
+    expect(root.firstElementChild?.querySelector("h1")?.textContent).toBe("#1001")
+    expect(root.firstElementChild?.contains(screen.getByTestId("main"))).toBe(false)
+  })
+
+  it("leaves a page without a header as it was", async () => {
+    const { container } = await renderIn(
+      <SingleColumnPage widgets={NO_WIDGETS} hasOutlet={false}>
+        <section data-testid="content" />
+      </SingleColumnPage>
+    )
+    expect(container.firstElementChild?.className).toBe("flex flex-col gap-y-3")
+  })
+})

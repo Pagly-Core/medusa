@@ -12,4 +12,8 @@ export interface PageProps<TData> {
   showJSON?: boolean
   showMetadata?: boolean
   hasOutlet?: boolean
+  /**
+   * Pagly: the page's `PageHeader`, drawn first, 20px over the content.
+   */
+  header?: ReactNode
 }
