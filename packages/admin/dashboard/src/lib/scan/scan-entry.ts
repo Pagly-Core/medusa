@@ -84,19 +84,20 @@ export const createScanEntry = <T extends Input>() => {
   let earlier: (Keys & { isBarcode: boolean }) | null = null
 
   const endPart = () => {
-    if (part?.length) {
+    if (part?.length && !isTyping(part)) {
       const { value } = part.input
-      earlier = isTyping(part)
-        ? null
-        : {
-            characters: part.characters + (earlier?.characters ?? 0),
-            quick: part.quick + (earlier?.quick ?? 0),
-            slow: part.slow + (earlier?.slow ?? 0) + 1,
-            isBarcode:
-              (earlier?.isBarcode ?? true) &&
-              part.length === value.length &&
-              isBarcode(value),
-          }
+      earlier = {
+        characters: part.characters + (earlier?.characters ?? 0),
+        quick: part.quick + (earlier?.quick ?? 0),
+        slow: part.slow + (earlier?.slow ?? 0) + 1,
+        isBarcode:
+          (earlier?.isBarcode ?? true) &&
+          part.length === value.length &&
+          isBarcode(value),
+      }
+    } else if (part?.length && !earlier?.quick) {
+      // Typed, and no scan's keys before it.
+      earlier = null
     }
     part = null
   }
