@@ -195,6 +195,7 @@ export const ProductEditVariantForm = ({
                             }))}
                           />
                         </Form.Control>
+                        <Form.ErrorMessage />
                       </Form.Item>
                     )
                   }}

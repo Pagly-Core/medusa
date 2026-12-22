@@ -8,6 +8,7 @@ import {
   useRouteModal,
 } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
+import { useForgetFixedErrors } from "../../../../../hooks/use-forget-fixed-errors"
 import { useExtendableForm } from "../../../../../dashboard-app/forms/hooks"
 import { useCreateProduct } from "../../../../../hooks/api/products"
 import { sdk } from "../../../../../lib/client"
@@ -77,6 +78,7 @@ export const ProductCreateForm = ({
     schema: ProductCreateSchema,
     configs,
   })
+  useForgetFixedErrors(form)
 
   const { mutateAsync, isPending } = useCreateProduct()
 
@@ -200,7 +202,7 @@ export const ProductCreateForm = ({
   })
 
   const onNext = async (currentTab: Tab) => {
-    const valid = await form.trigger()
+    const valid = await form.trigger(undefined, { shouldFocus: true })
 
     if (!valid) {
       return
@@ -279,7 +281,7 @@ export const ProductCreateForm = ({
           dir={direction}
           value={tab}
           onValueChange={async (tab) => {
-            const valid = await form.trigger()
+            const valid = await form.trigger(undefined, { shouldFocus: true })
 
             if (!valid) {
               return

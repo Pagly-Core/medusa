@@ -180,6 +180,7 @@ export const ReservationCreateForm = (props: { inventoryItemId?: string }) => {
                           fetchNextPage={inventoryItems.fetchNextPage}
                         />
                       </Form.Control>
+                      <Form.ErrorMessage />
                     </Form.Item>
                   )
                 }}
@@ -208,6 +209,7 @@ export const ReservationCreateForm = (props: { inventoryItemId?: string }) => {
                           )}
                         />
                       </Form.Control>
+                      <Form.ErrorMessage />
                     </Form.Item>
                   )
                 }}

@@ -1,19 +1,5 @@
-import { Component, type ReactNode } from "react"
-
+import { PartBoundary } from "../../../../../components/utilities/part-boundary"
 import type { OrderActivityTitle } from "../../../../../lib/order-activity"
-
-/** Draws nothing once its children throw: a plugin's line left out, the page kept. */
-class LeaveOut extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false }
-
-  static getDerivedStateFromError() {
-    return { failed: true }
-  }
-
-  render() {
-    return this.state.failed ? null : this.props.children
-  }
-}
 
 /**
  * Pagly: a plugin's title in an order's Actividad (`__paglyOrderActivity`).
@@ -29,7 +15,7 @@ export const PluginActivityTitle = ({
   previous: unknown
   next: unknown
 }) => (
-  <LeaveOut>
+  <PartBoundary>
     <Title previous={previous} next={next} />
-  </LeaveOut>
+  </PartBoundary>
 )

@@ -59,5 +59,17 @@ export {
   isSameAddress,
 } from "../lib/addresses"
 
+// Pagly: what the plugin parts on orders receive, and what a plugin adds to the order list.
+export type {
+  OrderFulfillmentPartProps,
+  OrderShipmentPrintPartProps,
+} from "../lib/order-parts"
+export type {
+  OrderListColumn,
+  OrderListCommand,
+  OrderListExtension,
+  UseOrderList,
+} from "../lib/order-list-extension"
+
 // Pagly: a province's name by its ISO 3166-2 code, for plugins' addresses.
 export { provinceName } from "../lib/provinces"

@@ -134,7 +134,7 @@ interface CommandProps
   > {
   action: () => void | Promise<void>
   label: string
-  shortcut: string
+  shortcut?: string
 }
 
 /**
@@ -157,7 +157,8 @@ const Command = React.forwardRef<HTMLButtonElement, CommandProps>(
        */
       action,
       /**
-       * The command's shortcut
+       * The key that runs the command while the bar is open. Without one the
+       * command runs by its button alone.
        */
       shortcut,
       disabled,
@@ -166,8 +167,17 @@ const Command = React.forwardRef<HTMLButtonElement, CommandProps>(
     ref
   ) => {
     React.useEffect(() => {
+      if (!shortcut) {
+        return
+      }
+
       const handleKeyDown = (event: KeyboardEvent) => {
         if (isInputElement(document.activeElement)) {
+          return
+        }
+
+        // Ctrl+P is the browser's, and a key held down runs once.
+        if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
           return
         }
 
@@ -201,9 +211,11 @@ const Command = React.forwardRef<HTMLButtonElement, CommandProps>(
         {...props}
       >
         <span>{label}</span>
-        <Kbd className="bg-ui-contrast-bg-subtle border-ui-contrast-border-base text-ui-contrast-fg-secondary">
-          {shortcut.toUpperCase()}
-        </Kbd>
+        {shortcut && (
+          <Kbd className="bg-ui-contrast-bg-subtle border-ui-contrast-border-base text-ui-contrast-fg-secondary">
+            {shortcut.toUpperCase()}
+          </Kbd>
+        )}
       </button>
     )
   }

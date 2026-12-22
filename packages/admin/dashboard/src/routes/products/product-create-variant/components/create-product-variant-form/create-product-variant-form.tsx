@@ -12,6 +12,7 @@ import {
   useRouteModal,
 } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
+import { useForgetFixedErrors } from "../../../../../hooks/use-forget-fixed-errors"
 import { useRegions } from "../../../../../hooks/api"
 import { useCreateProductVariant } from "../../../../../hooks/api/products"
 import { castNumber } from "../../../../../lib/cast-number"
@@ -66,6 +67,7 @@ export const CreateProductVariantForm = ({
     },
     resolver: zodResolver(CreateProductVariantSchema),
   })
+  useForgetFixedErrors(form)
 
   const { mutateAsync, isPending } = useCreateProductVariant(product.id)
 

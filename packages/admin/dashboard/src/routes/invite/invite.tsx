@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Alert, Button, Heading, Hint, Input, Text, toast } from "@medusajs/ui"
+import { Alert, Button, Heading, Input, Text, toast } from "@medusajs/ui"
 import i18n from "i18next"
 import { AnimatePresence, motion } from "motion/react"
 import { useState } from "react"
@@ -287,12 +287,6 @@ const CreateView = ({
   })
 
   const serverError = form.formState.errors.root?.message
-  const validationError =
-    form.formState.errors.email?.message ||
-    form.formState.errors.password?.message ||
-    form.formState.errors.repeat_password?.message ||
-    form.formState.errors.first_name?.message ||
-    form.formState.errors.last_name?.message
 
   return (
     <div className="flex w-full flex-col items-center">
@@ -319,6 +313,7 @@ const CreateView = ({
                         placeholder={t("fields.email")}
                       />
                     </Form.Control>
+                    <Form.ErrorMessage />
                   </Form.Item>
                 )
               }}
@@ -337,6 +332,7 @@ const CreateView = ({
                         placeholder={t("fields.firstName")}
                       />
                     </Form.Control>
+                    <Form.ErrorMessage />
                   </Form.Item>
                 )
               }}
@@ -355,6 +351,7 @@ const CreateView = ({
                         placeholder={t("fields.lastName")}
                       />
                     </Form.Control>
+                    <Form.ErrorMessage />
                   </Form.Item>
                 )
               }}
@@ -376,6 +373,7 @@ const CreateView = ({
                     </Form.Control>
                     {/* Pagly: the password rule, before anything is sent */}
                     <Form.Hint>{t("invite.passwordRule")}</Form.Hint>
+                    <Form.ErrorMessage />
                   </Form.Item>
                 )
               }}
@@ -395,17 +393,11 @@ const CreateView = ({
                         placeholder={t("fields.repeatPassword")}
                       />
                     </Form.Control>
+                    <Form.ErrorMessage />
                   </Form.Item>
                 )
               }}
             />
-            {validationError && (
-              <div className="mt-6 text-center">
-                <Hint className="inline-flex" variant={"error"}>
-                  {validationError}
-                </Hint>
-              </div>
-            )}
             {serverError && (
               <Alert
                 className="bg-ui-bg-base items-center p-2"

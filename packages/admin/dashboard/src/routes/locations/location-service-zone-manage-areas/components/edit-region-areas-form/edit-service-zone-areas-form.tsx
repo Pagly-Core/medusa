@@ -15,7 +15,10 @@ import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useUpdateFulfillmentSetServiceZone } from "../../../../../hooks/api/fulfillment-sets"
 import { countries } from "../../../../../lib/data/countries"
 import { GeoZoneForm } from "../../../common/components/geo-zone-form"
-import { GEO_ZONE_STACKED_MODAL_ID } from "../../../common/constants"
+import {
+  GEO_ZONE_AREAS_ACTION_ID,
+  GEO_ZONE_STACKED_MODAL_ID,
+} from "../../../common/constants"
 import {
   addedConflicts,
   areaConflicts,
@@ -92,10 +95,11 @@ export function EditServiceZoneAreasForm({
   // can't add an overlap, but can keep or shrink one the zone already had.
   const overlapsAdded = (values: EditServiceZoneAreas["countries"]) =>
     addedConflicts(areaConflicts(values, otherZones), overlappedBefore).length > 0
-  const overlaps = overlapsAdded(form.watch("countries") ?? [])
 
   const handleSubmit = form.handleSubmit(async (data) => {
     if (overlapsAdded(data.countries)) {
+      // The field already says which area: back to where it is changed.
+      document.getElementById(GEO_ZONE_AREAS_ACTION_ID)?.focus()
       return
     }
 
@@ -155,7 +159,7 @@ export function EditServiceZoneAreasForm({
                 {t("actions.cancel")}
               </Button>
             </RouteFocusModal.Close>
-            <Button type="submit" size="small" isLoading={isLoading} disabled={overlaps}>
+            <Button type="submit" size="small" isLoading={isLoading}>
               {t("actions.save")}
             </Button>
           </div>

@@ -9,7 +9,7 @@ import {
   Textarea,
   toast,
 } from "@medusajs/ui"
-import { BaseSyntheticEvent, useEffect, useMemo, useState } from "react"
+import { BaseSyntheticEvent, useEffect, useMemo, useRef, useState } from "react"
 import { formatValue } from "react-currency-input-field"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -119,7 +119,7 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
         float: normalizedAmount,
       },
       // Pagly: after a first Guardar, choosing the payment checks the amount
-      // it brings again, or its old error keeps Guardar disabled.
+      // it brings again, or its old error stays.
       { shouldValidate: form.formState.isSubmitted }
     )
   }, [payment?.id || ""])
@@ -156,9 +156,16 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
     )
   })
 
-  const handleSubmit = (event?: BaseSyntheticEvent) => {
+  const paymentTrigger = useRef<HTMLButtonElement>(null)
+
+  const handleSubmit = async (event?: BaseSyntheticEvent) => {
     setPaymentMissing(!payment)
-    return submitRefund(event)
+    await submitRefund(event)
+    // The first thing missing takes the focus, over the amount below it,
+    // which the form library focuses in a timer of its own.
+    if (!payment) {
+      setTimeout(() => paymentTrigger.current?.focus())
+    }
   }
 
   return (
@@ -182,7 +189,7 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
                   {t("orders.payment.selectPaymentToRefund")}
                 </Label>
 
-                <Select.Trigger>
+                <Select.Trigger ref={paymentTrigger}>
                   <Select.Value
                     placeholder={t("orders.payment.selectPaymentToRefund")}
                   />
@@ -313,7 +320,6 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
               type="submit"
               variant="primary"
               size="small"
-              disabled={!!Object.keys(form.formState.errors || {}).length}
             >
               {t("actions.save")}
             </Button>

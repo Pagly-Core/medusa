@@ -59,14 +59,16 @@ export const OrderDetail = () => {
     id!
   )
 
+  // Pagly: only without an order to show. One read before stays when reading
+  // it again fails, with whatever is open over it (the preparation, a drawer).
+  if (isError && !order) {
+    throw error
+  }
+
   if (isLoading || !order || isPreviewLoading) {
     return (
       <TwoColumnPageSkeleton mainSections={4} sidebarSections={2} showJSON />
     )
-  }
-
-  if (isError) {
-    throw error
   }
 
   // Pagly: a fixed page (Companion App Figma). The header and where the

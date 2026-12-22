@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next"
 import * as zod from "zod"
 
 import { HttpTypes } from "@medusajs/types"
-import { Button, Checkbox, toast } from "@medusajs/ui"
+import { Button, Checkbox, Hint, toast } from "@medusajs/ui"
 import {
   RouteFocusModal,
   useRouteModal,
@@ -51,7 +51,7 @@ export const AddCountriesForm = ({ region }: AddCountriesFormProps) => {
     resolver: zodResolver(AddCountriesSchema),
   })
 
-  const { setValue } = form
+  const { setValue, clearErrors } = form
 
   useEffect(() => {
     const ids = Object.keys(rowSelection).filter((k) => rowSelection[k])
@@ -60,7 +60,11 @@ export const AddCountriesForm = ({ region }: AddCountriesFormProps) => {
       shouldDirty: true,
       shouldTouch: true,
     })
-  }, [rowSelection, setValue])
+    // Pagly: "pick one" goes once there is one.
+    if (ids.length) {
+      clearErrors("countries")
+    }
+  }, [rowSelection, setValue, clearErrors])
 
   const { searchParams, raw } = useCountryTableQuery({
     pageSize: PAGE_SIZE,
@@ -132,7 +136,15 @@ export const AddCountriesForm = ({ region }: AddCountriesFormProps) => {
         onSubmit={handleSubmit}
         className="flex h-full flex-col overflow-hidden"
       >
-        <RouteFocusModal.Header />
+        <RouteFocusModal.Header>
+          <div className="flex items-center justify-end gap-x-2">
+            {form.formState.errors.countries && (
+              <Hint variant="error" role="alert">
+                {form.formState.errors.countries.message}
+              </Hint>
+            )}
+          </div>
+        </RouteFocusModal.Header>
 
         <RouteFocusModal.Body className="overflow-hidden">
           <_DataTable

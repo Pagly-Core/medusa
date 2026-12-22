@@ -1,8 +1,9 @@
 import { Button, FocusModal, Heading, Hint, OtpInput, Text } from "@medusajs/ui"
 import type { AuthTypes } from "@medusajs/types"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useDisableAuthMfa } from "../../../../../hooks/api"
+import { focusCode } from "../../../../../lib/focus-code"
 
 type MfaDisableModalProps = {
   factor: AuthTypes.AuthMfaDTO
@@ -18,10 +19,14 @@ export const MfaDisableModal = ({
   const { t } = useTranslation()
   const [code, setCode] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const field = useRef<HTMLDivElement>(null)
   const { mutateAsync, isPending } = useDisableAuthMfa(factor.id)
 
   const handleDisable = async (nextCode = code) => {
+    // Pagly: pressed without the whole code, it asks for it.
     if (nextCode.length !== 6) {
+      setError(t("profile.mfa.codeIncomplete"))
+      focusCode(field.current)
       return
     }
 
@@ -40,6 +45,7 @@ export const MfaDisableModal = ({
   }
 
   const handleOtpChange = (value: string) => {
+    setError(null)
     setCode(value)
   }
 
@@ -57,15 +63,17 @@ export const MfaDisableModal = ({
                 {t("profile.mfa.disableChallengeDescription")}
               </Text>
             </div>
-            <OtpInput
-              value={code}
-              onChange={handleOtpChange}
-              onComplete={handleDisable}
-              disabled={isPending}
-              autoFocus
-            />
+            <div ref={field}>
+              <OtpInput
+                value={code}
+                onChange={handleOtpChange}
+                onComplete={handleDisable}
+                disabled={isPending}
+                autoFocus
+              />
+            </div>
             {error && (
-              <Hint className="inline-flex" variant="error">
+              <Hint className="inline-flex" variant="error" role="alert">
                 {error}
               </Hint>
             )}
@@ -78,7 +86,6 @@ export const MfaDisableModal = ({
           <Button
             variant="danger"
             isLoading={isPending}
-            disabled={code.length !== 6}
             onClick={() => handleDisable()}
           >
             {t("actions.disable")}
