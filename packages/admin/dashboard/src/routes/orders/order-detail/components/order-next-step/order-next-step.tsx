@@ -39,7 +39,6 @@ import { ExtendedOrder, ExtendedOrderFulfillment } from "../../constants"
 import { ActiveOrderClaimSection } from "../active-order-claim-section"
 import { ActiveOrderExchangeSection } from "../active-order-exchange-section"
 import { ActiveOrderReturnSection } from "../active-order-return-section"
-import { CopyPaymentLink } from "../copy-payment-link/copy-payment-link"
 import { OrderActiveEditSection } from "../order-active-edit-section"
 
 type OrderNextStepProps = {
@@ -493,19 +492,16 @@ const UnpaidStep = ({
     }
   }
 
+  // Pagly: no CopyPaymentLink. The store has no /payment-collection page yet, so
+  // the link a customer got opened a 404.
   return (
     <Step
       title={t("orders.nextStep.unpaid.title")}
       detail={t("orders.nextStep.unpaid.detail", { amount })}
       action={
-        <>
-          {collection && (
-            <CopyPaymentLink paymentCollection={collection} order={order} />
-          )}
-          <Button size="small" onClick={onPaid}>
-            {t("orders.payment.markAsPaid")}
-          </Button>
-        </>
+        <Button size="small" onClick={onPaid}>
+          {t("orders.payment.markAsPaid")}
+        </Button>
       }
     />
   )
