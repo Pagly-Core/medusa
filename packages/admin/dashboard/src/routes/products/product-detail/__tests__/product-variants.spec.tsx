@@ -446,14 +446,17 @@ describe("Precio y stock, for a product in one version", () => {
     expect(row("products.page.variants.sku").textContent).toBe("—")
   })
 
-  it("edits the SKU and the barcode from a pencil, in the variant's form", () => {
+  it("edits the SKU and the barcode from a pencil, each on its own", () => {
     one({ id: "variant_taza" })
-    for (const name of ["editSku", "editBarcode"]) {
+    for (const [name, field] of [
+      ["editSku", "sku"],
+      ["editBarcode", "barcode"],
+    ]) {
       const pencil = screen.getByRole("link", {
         name: `products.page.variants.${name}`,
       })
       expect(pencil.getAttribute("href")).toBe(
-        "/edit-variant?variant_id=variant_taza"
+        `/variant-code?variant_id=variant_taza&field=${field}`
       )
       expect(pencil.textContent).toBe("")
     }

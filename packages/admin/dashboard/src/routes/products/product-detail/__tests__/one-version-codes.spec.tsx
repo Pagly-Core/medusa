@@ -2,6 +2,7 @@
 import { TooltipProvider } from "@medusajs/ui"
 import { QueryClientProvider } from "@tanstack/react-query"
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -31,6 +32,8 @@ const server = vi.hoisted(() => ({
   product: {} as Record<string, any>,
   variant: {} as Record<string, any>,
   saved: [] as Record<string, any>[],
+  /** What the next save is refused with. */
+  refusal: null as string | null,
   readMs: 0,
 }))
 
@@ -54,7 +57,15 @@ vi.mock("../../../../lib/client", () => {
             _variant: string,
             { options: _options, ...payload }: Record<string, any>
           ) => {
-            server.saved.push({ options: _options, ...payload })
+            await new Promise((resolve) => setTimeout(resolve, server.readMs))
+            if (server.refusal) {
+              const refusal = server.refusal
+              server.refusal = null
+              throw new Error(refusal)
+            }
+            server.saved.push(
+              _options ? { options: _options, ...payload } : payload
+            )
             server.variant = { ...server.variant, ...payload }
             return { product: { id: "prod_taza" } }
           },
@@ -86,8 +97,10 @@ vi.mock("react-i18next", async (importOriginal) => ({
 
 import { queryClient } from "../../../../lib/query-client"
 import * as editVariant from "../../../product-variants/product-variant-edit"
+import * as variantCode from "../../product-variant-code"
 import {
   DEFAULT_OPTION,
+  SIZE,
   makeProduct,
   makeVariant,
 } from "../__fixtures__/product"
@@ -116,6 +129,11 @@ const openPage = () => {
             loader: editVariant.loader,
             Component: editVariant.Component,
           },
+          {
+            path: "variant-code",
+            loader: variantCode.loader,
+            Component: variantCode.Component,
+          },
         ],
       },
     ],
@@ -140,17 +158,35 @@ const pencil = (name: string) =>
 const field = (name: string) =>
   document.querySelector<HTMLInputElement>(`form input[name="${name}"]`)!
 
-const openForm = async (name: string) => {
+const fields = () =>
+  [...document.querySelectorAll<HTMLInputElement>("form input")].map(
+    (input) => input.name
+  )
+
+/** Opens the drawer behind a pencil, on its first field. */
+const openCode = async (name: string, first: string) => {
   await waitFor(() => expect(pencil(name)).toBeTruthy())
   fireEvent.click(pencil(name))
+  await waitFor(() => expect(field(first)).toBeTruthy())
+}
+
+/** Opens the variant's whole form at its own address. */
+const openWholeForm = async (router: ReturnType<typeof openPage>) => {
+  await act(() =>
+    router.navigate("/products/prod_taza/edit-variant?variant_id=variant_taza")
+  )
   await waitFor(() => expect(field("sku")).toBeTruthy())
 }
 
+const type = (name: string, value: string) =>
+  fireEvent.change(field(name), { target: { value } })
+
+const closed = () =>
+  waitFor(() => expect(document.querySelector("form")).toBeNull())
+
 const save = async () => {
-  const before = server.saved.length
   fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
-  await waitFor(() => expect(server.saved.length).toBe(before + 1))
-  await waitFor(() => expect(field("sku")).toBeNull())
+  await closed()
 }
 
 const codeRow = () =>
@@ -160,6 +196,7 @@ const codeRow = () =>
 beforeEach(() => {
   queryClient.clear()
   server.saved = []
+  server.refusal = null
   server.readMs = 0
   server.product = makeProduct({
     id: "prod_taza",
@@ -189,56 +226,165 @@ afterEach(() => {
 })
 
 describe("the codes of a product in one version, from its page", () => {
-  it("saves the barcode with the title and options as they were, and shows it", async () => {
-    const router = openPage()
-    await openForm("editBarcode")
-    fireEvent.change(field("barcode"), { target: { value: "7730001000031" } })
-    await save()
+  it("asks for the barcode alone, focused, with its text selected", async () => {
+    server.variant.barcode = "7730001000031"
+    openPage()
+    await openCode("editBarcode", "barcode")
 
-    expect(server.saved[0]).toMatchObject({
-      title: "Default variant",
-      options: { "Default option": "Default option value" },
-      sku: "TAZA-01",
-      barcode: "7730001000031",
-      ean: null,
-      upc: null,
-      manage_inventory: true,
-      allow_backorder: false,
-    })
+    expect(fields()).toEqual(["barcode"])
+    expect(screen.getByText("products.page.variants.barcodeHint")).toBeTruthy()
+    const input = field("barcode")
+    await waitFor(() => expect(document.activeElement).toBe(input))
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 13])
+  })
+
+  it("asks for the SKU alone", async () => {
+    server.variant.ean = "7730001000031"
+    openPage()
+    await openCode("editSku", "sku")
+
+    expect(fields()).toEqual(["sku"])
+    expect(screen.queryByText("products.page.variants.barcodeHint")).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(field("sku")))
+  })
+
+  it("asks for the EAN and the UPC too when they have a value", async () => {
+    server.variant.upc = "012345678905"
+    openPage()
+    await openCode("editBarcode", "barcode")
+    expect(fields()).toEqual(["barcode", "upc"])
+  })
+
+  it("saves a scanned code once, sends nothing else, and shows it", async () => {
+    server.readMs = 20
+    const router = openPage()
+    await openCode("editBarcode", "barcode")
+    type("barcode", " 7730001000031 ")
+    // A scanner may end a code with two Enters.
+    fireEvent.keyDown(field("barcode"), { key: "Enter" })
+    fireEvent.keyDown(field("barcode"), { key: "Enter" })
+    await closed()
+
+    expect(server.saved).toEqual([{ barcode: "7730001000031" }])
     expect(router.state.location.pathname).toMatch(/^\/products\/prod_taza\/?$/)
+    expect(router.state.location.search).toBe("")
     await waitFor(() => expect(codeRow()).toBe("7730001000031"))
   })
 
-  it("saves a product that has no options at all", async () => {
-    server.product = { ...server.product, options: [] }
-    server.variant = { ...server.variant, options: [] }
+  it("sends only the code that changed", async () => {
+    Object.assign(server.variant, { barcode: "A-1", ean: "7730001000031" })
     openPage()
-    await openForm("editBarcode")
-    fireEvent.change(field("barcode"), { target: { value: "7730001000031" } })
+    await openCode("editBarcode", "barcode")
+    type("ean", "7730001000048")
     await save()
+    expect(server.saved).toEqual([{ ean: "7730001000048" }])
+  })
 
+  it("clears a code left empty", async () => {
+    server.variant.barcode = "7730001000031"
+    openPage()
+    await openCode("editBarcode", "barcode")
+    type("barcode", "  ")
+    await save()
+    expect(server.saved).toEqual([{ barcode: null }])
+    await waitFor(() => expect(codeRow()).toBe("—"))
+  })
+
+  it("closes without a save when nothing changed", async () => {
+    openPage()
+    await openCode("editSku", "sku")
+    fireEvent.keyDown(field("sku"), { key: "Enter" })
+    await closed()
+    expect(server.saved).toEqual([])
+  })
+
+  it.each([
+    ["editSku", "sku", "skuTaken", "sku: TAZA-09"],
+    ["editBarcode", "barcode", "barcodeTaken", "barcode: TAZA-09"],
+    // A server with many stores names the store first.
+    ["editBarcode", "barcode", "barcodeTaken", "tenant_id: t_1, barcode: 1"],
+  ])(
+    "says under the field that another product has it (%s, %s, %s, %s)",
+    async (name, code, message, key) => {
+      openPage()
+      await openCode(name, code)
+      type(code, "TAZA-09")
+      server.refusal = `Product variant with ${key}, already exists.`
+      fireEvent.keyDown(field(code), { key: "Enter" })
+
+      const said = await screen.findByText(`products.page.variants.${message}`)
+      expect(field(code).getAttribute("aria-describedby")).toContain(said.id)
+      expect(screen.queryByText(/already exists/)).toBeNull()
+      // Selected, so the next scan replaces it.
+      expect(document.activeElement).toBe(field(code))
+      expect(field(code).selectionEnd).toBe(7)
+
+      type(code, "TAZA-10")
+      fireEvent.keyDown(field(code), { key: "Enter" })
+      await closed()
+      expect(server.saved).toEqual([{ [code]: "TAZA-10" }])
+    }
+  )
+
+  // The form fills in once, so an old copy would show the old code.
+  it("opens on what was just saved, even while the page still reads it", async () => {
+    openPage()
+    await openCode("editSku", "sku")
+    type("sku", "TAZA-02")
+    server.readMs = 60
+    await save()
+    await openCode("editSku", "sku")
+    expect(field("sku").value).toBe("TAZA-02")
+  })
+})
+
+describe("the whole form of a product in one version", () => {
+  it("leaves out the names the merchant never wrote, and leaves them as they are", async () => {
+    const router = openPage()
+    await openWholeForm(router)
+
+    expect(field("title")).toBeNull()
+    expect(screen.queryByText("Default option")).toBeNull()
+    expect(document.body.innerHTML).not.toMatch(/Default (variant|option)/)
+
+    type("sku", "TAZA-02")
+    await save()
+    expect(server.saved).toHaveLength(1)
+    expect(server.saved[0]).toMatchObject({ sku: "TAZA-02" })
+    expect(server.saved[0]).not.toHaveProperty("title")
+    expect(server.saved[0]).not.toHaveProperty("options")
+  })
+
+  it("keeps a title the merchant wrote", async () => {
+    server.variant.title = "Única"
+    await openWholeForm(openPage())
+    expect(field("title").value).toBe("Única")
+    await save()
+    expect(server.saved[0]).toMatchObject({ title: "Única" })
+  })
+
+  it("keeps the title and the options of a product with options", async () => {
+    server.product = { ...server.product, options: [SIZE] }
+    server.variant = {
+      ...server.variant,
+      options: [{ id: "optval_m", option_id: "opt_size", value: "M" }],
+    }
+    await openWholeForm(openPage())
+    expect(field("title").value).toBe("Default variant")
+    await save()
     expect(server.saved[0]).toMatchObject({
       title: "Default variant",
-      options: {},
-      barcode: "7730001000031",
+      options: { Talle: "M" },
     })
   })
 
-  // The form fills in once, so an old copy would put the old SKU back.
   it("opens on what was just saved, even while the page still reads it", async () => {
-    openPage()
-    await openForm("editSku")
-    fireEvent.change(field("sku"), { target: { value: "TAZA-02" } })
+    const router = openPage()
+    await openWholeForm(router)
+    type("sku", "TAZA-02")
     server.readMs = 60
     await save()
-    await openForm("editBarcode")
+    await openWholeForm(router)
     expect(field("sku").value).toBe("TAZA-02")
-
-    fireEvent.change(field("barcode"), { target: { value: "7730001000031" } })
-    await save()
-    expect(server.saved[1]).toMatchObject({
-      sku: "TAZA-02",
-      barcode: "7730001000031",
-    })
   })
 })
