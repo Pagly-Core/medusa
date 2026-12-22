@@ -2,7 +2,6 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { PAGLY_ISOTYPE } from "../../pagly-brand"
 import { PaglyLogo } from "../pagly-logo"
 
 afterEach(cleanup)
@@ -17,12 +16,15 @@ describe("the Pagly logo", () => {
     expect(screen.getByRole("img", { name: "Pagly" })).toBeTruthy()
   })
 
-  it("is the isotype, bare: no dark tile around it", () => {
+  // The Companion App's sidebar (Figma 9501-1717, and 9519-3743 on a phone).
+  it("is the navy mark on its lime tile: 30px, round and 38px on a phone", () => {
     const { container } = render(<PaglyLogo />)
     const logo = container.querySelector("[data-pagly-logo]")!
-    expect(logo.querySelector("svg")?.getAttribute("viewBox")).toBe(PAGLY_ISOTYPE.viewBox)
-    expect(logo.querySelector("path")?.getAttribute("d")).toBe(PAGLY_ISOTYPE.d)
-    expect(logo.className).not.toMatch(/bg-ui-contrast-bg-base/)
+    expect(logo.querySelector("rect")?.getAttribute("fill")).toBe("#D1E34A")
+    expect(logo.querySelector("path")?.getAttribute("fill")).toBe("#132439")
+    for (const name of ["size-[38px]", "rounded-full", "lg:size-[30px]", "lg:rounded-md"]) {
+      expect(logo.classList).toContain(name)
+    }
   })
 
   it("is hidden from assistive tech when decorative", () => {
