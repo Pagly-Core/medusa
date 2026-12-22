@@ -190,7 +190,7 @@ export const SettingsSidebar = () => {
           />
         </div>
       </div>
-      <div data-sidebar-scroll="" className={clx("px-3 lg:px-0", SHELL_SCROLL)}>
+      <div data-sidebar-scroll="" className={SHELL_SCROLL}>
         {searching ? (
           <div className="flex flex-col">
             {matches.map((item) => (

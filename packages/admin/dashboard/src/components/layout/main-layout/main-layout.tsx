@@ -211,7 +211,7 @@ export const SidebarRoutes = () => {
   ]
 
   return (
-    <nav className={clx("px-3 lg:px-0", SHELL_SCROLL)}>
+    <nav className={SHELL_SCROLL}>
       {groupNavEntries(entries).map((group) => (
         <div key={group.id} data-nav-group={group.id}>
           {group.label && (

@@ -236,10 +236,6 @@ const Breadcrumbs = ({ className }: { className?: string }) => {
   )
 }
 
-// Pagly: the desktop sidebar hides itself from its own header, so the top bar
-// offers the desktop button only while it is hidden, and takes the focus the
-// sidebar's button had. The buttons go straight into the top bar's cell: an
-// empty wrapper is still a flex item, and its gap pushed the breadcrumbs over.
 /**
  * Pagly: the blue dot on the phone's button while a row of the closed sidebar
  * has something that cannot wait. The rows say what, once it is open.
@@ -258,6 +254,10 @@ const SidebarWaits = () => {
   )
 }
 
+// Pagly: the desktop sidebar hides itself from its own header, so the top bar
+// offers the desktop button only while it is hidden, and takes the focus the
+// sidebar's button had. The buttons go straight into the top bar's cell: an
+// empty wrapper is still a flex item, and its gap pushed the breadcrumbs over.
 const ToggleSidebar = () => {
   const { t } = useTranslation()
   const { desktop, toggle } = useSidebar()

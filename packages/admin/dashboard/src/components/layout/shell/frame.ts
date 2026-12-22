@@ -43,7 +43,8 @@ export const SHELL_HEADING =
 /**
  * Pagly: the part of a sidebar that scrolls, between what stays put above and
  * under it. It fades out at its foot, over room of its own, so a list cut off
- * there reads as going on.
+ * there reads as going on. A row the keyboard reaches stops above the fade,
+ * and its focus ring has room at the sides.
  */
 export const SHELL_SCROLL =
-  "min-h-0 flex-1 overflow-y-auto pb-6 [mask-image:linear-gradient(to_bottom,#000_calc(100%-24px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+  "min-h-0 flex-1 overflow-y-auto pb-6 scroll-pb-6 px-3 lg:-mx-1 lg:px-1 [mask-image:linear-gradient(to_bottom,#000_calc(100%-24px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
