@@ -154,6 +154,7 @@ export const InventoryListTable = () => {
             { key: "reserved_quantity", label: t("inventory.reserved") },
           ]}
           navigateTo={(row) => `${row.id}`}
+          hideHeader={!!ticked.selection}
           selectionBar={
             ticked.selection ? (
               <SelectionBar
