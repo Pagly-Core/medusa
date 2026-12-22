@@ -35,7 +35,7 @@ export const ProductListTable = () => {
   const { t } = useTranslation()
 
   const { searchParams, raw } = useProductTableQuery({ pageSize: PAGE_SIZE })
-  const { products, count, isLoading, isError, error } = useProducts(
+  const { products, count, isLoading, isPlaceholderData, isError, error } = useProducts(
     {
       ...searchParams,
       fields: listFields(),
@@ -56,12 +56,15 @@ export const ProductListTable = () => {
   const filters = useProductTableFilters().filter((f) => f.key !== "status")
   // The plugin's bulk actions: without them there is nothing to tick rows for.
   const bulk = registeredListBulk()
-  const columns = useProductListColumns(currency, { selectable: !!bulk })
   const ticked = useListSelection({
     resource: "product",
     query: searchParams,
     total: count ?? 0,
     page: (products ?? []).map((product) => product.id),
+  })
+  const columns = useProductListColumns(currency, {
+    selectable: !!bulk,
+    onDeleted: ticked.forget,
   })
   const selecting = !!bulk && !!ticked.selection
 
@@ -110,7 +113,7 @@ export const ProductListTable = () => {
                     : table.getIsAllPageRowsSelected()
                 }
                 onTogglePage={(value) => table.toggleAllPageRowsSelected(value)}
-                onSelectAll={ticked.selectAll}
+                onSelectAll={isPlaceholderData ? undefined : ticked.selectAll}
                 onClear={ticked.clear}
               >
                 <bulk.Actions

@@ -51,7 +51,7 @@ describe("a list's selection", () => {
     const none = pickRows(allSelected(ALL), {}, PAGE_1)
 
     expect(selectedCount(none, 3)).toBe(0)
-    expect(listBulkSelection(none, "product", {}, 3)).toBeNull()
+    expect(listBulkSelection(none, "product", {}, selectedCount(none, 3))).toBeNull()
   })
 
   it("lets go of every row when the filter changes, but keeps the rows ticked one by one", () => {
@@ -66,7 +66,7 @@ describe("a list's selection", () => {
     const picked = pickRows(NOTHING_SELECTED, { a: true }, PAGE_1)
     const but = pickRows(allSelected(ALL), { a: true, c: true }, PAGE_1)
 
-    expect(listBulkSelection(NOTHING_SELECTED, "product", {}, 9)).toBeNull()
+    expect(listBulkSelection(NOTHING_SELECTED, "product", {}, 0)).toBeNull()
     expect(listBulkSelection(picked, "product", { q: "luz" }, 9)).toEqual({ resource: "product", ids: ["a"] })
     expect(listBulkSelection(but, "product", { q: "luz" }, 9)).toEqual({ resource: "product", filter: { q: "luz" }, except: ["b"] })
     expect(listBulkSelection(allSelected(ALL), "inventory_item", {}, 9)).toEqual({ resource: "inventory_item", filter: {} })

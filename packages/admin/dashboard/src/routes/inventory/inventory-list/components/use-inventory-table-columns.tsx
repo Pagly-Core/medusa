@@ -37,7 +37,9 @@ export const itemOptions = (variant: ItemVariant | null) =>
 export const INVENTORY_LIST_FIELDS =
   "id,title,sku,unit_of_measure,stocked_quantity,reserved_quantity,*location_levels,variants.title,variants.thumbnail,variants.product.title,variants.product.thumbnail,variants.options.value,variants.options.option.title"
 
-export const useInventoryTableColumns = () => {
+export const useInventoryTableColumns = ({
+  onDeleted,
+}: { onDeleted?: (id: string) => void } = {}) => {
   const { t } = useTranslation()
 
   return useMemo(
@@ -145,9 +147,14 @@ export const useInventoryTableColumns = () => {
       }),
       columnHelper.display({
         id: "actions",
-        cell: ({ row }) => <InventoryActions item={row.original} />,
+        cell: ({ row }) => (
+          <InventoryActions
+            item={row.original}
+            onDeleted={() => onDeleted?.(row.original.id)}
+          />
+        ),
       }),
     ],
-    [t]
+    [t, onDeleted]
   )
 }

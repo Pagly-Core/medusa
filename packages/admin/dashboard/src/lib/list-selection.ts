@@ -1,5 +1,5 @@
 import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table"
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 
 import { listFilter, type ListBulkResource, type ListBulkSelection, type ListFilter } from "./list-bulk"
 
@@ -64,14 +64,23 @@ export const selectionFor = (
     ? NOTHING_SELECTED
     : selection
 
+/** The selection without a row that is gone, whether it was ticked or not. */
+export const without = (
+  selection: ListSelection,
+  gone: string
+): ListSelection =>
+  selection.mode === "ids"
+    ? { ...selection, ids: selection.ids.filter((id) => id !== gone) }
+    : { ...selection, except: selection.except.filter((id) => id !== gone) }
+
 /** The selection as a bulk change takes it, or null with nothing ticked. */
 export const listBulkSelection = (
   selection: ListSelection,
   resource: ListBulkResource,
   filter: ListFilter,
-  total: number
+  count: number
 ): ListBulkSelection | null => {
-  if (!selectedCount(selection, total)) {
+  if (!count) {
     return null
   }
   if (selection.mode === "ids") {
@@ -101,9 +110,25 @@ export const useListSelection = ({
   const pageKey = page.join()
 
   const current = selectionFor(kept, key)
+  if (current !== kept) {
+    // Let go for good: coming back to the old filter must not tick its rows again.
+    setKept(current)
+  }
   const rows = useMemo(
     () => rowsOf(current, pageKey ? pageKey.split(",") : []),
     [current, pageKey]
+  )
+
+  // An unticked row someone else deleted is still an exception here: never say less than the page shows ticked.
+  const count = Math.max(
+    selectedCount(current, total),
+    current.mode === "all" ? Object.keys(rows).length : 0
+  )
+
+  /** Drops a row deleted from its own menu. Stable: the columns are made with it. */
+  const forget = useCallback(
+    (id: string) => setKept((previous) => without(previous, id)),
+    []
   )
 
   const onRowsChange: OnChangeFn<RowSelectionState> = (updater) =>
@@ -113,20 +138,23 @@ export const useListSelection = ({
         typeof updater === "function"
           ? updater(rowsOf(selection, page))
           : updater
-      return pickRows(selection, next, page)
+      const picked = pickRows(selection, next, page)
+      // With every row unticked there is no "all" left, or a new row would come ticked by itself.
+      return selectedCount(picked, total) ? picked : NOTHING_SELECTED
     })
 
   return {
     rows,
     onRowsChange,
-    count: selectedCount(current, total),
+    count,
     all: current.mode === "all",
     selection: useMemo(
-      () => listBulkSelection(current, resource, JSON.parse(key), total),
-      [current, resource, key, total]
+      () => listBulkSelection(current, resource, JSON.parse(key), count),
+      [current, resource, key, count]
     ),
     selectAll: () => setKept(allSelected(key)),
     clear: () => setKept(NOTHING_SELECTED),
+    forget,
   }
 }
 

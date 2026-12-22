@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { createInstance } from "i18next"
 import { I18nextProvider, initReactI18next } from "react-i18next"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -82,7 +82,7 @@ describe("the selection bar", () => {
     expect(screen.queryByRole("button", { name: /Seleccionar los/ })).toBeNull()
   })
 
-  it("keeps the keyboard's place: on its own checkbox when it takes the headings' one, back there when it closes", () => {
+  it("keeps the keyboard's place: on its own checkbox when it takes the headings' one, back there when it closes", async () => {
     const List = ({ open }: { open: boolean }) => (
       <>
         {open ? (
@@ -99,7 +99,7 @@ describe("the selection bar", () => {
 
     screen.getAllByRole("button").at(-1)!.focus()
     rerender(<List open={false} />)
-    expect(document.activeElement).toBe(screen.getByText("Página"))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByText("Página")))
   })
 
   it("leaves the keyboard on the row that was ticked", () => {

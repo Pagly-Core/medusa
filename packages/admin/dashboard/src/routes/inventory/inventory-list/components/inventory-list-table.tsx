@@ -1,7 +1,8 @@
 import { Button, Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
+import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
-import { useNavigate, useSearchParams } from "react-router-dom"
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import {
   SegmentTab,
   StatCards,
@@ -58,6 +59,7 @@ export const InventoryListTable = () => {
     inventory_items,
     count,
     isPending: isLoading,
+    isPlaceholderData,
     isError,
     error,
   } = useInventoryItems(
@@ -67,7 +69,6 @@ export const InventoryListTable = () => {
   )
 
   const filters = useInventoryTableFilters()
-  const columns = useInventoryTableColumns()
   const bulk = registeredListBulk()
   const ticked = useListSelection({
     resource: "inventory_item",
@@ -75,6 +76,24 @@ export const InventoryListTable = () => {
     total: count ?? 0,
     page: (inventory_items ?? []).map((item) => item.id),
   })
+
+  const columns = useInventoryTableColumns({ onDeleted: ticked.forget })
+
+  // The stock editor opens over the list: once it saves, its rows are done with.
+  const { state, key } = useLocation()
+  const { clear } = ticked
+  const saved = !!(state as { isSubmitSuccessful?: boolean } | null)
+    ?.isSubmitSuccessful
+  useEffect(() => {
+    if (saved) {
+      clear()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved, key])
+
+  // Without the plugin the editor is all there is to do, and it takes so many.
+  const takesAll =
+    !isPlaceholderData && (!!bulk || (count ?? 0) <= STOCK_EDITOR_MAX)
 
   const { table } = useDataTable({
     data: inventory_items,
@@ -168,7 +187,7 @@ export const InventoryListTable = () => {
                     : table.getIsAllPageRowsSelected()
                 }
                 onTogglePage={(value) => table.toggleAllPageRowsSelected(value)}
-                onSelectAll={ticked.selectAll}
+                onSelectAll={takesAll ? ticked.selectAll : undefined}
                 onClear={ticked.clear}
               >
                 {ticked.count <= STOCK_EDITOR_MAX && (

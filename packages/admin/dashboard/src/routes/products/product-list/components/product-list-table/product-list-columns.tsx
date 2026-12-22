@@ -46,7 +46,10 @@ export const productPriceLabel = (
  */
 export const useProductListColumns = (
   currency: string,
-  { selectable = false }: { selectable?: boolean } = {}
+  {
+    selectable = false,
+    onDeleted,
+  }: { selectable?: boolean; onDeleted?: (id: string) => void } = {}
 ) => {
   const { t } = useTranslation()
 
@@ -156,9 +159,14 @@ export const useProductListColumns = (
       }),
       columnHelper.display({
         id: "actions",
-        cell: ({ row }) => <ProductActions product={row.original} />,
+        cell: ({ row }) => (
+          <ProductActions
+            product={row.original}
+            onDeleted={() => onDeleted?.(row.original.id)}
+          />
+        ),
       }),
     ],
-    [t, currency, selectable]
+    [t, currency, selectable, onDeleted]
   )
 }
