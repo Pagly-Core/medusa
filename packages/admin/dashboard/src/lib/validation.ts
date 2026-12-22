@@ -87,11 +87,16 @@ export function partialFormValidation<TForm extends FieldValues>(
   const validationResult = schema.safeParse(values)
 
   if (!validationResult.success) {
-    validationResult.error.issues.forEach(({ path, message, code }) => {
-      form.setError(path.join(".") as any, {
-        type: code,
-        message,
-      })
+    validationResult.error.issues.forEach(({ path, message, code }, at) => {
+      form.setError(
+        path.join(".") as any,
+        {
+          type: code,
+          message,
+        },
+        // Pagly: back at the first thing missing.
+        { shouldFocus: at === 0 }
+      )
     })
 
     return false

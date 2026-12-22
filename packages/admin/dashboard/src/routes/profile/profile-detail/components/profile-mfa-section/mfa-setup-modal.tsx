@@ -8,9 +8,10 @@ import {
   Text,
 } from "@medusajs/ui"
 import type { AuthMfaSetupResponse } from "@medusajs/js-sdk"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useVerifyAuthMfa } from "../../../../../hooks/api"
+import { focusCode } from "../../../../../lib/focus-code"
 import { MfaQrCode } from "./mfa-qr-code"
 
 type MfaSetupModalProps = {
@@ -23,6 +24,7 @@ export const MfaSetupModal = ({ setup, onClose }: MfaSetupModalProps) => {
   const [step, setStep] = useState<"verify" | "recovery-codes">("verify")
   const [code, setCode] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const field = useRef<HTMLDivElement>(null)
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([])
   const secret = setup.secret
   const otpauthUrl = setup.otpauth_url
@@ -30,7 +32,10 @@ export const MfaSetupModal = ({ setup, onClose }: MfaSetupModalProps) => {
     setup.mfa_factor.id
   )
   const handleVerify = async (nextCode = code) => {
+    // Pagly: pressed without the whole code, it asks for it.
     if (nextCode.length !== 6) {
+      setError(t("profile.mfa.codeIncomplete"))
+      focusCode(field.current)
       return
     }
 
@@ -53,6 +58,7 @@ export const MfaSetupModal = ({ setup, onClose }: MfaSetupModalProps) => {
   }
 
   const handleOtpChange = (value: string) => {
+    setError(null)
     setCode(value)
   }
 
@@ -106,15 +112,17 @@ export const MfaSetupModal = ({ setup, onClose }: MfaSetupModalProps) => {
                 </Hint>
               )}
               <div className="flex flex-col items-center gap-y-3">
-                <OtpInput
-                  value={code}
-                  onChange={handleOtpChange}
-                  onComplete={handleVerify}
-                  disabled={isVerifying || !secret}
-                  autoFocus
-                />
+                <div ref={field}>
+                  <OtpInput
+                    value={code}
+                    onChange={handleOtpChange}
+                    onComplete={handleVerify}
+                    disabled={isVerifying || !secret}
+                    autoFocus
+                  />
+                </div>
                 {error && (
-                  <Hint className="inline-flex" variant="error">
+                  <Hint className="inline-flex" variant="error" role="alert">
                     {error}
                   </Hint>
                 )}
@@ -148,7 +156,7 @@ export const MfaSetupModal = ({ setup, onClose }: MfaSetupModalProps) => {
               </Button>
               <Button
                 isLoading={isVerifying}
-                disabled={code.length !== 6 || !secret}
+                disabled={!secret}
                 onClick={() => handleVerify()}
               >
                 {t("actions.confirm")}

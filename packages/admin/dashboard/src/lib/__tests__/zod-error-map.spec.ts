@@ -43,6 +43,14 @@ describe("validation messages", () => {
     )
   })
 
+  it("says a number left empty is required, not invalid", () => {
+    expect(messageOf(z.number(), NaN)).toBe("Obligatorio")
+  })
+
+  it("asks for an email left empty, rather than calling it malformed", () => {
+    expect(messageOf(z.string().email(), "")).toBe("Obligatorio")
+  })
+
   it("says a malformed email is not an email", () => {
     expect(messageOf(z.string().email(), "ana@")).toBe("Email inválido")
   })

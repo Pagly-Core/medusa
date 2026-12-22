@@ -2310,6 +2310,9 @@
                 "productsToCreate": {
                   "type": "string"
                 },
+                "fileRequired": {
+                  "type": "string"
+                },
                 "productsToUpdate": {
                   "type": "string"
                 }
@@ -2319,6 +2322,7 @@
                 "description",
                 "preprocessing",
                 "productsToCreate",
+                "fileRequired",
                 "productsToUpdate"
               ],
               "additionalProperties": false
@@ -7414,11 +7418,17 @@
             "error": {
               "type": "object",
               "properties": {
+                "notEnoughStock": {
+                  "type": "string"
+                },
+                "pastTheOrder": {
+                  "type": "string"
+                },
                 "quantityNotAllocated": {
                   "type": "string"
                 }
               },
-              "required": ["quantityNotAllocated"],
+              "required": ["quantityNotAllocated", "notEnoughStock", "pastTheOrder"],
               "additionalProperties": false
             }
           },
@@ -7572,6 +7582,9 @@
                 "wrongQuantity_other": {
                   "type": "string"
                 },
+                "noQuantity": {
+                  "type": "string"
+                },
                 "noItems": {
                   "type": "string"
                 },
@@ -7584,6 +7597,7 @@
               },
               "required": [
                 "wrongQuantity",
+                "noQuantity",
                 "noItems",
                 "noShippingOption",
                 "noLocation"
@@ -12479,6 +12493,9 @@
             "disableDescription": {
               "type": "string"
             },
+            "codeIncomplete": {
+              "type": "string"
+            },
             "disableChallengeDescription": {
               "type": "string"
             },
@@ -12510,6 +12527,7 @@
             "recoveryCodesError",
             "disableTitle",
             "disableDescription",
+            "codeIncomplete",
             "disableChallengeDescription",
             "disableError",
             "disableSuccess"
@@ -14863,6 +14881,12 @@
             "useRecoveryCode": {
               "type": "string"
             },
+            "codeIncomplete": {
+              "type": "string"
+            },
+            "recoveryCodeRequired": {
+              "type": "string"
+            },
             "useAuthenticatorPrompt": {
               "type": "string"
             },
@@ -14881,6 +14905,8 @@
             "backToLogin",
             "useRecoveryCodePrompt",
             "useRecoveryCode",
+            "codeIncomplete",
+            "recoveryCodeRequired",
             "useAuthenticatorPrompt",
             "useAuthenticator"
           ],

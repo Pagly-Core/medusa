@@ -23,6 +23,7 @@ import {
   useRouteModal,
 } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
+import { useForgetFixedErrors } from "../../../../../hooks/use-forget-fixed-errors"
 import {
   inventoryItemsQueryKeys,
   useCreateInventoryItem,
@@ -78,6 +79,7 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
     },
     resolver: zodResolver(CreateInventoryItemSchema),
   })
+  useForgetFixedErrors(form)
 
   const {
     trigger,
@@ -150,7 +152,7 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
 
   const onTabChange = useCallback(
     async (value: Tab) => {
-      const result = await trigger()
+      const result = await trigger(undefined, { shouldFocus: true })
 
       if (!result) {
         return
@@ -162,7 +164,7 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
   )
 
   const onNext = useCallback(async () => {
-    const result = await trigger()
+    const result = await trigger(undefined, { shouldFocus: true })
 
     if (!result) {
       return
@@ -340,6 +342,7 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
                                 placeholder="100"
                               />
                             </Form.Control>
+                            <Form.ErrorMessage />
                           </Form.Item>
                         )
                       }}
@@ -362,6 +365,7 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
                                 placeholder="100"
                               />
                             </Form.Control>
+                            <Form.ErrorMessage />
                           </Form.Item>
                         )
                       }}
@@ -384,6 +388,7 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
                                 placeholder="100"
                               />
                             </Form.Control>
+                            <Form.ErrorMessage />
                           </Form.Item>
                         )
                       }}
@@ -406,6 +411,7 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
                                 placeholder="100"
                               />
                             </Form.Control>
+                            <Form.ErrorMessage />
                           </Form.Item>
                         )
                       }}

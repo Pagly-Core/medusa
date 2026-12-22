@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import * as zod from "zod"
 
@@ -29,6 +29,9 @@ import {
 import { sdk } from "../../../../../lib/client"
 import { useComboboxData } from "../../../../../hooks/use-combobox-data"
 import { Combobox } from "../../../../../components/inputs/combobox"
+
+/** Pagly: what a press with nothing to send is told, until that changes. */
+const NOTHING_TO_SEND = "nothing-to-send"
 
 type OrderCreateFulfillmentFormProps = {
   order: AdminOrder & {
@@ -123,31 +126,58 @@ export function OrderCreateFulfillmentForm({
     { enabled: !!initialShippingOptionId }
   )
 
+  // Pagly: that message goes once any line has a quantity, or another option is picked.
+  const quantities = useWatch({ name: "quantity", control: form.control })
+  const hasQuantity = Object.values(quantities ?? {}).some(Boolean)
+  useEffect(() => {
+    const { root, quantity } = form.formState.errors
+    if (root?.type === NOTHING_TO_SEND) {
+      form.clearErrors("root")
+    }
+    if (hasQuantity) {
+      Object.entries(quantity ?? {}).forEach(([id, error]) => {
+        if (error?.type === NOTHING_TO_SEND) {
+          form.clearErrors(`quantity.${id}`)
+        }
+      })
+    }
+  }, [hasQuantity, selectedShippingOptionId])
+
+  const limits = useRef<Record<string, number>>({})
+
   const handleSubmit = form.handleSubmit(async (data) => {
     // Pagly: items that don't ship need a location only; the server takes no option for them
     // (Pagly-Core/medusa#158), and a carrier's would buy a label (F-274).
-    if (requiresShipping && !selectedShippingOption) {
+    // Everything missing is said at once, and the first one takes the focus.
+    const noOption = requiresShipping && !selectedShippingOption
+    if (noOption) {
       form.setError("shipping_option_id", {
         type: "manual",
         message: t("orders.fulfillment.error.noShippingOption"),
       })
-      return
     }
 
     if (!selectedLocationId) {
-      form.setError("location_id", {
-        type: "manual",
-        message: t("orders.fulfillment.error.noLocation"),
-      })
+      form.setError(
+        "location_id",
+        {
+          type: "manual",
+          message: t("orders.fulfillment.error.noLocation"),
+        },
+        { shouldFocus: true }
+      )
+    } else if (noOption) {
+      form.setFocus("shipping_option_id")
+    }
+
+    if (noOption || !selectedLocationId) {
       return
     }
 
-    let items = Object.entries(data.quantity)
-      .map(([id, quantity]) => ({
-        id,
-        quantity,
-      }))
-      .filter(({ quantity }) => !!quantity)
+    let items = Object.entries(data.quantity).map(([id, quantity]) => ({
+      id,
+      quantity,
+    }))
 
     /**
      * If items require shipping fulfill only items with matching shipping profile.
@@ -164,6 +194,46 @@ export function OrderCreateFulfillmentForm({
       items = items.filter(
         ({ id }) => itemShippingProfileMap[id] === selectedShippingProfileId
       )
+    }
+
+    // Pagly: with nothing to send, the first line that could go asks for a quantity.
+    const lines = items
+    items = items.filter(({ quantity }) => !!quantity)
+    if (!items.length) {
+      const first = lines[0] && (`quantity.${lines[0].id}` as const)
+      form.setError(first ?? "root", {
+        type: NOTHING_TO_SEND,
+        message: t(
+          first
+            ? "orders.fulfillment.error.noQuantity"
+            : "orders.fulfillment.error.noItems"
+        ),
+      })
+      if (first) {
+        form.setFocus(first)
+      }
+      return
+    }
+
+    // Pagly: sending the form drops what was said while typing, so a quantity
+    // past the most that can be sent is said again, and nothing goes out.
+    const wrong = items.filter(
+      ({ id, quantity }) =>
+        quantity < 0 || quantity > (limits.current[id] ?? Infinity)
+    )
+    if (wrong.length) {
+      wrong.forEach(({ id }) => {
+        const max = limits.current[id]
+        form.setError(`quantity.${id}`, {
+          type: "manual",
+          message: t("orders.fulfillment.error.wrongQuantity", {
+            count: max,
+            number: max,
+          }),
+        })
+      })
+      form.setFocus(`quantity.${wrong[0].id}`)
+      return
     }
 
     const payload: HttpTypes.AdminCreateOrderFulfillment = {
@@ -366,6 +436,7 @@ export function OrderCreateFulfillmentForm({
                             }
                             reservations={reservations ?? []}
                             currencyCode={order.currency_code}
+                            limits={limits}
                           />
                         )
                       })}
@@ -429,7 +500,6 @@ export function OrderCreateFulfillmentForm({
               size="small"
               type="submit"
               isLoading={isMutating}
-              disabled={requiresShipping && !selectedShippingOptionId}
             >
               {t("orders.fulfillment.create")}
             </Button>

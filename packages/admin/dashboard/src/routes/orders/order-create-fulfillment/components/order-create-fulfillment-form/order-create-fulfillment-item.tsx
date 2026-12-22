@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { MutableRefObject, useEffect, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import * as zod from "zod"
 import { clx, Input, Text, Tooltip } from "@medusajs/ui"
@@ -23,6 +23,8 @@ type OrderEditItemProps = {
   reservations: HttpTypes.AdminReservation[]
   form: UseFormReturn<zod.infer<typeof CreateFulfillmentSchema>>
   disabled: boolean
+  /** Pagly: the most each item can send, by item id, for the form to check when it is sent. */
+  limits?: MutableRefObject<Record<string, number>>
 }
 
 export function OrderCreateFulfillmentItem({
@@ -31,6 +33,7 @@ export function OrderCreateFulfillmentItem({
   locationId,
   reservations,
   disabled,
+  limits,
 }: OrderEditItemProps) {
   const { t } = useTranslation()
 
@@ -131,10 +134,17 @@ export function OrderCreateFulfillmentItem({
   }, [variant, locationId, reservations])
 
   const minValue = 0
+  // Pagly: what sells without stock is sent without it too.
   const maxValue = Math.min(
     getFulfillableQuantity(item),
-    availableQuantity || Number.MAX_SAFE_INTEGER
+    (!variant?.allow_backorder && availableQuantity) || Number.MAX_SAFE_INTEGER
   )
+
+  useEffect(() => {
+    if (limits) {
+      limits.current[item.id] = maxValue
+    }
+  }, [limits, item.id, maxValue])
 
   return (
     <div className="bg-ui-bg-subtle shadow-elevation-card-rest my-2 rounded-xl">

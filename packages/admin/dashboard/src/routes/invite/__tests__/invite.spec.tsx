@@ -109,6 +109,25 @@ describe("accepting an invite with Pagly's password rule", () => {
     expect(send.disabled).toBe(false)
   })
 
+  it("says by each empty field what is missing, and sends nothing", async () => {
+    renderInvite()
+
+    fireEvent.click(screen.getByRole("button", { name: "invite.createAccount" }))
+
+    const said = (placeholder: string) =>
+      (screen.getByPlaceholderText(placeholder).getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .filter((id) => id.endsWith("-message"))
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join("")
+    await waitFor(() => expect(said("fields.firstName")).not.toBe(""))
+    for (const field of ["fields.lastName", "fields.password", "fields.repeatPassword"]) {
+      expect(said(field), field).not.toBe("")
+    }
+    expect(said("fields.email")).toBe("")
+    expect(signUp).not.toHaveBeenCalled()
+  })
+
   it("lets the person send again with a better password", async () => {
     signUp
       .mockRejectedValueOnce(

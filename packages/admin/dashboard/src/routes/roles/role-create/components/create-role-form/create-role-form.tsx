@@ -25,6 +25,7 @@ import {
   useRouteModal,
 } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
+import { useForgetFixedErrors } from "../../../../../hooks/use-forget-fixed-errors"
 import { useRbacAssignablePolicies } from "../../../../../hooks/api/rbac-policies"
 import { useCreateRbacRole } from "../../../../../hooks/api/rbac-roles"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
@@ -76,9 +77,10 @@ export const CreateRoleForm = () => {
     },
     resolver: zodResolver(CreateRoleSchema),
   })
+  useForgetFixedErrors(form)
 
   const handleTabChange = async (nextTab: Tab) => {
-    const valid = await form.trigger()
+    const valid = await form.trigger(undefined, { shouldFocus: true })
 
     if (!valid) {
       return
@@ -133,7 +135,7 @@ export const CreateRoleForm = () => {
   const columns = usePolicyColumns()
 
   const onNext = async (currentTab: Tab) => {
-    const valid = await form.trigger()
+    const valid = await form.trigger(undefined, { shouldFocus: true })
 
     if (!valid) {
       return
