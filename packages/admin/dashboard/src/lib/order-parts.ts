@@ -14,7 +14,12 @@ import type {
  * again. It may be a `lazy` component.
  */
 export type OrderFulfillmentPartProps = {
-  /** The order as core's form gets it: its lines, shipping methods and address. */
+  /**
+   * The order as core's form gets it: its lines, shipping methods and
+   * address. It is read again before the part is drawn, and may change while
+   * it is open: a label bought earlier can land then, and arrives here as a
+   * new order. Read it from here each time; a copy kept in state goes old.
+   */
   order: AdminOrder & { no_notification?: boolean }
   /** Whether to prepare the lines that ship, or the ones that don't. The same until it is left. */
   requiresShipping: boolean

@@ -627,6 +627,9 @@
         "reset": {
           "type": "string"
         },
+        "retry": {
+          "type": "string"
+        },
         "confirm": {
           "type": "string"
         },
@@ -714,6 +717,7 @@
         "addReason",
         "addNote",
         "reset",
+        "retry",
         "confirm",
         "edit",
         "addItems",

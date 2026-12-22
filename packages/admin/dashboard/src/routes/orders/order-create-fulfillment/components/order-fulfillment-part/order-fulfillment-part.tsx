@@ -14,6 +14,7 @@ import { useStateAwareTo } from "../../../../../components/modals/hooks/use-stat
 import { PartBoundary } from "../../../../../components/utilities/part-boundary"
 import { refreshLeftOrder } from "../../../../../hooks/api/orders"
 import type { OrderFulfillmentPartProps } from "../../../../../lib/order-parts"
+import { PreparationFrame } from "../preparation-frame"
 
 type Props = Pick<
   OrderFulfillmentPartProps,
@@ -69,24 +70,18 @@ export const OrderFulfillmentPart = ({
 
   // Core's form takes the part's place in the same route: the guard can't see it.
   const [asking, setAsking] = useState(false)
+  const toCoreForm = () => {
+    // Before the form is drawn: it waits for the order this marks as old.
+    refreshed.current = true
+    refreshLeftOrder(order.id)
+    useCoreForm()
+  }
   const openCoreForm = () =>
-    unsaved.current ? setAsking(true) : useCoreForm()
-
-  // The modal would focus its X, which the Enter that ends a scan presses.
-  const frame = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!frame.current?.contains(document.activeElement)) {
-      frame.current?.focus()
-    }
-  }, [])
+    unsaved.current ? setAsking(true) : toCoreForm()
 
   return (
     <RouteModalGuard isDirty={() => unsaved.current}>
-      <div
-        ref={frame}
-        tabIndex={-1}
-        className="flex size-full flex-col overflow-hidden outline-none"
-      >
+      <PreparationFrame>
         <PartBoundary
           onError={() => setUnsaved(false)}
           fallback={<BrokenPart useCoreForm={openCoreForm} />}
@@ -101,11 +96,11 @@ export const OrderFulfillmentPart = ({
             setUnsaved={setUnsaved}
           />
         </PartBoundary>
-      </div>
+      </PreparationFrame>
       <UnsavedPrompt
         open={asking}
         onCancel={() => setAsking(false)}
-        onContinue={useCoreForm}
+        onContinue={toCoreForm}
       />
     </RouteModalGuard>
   )
