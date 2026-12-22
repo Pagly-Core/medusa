@@ -878,6 +878,27 @@ medusaIntegrationTestRunner({
           ])
         })
 
+        it("should keep the one payment collection of a draft whose payment was started but not authorized", async () => {
+          const draft = await createDraft()
+          await addItem(draft.id)
+
+          const [collection] = (await readOrder(draft.id)).payment_collections
+          await getContainer()
+            .resolve(ModuleRegistrationName.PAYMENT)
+            .updatePaymentCollections(collection.id, { status: "awaiting" })
+
+          await convert(draft.id)
+
+          const order = await readOrder(draft.id)
+          expect(order.payment_collections).toEqual([
+            expect.objectContaining({
+              id: collection.id,
+              status: "awaiting",
+              amount: 30.6,
+            }),
+          ])
+        })
+
         it("should not ask again for a draft that was already paid", async () => {
           const draft = await createDraft()
           await addItem(draft.id)
