@@ -110,7 +110,7 @@ describe("the order list's plugin commands", () => {
 
   beforeEach(() => {
     action.mockReset()
-    register({ commands: [{ key: "p", label: "Preparar", action }] })
+    register({ commands: [{ key: "prepare", label: "Preparar", action }] })
   })
 
   it("has no checkboxes while no plugin adds a command", () => {
@@ -134,14 +134,30 @@ describe("the order list's plugin commands", () => {
     await waitFor(() => expect(isTicked(2)).toBe(false))
   })
 
-  it("ticks with the keyboard, and runs the command by its key", async () => {
+  it("ticks with the keyboard, and runs a command by its place in the bar", async () => {
     open()
     act(() => row(3).focus())
     await userEvent.keyboard(" ")
     expect(isTicked(3)).toBe(true)
 
-    await userEvent.keyboard("p")
+    await userEvent.keyboard("1")
     expect(action).toHaveBeenCalledWith(["order_3"])
+  })
+
+  it("runs a command by the shortcut it names", async () => {
+    const print = vi.fn()
+    register({
+      commands: [
+        { key: "prepare", label: "Preparar", action },
+        { key: "print", label: "Imprimir", action: print, shortcut: "i" },
+      ],
+    })
+    open()
+    await userEvent.click(row(4))
+    await userEvent.keyboard("i")
+
+    expect(print).toHaveBeenCalledWith(["order_4"])
+    expect(action).not.toHaveBeenCalled()
   })
 
   it("never opens the order from a checkbox", async () => {
