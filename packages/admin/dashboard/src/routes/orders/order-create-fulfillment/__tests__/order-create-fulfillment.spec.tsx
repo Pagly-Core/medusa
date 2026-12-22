@@ -4,14 +4,21 @@ import { ReactNode } from "react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-const mocks = vi.hoisted(() => ({ order: null as any, shown: [] as boolean[] }))
+const mocks = vi.hoisted(() => ({
+  order: null as any,
+  shown: [] as boolean[],
+  fields: "",
+}))
 
 vi.mock("../../../../components/modals", () => ({
   RouteFocusModal: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }))
 
 vi.mock("../../../../hooks/api/orders", () => ({
-  useOrder: () => ({ order: mocks.order, isLoading: false, isError: false }),
+  useOrder: (_id: string, query: { fields: string }) => {
+    mocks.fields = query.fields
+    return { order: mocks.order, isLoading: false, isError: false }
+  },
 }))
 
 // What the form is asked to fulfil: the items that need shipping, or the rest.
@@ -49,6 +56,16 @@ const openAt = (url: string) =>
 // ?requires_shipping=, the form fulfilled only items that need no shipping,
 // so an order of shipped goods showed "no items".
 describe("the fulfilment form opened by its address", () => {
+  // `shipping_methods.detail.return_id` on its own comes back empty: only the
+  // whole method says whether it is a return's.
+  it("asks for the order's whole shipping methods, to tell a return's apart", () => {
+    mocks.order = { id: "order_1", items: [item(true, 2)] }
+
+    openAt("/orders/order_1/fulfillment")
+
+    expect(mocks.fields.split(",")).toContain("*shipping_methods")
+  })
+
   it("fulfils the items that need shipping when some are left", () => {
     mocks.order = { id: "order_1", items: [item(true, 2), item(false, 1)] }
 

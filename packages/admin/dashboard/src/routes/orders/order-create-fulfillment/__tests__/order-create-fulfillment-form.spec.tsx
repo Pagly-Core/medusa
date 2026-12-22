@@ -31,6 +31,7 @@ vi.stubGlobal(
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   initialOption: undefined as any,
+  askedOption: undefined as string | undefined,
 }))
 
 vi.mock("react-i18next", () => ({
@@ -97,7 +98,10 @@ vi.mock("../../../../hooks/api/orders", () => ({
 vi.mock("../../../../hooks/api", () => ({
   shippingOptionsQueryKeys: { list: () => ["shipping_options"] },
   useReservationItems: () => ({ reservations: [] }),
-  useShippingOption: () => ({ shipping_option: mocks.initialOption }),
+  useShippingOption: (id: string) => {
+    mocks.askedOption = id
+    return { shipping_option: mocks.initialOption }
+  },
 }))
 
 vi.mock(
@@ -181,6 +185,47 @@ describe("fulfilling items that don't ship", () => {
 })
 
 describe("fulfilling items that ship", () => {
+  it("starts from the method that ships the order, never a return's, with no warning about another one", async () => {
+    mocks.initialOption = carrier
+    const order = {
+      id: "order_1",
+      currency_code: "uyu",
+      items: [item("taza", true)],
+      // As the API sends them after an exchange: the return's comes first.
+      shipping_methods: [
+        {
+          shipping_option_id: "so_return",
+          created_at: "2026-12-21T10:00:01.000Z",
+          detail: { return_id: "ret_1", exchange_id: "exc_1" },
+        },
+        {
+          shipping_option_id: "so_carrier",
+          created_at: "2026-12-21T10:00:00.000Z",
+          detail: { return_id: null },
+        },
+      ],
+    } as any
+
+    render(<OrderCreateFulfillmentForm order={order} requiresShipping />)
+
+    expect(mocks.askedOption).toBe("so_carrier")
+    await waitFor(() =>
+      expect(
+        (screen.getByLabelText("shipping_option_id") as HTMLInputElement).value
+      ).toBe("so_carrier")
+    )
+    expect(
+      screen.queryByText("orders.fulfillment.differentOptionSelected")
+    ).toBeNull()
+
+    fireEvent.change(screen.getByLabelText("shipping_option_id"), {
+      target: { value: "so_other" },
+    })
+    expect(
+      screen.getByText("orders.fulfillment.differentOptionSelected")
+    ).toBeTruthy()
+  })
+
   it("still needs a shipping option", async () => {
     const order = {
       id: "order_1",

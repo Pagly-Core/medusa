@@ -2089,7 +2089,9 @@
       "title": "Shipping",
       "shipmentOf": "Shipment {{n}} of {{total}}",
       "guide": "Tracking",
-      "printLabel": "Print label"
+      "printLabel": "Print label",
+      "exchange": "Exchange",
+      "claim": "Claim"
     },
     "page": {
       "title": "Order {{number}}",

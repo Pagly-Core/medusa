@@ -22,7 +22,10 @@ import {
   useReservationItems,
   useShippingOption,
 } from "../../../../../hooks/api"
-import { getReservationsLimitCount } from "../../../../../lib/orders"
+import {
+  getOutboundShippingMethods,
+  getReservationsLimitCount,
+} from "../../../../../lib/orders"
 import { sdk } from "../../../../../lib/client"
 import { useComboboxData } from "../../../../../hooks/use-combobox-data"
 import { Combobox } from "../../../../../components/inputs/combobox"
@@ -111,7 +114,7 @@ export function OrderCreateFulfillmentForm({
   )?.shippingOption
 
   const initialShippingOptionId =
-    order.shipping_methods?.[0]?.shipping_option_id
+    getOutboundShippingMethods(order)[0]?.shipping_option_id
 
   // Needed to guarantee we have the initial location_id
   const { shipping_option: initialShippingOption } = useShippingOption(
@@ -235,7 +238,7 @@ export function OrderCreateFulfillmentForm({
   const differentOptionSelected =
     requiresShipping &&
     selectedShippingOptionId &&
-    order.shipping_methods?.[0]?.shipping_option_id !== selectedShippingOptionId
+    initialShippingOptionId !== selectedShippingOptionId
 
   return (
     <RouteFocusModal.Form form={form}>

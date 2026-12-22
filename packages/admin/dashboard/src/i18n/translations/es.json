@@ -2136,7 +2136,9 @@
       "title": "Envío",
       "shipmentOf": "Envío {{n}} de {{total}}",
       "guide": "Guía",
-      "printLabel": "Imprimir etiqueta"
+      "printLabel": "Imprimir etiqueta",
+      "exchange": "Intercambio",
+      "claim": "Reclamación"
     },
     "page": {
       "title": "Pedido {{number}}",

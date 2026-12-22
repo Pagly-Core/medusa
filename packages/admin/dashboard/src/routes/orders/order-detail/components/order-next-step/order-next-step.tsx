@@ -29,6 +29,7 @@ import { useReturns } from "../../../../../hooks/api/returns"
 import { useDate } from "../../../../../hooks/use-date"
 import { formatCurrency } from "../../../../../lib/format-currency"
 import { isAmountLessThenRoundingError } from "../../../../../lib/money-amount-helpers"
+import { getOutboundShippingMethods } from "../../../../../lib/orders"
 import { useExtension } from "../../../../../providers/extension-provider"
 import { ExtendedOrder, ExtendedOrderFulfillment } from "../../constants"
 import { ActiveOrderClaimSection } from "../active-order-claim-section"
@@ -245,11 +246,15 @@ const PrepareStep = ({
     (sum, item) => sum + item.quantity - item.detail.fulfilled_quantity,
     0
   )
-  const method = requiresShipping
-    ? order.shipping_methods?.find(
-        (shippingMethod) => !shippingMethod.detail?.return_id
-      )?.name
-    : undefined
+  const methods = requiresShipping
+    ? [...new Set(getOutboundShippingMethods(order).map(({ name }) => name))]
+    : []
+  // Of several methods, which one is left isn't known once something that ships was prepared: no names then.
+  const untouched = order.items.every(
+    (item) => !item.requires_shipping || !item.detail.fulfilled_quantity
+  )
+  const method =
+    methods.length === 1 || untouched ? methods.join(" + ") : undefined
 
   return (
     <Step
@@ -257,7 +262,7 @@ const PrepareStep = ({
       detail={
         method
           ? t("orders.nextStep.prepare.detail", { count, method })
-          : undefined
+          : t("general.items", { count })
       }
       body={
         <ul className="flex flex-col gap-y-2.5">
