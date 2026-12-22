@@ -1656,6 +1656,7 @@
       "capturePaymentSuccess": "Payment of {{amount}} successfully captured",
       "markAsPaidPayment": "Payment of {{amount}} will be marked as paid.",
       "markAsPaidPaymentSuccess": "Payment of {{amount}} successfully marked as paid",
+      "markAsPaidAmountChanged": "The amount changed. It's now {{amount}}.",
       "pendingAuthorization": "Payment is awaiting authorization from the payment provider.",
       "checkStatus": "Check status",
       "checkStatusSuccess": "Payment has been authorized successfully.",

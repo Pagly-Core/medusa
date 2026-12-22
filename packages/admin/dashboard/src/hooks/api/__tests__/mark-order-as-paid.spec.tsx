@@ -123,19 +123,6 @@ describe("useMarkOrderAsPaid", () => {
         payment_collections: [{ id: "paycol_1", status: "awaiting" }],
       },
     ],
-    [
-      "it owes another amount now",
-      { summary: { pending_difference: 2580 }, payment_collections: [] },
-    ],
-    [
-      "its payment collection is for another amount now",
-      {
-        summary: { pending_difference: 2580 },
-        payment_collections: [
-          { id: "paycol_1", status: "not_paid", amount: 2580 },
-        ],
-      },
-    ],
   ])("records nothing when %s, and reads the order again", async (_, order) => {
     stored(order)
 
@@ -145,6 +132,25 @@ describe("useMarkOrderAsPaid", () => {
     expect(markAsPaid).not.toHaveBeenCalled()
     expect(isStale(ORDER)).toBe(true)
   })
+
+  it.each([
+    ["what is pending", []],
+    [
+      "its payment collection",
+      [{ id: "paycol_1", status: "not_paid", amount: 2580 }],
+    ],
+  ])(
+    "records nothing when it owes another amount now, and says which: %s",
+    async (_, payment_collections) => {
+      stored({ summary: { pending_difference: 2580 }, payment_collections })
+
+      expect(await press()).toEqual({ changedTo: 2580 })
+
+      expect(create).not.toHaveBeenCalled()
+      expect(markAsPaid).not.toHaveBeenCalled()
+      expect(isStale(ORDER)).toBe(true)
+    }
+  )
 
   it.each([0, -1290, 0.004])(
     "records nothing when what is pending is %s, even if that is what was confirmed",

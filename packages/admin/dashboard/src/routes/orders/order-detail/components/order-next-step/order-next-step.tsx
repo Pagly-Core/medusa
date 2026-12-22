@@ -460,8 +460,14 @@ const UnpaidStep = ({
       return
     }
     await markOrderAsPaid(owed, {
-      onSuccess: (recorded) => {
-        if (recorded) {
+      onSuccess: (answer) => {
+        if (answer && "changedTo" in answer) {
+          toast.warning(
+            t("orders.payment.markAsPaidAmountChanged", {
+              amount: formatCurrency(answer.changedTo, order.currency_code),
+            })
+          )
+        } else if (answer) {
           toast.success(
             t("orders.payment.markAsPaidPaymentSuccess", { amount })
           )

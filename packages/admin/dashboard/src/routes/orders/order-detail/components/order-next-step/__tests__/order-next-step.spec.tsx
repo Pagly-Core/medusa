@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { TooltipProvider } from "@medusajs/ui"
+import { toast, TooltipProvider } from "@medusajs/ui"
 import {
   act,
   cleanup,
@@ -37,6 +37,8 @@ vi.mock("react-i18next", () => ({
         ? `${values?.count} · ${values?.method}`
         : key === "general.items"
         ? `${values?.count} items`
+        : key === "orders.payment.markAsPaidAmountChanged"
+        ? `The amount is ${values?.amount}`
         : key,
     i18n: { language: "es" },
   }),
@@ -446,6 +448,38 @@ describe("OrderNextStep", () => {
       expect(markCollectionAsPaid).not.toHaveBeenCalled()
     }
   )
+
+  it.each([
+    ["changed: it says the new one", { changedTo: 13980 }, 1, 0],
+    ["is the one confirmed: it was recorded", { payment_collection: {} }, 0, 1],
+    ["was paid by somebody else: the page shows it", null, 0, 0],
+  ])("when the amount %s", async (_, answer, warnings, successes) => {
+    const warning = vi.spyOn(toast, "warning").mockReturnValue("1")
+    const success = vi.spyOn(toast, "success").mockReturnValue("1")
+    markOrderAsPaid.mockImplementation(async (_amount, { onSuccess }) =>
+      onSuccess(answer)
+    )
+    renderStep(
+      makeOrder({
+        payment_status: "not_paid",
+        summary: { pending_difference: 6990 },
+        payment_collections: [],
+      })
+    )
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "orders.payment.markAsPaid" })
+    )
+
+    await waitFor(() => expect(markOrderAsPaid).toHaveBeenCalledTimes(1))
+    expect(warning).toHaveBeenCalledTimes(warnings)
+    expect(success).toHaveBeenCalledTimes(successes)
+    if (warnings) {
+      expect(warning.mock.calls[0][0]).toMatch(/^The amount is .*13[.,]980/)
+    }
+    warning.mockRestore()
+    success.mockRestore()
+  })
 
   describe("an order that owes, with an edit left open", () => {
     const owing = () =>

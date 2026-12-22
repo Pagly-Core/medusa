@@ -80,12 +80,12 @@ export const useMarkPaymentCollectionAsPaid = (
 /**
  * Pagly: records the payment an order owes, for the amount the merchant
  * confirmed. The order is read again first. Its payment collection is used, or
- * made when it has none. Nothing is recorded (null) once the order was paid, or
- * when it owes another amount now: the page then shows that one.
+ * made when it has none. Nothing is recorded when it owes another amount now
+ * (`changedTo`), or once it was paid (null).
  */
 export const useMarkOrderAsPaid = (orderId: string) => {
   return useMutation<
-    HttpTypes.AdminPaymentCollectionResponse | null,
+    HttpTypes.AdminPaymentCollectionResponse | { changedTo: number } | null,
     FetchError,
     number
   >({
@@ -102,10 +102,15 @@ export const useMarkOrderAsPaid = (orderId: string) => {
       if (
         (!unpaid && collections.length) ||
         amount <= 0 ||
-        isAmountLessThenRoundingError(amount, order.currency_code) ||
-        !isAmountLessThenRoundingError(amount - confirmed, order.currency_code)
+        isAmountLessThenRoundingError(amount, order.currency_code)
       ) {
         return null
+      }
+
+      if (
+        !isAmountLessThenRoundingError(amount - confirmed, order.currency_code)
+      ) {
+        return { changedTo: amount }
       }
 
       let id = unpaid?.id
