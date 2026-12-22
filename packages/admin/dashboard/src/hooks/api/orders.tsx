@@ -203,22 +203,32 @@ export const useOrderLineItems = (
   return { ...data, ...rest }
 }
 
-/** Reads again what preparing an order changes: the order, its reservations and the stock. */
-export const refreshPreparedOrder = (orderId: string) => {
+/**
+ * Reads again what preparing an order changes: the order, its reservations
+ * and the stock. With "all", at once also what no page shows now.
+ */
+export const refreshPreparedOrder = (
+  orderId: string,
+  refetchType: "active" | "all" = "active"
+) => {
   queryClient.invalidateQueries({
     queryKey: ordersQueryKeys.all,
+    refetchType,
   })
 
   queryClient.invalidateQueries({
     queryKey: ordersQueryKeys.preview(orderId),
+    refetchType,
   })
 
   queryClient.invalidateQueries({
     queryKey: reservationItemsQueryKeys.lists(),
+    refetchType,
   })
 
   queryClient.invalidateQueries({
     queryKey: inventoryItemsQueryKeys.details(),
+    refetchType,
   })
 }
 

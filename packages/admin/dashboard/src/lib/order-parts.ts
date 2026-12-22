@@ -8,13 +8,15 @@ import type {
 /**
  * Pagly: what the plugin part in `order.fulfillment` receives. It takes the
  * place of core's preparation form inside the same modal, which it can't
- * reach, and draws the modal's header itself. Leaving it, in any way, reads
- * the order, its reservations and the stock again.
+ * reach, and draws the modal's header itself. It has the focus from the start
+ * (its own field with `autoFocus`, if any), so a scan is never lost to the
+ * X. Leaving it, in any way, reads the order, its reservations and the stock
+ * again. It may be a `lazy` component.
  */
 export type OrderFulfillmentPartProps = {
   /** The order as core's form gets it: its lines, shipping methods and address. */
   order: AdminOrder & { no_notification?: boolean }
-  /** Whether to prepare the lines that ship, or the ones that don't. */
+  /** Whether to prepare the lines that ship, or the ones that don't. The same until it is left. */
   requiresShipping: boolean
   /** Leaves as the modal's X does: asks first while there is unsaved work. */
   close: () => void
@@ -35,6 +37,10 @@ export type OrderShipmentPrintPartProps = {
   /** The order as its page reads it. */
   order: ExtendedOrder
   fulfillment: ExtendedOrderFulfillment
-  /** The shipment's labels with an address to print from. Never empty. */
+  /**
+   * The shipment's labels with something to print, never empty. Each
+   * `label_url` is whole: one the backend keeps by its path has the
+   * backend's address before it (`fulfillment.labels` has them as stored).
+   */
   labels: AdminFulfillmentLabel[]
 }

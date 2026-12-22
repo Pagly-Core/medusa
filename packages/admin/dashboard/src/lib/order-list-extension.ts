@@ -27,12 +27,14 @@ export type OrderListCommand = {
   label: string
   /**
    * Gets the ticked orders' ids, from every page, in the order they were
-   * ticked. They are unticked once it ends. It says its own errors.
+   * ticked. Until it ends no command of the bar runs; then those orders are
+   * unticked. It says its own errors.
    */
   action: (ids: string[]) => void | Promise<void>
   /**
    * The one key that runs it while orders are ticked, shown beside its
-   * label as in every bulk bar. Its place in the bar ("1") by default.
+   * label. None by default: a barcode scanner types its codes as a keyboard
+   * does, so a digit would run it.
    */
   shortcut?: string
 }

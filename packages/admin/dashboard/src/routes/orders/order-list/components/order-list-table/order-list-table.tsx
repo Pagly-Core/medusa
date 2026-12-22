@@ -58,7 +58,7 @@ export const OrderListTable = () => {
   const extension = useOrderListExtension(params)
   const ids = narrowedIds(bucketIds, extension.ids)
 
-  const { orders, count, isError, error, isLoading } = useOrders(
+  const { orders, count, isError, error, isLoading, isPlaceholderData } = useOrders(
     {
       fields: [DEFAULT_FIELDS, "customer_id", extension.fields]
         .filter(Boolean)
@@ -98,6 +98,12 @@ export const OrderListTable = () => {
     setTickedIn(listed)
     setTicked({})
   }
+  // While a new list loads the last one's orders still show: none is ticked.
+  const [shown, setShown] = useState(listed)
+  if (!isPlaceholderData && shown !== listed) {
+    setShown(listed)
+  }
+  const loadingList = isPlaceholderData && shown !== listed
 
   const { table } = useDataTable({
     data: orders ?? [],
@@ -108,7 +114,10 @@ export const OrderListTable = () => {
     ...(selectable && {
       enableRowSelection: true,
       getRowId: (order: HttpTypes.AdminOrder) => order.id,
-      rowSelection: { state: ticked, updater: setTicked },
+      rowSelection: {
+        state: ticked,
+        updater: (next) => !loadingList && setTicked(next),
+      },
     }),
   })
 
@@ -197,9 +206,9 @@ export const OrderListTable = () => {
           noRecords={{
             kind: "orders",
           }}
-          commands={commands.map(({ label, action, shortcut }, index) => ({
+          commands={commands.map(({ label, action, shortcut }) => ({
             label,
-            shortcut: shortcut ?? String(index + 1),
+            shortcut,
             action: async (selection) => action(Object.keys(selection)),
           }))}
         />

@@ -11,8 +11,45 @@ import { OrderFulfillmentPart } from "./components/order-fulfillment-part"
 
 export function OrderCreateFulfillment() {
   const { id } = useParams()
+
+  const { order, isLoading, isError, error } = useOrder(id!, {
+    fields:
+      "currency_code,*items,*items.variant,+items.variant.product.shipping_profile.id,*shipping_address,*shipping_methods,no_notification",
+  })
+
+  // Pagly: only without an order to prepare. One read before stays when
+  // reading it again fails, with the work done on it.
+  if (isError && !order) {
+    throw error
+  }
+
+  const ready = !isLoading && order
+
+  return (
+    <RouteFocusModal>
+      {ready && <Preparation key={order.id} order={order} />}
+    </RouteFocusModal>
+  )
+}
+
+/** One order's preparation, from its opening until it is left. */
+const Preparation = ({
+  order,
+}: Pick<OrderFulfillmentPartProps, "order">) => {
   const [searchParams] = useSearchParams()
   const asked = searchParams.get("requires_shipping")
+
+  // Pagly: opened by its address alone, the form fulfils what is left to ship,
+  // else the rest; it read a missing parameter as "no shipping" and showed no
+  // items for an order of shipped goods (Pagly-Core/pagly-app#254). Decided
+  // as it opens: preparing the last line that ships must not swap the lines.
+  const [leftToShip] = useState(
+    () =>
+      !!order.items?.some(
+        (item) => item.requires_shipping && getFulfillableQuantity(item) > 0
+      )
+  )
+  const requiresShipping = asked === null ? leftToShip : asked === "true"
 
   // Pagly: a plugin part takes the form's place until it asks for the form.
   const { getWidgets } = useExtension()
@@ -21,42 +58,17 @@ export function OrderCreateFulfillment() {
   ) as ComponentType<OrderFulfillmentPartProps>[]
   const [coreForm, setCoreForm] = useState(false)
 
-  const { order, isLoading, isError, error } = useOrder(id!, {
-    fields:
-      "currency_code,*items,*items.variant,+items.variant.product.shipping_profile.id,*shipping_address,*shipping_methods,no_notification",
-  })
-
-  if (isError) {
-    throw error
-  }
-
-  const ready = !isLoading && order
-  // Pagly: opened by its address alone, the form fulfils what is left to ship,
-  // else the rest; it read a missing parameter as "no shipping" and showed no
-  // items for an order of shipped goods (Pagly-Core/pagly-app#254).
-  const requiresShipping =
-    asked === null
-      ? !!order?.items?.some(
-          (item) => item.requires_shipping && getFulfillableQuantity(item) > 0
-        )
-      : asked === "true"
-
-  return (
-    <RouteFocusModal>
-      {ready &&
-        (Part && !coreForm ? (
-          <OrderFulfillmentPart
-            Part={Part}
-            order={order}
-            requiresShipping={requiresShipping}
-            useCoreForm={() => setCoreForm(true)}
-          />
-        ) : (
-          <OrderCreateFulfillmentForm
-            order={order}
-            requiresShipping={requiresShipping}
-          />
-        ))}
-    </RouteFocusModal>
+  return Part && !coreForm ? (
+    <OrderFulfillmentPart
+      Part={Part}
+      order={order}
+      requiresShipping={requiresShipping}
+      useCoreForm={() => setCoreForm(true)}
+    />
+  ) : (
+    <OrderCreateFulfillmentForm
+      order={order}
+      requiresShipping={requiresShipping}
+    />
   )
 }

@@ -19,7 +19,7 @@ import { NoResults } from "../../../common/empty-table-content"
 
 type BulkCommand = {
   label: string
-  shortcut: string
+  shortcut?: string
   action: (selection: Record<string, boolean>) => Promise<void>
 }
 
@@ -112,10 +112,25 @@ export const DataTableRoot = <TData,>({
     }
   }
 
+  // Pagly: one command at a time, and only the rows it was sent are unticked:
+  // more may be ticked while it runs.
+  const running = useRef(false)
+
   const handleAction = async (action: BulkCommand["action"]) => {
-    await action(rowSelection).then(() => {
-      table.resetRowSelection()
-    })
+    if (running.current) {
+      return
+    }
+    running.current = true
+    try {
+      await action(rowSelection)
+      table.setRowSelection((ticked) =>
+        Object.fromEntries(
+          Object.entries(ticked).filter(([id]) => !(id in rowSelection))
+        )
+      )
+    } finally {
+      running.current = false
+    }
   }
 
   useEffect(() => {

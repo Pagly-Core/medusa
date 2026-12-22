@@ -40,23 +40,51 @@ export const OrderFulfillmentPart = ({
   }, [])
 
   // However it is left (the X and Escape too), something may be prepared.
-  useEffect(() => () => refreshPreparedOrder(order.id), [order.id])
+  const refreshed = useRef(false)
+  useEffect(
+    () => () => {
+      if (!refreshed.current) {
+        refreshPreparedOrder(order.id)
+      }
+    },
+    [order.id]
+  )
+  const done = () => {
+    refreshed.current = true
+    refreshPreparedOrder(order.id, "all")
+    handleSuccess(`/orders/${order.id}`)
+  }
+
+  // The modal would focus its X, which the Enter that ends a scan presses.
+  const frame = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!frame.current?.contains(document.activeElement)) {
+      frame.current?.focus()
+    }
+  }, [])
 
   return (
     <RouteModalGuard isDirty={() => unsaved.current}>
-      <PartBoundary
-        onError={() => setUnsaved(false)}
-        fallback={<BrokenPart useCoreForm={useCoreForm} />}
+      <div
+        ref={frame}
+        tabIndex={-1}
+        className="flex size-full flex-col overflow-hidden outline-none"
       >
-        <Part
-          order={order}
-          requiresShipping={requiresShipping}
-          close={() => navigate(to, { replace: true })}
-          done={() => handleSuccess(`/orders/${order.id}`)}
-          useCoreForm={useCoreForm}
-          setUnsaved={setUnsaved}
-        />
-      </PartBoundary>
+        <PartBoundary
+          onError={() => setUnsaved(false)}
+          fallback={<BrokenPart useCoreForm={useCoreForm} />}
+          loading={<RouteFocusModal.Header />}
+        >
+          <Part
+            order={order}
+            requiresShipping={requiresShipping}
+            close={() => navigate(to, { replace: true })}
+            done={done}
+            useCoreForm={useCoreForm}
+            setUnsaved={setUnsaved}
+          />
+        </PartBoundary>
+      </div>
     </RouteModalGuard>
   )
 }
