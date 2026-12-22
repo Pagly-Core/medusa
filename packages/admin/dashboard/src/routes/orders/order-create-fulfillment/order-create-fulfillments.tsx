@@ -2,7 +2,7 @@ import { ComponentType, useEffect, useState } from "react"
 import { useParams, useSearchParams } from "react-router-dom"
 
 import { RouteFocusModal } from "../../../components/modals"
-import { useOrder } from "../../../hooks/api/orders"
+import { useOrderToPrepare } from "../../../hooks/api/orders"
 import { isFetchError } from "../../../lib/is-fetch-error"
 import { getFulfillableQuantity } from "../../../lib/order-item"
 import type { OrderFulfillmentPartProps } from "../../../lib/order-parts"
@@ -37,7 +37,7 @@ const Preparation = ({ id }: { id: string }) => {
   const [coreForm, setCoreForm] = useState(false)
   const wanted = Part && !coreForm ? "part" : "form"
 
-  const { order, isStale, isFetching, error, refetch } = useOrder(id, {
+  const { order, isStale, isFetching, error, readAgain } = useOrderToPrepare(id, {
     fields:
       "currency_code,*items,*items.variant,+items.variant.product.shipping_profile.id,*shipping_address,*shipping_methods,no_notification",
   })
@@ -88,7 +88,7 @@ const Preparation = ({ id }: { id: string }) => {
         failed={!loading}
         onRetry={() => {
           setSlow(false)
-          refetch()
+          readAgain()
         }}
       />
     )

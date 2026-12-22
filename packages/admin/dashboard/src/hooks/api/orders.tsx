@@ -63,6 +63,31 @@ export const useOrder = (
   return { ...data, ...rest }
 }
 
+/**
+ * Pagly: the order as `useOrder` reads it, with a way to give up a read that
+ * never answers. `readAgain` aborts it first: the browser holds an equal
+ * request back while the first one hangs, and a first read would be joined
+ * instead of made again.
+ */
+export const useOrderToPrepare = (id: string, query?: Record<string, any>) => {
+  const queryKey = ordersQueryKeys.detail(id, query)
+  const { data, ...rest } = useQuery<HttpTypes.AdminOrderResponse, FetchError>({
+    queryFn: ({ signal }) =>
+      sdk.client.fetch<HttpTypes.AdminOrderResponse>(`/admin/orders/${id}`, {
+        query,
+        signal,
+      }),
+    queryKey,
+  })
+
+  const readAgain = () => {
+    queryClient.cancelQueries({ queryKey, exact: true })
+    rest.refetch()
+  }
+
+  return { ...data, ...rest, readAgain }
+}
+
 export const useUpdateOrder = (
   id: string,
   options?: UseMutationOptions<
