@@ -878,6 +878,87 @@ medusaIntegrationTestRunner({
           ])
         })
 
+        describe("with a payment partly captured", () => {
+          /** 10 of 30.6 captured. */
+          const createPartlyPaid = async () => {
+            const draft = await createDraft()
+            await addItem(draft.id)
+            const [collection] = (await readOrder(draft.id))
+              .payment_collections
+            const paymentModule = getContainer().resolve(
+              ModuleRegistrationName.PAYMENT
+            )
+            const session = await paymentModule.createPaymentSession(
+              collection.id,
+              {
+                provider_id: "pp_system_default",
+                amount: collection.amount,
+                currency_code: "usd",
+                data: {},
+              }
+            )
+            const payment = await paymentModule.authorizePaymentSession(
+              session.id,
+              {}
+            )
+            await api.post(
+              `/admin/payments/${payment.id}/capture`,
+              { amount: 10 },
+              adminHeaders
+            )
+            return { draft, collection }
+          }
+
+          it("should not make a second payment collection", async () => {
+            const { draft, collection } = await createPartlyPaid()
+
+            await convert(draft.id)
+
+            const order = await readOrder(draft.id)
+            expect(order.payment_collections).toEqual([
+              expect.objectContaining({
+                id: collection.id,
+                status: "partially_captured",
+                amount: 30.6,
+              }),
+            ])
+          })
+
+          it("should bring the payment collection a later edit made to what the draft owes now", async () => {
+            const { draft, collection } = await createPartlyPaid()
+            await addItem(draft.id)
+            const edited = (
+              await readOrder(draft.id)
+            ).payment_collections.find(({ status }) => status === "not_paid")
+            expect(edited.amount).toBe(30.8)
+
+            await api.post(
+              `/admin/draft-orders/${draft.id}`,
+              { shipping_address: { province: "CA" } },
+              adminHeaders
+            )
+            await convert(draft.id)
+
+            const order = await readOrder(draft.id)
+            expect(order.summary.pending_difference).toBe(32)
+            expect(order.payment_collections).toHaveLength(2)
+            expect(order.payment_collections).toEqual(
+              expect.arrayContaining([
+                expect.objectContaining({
+                  id: collection.id,
+                  status: "partially_captured",
+                  amount: 30.6,
+                }),
+                expect.objectContaining({
+                  id: edited.id,
+                  status: "not_paid",
+                  amount: 32,
+                }),
+              ])
+            )
+          })
+        })
+
         it("should keep the one payment collection of a draft whose payment was started but not authorized", async () => {
           const draft = await createDraft()
           await addItem(draft.id)
