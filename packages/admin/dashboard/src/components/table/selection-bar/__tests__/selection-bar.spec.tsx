@@ -76,6 +76,13 @@ describe("the selection bar", () => {
     expect(screen.getByRole("button", { name: "Seleccionar los 30 productos" })).toBeTruthy()
   })
 
+  it("offers nothing to take while the filter finds nothing: it would only let go of what is ticked", () => {
+    draw({ count: 2, total: 0, page: false })
+
+    expect(screen.queryByRole("button", { name: /Seleccionar/ })).toBeNull()
+    expect(screen.getByText("2 seleccionados")).toBeTruthy()
+  })
+
   it("offers nothing to take where the list cannot, or its number is not known yet", () => {
     draw({ onSelectAll: undefined })
 
