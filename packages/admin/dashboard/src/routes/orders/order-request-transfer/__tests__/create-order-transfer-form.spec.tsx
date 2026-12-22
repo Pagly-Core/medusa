@@ -111,7 +111,16 @@ describe("transfer an order", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
 
+    expect(await screen.findByText("validation.required")).toBeTruthy()
+
+    fireEvent.change(screen.getByPlaceholderText(EMAIL), {
+      target: { value: "ana" },
+    })
     expect(await screen.findByText("validation.invalidEmail")).toBeTruthy()
+    // The browser's own check would stop the press before the form's words.
+    expect(
+      screen.getByPlaceholderText<HTMLInputElement>(EMAIL).form!.checkValidity()
+    ).toBe(true)
     expect(mocks.toGuest).not.toHaveBeenCalled()
     expect(
       screen.getByRole("button", { name: "actions.save" }).hasAttribute("disabled")

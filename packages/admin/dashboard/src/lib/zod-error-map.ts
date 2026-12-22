@@ -1,8 +1,12 @@
 import i18n from "i18next"
 import { z } from "zod"
 
+// A number box left empty reads as NaN.
 const isEmpty = (input: unknown) =>
-  input === undefined || input === null || input === ""
+  input === undefined ||
+  input === null ||
+  input === "" ||
+  Number.isNaN(input)
 
 /**
  * Pagly: every validation message in the admin's language, read from the

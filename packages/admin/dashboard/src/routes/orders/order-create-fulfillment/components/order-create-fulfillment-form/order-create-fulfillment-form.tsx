@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import * as zod from "zod"
 
@@ -123,6 +123,8 @@ export function OrderCreateFulfillmentForm({
     { enabled: !!initialShippingOptionId }
   )
 
+  const limits = useRef<Record<string, number>>({})
+
   const handleSubmit = form.handleSubmit(async (data) => {
     // Pagly: items that don't ship need a location only; the server takes no option for them
     // (Pagly-Core/medusa#158), and a carrier's would buy a label (F-274).
@@ -174,6 +176,27 @@ export function OrderCreateFulfillmentForm({
       items = items.filter(
         ({ id }) => itemShippingProfileMap[id] === selectedShippingProfileId
       )
+    }
+
+    // Pagly: sending the form drops what was said while typing, so a quantity
+    // past the most that can be sent is said again, and nothing goes out.
+    const wrong = items.filter(
+      ({ id, quantity }) =>
+        quantity < 0 || quantity > (limits.current[id] ?? Infinity)
+    )
+    if (wrong.length) {
+      wrong.forEach(({ id }) => {
+        const max = limits.current[id]
+        form.setError(`quantity.${id}`, {
+          type: "manual",
+          message: t("orders.fulfillment.error.wrongQuantity", {
+            count: max,
+            number: max,
+          }),
+        })
+      })
+      form.setFocus(`quantity.${wrong[0].id}`)
+      return
     }
 
     const payload: HttpTypes.AdminCreateOrderFulfillment = {
@@ -376,6 +399,7 @@ export function OrderCreateFulfillmentForm({
                             }
                             reservations={reservations ?? []}
                             currencyCode={order.currency_code}
+                            limits={limits}
                           />
                         )
                       })}

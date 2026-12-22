@@ -36,6 +36,8 @@ describe("the sign-in's second step", () => {
     open()
     expect(screen.queryByText("login.mfa.codeIncomplete")).toBeNull()
 
+    // The code opens with the focus: moved away, the press brings it back.
+    ;(document.activeElement as HTMLElement).blur()
     press()
 
     expect(screen.getByRole("alert").textContent).toBe("login.mfa.codeIncomplete")

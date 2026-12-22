@@ -12,7 +12,7 @@ import {
   Textarea,
   toast,
 } from "@medusajs/ui"
-import { BaseSyntheticEvent, useEffect, useMemo, useState } from "react"
+import { BaseSyntheticEvent, useEffect, useMemo, useRef, useState } from "react"
 import { formatValue } from "react-currency-input-field"
 import { useForm } from "react-hook-form"
 import { useSearchParams } from "react-router-dom"
@@ -170,9 +170,17 @@ export const OrderBalanceSettlementForm = ({
     }
   })
 
-  const handleSubmit = (event?: BaseSyntheticEvent) => {
-    setPaymentMissing(form.getValues("settlement_type") === "refund" && !activePayment)
-    return submitSettlement(event)
+  const paymentTrigger = useRef<HTMLButtonElement>(null)
+
+  const handleSubmit = async (event?: BaseSyntheticEvent) => {
+    const missing =
+      form.getValues("settlement_type") === "refund" && !activePayment
+    setPaymentMissing(missing)
+    await submitSettlement(event)
+    // The first thing missing takes the focus, over the amount below it.
+    if (missing) {
+      paymentTrigger.current?.focus()
+    }
   }
 
   const currency = useMemo(
@@ -278,7 +286,7 @@ export const OrderBalanceSettlementForm = ({
                       {t("orders.payment.selectPaymentToRefund")}
                     </Label>
 
-                    <Select.Trigger>
+                    <Select.Trigger ref={paymentTrigger}>
                       <Select.Value
                         placeholder={t("orders.payment.selectPaymentToRefund")}
                       />

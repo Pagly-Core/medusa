@@ -33,6 +33,7 @@ import {
   useRouteModal,
 } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
+import { useForgetFixedErrors } from "../../../../../hooks/use-forget-fixed-errors"
 import { useCreatePromotion } from "../../../../../hooks/api/promotions"
 import {
   currencies,
@@ -92,6 +93,7 @@ export const CreatePromotionForm = () => {
     defaultValues,
     resolver: zodResolver(CreatePromotionSchema),
   })
+  useForgetFixedErrors(form)
   const { setValue, reset, getValues } = form
 
   const { mutateAsync: createPromotion } = useCreatePromotion()
@@ -210,7 +212,7 @@ export const CreatePromotionForm = () => {
         setTab(tab)
         break
       case Tab.CAMPAIGN: {
-        const valid = await form.trigger()
+        const valid = await form.trigger(undefined, { shouldFocus: true })
 
         if (!valid) {
           // If the promotion tab is not valid, we want to set the tab state to in-progress
@@ -241,7 +243,7 @@ export const CreatePromotionForm = () => {
         handleTabChange(Tab.PROMOTION)
         break
       case Tab.PROMOTION: {
-        const valid = await form.trigger()
+        const valid = await form.trigger(undefined, { shouldFocus: true })
 
         if (valid) {
           handleTabChange(Tab.CAMPAIGN)

@@ -91,7 +91,7 @@ const GeoZoneFormImpl = <TForm extends UseFormReturn<any>>({
     <Form.Field
       control={form.control}
       name="countries"
-      render={() => {
+      render={({ field: { ref } }) => {
         return (
           <Form.Item>
             <div className="flex items-center justify-between gap-x-4">
@@ -104,7 +104,9 @@ const GeoZoneFormImpl = <TForm extends UseFormReturn<any>>({
                 </Form.Hint>
               </div>
               <StackedFocusModal.Trigger asChild>
+                {/* Pagly: with no area chosen, the form sends the focus here. */}
                 <Button
+                  ref={ref}
                   id={GEO_ZONE_AREAS_ACTION_ID}
                   size="small"
                   variant="secondary"
@@ -382,6 +384,8 @@ const AreaStackedModal = <TForm extends UseFormReturn<any>>({
     setValue("countries", state, {
       shouldDirty: true,
       shouldTouch: true,
+      // Pagly: "required" goes once there is an area.
+      shouldValidate: castForm.formState.isSubmitted,
     })
     setIsOpen(GEO_ZONE_STACKED_MODAL_ID, false)
   }

@@ -51,6 +51,23 @@ afterEach(() => {
   mocks.update.mockReset()
 })
 
+describe("a zone with no area", () => {
+  it("asks for one, back at where areas are chosen", async () => {
+    const zone = { id: "serzo_1", name: "Interior", geo_zones: [] } as any
+    render(
+      <EditServiceZoneAreasForm fulfillmentSetId="fuset_1" locationId="sloc_1" zone={zone} otherZones={[]} />,
+      { wrapper: MemoryRouter }
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: action }))
+    )
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+})
+
 describe("a zone that takes an area of another one", () => {
   it("goes back to the areas, where it says which, and saves nothing", async () => {
     // Nothing overlapped when the form opened; the area was taken meanwhile.

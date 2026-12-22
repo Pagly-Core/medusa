@@ -40,6 +40,7 @@ type OrderAllocateItemsFormProps = {
 }
 
 type AllocateItemsSchemaType = zod.infer<typeof AllocateItemsSchema>
+type QuantityField = `quantity.${string}-${string}`
 
 export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
   const { t } = useTranslation()
@@ -82,9 +83,9 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
 
   const { stock_locations = [] } = useStockLocations()
 
-  // Pagly: whether a line asks for more than the location has available.
-  const asksTooMuch = (payload: (string | number)[][], locationId: string) =>
-    payload.some(([itemId, inventoryId, quantity]) => {
+  // Pagly: the quantities that ask for more than the location has available.
+  const askingTooMuch = (payload: (string | number)[][], locationId: string) =>
+    payload.filter(([itemId, inventoryId, quantity]) => {
       const inventory = itemsToAllocate
         .find((i) => i.id === itemId)
         ?.variant?.inventory?.find((i) => i.id === inventoryId)
@@ -94,6 +95,26 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
 
       return !!level && (level.available_quantity ?? 0) < Number(quantity)
     })
+
+  // Pagly: the quantities at fault are marked in their rows, all of them
+  // shown, and the first one takes the focus once it is on the page.
+  const [wrong, setWrong] = useState<QuantityField[]>([])
+  const refuseQuantities = (lines: (string | number)[][], message: string) => {
+    const fields = lines.map(
+      ([itemId, inventoryId]) =>
+        `quantity.${itemId}-${inventoryId}` as QuantityField
+    )
+    form.setError("root.quantityNotAllocated", { type: "manual", message })
+    fields.forEach((field) => form.setError(field, { type: "manual" }))
+    setFilterTerm("")
+    setWrong(fields)
+  }
+
+  useEffect(() => {
+    if (wrong.length) {
+      form.setFocus(wrong[0])
+    }
+  }, [wrong])
 
   const handleSubmit = form.handleSubmit(async (data) => {
     if (!data.location_id) {
@@ -110,20 +131,22 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
         .filter(([key]) => !key.endsWith("-"))
         .map(([key, quantity]) => [...key.split("-"), quantity])
 
-      if (payload.some((d) => d[2] === "")) {
-        form.setError("root.quantityNotAllocated", {
-          type: "manual",
-          message: t("orders.allocateItems.error.quantityNotAllocated"),
-        })
+      const empty = payload.filter((d) => d[2] === "")
+      if (empty.length) {
+        refuseQuantities(
+          empty,
+          t("orders.allocateItems.error.quantityNotAllocated")
+        )
 
         return
       }
 
-      if (asksTooMuch(payload, data.location_id)) {
-        form.setError("root.quantityNotAllocated", {
-          type: "manual",
-          message: t("orders.allocateItems.error.notEnoughStock"),
-        })
+      const tooMuch = askingTooMuch(payload, data.location_id)
+      if (tooMuch.length) {
+        refuseQuantities(
+          tooMuch,
+          t("orders.allocateItems.error.notEnoughStock")
+        )
 
         return
       }
@@ -208,6 +231,7 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
     }
 
     form.clearErrors("root.quantityNotAllocated")
+    form.clearErrors("quantity")
   }
 
   const selectedLocationId = useWatch({
@@ -218,6 +242,9 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
   useEffect(() => {
     if (selectedLocationId) {
       form.setValue("quantity", defaultAllocations(itemsToAllocate))
+      // Pagly: what was said is about the other location's stock.
+      form.clearErrors("root.quantityNotAllocated")
+    form.clearErrors("quantity")
     }
   }, [selectedLocationId])
 
@@ -302,7 +329,7 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
                     </div>
 
                     {allocationError && (
-                      <Alert className="mb-4" dismissible role="alert" variant="error">
+                      <Alert className="mb-4" role="alert" variant="error">
                         {allocationError}
                       </Alert>
                     )}

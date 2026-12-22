@@ -9,7 +9,7 @@ import {
   Textarea,
   toast,
 } from "@medusajs/ui"
-import { BaseSyntheticEvent, useEffect, useMemo, useState } from "react"
+import { BaseSyntheticEvent, useEffect, useMemo, useRef, useState } from "react"
 import { formatValue } from "react-currency-input-field"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -156,9 +156,15 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
     )
   })
 
-  const handleSubmit = (event?: BaseSyntheticEvent) => {
+  const paymentTrigger = useRef<HTMLButtonElement>(null)
+
+  const handleSubmit = async (event?: BaseSyntheticEvent) => {
     setPaymentMissing(!payment)
-    return submitRefund(event)
+    await submitRefund(event)
+    // The first thing missing takes the focus, over the amount below it.
+    if (!payment) {
+      paymentTrigger.current?.focus()
+    }
   }
 
   return (
@@ -182,7 +188,7 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
                   {t("orders.payment.selectPaymentToRefund")}
                 </Label>
 
-                <Select.Trigger>
+                <Select.Trigger ref={paymentTrigger}>
                   <Select.Value
                     placeholder={t("orders.payment.selectPaymentToRefund")}
                   />

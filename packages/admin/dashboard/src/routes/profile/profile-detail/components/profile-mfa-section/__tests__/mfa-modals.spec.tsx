@@ -48,6 +48,8 @@ describe.each([
   it("asks for the six digits when pressed without them", () => {
     render(<TooltipProvider>{modal()}</TooltipProvider>)
 
+    // The code opens with the focus: moved away, the press brings it back.
+    ;(document.activeElement as HTMLElement).blur()
     fireEvent.click(screen.getByRole("button", { name: button }))
 
     expect(screen.getByRole("alert").textContent).toBe("profile.mfa.codeIncomplete")
