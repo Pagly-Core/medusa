@@ -909,7 +909,7 @@ medusaIntegrationTestRunner({
             return { draft, collection }
           }
 
-          it("should not make a second payment collection", async () => {
+          it("should leave it as it is, since the rest is still authorized", async () => {
             const { draft, collection } = await createPartlyPaid()
 
             await convert(draft.id)
@@ -918,7 +918,8 @@ medusaIntegrationTestRunner({
             expect(order.payment_collections).toEqual([
               expect.objectContaining({
                 id: collection.id,
-                status: "partially_captured",
+                status: "authorized",
+                captured_amount: 10,
                 amount: 30.6,
               }),
             ])
@@ -956,6 +957,38 @@ medusaIntegrationTestRunner({
                 }),
               ])
             )
+          })
+
+          it("should ask for what the draft owes since the later payment collection was paid too", async () => {
+            const { draft } = await createPartlyPaid()
+            await addItem(draft.id)
+            const edited = (
+              await readOrder(draft.id)
+            ).payment_collections.find(({ status }) => status === "not_paid")
+            await api.post(
+              `/admin/payment-collections/${edited.id}/mark-as-paid`,
+              { order_id: draft.id },
+              adminHeaders
+            )
+
+            await api.post(
+              `/admin/draft-orders/${draft.id}`,
+              { shipping_address: { province: "CA" } },
+              adminHeaders
+            )
+            await convert(draft.id)
+
+            const order = await readOrder(draft.id)
+            expect(order.summary.pending_difference).toBe(1.2)
+            expect(
+              order.payment_collections
+                .map(({ status, amount }) => [status, amount])
+                .sort()
+            ).toEqual([
+              ["completed", 30.8],
+              ["not_paid", 1.2],
+              ["partially_captured", 30.6],
+            ])
           })
         })
 
