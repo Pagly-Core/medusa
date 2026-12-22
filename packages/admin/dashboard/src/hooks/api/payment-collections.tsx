@@ -101,6 +101,8 @@ export const useMarkOrderAsPaid = (orderId: string) => {
       // A payment made and given back counts as pending too.
       if (
         (!unpaid && collections.length) ||
+        amount <= 0 ||
+        isAmountLessThenRoundingError(amount, order.currency_code) ||
         !isAmountLessThenRoundingError(amount - confirmed, order.currency_code)
       ) {
         return null

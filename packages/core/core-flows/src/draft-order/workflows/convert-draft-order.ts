@@ -157,14 +157,22 @@ export const convertDraftOrderWorkflow = createWorkflow(
 
     // Pagly: only an edit gave a draft its payment collection, so one converted
     // without an edit couldn't be marked as paid. A payment already authorized
-    // on the draft is left as it is: updating it would cancel it.
+    // on the draft is left as it is: updating it would cancel it. One partly
+    // captured doesn't get a second collection, but the one an edit made after it
+    // is brought to what the draft owes now.
     when("draft-has-no-held-payment", { order }, ({ order }) => {
-      return !order.payment_collections?.some(({ status }) =>
-        [
+      const has = (...statuses: PaymentCollectionStatus[]) =>
+        !!order.payment_collections?.some(({ status }) =>
+          statuses.includes(status)
+        )
+
+      return (
+        !has(
           PaymentCollectionStatus.AUTHORIZED,
-          PaymentCollectionStatus.PARTIALLY_AUTHORIZED,
-          PaymentCollectionStatus.PARTIALLY_CAPTURED,
-        ].includes(status)
+          PaymentCollectionStatus.PARTIALLY_AUTHORIZED
+        ) &&
+        (has(PaymentCollectionStatus.NOT_PAID) ||
+          !has(PaymentCollectionStatus.PARTIALLY_CAPTURED))
       )
     }).then(() => {
       createOrUpdateOrderPaymentCollectionWorkflow.runAsStep({
