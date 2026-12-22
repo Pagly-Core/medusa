@@ -46,6 +46,10 @@ export const paglyZodErrorMap: z.core.$ZodErrorMap = (issue) => {
       return i18n.t("validation.invalid")
     }
     case "invalid_format":
+      // Left empty is missing, not malformed.
+      if (isEmpty(issue.input)) {
+        return i18n.t("validation.required")
+      }
       return issue.format === "email"
         ? i18n.t("validation.invalidEmail")
         : i18n.t("validation.invalid")

@@ -893,6 +893,7 @@ export const CreatePromotionForm = () => {
                                   components={[<br key="break" />]}
                                 />
                               </Text>
+                              <Form.ErrorMessage />
                             </Form.Item>
                           )
                         }}

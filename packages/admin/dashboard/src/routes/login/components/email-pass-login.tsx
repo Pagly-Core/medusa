@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { AuthTypes } from "@medusajs/types"
 import { Eye, EyeSlash } from "@medusajs/icons"
-import { Alert, Button, Hint, Input, clx } from "@medusajs/ui"
+import { Alert, Button, Input, clx } from "@medusajs/ui"
 import { ReactNode, useState } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -15,7 +15,7 @@ import { signInLanding } from "../sign-in-landing"
 
 const EmailPassSchema = z.object({
   email: z.string().email(),
-  password: z.string(),
+  password: z.string().min(1),
 })
 
 type EmailPassLoginProps = {
@@ -59,7 +59,8 @@ export const EmailPassLogin = ({
         onError: (error) => {
           if (isFetchError(error)) {
             if (error.status === 401) {
-              form.setError("email", {
+              // Pagly: said once, under both fields.
+              form.setError("password", {
                 type: "manual",
                 message: error.message,
               })
@@ -88,9 +89,6 @@ export const EmailPassLogin = ({
   })
 
   const serverError = form.formState.errors?.root?.serverError?.message
-  const validationError =
-    form.formState.errors.email?.message ||
-    form.formState.errors.password?.message
 
   // Pagly: the Companion App Figma's card (2026-12-20). The fields have
   // their labels on top, "¿La olvidaste?" sits by the password's label, the
@@ -119,6 +117,7 @@ export const EmailPassLogin = ({
                       {...field}
                     />
                   </Form.Control>
+                  <Form.ErrorMessage />
                 </Form.Item>
               )
             }}
@@ -164,15 +163,11 @@ export const EmailPassLogin = ({
                       {showPassword ? <EyeSlash /> : <Eye />}
                     </button>
                   </div>
+                  <Form.ErrorMessage />
                 </Form.Item>
               )
             }}
           />
-          {validationError && (
-            <Hint className="inline-flex" variant={"error"}>
-              {validationError}
-            </Hint>
-          )}
           {serverError && (
             <Alert
               className="bg-ui-bg-base items-center p-2"

@@ -119,6 +119,7 @@ function InventoryKitTab({ form }: InventoryKitTabProps) {
                               )}
                             />
                           </Form.Control>
+                          <Form.ErrorMessage />
                         </Form.Item>
                       )
                     }}

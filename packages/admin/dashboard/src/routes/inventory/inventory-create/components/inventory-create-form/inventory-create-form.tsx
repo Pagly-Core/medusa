@@ -340,6 +340,7 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
                                 placeholder="100"
                               />
                             </Form.Control>
+                            <Form.ErrorMessage />
                           </Form.Item>
                         )
                       }}
@@ -362,6 +363,7 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
                                 placeholder="100"
                               />
                             </Form.Control>
+                            <Form.ErrorMessage />
                           </Form.Item>
                         )
                       }}
@@ -384,6 +386,7 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
                                 placeholder="100"
                               />
                             </Form.Control>
+                            <Form.ErrorMessage />
                           </Form.Item>
                         )
                       }}
@@ -406,6 +409,7 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
                                 placeholder="100"
                               />
                             </Form.Control>
+                            <Form.ErrorMessage />
                           </Form.Item>
                         )
                       }}
