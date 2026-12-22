@@ -1012,6 +1012,7 @@ const OneVersion = ({ product, facts }: Props) => {
       </div>
       {variant && <PriceField product={product} facts={facts} variant={variant} />}
       <FactRow
+        stacked={!!variant && isTracked(variant)}
         label={t("products.page.variants.stock")}
         action={
           variant && isTracked(variant) ? (
@@ -1029,8 +1030,9 @@ const OneVersion = ({ product, facts }: Props) => {
         label={t("products.page.variants.sku")}
         action={
           variant && (
-            <EditVariantPencil
+            <EditCodePencil
               variant={variant}
+              field="sku"
               label={t("products.page.variants.editSku")}
             />
           )
@@ -1042,8 +1044,9 @@ const OneVersion = ({ product, facts }: Props) => {
         label={t("fields.barcode")}
         action={
           variant && (
-            <EditVariantPencil
+            <EditCodePencil
               variant={variant}
+              field="barcode"
               label={t("products.page.variants.editBarcode")}
             />
           )
@@ -1052,6 +1055,7 @@ const OneVersion = ({ product, facts }: Props) => {
         <Codes codes={variantCodes(variant)} />
       </FactRow>
       <FactRow
+        stacked
         label={t("products.page.variants.variants")}
         action={
           <Button size="small" variant="secondary" asChild>
@@ -1069,16 +1073,21 @@ const OneVersion = ({ product, facts }: Props) => {
   )
 }
 
-/** The variant's form, from the row of a value it edits. */
-const EditVariantPencil = ({
+/** Opens the row's one value to edit. */
+const EditCodePencil = ({
   variant,
+  field,
   label,
 }: {
   variant: FactVariant
+  field: "sku" | "barcode"
   label: string
 }) => (
   <IconButton size="small" asChild>
-    <Link to={`edit-variant?variant_id=${variant.id}`} aria-label={label}>
+    <Link
+      to={`variant-code?variant_id=${variant.id}&field=${field}`}
+      aria-label={label}
+    >
       <PencilSquare />
     </Link>
   </IconButton>
@@ -1218,13 +1227,21 @@ const StockLine = ({
 const FactRow = ({
   label,
   action,
+  stacked,
   children,
 }: {
   label: string
   action?: ReactNode
+  /** On a phone, one under the other: the value has no room beside a named button. */
+  stacked?: boolean
   children: ReactNode
 }) => (
-  <div className="grid grid-cols-[120px_minmax(0,1fr)_auto] items-center gap-x-4 px-5 py-[15px] md:grid-cols-[143px_minmax(0,1fr)_auto]">
+  <div
+    className={clx(
+      "grid items-center gap-x-4 px-5 py-[15px] md:grid-cols-[143px_minmax(0,1fr)_auto]",
+      stacked ? "grid-cols-1 gap-y-2" : "grid-cols-[120px_minmax(0,1fr)_auto]"
+    )}
+  >
     <Text size="small" leading="compact" weight="plus">
       {label}
     </Text>

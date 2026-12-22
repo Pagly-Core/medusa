@@ -3748,6 +3748,21 @@
                 "editBarcode": {
                   "type": "string"
                 },
+                "barcodeHint": {
+                  "type": "string"
+                },
+                "skuSaved": {
+                  "type": "string"
+                },
+                "barcodeSaved": {
+                  "type": "string"
+                },
+                "skuTaken": {
+                  "type": "string"
+                },
+                "barcodeTaken": {
+                  "type": "string"
+                },
                 "addVariant": {
                   "type": "string"
                 },
@@ -3920,6 +3935,11 @@
                 "editPrice",
                 "editSku",
                 "editBarcode",
+                "barcodeHint",
+                "skuSaved",
+                "barcodeSaved",
+                "skuTaken",
+                "barcodeTaken",
                 "addVariant",
                 "editOptions",
                 "noPrice",

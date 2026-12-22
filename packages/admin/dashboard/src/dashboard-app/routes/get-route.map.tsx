@@ -97,6 +97,14 @@ export function getRouteMap({
                           lazy: () =>
                             import("../../routes/products/product-seo"),
                         },
+                        // Pagly: the SKU or the barcode of a product in one version, on its own.
+                        {
+                          path: "variant-code",
+                          lazy: () =>
+                            import(
+                              "../../routes/products/product-variant-code"
+                            ),
+                        },
                         {
                           path: "edit-variant",
                           lazy: () =>
