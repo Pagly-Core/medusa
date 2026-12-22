@@ -1,8 +1,11 @@
+import { linkedVideoOf } from "./linked-video"
+
 const VIDEO_EXTENSION = /\.(mp4|m4v|mov|webm)$/i
 
 /**
  * Pagly: whether a product photo's address is a video's, by its file's
- * extension, as the product module decides the main photo.
+ * extension, as the product module decides the main photo. A YouTube or
+ * Vimeo video linked among the photos is a video too.
  */
 export const isVideoUrl = (url: string | null | undefined): boolean => {
   if (!url) {
@@ -11,7 +14,7 @@ export const isVideoUrl = (url: string | null | undefined): boolean => {
 
   const path = url.split(/[?#]/)[0]
 
-  return VIDEO_EXTENSION.test(path)
+  return VIDEO_EXTENSION.test(path) || linkedVideoOf(url) !== null
 }
 
 /**

@@ -1,4 +1,5 @@
 import { ProductMediaPreview } from "../../../common/components/product-media-preview/product-media-preview"
+import { linkedVideoOf, linkedVideoPoster } from "../../../common/linked-video"
 import { isVideoUrl, markMainPhoto } from "../../../common/is-video-url"
 import {
   ArrowDownTray,
@@ -216,7 +217,17 @@ const Canvas = ({ media, curr }: { media: Media[]; curr: number }) => {
               </Tooltip>
             </div>
           )}
-          {isVideoUrl(media[curr].url) ? (
+          {/* Pagly: a linked video is drawn from its kept picture; the
+              admin loads nothing from the provider. */}
+          {linkedVideoOf(media[curr].url) ? (
+            <span className="shadow-elevation-card-rest block h-[min(calc(100vh-200px),480px)] w-[min(80vw,854px)] overflow-hidden rounded-xl">
+              <ProductMediaPreview
+                url={media[curr].url}
+                poster={media[curr].poster}
+                className="size-full object-contain"
+              />
+            </span>
+          ) : isVideoUrl(media[curr].url) ? (
             <video
               key={media[curr].url}
               src={media[curr].url}
@@ -304,7 +315,7 @@ const Preview = ({
               key={item.id}
             >
               {/* Pagly: the whole photo, never a cropped part (a tall can showed a strip). */}
-              <ProductMediaPreview url={item.url} className="size-full object-contain" />
+              <ProductMediaPreview url={item.url} poster={item.poster} className="size-full object-contain" />
             </button>
           )
         })}
@@ -326,6 +337,8 @@ type Media = {
   id: string
   url: string
   isThumbnail: boolean
+  /** Pagly: a linked video's kept picture. */
+  poster?: string | null
 }
 
 const OUTSIDE_THUMBNAIL_ID = "thumbnail_only"
@@ -338,6 +351,7 @@ const getMedia = (
     id: image.id,
     url: image.url,
     isThumbnail: image.url === thumbnail,
+    poster: linkedVideoPoster(image.metadata),
   }))
 
   if (thumbnail && !media.some((mediaItem) => mediaItem.isThumbnail)) {

@@ -707,7 +707,11 @@
       "removeSelected": "Eliminar seleccionados",
       "altLabel": "Texto alternativo",
       "altMissing": "Sin texto",
-      "altFailedToast": "Los medios se guardaron, pero no el texto alternativo. Probá de nuevo."
+      "altFailedToast": "Los medios se guardaron, pero no el texto alternativo. Probá de nuevo.",
+      "videoLinkLabel": "Video de YouTube o Vimeo",
+      "videoLinkHint": "Pegá el enlace de un video público.",
+      "videoLinkAdd": "Agregar video",
+      "videoLinkInvalid": "Ese enlace no es de un video público de YouTube o Vimeo."
     },
     "variantMedia": {
       "label": "Medios de variante",

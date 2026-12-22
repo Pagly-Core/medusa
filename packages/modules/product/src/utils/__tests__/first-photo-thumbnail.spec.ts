@@ -172,4 +172,24 @@ describe("firstPhotoThumbnail with videos", () => {
   it("leaves a product with only videos without a main photo", () => {
     expect(firstPhotoThumbnail({ images: [v] })).toEqual({ images: [v], thumbnail: null })
   })
+
+  // Pagly: a linked YouTube or Vimeo video (pagly-app row 8) is a video: a
+  // product written with one in front still takes its first picture.
+  it("never makes a linked video the main photo", () => {
+    const link = { id: "img_v", url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ" }
+
+    expect(firstPhotoThumbnail({ images: [link, a, b] })).toEqual({
+      images: [link, a, b],
+      thumbnail: "a.jpg",
+    })
+    expect(firstPhotoThumbnail({ images: [link, a], thumbnail: link.url })).toEqual({
+      images: [link, a],
+      thumbnail: "a.jpg",
+    })
+    expect(firstPhotoThumbnail({ images: [{ url: "https://vimeo.com/76979871" }] })).toEqual({
+      images: [{ url: "https://vimeo.com/76979871" }],
+      thumbnail: null,
+    })
+  })
 })
+
