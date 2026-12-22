@@ -32,14 +32,19 @@ export const NavStatusMark = ({
           className="flex flex-none items-center [&>*+*]:-ms-[7px] lg:[&>*+*]:-ms-[5px]"
         >
           {faces.photos.map(({ src, background }) => (
-            <img
+            <span
               key={src}
               data-nav-face=""
-              src={src}
-              alt=""
               style={{ background }}
-              className={clx(FACE, "object-cover")}
-            />
+              className={clx(FACE, "relative overflow-hidden")}
+            >
+              {/* The portrait is a bust: closer in, a disc this small shows a face. */}
+              <img
+                src={src}
+                alt=""
+                className="absolute -start-[12%] -top-[2%] size-[124%] max-w-none object-cover"
+              />
+            </span>
           ))}
           {faces.more > 0 && (
             <span

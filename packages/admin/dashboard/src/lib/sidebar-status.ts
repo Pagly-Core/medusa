@@ -12,7 +12,10 @@ export type NavStatus = {
    * "urgent" wears the brand's blue, "quiet" a grey.
    */
   count?: { value: number; tone: "urgent" | "quiet"; label: string }
-  /** Who works on this page: the first few faces, and how many more. */
+  /**
+   * Who works on this page: the first few, as square portraits of head and
+   * shoulders on their own colour, and how many more.
+   */
   faces?: { photos: { src: string; background: string }[]; more: number }
 }
 
