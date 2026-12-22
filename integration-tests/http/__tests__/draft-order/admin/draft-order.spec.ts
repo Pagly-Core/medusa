@@ -970,6 +970,69 @@ medusaIntegrationTestRunner({
           expect(order.payment_collections).toEqual([])
           expect(await countCollections()).toBe(collections)
         })
+
+        describe("with an edit left open", () => {
+          const beginEdit = (draftId: string) =>
+            api.post(`/admin/draft-orders/${draftId}/edit`, {}, adminHeaders)
+
+          const openEdit = async (orderId: string) =>
+            (
+              await api.get(`/admin/orders/${orderId}/changes`, adminHeaders)
+            ).data.order_changes.find(({ status }) => status === "pending")
+
+          it("should close it when it has no changes", async () => {
+            const draft = await createDraft()
+            await addItem(draft.id)
+            await beginEdit(draft.id)
+
+            await convert(draft.id)
+
+            expect(await openEdit(draft.id)).toBeUndefined()
+            const order = await readOrder(draft.id)
+            expect(order.payment_collections).toEqual([
+              expect.objectContaining({ status: "not_paid", amount: 30.6 }),
+            ])
+          })
+
+          it("should keep it when it has changes", async () => {
+            const draft = await createDraft()
+            await beginEdit(draft.id)
+            await api.post(
+              `/admin/draft-orders/${draft.id}/edit/items`,
+              { items: [{ variant_id: lShirt(), quantity: 1 }] },
+              adminHeaders
+            )
+            const edit = await openEdit(draft.id)
+
+            await convert(draft.id)
+
+            const kept = await openEdit(draft.id)
+            expect(kept.id).toBe(edit.id)
+            expect(kept.actions.length).toBeGreaterThan(0)
+          })
+
+          it("should leave it open when the conversion fails", async () => {
+            const draft = await createDraft()
+            await beginEdit(draft.id)
+            const edit = await openEdit(draft.id)
+            await api.post(
+              `/admin/inventory-items/${inventoryItemLarge.id}/location-levels/${stockLocation.id}`,
+              { stocked_quantity: 1 },
+              adminHeaders
+            )
+
+            const { response } = await convert(draft.id).catch((e) => e)
+
+            expect(response.status).toBe(400)
+            expect(await openEdit(draft.id)).toEqual(
+              expect.objectContaining({
+                id: edit.id,
+                status: "pending",
+                actions: [],
+              })
+            )
+          })
+        })
       })
     })
 

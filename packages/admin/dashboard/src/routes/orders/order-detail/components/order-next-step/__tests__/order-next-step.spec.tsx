@@ -50,6 +50,8 @@ vi.mock("../../../../../../providers/extension-provider", () => ({
 
 vi.mock("../../../../../../hooks/api/orders", () => ({
   useMarkOrderFulfillmentAsDelivered: () => ({ mutateAsync: vi.fn() }),
+  useIsEmptyOrderEdit: (_: string, change?: { id: string }) =>
+    change?.id === "ordch_empty",
 }))
 
 vi.mock("../../../../../../hooks/api/returns", () => ({
@@ -78,7 +80,7 @@ vi.mock("../../active-order-claim-section", () => ({
   ActiveOrderClaimSection: () => null,
 }))
 vi.mock("../../order-active-edit-section", () => ({
-  OrderActiveEditSection: () => null,
+  OrderActiveEditSection: () => <div data-testid="active-edit" />,
 }))
 
 beforeEach(() => {
@@ -418,6 +420,52 @@ describe("OrderNextStep", () => {
       screen.getByRole("button", { name: "orders.payment.markAsPaid" })
     ).toBeTruthy()
     expect(screen.queryByText("orders.nextStep.prepare.title")).toBeNull()
+  })
+
+  describe("an order that owes, with an edit left open", () => {
+    const owing = () =>
+      makeOrder({
+        payment_status: "not_paid",
+        summary: { pending_difference: 1290 },
+        payment_collections: [
+          { id: "paycol_1", status: "not_paid", amount: 1290 },
+        ],
+      })
+    const change = (over: Record<string, unknown> = {}) => ({
+      id: "order_1",
+      order_change: {
+        id: "ordch_empty",
+        change_type: "edit",
+        status: "pending",
+        ...over,
+      },
+    })
+
+    it("can be marked as paid when the edit has no changes, and still shows the edit", () => {
+      renderStep(owing(), change())
+
+      expect(
+        screen.getByRole("button", { name: "orders.payment.markAsPaid" })
+      ).toBeTruthy()
+      expect(screen.getByTestId("active-edit")).toBeTruthy()
+    })
+
+    it("waits for an edit that has changes, or whose changes it doesn't know yet", () => {
+      renderStep(owing(), change({ id: "ordch_1" }))
+
+      expect(
+        screen.queryByRole("button", { name: "orders.payment.markAsPaid" })
+      ).toBeNull()
+      expect(screen.getByTestId("active-edit")).toBeTruthy()
+    })
+
+    it("shows only the edit when nothing is owed", () => {
+      renderStep(makeOrder(), change())
+
+      expect(screen.getByTestId("active-edit")).toBeTruthy()
+      expect(screen.queryByText("orders.nextStep.unpaid.title")).toBeNull()
+      expect(screen.queryByText("orders.nextStep.prepare.title")).toBeNull()
+    })
   })
 
   describe("an order that owes and has no payment collection", () => {
