@@ -423,6 +423,30 @@ describe("OrderNextStep", () => {
     expect(screen.queryByText("orders.nextStep.prepare.title")).toBeNull()
   })
 
+  it.each([
+    ["its payment collection's", [{ id: "paycol_1", status: "not_paid", amount: 1290 }], 1500],
+    ["what is pending, with no payment collection", [], 1290],
+  ])(
+    "sends the amount the merchant confirms: %s",
+    async (_, payment_collections, pending_difference) => {
+      renderStep(
+        makeOrder({
+          payment_status: "not_paid",
+          summary: { pending_difference },
+          payment_collections,
+        })
+      )
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "orders.payment.markAsPaid" })
+      )
+
+      await waitFor(() => expect(markOrderAsPaid).toHaveBeenCalledTimes(1))
+      expect(markOrderAsPaid.mock.calls[0][0]).toBe(1290)
+      expect(markCollectionAsPaid).not.toHaveBeenCalled()
+    }
+  )
+
   describe("an order that owes, with an edit left open", () => {
     const owing = () =>
       makeOrder({

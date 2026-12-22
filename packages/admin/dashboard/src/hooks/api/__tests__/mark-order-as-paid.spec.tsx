@@ -35,6 +35,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 const ORDERS = ordersQueryKeys.list({ limit: 300 })
 const ORDER = ordersQueryKeys.detail("order_1")
+const PREVIEW = ordersQueryKeys.preview("order_1")
 const isStale = (key: readonly unknown[]) =>
   queryClient.getQueryState(key)?.isInvalidated
 
@@ -47,19 +48,21 @@ beforeEach(() => {
   queryClient.clear()
   queryClient.setQueryData(ORDERS, {})
   queryClient.setQueryData(ORDER, {})
+  queryClient.setQueryData(PREVIEW, {})
   retrieve.mockReset()
   create.mockReset().mockResolvedValue({ payment_collection: { id: "paycol_new" } })
   markAsPaid.mockReset().mockResolvedValue({ payment_collection: {} })
 })
 
 describe("useMarkOrderAsPaid", () => {
-  const press = async () => {
+  /** The merchant confirms the amount the page shows. */
+  const press = async (shown = 1290) => {
     const { result } = renderHook(() => useMarkOrderAsPaid("order_1"), {
       wrapper,
     })
     let answer: unknown
     await act(async () => {
-      answer = await result.current.mutateAsync().catch((error) => error)
+      answer = await result.current.mutateAsync(shown).catch((error) => error)
     })
     return answer
   }
@@ -78,12 +81,16 @@ describe("useMarkOrderAsPaid", () => {
     })
     expect(isStale(ORDER)).toBe(true)
     expect(isStale(ORDERS)).toBe(true)
+    // The return, claim and exchange forms read what is owed from it.
+    expect(isStale(PREVIEW)).toBe(true)
   })
 
   it("uses the payment collection made since the page was read", async () => {
     stored({
       summary: { pending_difference: 1290 },
-      payment_collections: [{ id: "paycol_1", status: "not_paid" }],
+      payment_collections: [
+        { id: "paycol_1", status: "not_paid", amount: 1290 },
+      ],
     })
 
     await press()
@@ -94,11 +101,43 @@ describe("useMarkOrderAsPaid", () => {
     })
   })
 
-  it("records nothing when the order was paid since the page was read", async () => {
-    stored({
-      summary: { pending_difference: 0 },
-      payment_collections: [{ id: "paycol_1", status: "completed" }],
-    })
+  it.each([
+    [
+      "the order was paid since the page was read",
+      {
+        summary: { pending_difference: 0 },
+        payment_collections: [{ id: "paycol_1", status: "completed" }],
+      },
+    ],
+    [
+      "it was paid and given back, though it counts as pending",
+      {
+        summary: { pending_difference: 1290 },
+        payment_collections: [{ id: "paycol_1", status: "completed" }],
+      },
+    ],
+    [
+      "the customer is paying",
+      {
+        summary: { pending_difference: 1290 },
+        payment_collections: [{ id: "paycol_1", status: "awaiting" }],
+      },
+    ],
+    [
+      "it owes another amount now",
+      { summary: { pending_difference: 2580 }, payment_collections: [] },
+    ],
+    [
+      "its payment collection is for another amount now",
+      {
+        summary: { pending_difference: 2580 },
+        payment_collections: [
+          { id: "paycol_1", status: "not_paid", amount: 2580 },
+        ],
+      },
+    ],
+  ])("records nothing when %s, and reads the order again", async (_, order) => {
+    stored(order)
 
     expect(await press()).toBeNull()
 

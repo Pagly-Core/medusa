@@ -244,6 +244,21 @@ describe("the edit of a draft order's screen", () => {
     expect(server.begun).toBe(2)
   })
 
+  it("opens again when another tab closed it after a save failed here", async () => {
+    server.failNext = "confirm"
+    openScreen()
+    await shows("edit_1")
+    await press("Save")
+    await settle()
+
+    server.edit = null
+    await act(() =>
+      client.invalidateQueries({ queryKey: ordersQueryKeys.preview("order_1") })
+    )
+
+    await shows("edit_2")
+  })
+
   it("uses the one another tab has open", async () => {
     server.edit = "edit_other"
     openScreen()
