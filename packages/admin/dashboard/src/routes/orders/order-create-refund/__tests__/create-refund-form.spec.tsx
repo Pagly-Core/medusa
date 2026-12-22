@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { ReactNode } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -49,7 +49,9 @@ describe("a refund with no payment chosen", () => {
     fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
 
     expect(await screen.findByText("orders.payment.selectPaymentRequired")).toBeTruthy()
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox")))
+    // Past the form library's own timer, which goes to the amount.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(document.activeElement).toBe(screen.getByRole("combobox"))
     expect(refund).not.toHaveBeenCalled()
   })
 })

@@ -134,9 +134,10 @@ export function OrderCreateFulfillmentItem({
   }, [variant, locationId, reservations])
 
   const minValue = 0
+  // Pagly: what sells without stock is sent without it too.
   const maxValue = Math.min(
     getFulfillableQuantity(item),
-    availableQuantity || Number.MAX_SAFE_INTEGER
+    (!variant?.allow_backorder && availableQuantity) || Number.MAX_SAFE_INTEGER
   )
 
   useEffect(() => {

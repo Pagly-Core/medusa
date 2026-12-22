@@ -7421,11 +7421,14 @@
                 "notEnoughStock": {
                   "type": "string"
                 },
+                "pastTheOrder": {
+                  "type": "string"
+                },
                 "quantityNotAllocated": {
                   "type": "string"
                 }
               },
-              "required": ["quantityNotAllocated", "notEnoughStock"],
+              "required": ["quantityNotAllocated", "notEnoughStock", "pastTheOrder"],
               "additionalProperties": false
             }
           },
@@ -7579,6 +7582,9 @@
                 "wrongQuantity_other": {
                   "type": "string"
                 },
+                "noQuantity": {
+                  "type": "string"
+                },
                 "noItems": {
                   "type": "string"
                 },
@@ -7591,6 +7597,7 @@
               },
               "required": [
                 "wrongQuantity",
+                "noQuantity",
                 "noItems",
                 "noShippingOption",
                 "noLocation"

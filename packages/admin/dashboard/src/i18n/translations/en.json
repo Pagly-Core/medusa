@@ -1870,6 +1870,7 @@
       },
       "error": {
         "quantityNotAllocated": "There are unallocated items.",
+        "pastTheOrder": "Some items have a higher quantity than the order needs.",
         "notEnoughStock": "Some items ask for more than that location has available."
       }
     },
@@ -1911,6 +1912,7 @@
         "wrongQuantity": "Only one item is available for fulfillment",
         "wrongQuantity_one": "Only one item is available for fulfillment",
         "wrongQuantity_other": "Quantity should be a number between 1 and {{number}}",
+        "noQuantity": "Set a quantity for at least one item.",
         "noItems": "No items to fulfill.",
         "noShippingOption": "Shipping option is required",
         "noLocation": "Location is required"

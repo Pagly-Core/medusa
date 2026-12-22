@@ -21,6 +21,7 @@ import { ordersQueryKeys } from "../../../../../hooks/api/orders"
 import { useCreateReservationItem } from "../../../../../hooks/api/reservations"
 import { useStockLocations } from "../../../../../hooks/api/stock-locations"
 import { multiplyDecimal } from "../../../../../lib/number-helper"
+import { getFulfillableQuantity } from "../../../../../lib/order-item"
 import { queryClient } from "../../../../../lib/query-client"
 import { AllocateItemsSchema } from "./constants"
 import { OrderAllocateItemsItem } from "./order-allocate-items-item"
@@ -96,6 +97,21 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
       return !!level && (level.available_quantity ?? 0) < Number(quantity)
     })
 
+  // Pagly: the quantities that ask for more than the order still needs.
+  const pastTheOrder = (payload: (string | number)[][]) =>
+    payload.filter(([itemId, inventoryId, quantity]) => {
+      const item = itemsToAllocate.find((i) => i.id === itemId)
+      const perUnit =
+        item?.variant?.inventory_items?.find(
+          (i) => i.inventory_item_id === inventoryId
+        )?.required_quantity ?? 1
+
+      return (
+        !!item &&
+        Number(quantity) > multiplyDecimal(getFulfillableQuantity(item), perUnit)
+      )
+    })
+
   // Pagly: the quantities at fault are marked in their rows, all of them
   // shown, and the first one takes the focus once it is on the page.
   const [wrong, setWrong] = useState<QuantityField[]>([])
@@ -131,7 +147,11 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
         .filter(([key]) => !key.endsWith("-"))
         .map(([key, quantity]) => [...key.split("-"), quantity])
 
-      const empty = payload.filter((d) => d[2] === "")
+      // Pagly: a line at 0 is left as it is, not sent; with every line at 0 there is nothing to do.
+      const asked = payload.filter((d) => d[2] === "" || Number(d[2]) !== 0)
+      const empty = asked.length
+        ? asked.filter((d) => d[2] === "" || Number(d[2]) < 0)
+        : payload
       if (empty.length) {
         refuseQuantities(
           empty,
@@ -141,7 +161,14 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
         return
       }
 
-      const tooMuch = askingTooMuch(payload, data.location_id)
+      const past = pastTheOrder(asked)
+      if (past.length) {
+        refuseQuantities(past, t("orders.allocateItems.error.pastTheOrder"))
+
+        return
+      }
+
+      const tooMuch = askingTooMuch(asked, data.location_id)
       if (tooMuch.length) {
         refuseQuantities(
           tooMuch,
@@ -151,7 +178,7 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
         return
       }
 
-      const promises = payload.map(([itemId, inventoryId, quantity]) =>
+      const promises = asked.map(([itemId, inventoryId, quantity]) =>
         allocateItems({
           location_id: data.location_id,
           inventory_item_id: inventoryId as string,
@@ -244,7 +271,7 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
       form.setValue("quantity", defaultAllocations(itemsToAllocate))
       // Pagly: what was said is about the other location's stock.
       form.clearErrors("root.quantityNotAllocated")
-    form.clearErrors("quantity")
+      form.clearErrors("quantity")
     }
   }, [selectedLocationId])
 

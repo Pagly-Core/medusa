@@ -305,6 +305,32 @@ describe("fulfilling items that ship", () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1))
   })
 
+  it("asks for a quantity when every line is at 0, and sends nothing", async () => {
+    const order = {
+      id: "order_1",
+      currency_code: "uyu",
+      items: [item("clase", false)],
+      shipping_methods: [],
+    } as any
+
+    render(
+      <OrderCreateFulfillmentForm order={order} requiresShipping={false} />
+    )
+    fireEvent.change(screen.getByLabelText("location_id"), {
+      target: { value: "sloc_1" },
+    })
+    fireEvent.change(screen.getByLabelText("clase"), {
+      target: { value: "0" },
+    })
+    create()
+
+    expect(
+      await screen.findByText("orders.fulfillment.error.noQuantity")
+    ).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByLabelText("clase"))
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
   it("still needs a shipping option", async () => {
     const order = {
       id: "order_1",

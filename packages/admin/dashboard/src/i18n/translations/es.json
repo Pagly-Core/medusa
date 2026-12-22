@@ -1922,6 +1922,7 @@
       },
       "error": {
         "quantityNotAllocated": "Existen artículos no asignados.",
+        "pastTheOrder": "Hay artículos con más cantidad que la que falta del pedido.",
         "notEnoughStock": "Hay artículos con más cantidad que la disponible en esa ubicación."
       }
     },
@@ -1963,6 +1964,7 @@
         "wrongQuantity": "Solo hay un artículo disponible para preparar",
         "wrongQuantity_one": "Solo hay un artículo disponible para preparar",
         "wrongQuantity_other": "La cantidad debe ser un número entre 1 y {{number}}",
+        "noQuantity": "Poné una cantidad en al menos un artículo.",
         "noItems": "No hay artículos para preparar.",
         "noShippingOption": "La opción de envío es obligatoria",
         "noLocation": "La ubicación es obligatoria"

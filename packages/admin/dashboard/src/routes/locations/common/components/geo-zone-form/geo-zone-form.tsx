@@ -384,9 +384,11 @@ const AreaStackedModal = <TForm extends UseFormReturn<any>>({
     setValue("countries", state, {
       shouldDirty: true,
       shouldTouch: true,
-      // Pagly: "required" goes once there is an area.
-      shouldValidate: castForm.formState.isSubmitted,
     })
+    // Pagly: "required" goes once there is an area. Setting a list checks nothing.
+    if (state.length) {
+      castForm.clearErrors("countries")
+    }
     setIsOpen(GEO_ZONE_STACKED_MODAL_ID, false)
   }
 

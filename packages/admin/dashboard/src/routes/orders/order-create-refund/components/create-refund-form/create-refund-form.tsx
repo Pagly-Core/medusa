@@ -161,9 +161,10 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
   const handleSubmit = async (event?: BaseSyntheticEvent) => {
     setPaymentMissing(!payment)
     await submitRefund(event)
-    // The first thing missing takes the focus, over the amount below it.
+    // The first thing missing takes the focus, over the amount below it,
+    // which the form library focuses in a timer of its own.
     if (!payment) {
-      paymentTrigger.current?.focus()
+      setTimeout(() => paymentTrigger.current?.focus())
     }
   }
 

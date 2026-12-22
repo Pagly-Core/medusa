@@ -154,12 +154,10 @@ export function OrderCreateFulfillmentForm({
       return
     }
 
-    let items = Object.entries(data.quantity)
-      .map(([id, quantity]) => ({
-        id,
-        quantity,
-      }))
-      .filter(({ quantity }) => !!quantity)
+    let items = Object.entries(data.quantity).map(([id, quantity]) => ({
+      id,
+      quantity,
+    }))
 
     /**
      * If items require shipping fulfill only items with matching shipping profile.
@@ -176,6 +174,25 @@ export function OrderCreateFulfillmentForm({
       items = items.filter(
         ({ id }) => itemShippingProfileMap[id] === selectedShippingProfileId
       )
+    }
+
+    // Pagly: with nothing to send, the first line that could go asks for a quantity.
+    const lines = items
+    items = items.filter(({ quantity }) => !!quantity)
+    if (!items.length) {
+      const first = lines[0] && (`quantity.${lines[0].id}` as const)
+      form.setError(first ?? "root", {
+        type: "manual",
+        message: t(
+          first
+            ? "orders.fulfillment.error.noQuantity"
+            : "orders.fulfillment.error.noItems"
+        ),
+      })
+      if (first) {
+        form.setFocus(first)
+      }
+      return
     }
 
     // Pagly: sending the form drops what was said while typing, so a quantity

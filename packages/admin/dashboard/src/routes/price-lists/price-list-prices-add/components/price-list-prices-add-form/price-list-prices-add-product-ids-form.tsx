@@ -1,5 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
-import { Checkbox, Tooltip } from "@medusajs/ui"
+import { Checkbox, Hint, Tooltip } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import {
   OnChangeFn,
@@ -38,7 +38,9 @@ export const PriceListPricesAddProductIdsForm = ({
   form,
 }: PriceListPricesAddProductIdsFormProps) => {
   const { t } = useTranslation()
-  const { control, setValue } = form
+  const { control, setValue, clearErrors, formState } = form
+  // Pagly: Continue with no product picked says so here.
+  const unpicked = formState.errors.product_ids
 
   const variantIdMap = useMemo(() => {
     return priceList.prices.reduce((acc, curr) => {
@@ -89,6 +91,9 @@ export const PriceListPricesAddProductIdsForm = ({
     const update = ids.map((id) => ({ id }))
 
     setValue("product_ids", update, { shouldDirty: true, shouldTouch: true })
+    if (update.length) {
+      clearErrors("product_ids")
+    }
 
     /**
      * Update the product records to ensure that all unselected products
@@ -134,6 +139,11 @@ export const PriceListPricesAddProductIdsForm = ({
 
   return (
     <div className="flex size-full flex-col">
+      {unpicked && (
+        <Hint variant="error" role="alert" className="px-6 pt-4">
+          {unpicked.message ?? unpicked.root?.message}
+        </Hint>
+      )}
       <_DataTable
         table={table}
         columns={columns}

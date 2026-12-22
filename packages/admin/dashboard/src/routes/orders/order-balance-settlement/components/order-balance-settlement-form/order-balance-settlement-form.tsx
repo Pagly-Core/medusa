@@ -177,9 +177,10 @@ export const OrderBalanceSettlementForm = ({
       form.getValues("settlement_type") === "refund" && !activePayment
     setPaymentMissing(missing)
     await submitSettlement(event)
-    // The first thing missing takes the focus, over the amount below it.
+    // The first thing missing takes the focus, over the amount below it,
+    // which the form library focuses in a timer of its own.
     if (missing) {
-      paymentTrigger.current?.focus()
+      setTimeout(() => paymentTrigger.current?.focus())
     }
   }
 

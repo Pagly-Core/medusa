@@ -110,4 +110,36 @@ describe("allocating an order's items", () => {
     press()
     await waitFor(() => expect(allocate).toHaveBeenCalledTimes(2))
   })
+
+  it("never allocates less than nothing, nor more than the order needs", async () => {
+    render(<OrderAllocateItemsForm order={order} />)
+    await pickLocation()
+    fireEvent.change(screen.getByLabelText("a"), { target: { value: "-1" } })
+    fireEvent.change(screen.getByLabelText("b"), { target: { value: "8" } })
+
+    press()
+    expect(await screen.findByText("orders.allocateItems.error.quantityNotAllocated")).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText("a"), { target: { value: "1" } })
+    press()
+    expect(await screen.findByText("orders.allocateItems.error.pastTheOrder")).toBeTruthy()
+    expect(allocate).not.toHaveBeenCalled()
+  })
+
+  it("leaves a line at 0 out, and asks for a quantity when all are at 0", async () => {
+    allocate.mockResolvedValue({})
+    render(<OrderAllocateItemsForm order={order} />)
+    await pickLocation()
+    fireEvent.change(screen.getByLabelText("a"), { target: { value: "0" } })
+    fireEvent.change(screen.getByLabelText("b"), { target: { value: "0" } })
+
+    press()
+    expect(await screen.findByText("orders.allocateItems.error.quantityNotAllocated")).toBeTruthy()
+    expect(allocate).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText("b"), { target: { value: "5" } })
+    press()
+    await waitFor(() => expect(allocate).toHaveBeenCalledTimes(1))
+    expect(allocate.mock.calls[0][0]).toMatchObject({ line_item_id: "b", quantity: 5 })
+  })
 })
