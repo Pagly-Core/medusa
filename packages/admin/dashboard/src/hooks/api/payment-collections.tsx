@@ -78,33 +78,36 @@ export const useMarkPaymentCollectionAsPaid = (
 }
 
 /**
- * Pagly: records the payment of an order that has no payment collection. The
- * order is read again first: a collection made since the page was read is used
- * instead of making a second one, and nothing is recorded (null) once the order
- * was paid.
+ * Pagly: records the payment an order owes, for the amount the merchant
+ * confirmed. The order is read again first. Its payment collection is used, or
+ * made when it has none. Nothing is recorded (null) once the order was paid, or
+ * when it owes another amount now: the page then shows that one.
  */
 export const useMarkOrderAsPaid = (orderId: string) => {
   return useMutation<
     HttpTypes.AdminPaymentCollectionResponse | null,
     FetchError,
-    void
+    number
   >({
-    mutationFn: async () => {
+    mutationFn: async (confirmed) => {
       const { order } = await sdk.admin.order.retrieve(orderId, {
         fields: "id,currency_code,total,+summary,*payment_collections",
       })
       const collections = order.payment_collections ?? []
-      let id = collections.find(({ status }) => status === "not_paid")?.id
+      const unpaid = collections.find(({ status }) => status === "not_paid")
+      const amount =
+        (unpaid ? unpaid.amount : order.summary?.pending_difference) ?? 0
 
+      // A payment made and given back counts as pending too.
+      if (
+        (!unpaid && collections.length) ||
+        !isAmountLessThenRoundingError(amount - confirmed, order.currency_code)
+      ) {
+        return null
+      }
+
+      let id = unpaid?.id
       if (!id) {
-        const amount = order.summary?.pending_difference ?? 0
-        if (
-          collections.length ||
-          amount <= 0 ||
-          isAmountLessThenRoundingError(amount, order.currency_code)
-        ) {
-          return null
-        }
         const { payment_collection } = await sdk.admin.paymentCollection.create(
           { order_id: orderId, amount }
         )
@@ -116,6 +119,9 @@ export const useMarkOrderAsPaid = (orderId: string) => {
     // After a failure too: the page then finds the collection it made.
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ordersQueryKeys.all })
+      queryClient.invalidateQueries({
+        queryKey: ordersQueryKeys.preview(orderId),
+      })
       queryClient.invalidateQueries({
         queryKey: paymentCollectionQueryKeys.all,
       })

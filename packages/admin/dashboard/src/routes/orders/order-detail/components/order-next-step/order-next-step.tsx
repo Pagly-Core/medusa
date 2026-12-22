@@ -28,10 +28,7 @@ import {
   useIsEmptyOrderEdit,
   useMarkOrderFulfillmentAsDelivered,
 } from "../../../../../hooks/api/orders"
-import {
-  useMarkOrderAsPaid,
-  useMarkPaymentCollectionAsPaid,
-} from "../../../../../hooks/api/payment-collections"
+import { useMarkOrderAsPaid } from "../../../../../hooks/api/payment-collections"
 import { useReturns } from "../../../../../hooks/api/returns"
 import { useDate } from "../../../../../hooks/use-date"
 import { formatCurrency } from "../../../../../lib/format-currency"
@@ -445,18 +442,12 @@ const UnpaidStep = ({
 }) => {
   const { t } = useTranslation()
   const prompt = usePrompt()
-  const { mutateAsync: markCollectionAsPaid } = useMarkPaymentCollectionAsPaid(
-    order.id,
-    collection?.id as string
-  )
   const { mutateAsync: markOrderAsPaid } = useMarkOrderAsPaid(order.id)
   const busy = useRef(false)
-  const amount = formatCurrency(
-    collection
-      ? (collection.amount as number)
-      : order.summary.pending_difference,
-    order.currency_code
-  )
+  const owed = collection
+    ? (collection.amount as number)
+    : order.summary.pending_difference
+  const amount = formatCurrency(owed, order.currency_code)
 
   const markAsPaid = async () => {
     const confirmed = await prompt({
@@ -469,21 +460,18 @@ const UnpaidStep = ({
     if (!confirmed) {
       return
     }
-    const answer = {
-      onSuccess: (recorded: HttpTypes.AdminPaymentCollectionResponse | null) => {
+    await markOrderAsPaid(owed, {
+      onSuccess: (recorded) => {
         if (recorded) {
           toast.success(
             t("orders.payment.markAsPaidPaymentSuccess", { amount })
           )
         }
       },
-      onError: (error: Error) => {
+      onError: (error) => {
         toast.error(error.message)
       },
-    }
-    await (collection
-      ? markCollectionAsPaid({ order_id: order.id }, answer)
-      : markOrderAsPaid(undefined, answer))
+    })
   }
 
   // One press at a time: a second one would record the payment twice.
