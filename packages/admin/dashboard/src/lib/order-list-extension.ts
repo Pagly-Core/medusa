@@ -21,19 +21,20 @@ export type OrderListColumn = {
 
 /** An action on the orders ticked in the list, a button of its bulk bar. */
 export type OrderListCommand = {
-  /**
-   * The key that runs it while orders are ticked ("p"), shown beside its
-   * label as in every bulk bar. One letter, its own in the list.
-   */
+  /** Names it among the list's commands ("prepare"). */
   key: string
   /** Already in the admin's language. */
   label: string
   /**
    * Gets the ticked orders' ids, from every page, in the order they were
-   * ticked. They are unticked once it ends; if it fails they stay, and the
-   * plugin says why.
+   * ticked. They are unticked once it ends. It says its own errors.
    */
   action: (ids: string[]) => void | Promise<void>
+  /**
+   * The one key that runs it while orders are ticked, shown beside its
+   * label as in every bulk bar. Its place in the bar ("1") by default.
+   */
+  shortcut?: string
 }
 
 export type OrderListExtension = {

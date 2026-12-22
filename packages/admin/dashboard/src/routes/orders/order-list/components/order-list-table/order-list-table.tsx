@@ -197,9 +197,9 @@ export const OrderListTable = () => {
           noRecords={{
             kind: "orders",
           }}
-          commands={commands.map(({ key, label, action }) => ({
+          commands={commands.map(({ label, action, shortcut }, index) => ({
             label,
-            shortcut: key,
+            shortcut: shortcut ?? String(index + 1),
             action: async (selection) => action(Object.keys(selection)),
           }))}
         />
