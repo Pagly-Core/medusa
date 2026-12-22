@@ -3763,6 +3763,12 @@
                 "barcodeTaken": {
                   "type": "string"
                 },
+                "codeTaken": {
+                  "type": "string"
+                },
+                "codeNotSaved": {
+                  "type": "string"
+                },
                 "addVariant": {
                   "type": "string"
                 },
@@ -3940,6 +3946,8 @@
                 "barcodeSaved",
                 "skuTaken",
                 "barcodeTaken",
+                "codeTaken",
+                "codeNotSaved",
                 "addVariant",
                 "editOptions",
                 "noPrice",

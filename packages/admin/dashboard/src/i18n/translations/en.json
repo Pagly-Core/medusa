@@ -953,6 +953,8 @@
         "barcodeSaved": "Barcode saved",
         "skuTaken": "Another product already has this SKU",
         "barcodeTaken": "Another product already has this code",
+        "codeTaken": "Another product already has {{code}}",
+        "codeNotSaved": "Couldn't save. Try again.",
         "addVariant": "Add variant",
         "editOptions": "Edit options",
         "noPrice": "No price",

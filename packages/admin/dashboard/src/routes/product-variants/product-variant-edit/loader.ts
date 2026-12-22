@@ -27,7 +27,7 @@ export const editProductVariantLoader = async ({
 
   const query = editProductVariantQuery(id!, variantId || searchVariantId!)
 
-  // Pagly: never a copy a save has made old. The form fills in once, so it
-  // would put the old values back on the next save.
-  return await queryClient.fetchQuery(query)
+  // Pagly: always read again, and waited for. The form fills in once, so an old
+  // copy would put the old values back on the next save.
+  return await queryClient.fetchQuery({ ...query, staleTime: 0 })
 }

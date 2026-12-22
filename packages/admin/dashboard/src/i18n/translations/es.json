@@ -1000,6 +1000,8 @@
         "barcodeSaved": "Código de barras guardado",
         "skuTaken": "Otro producto ya tiene este SKU",
         "barcodeTaken": "Otro producto ya tiene este código",
+        "codeTaken": "Otro producto ya tiene {{code}}",
+        "codeNotSaved": "No se pudo guardar. Probá de nuevo.",
         "addVariant": "Agregar variante",
         "editOptions": "Editar opciones",
         "noPrice": "Sin precio",

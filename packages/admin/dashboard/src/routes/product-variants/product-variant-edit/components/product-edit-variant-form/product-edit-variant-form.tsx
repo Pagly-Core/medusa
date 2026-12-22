@@ -81,7 +81,8 @@ export const ProductEditVariantForm = ({
       mid_code: variant.mid_code || "",
       hs_code: variant.hs_code || "",
       origin_country: variant.origin_country || "",
-      options: defaultOptions,
+      // Not shown, so nothing about them can stop a save.
+      options: isOneVersion ? {} : defaultOptions,
     },
     resolver: zodResolver(ProductEditVariantSchema),
   })
