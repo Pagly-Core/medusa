@@ -5,23 +5,21 @@ import { useTranslation } from "react-i18next"
 import { useBlocker } from "react-router-dom"
 import { Form } from "../../common/form"
 
-type RouteModalFormProps<TFieldValues extends FieldValues> = PropsWithChildren<{
-  form: UseFormReturn<TFieldValues>
+type RouteModalGuardProps = PropsWithChildren<{
+  /** Asked as the page is about to be left: whether that loses work. */
+  isDirty: () => boolean
   blockSearchParams?: boolean
   onClose?: (isSubmitSuccessful: boolean) => void
 }>
 
-export const RouteModalForm = <TFieldValues extends FieldValues = any>({
-  form,
+/** Asks before a modal's route is left with unsaved work, form or not. */
+export const RouteModalGuard = ({
+  isDirty,
   blockSearchParams: blockSearch = false,
   children,
   onClose,
-}: RouteModalFormProps<TFieldValues>) => {
+}: RouteModalGuardProps) => {
   const { t } = useTranslation()
-
-  const {
-    formState: { isDirty },
-  } = form
 
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     // Check both nextLocation and currentLocation state for successful submission
@@ -40,7 +38,7 @@ export const RouteModalForm = <TFieldValues extends FieldValues = any>({
     const isSearchChanged = currentLocation.search !== nextLocation.search
 
     if (blockSearch) {
-      const shouldBlock = isDirty && (isPathChanged || isSearchChanged)
+      const shouldBlock = isDirty() && (isPathChanged || isSearchChanged)
 
       if (isPathChanged) {
         onClose?.(isSubmitSuccessful)
@@ -49,7 +47,7 @@ export const RouteModalForm = <TFieldValues extends FieldValues = any>({
       return shouldBlock
     }
 
-    const shouldBlock = isDirty && isPathChanged
+    const shouldBlock = isDirty() && isPathChanged
 
     if (isPathChanged) {
       onClose?.(isSubmitSuccessful)
@@ -68,7 +66,7 @@ export const RouteModalForm = <TFieldValues extends FieldValues = any>({
   }
 
   return (
-    <Form {...form}>
+    <>
       {children}
       <Prompt open={blocker.state === "blocked"} variant="confirmation">
         <Prompt.Content>
@@ -88,6 +86,30 @@ export const RouteModalForm = <TFieldValues extends FieldValues = any>({
           </Prompt.Footer>
         </Prompt.Content>
       </Prompt>
+    </>
+  )
+}
+
+type RouteModalFormProps<TFieldValues extends FieldValues> = PropsWithChildren<{
+  form: UseFormReturn<TFieldValues>
+  blockSearchParams?: boolean
+  onClose?: (isSubmitSuccessful: boolean) => void
+}>
+
+export const RouteModalForm = <TFieldValues extends FieldValues = any>({
+  form,
+  children,
+  ...guard
+}: RouteModalFormProps<TFieldValues>) => {
+  const {
+    formState: { isDirty },
+  } = form
+
+  return (
+    <Form {...form}>
+      <RouteModalGuard isDirty={() => isDirty} {...guard}>
+        {children}
+      </RouteModalGuard>
     </Form>
   )
 }

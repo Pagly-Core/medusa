@@ -1,14 +1,25 @@
+import { ComponentType, useState } from "react"
 import { useParams, useSearchParams } from "react-router-dom"
 
 import { RouteFocusModal } from "../../../components/modals"
 import { useOrder } from "../../../hooks/api/orders"
 import { getFulfillableQuantity } from "../../../lib/order-item"
+import type { OrderFulfillmentPartProps } from "../../../lib/order-parts"
+import { useExtension } from "../../../providers/extension-provider"
 import { OrderCreateFulfillmentForm } from "./components/order-create-fulfillment-form"
+import { OrderFulfillmentPart } from "./components/order-fulfillment-part"
 
 export function OrderCreateFulfillment() {
   const { id } = useParams()
   const [searchParams] = useSearchParams()
   const asked = searchParams.get("requires_shipping")
+
+  // Pagly: a plugin part takes the form's place until it asks for the form.
+  const { getWidgets } = useExtension()
+  const [Part] = getWidgets(
+    "order.fulfillment"
+  ) as ComponentType<OrderFulfillmentPartProps>[]
+  const [coreForm, setCoreForm] = useState(false)
 
   const { order, isLoading, isError, error } = useOrder(id!, {
     fields:
@@ -32,12 +43,20 @@ export function OrderCreateFulfillment() {
 
   return (
     <RouteFocusModal>
-      {ready && (
-        <OrderCreateFulfillmentForm
-          order={order}
-          requiresShipping={requiresShipping}
-        />
-      )}
+      {ready &&
+        (Part && !coreForm ? (
+          <OrderFulfillmentPart
+            Part={Part}
+            order={order}
+            requiresShipping={requiresShipping}
+            useCoreForm={() => setCoreForm(true)}
+          />
+        ) : (
+          <OrderCreateFulfillmentForm
+            order={order}
+            requiresShipping={requiresShipping}
+          />
+        ))}
     </RouteFocusModal>
   )
 }

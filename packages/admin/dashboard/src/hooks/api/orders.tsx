@@ -203,6 +203,25 @@ export const useOrderLineItems = (
   return { ...data, ...rest }
 }
 
+/** Reads again what preparing an order changes: the order, its reservations and the stock. */
+export const refreshPreparedOrder = (orderId: string) => {
+  queryClient.invalidateQueries({
+    queryKey: ordersQueryKeys.all,
+  })
+
+  queryClient.invalidateQueries({
+    queryKey: ordersQueryKeys.preview(orderId),
+  })
+
+  queryClient.invalidateQueries({
+    queryKey: reservationItemsQueryKeys.lists(),
+  })
+
+  queryClient.invalidateQueries({
+    queryKey: inventoryItemsQueryKeys.details(),
+  })
+}
+
 export const useCreateOrderFulfillment = (
   orderId: string,
   options?: UseMutationOptions<
@@ -215,21 +234,7 @@ export const useCreateOrderFulfillment = (
     mutationFn: (payload: HttpTypes.AdminCreateOrderFulfillment) =>
       sdk.admin.order.createFulfillment(orderId, payload),
     onSuccess: (data: any, variables: any, context: any) => {
-      queryClient.invalidateQueries({
-        queryKey: ordersQueryKeys.all,
-      })
-
-      queryClient.invalidateQueries({
-        queryKey: ordersQueryKeys.preview(orderId),
-      })
-
-      queryClient.invalidateQueries({
-        queryKey: reservationItemsQueryKeys.lists(),
-      })
-
-      queryClient.invalidateQueries({
-        queryKey: inventoryItemsQueryKeys.details(),
-      })
+      refreshPreparedOrder(orderId)
 
       options?.onSuccess?.(data, variables, context)
     },

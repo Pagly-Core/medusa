@@ -19,6 +19,23 @@ export type OrderListColumn = {
   Cell: ComponentType<{ order: HttpTypes.AdminOrder }>
 }
 
+/** An action on the orders ticked in the list, a button of its bulk bar. */
+export type OrderListCommand = {
+  /**
+   * The key that runs it while orders are ticked ("p"), shown beside its
+   * label as in every bulk bar. One letter, its own in the list.
+   */
+  key: string
+  /** Already in the admin's language. */
+  label: string
+  /**
+   * Gets the ticked orders' ids, from every page, in the order they were
+   * ticked. They are unticked once it ends; if it fails they stay, and the
+   * plugin says why.
+   */
+  action: (ids: string[]) => void | Promise<void>
+}
+
 export type OrderListExtension = {
   /** More order `fields` the list asks for, for the plugin's columns. */
   fields?: string
@@ -33,6 +50,8 @@ export type OrderListExtension = {
   ids?: string[] | null
   /** The URL values of the plugin's filters, so the list knows it is filtered. */
   query?: Record<string, string | undefined>
+  /** With any, each order gets a checkbox and the list its bulk bar. */
+  commands?: OrderListCommand[]
   /** Why the plugin could not read its filter's ids: the list shows it as its error. */
   error?: Error | null
 }

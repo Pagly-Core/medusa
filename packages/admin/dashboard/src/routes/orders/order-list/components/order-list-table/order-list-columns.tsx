@@ -1,5 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
-import { clx } from "@medusajs/ui"
+import { Checkbox, clx } from "@medusajs/ui"
 import { createColumnHelper } from "@tanstack/react-table"
 import { useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
@@ -85,7 +85,9 @@ export const useOrderListSorts = (): DataTableOrderByKey<HttpTypes.AdminOrder>[]
 export const useOrderListColumns = (
   perCustomer: Map<string, number> | null,
   /** A plugin's own columns (`__paglyUseOrderList`), drawn before the total. */
-  extra: OrderListColumn[] = NO_COLUMNS
+  extra: OrderListColumn[] = NO_COLUMNS,
+  /** A checkbox on each order, for a plugin's commands. */
+  selectable = false
 ) => {
   const { t, i18n } = useTranslation()
   // The plugin's columns by id: new arrays of the same columns keep the
@@ -97,6 +99,35 @@ export const useOrderListColumns = (
 
   return useMemo(
     () => [
+      ...(selectable
+        ? [
+            columnHelper.display({
+              id: "select",
+              header: ({ table }) => (
+                <Checkbox
+                  aria-label={t("general.selectAll")}
+                  checked={
+                    table.getIsSomePageRowsSelected()
+                      ? "indeterminate"
+                      : table.getIsAllPageRowsSelected()
+                  }
+                  onCheckedChange={(value) =>
+                    table.toggleAllPageRowsSelected(!!value)
+                  }
+                />
+              ),
+              cell: ({ row }) => (
+                <Checkbox
+                  aria-label={`${t("general.select")} ${orderNumber(
+                    row.original
+                  )}`}
+                  checked={row.getIsSelected()}
+                  onCheckedChange={(value) => row.toggleSelected(!!value)}
+                />
+              ),
+            }),
+          ]
+        : []),
       columnHelper.display({
         id: "order",
         header: () => t("orders.list.order"),
@@ -224,6 +255,6 @@ export const useOrderListColumns = (
       }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the plugin's columns by id (extraKey); cells read `latest`
-    [t, i18n.language, perCustomer, extraKey]
+    [t, i18n.language, perCustomer, extraKey, selectable]
   )
 }

@@ -1,5 +1,6 @@
 export { RouteDrawer } from "./route-drawer"
 export { RouteFocusModal } from "./route-focus-modal"
+export { RouteModalGuard } from "./route-modal-form"
 export { useRouteModal } from "./route-modal-provider"
 
 export { StackedDrawer } from "./stacked-drawer"

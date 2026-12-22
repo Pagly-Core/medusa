@@ -1,0 +1,40 @@
+import type { AdminFulfillmentLabel, AdminOrder } from "@medusajs/types"
+
+import type {
+  ExtendedOrder,
+  ExtendedOrderFulfillment,
+} from "../routes/orders/order-detail/constants"
+
+/**
+ * Pagly: what the plugin part in `order.fulfillment` receives. It takes the
+ * place of core's preparation form inside the same modal, which it can't
+ * reach, and draws the modal's header itself. Leaving it, in any way, reads
+ * the order, its reservations and the stock again.
+ */
+export type OrderFulfillmentPartProps = {
+  /** The order as core's form gets it: its lines, shipping methods and address. */
+  order: AdminOrder & { no_notification?: boolean }
+  /** Whether to prepare the lines that ship, or the ones that don't. */
+  requiresShipping: boolean
+  /** Leaves as the modal's X does: asks first while there is unsaved work. */
+  close: () => void
+  /** Leaves once the order is prepared: never asks. The part says it went well. */
+  done: () => void
+  /** Puts core's own form in the part's place. A callback, not a React hook. */
+  useCoreForm: () => void
+  /** Whether closing now would lose work. The last call counts, at once. */
+  setUnsaved: (unsaved: boolean) => void
+}
+
+/**
+ * Pagly: what the plugin part in `order.shipment.print` receives, once per
+ * shipment that has something to print. It takes the place of the links that
+ * open each label in a new tab.
+ */
+export type OrderShipmentPrintPartProps = {
+  /** The order as its page reads it. */
+  order: ExtendedOrder
+  fulfillment: ExtendedOrderFulfillment
+  /** The shipment's labels with an address to print from. Never empty. */
+  labels: AdminFulfillmentLabel[]
+}
