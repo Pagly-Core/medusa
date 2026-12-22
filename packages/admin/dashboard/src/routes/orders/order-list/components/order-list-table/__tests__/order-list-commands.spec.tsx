@@ -176,6 +176,77 @@ describe("the order list's plugin commands", () => {
     await act(async () => end())
   })
 
+  it.each([
+    ["at once", () => ({ keepSelection: true })],
+    ["later", async () => ({ keepSelection: true })],
+  ])("keeps the orders ticked when it answers so %s", async (_, answer) => {
+    action.mockImplementation(answer)
+    open()
+    await userEvent.click(row(2))
+    await userEvent.click(row(5))
+    await userEvent.click(screen.getByRole("button", { name: /Preparar/ }))
+    await act(async () => {})
+    expect(isTicked(2)).toBe(true)
+    expect(bar(2)).toBeTruthy()
+
+    // One fewer, and it runs again.
+    action.mockImplementation(() => {})
+    await userEvent.click(row(5))
+    await userEvent.click(screen.getByRole("button", { name: /Preparar/ }))
+    expect(action.mock.calls).toEqual([[["order_2", "order_5"]], [["order_2"]]])
+    await waitFor(() => expect(bar(1)).toBeNull())
+  })
+
+  it.each([
+    [undefined],
+    [null],
+    [true],
+    ["keepSelection"],
+    [{}],
+    [{ keepSelection: false }],
+    [{ keepSelection: undefined }],
+  ])("unticks them with any other answer (%j)", async (answer) => {
+    action.mockResolvedValue(answer)
+    open()
+    await userEvent.click(row(2))
+    await userEvent.click(screen.getByRole("button", { name: /Preparar/ }))
+
+    await waitFor(() => expect(isTicked(2)).toBe(false))
+    expect(bar(1)).toBeNull()
+  })
+
+  it.each([
+    [
+      "throws",
+      () => {
+        throw new Error("no printer")
+      },
+    ],
+    ["rejects", () => Promise.reject(new Error("no printer"))],
+  ])("keeps them, with no uncaught error, when it %s", async (_, fail) => {
+    const uncaught = vi.fn()
+    process.on("unhandledRejection", uncaught)
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      action.mockImplementation(fail)
+      open()
+      await userEvent.click(row(2))
+      await userEvent.click(screen.getByRole("button", { name: /Preparar/ }))
+      await act(() => new Promise<void>((done) => setTimeout(done, 20)))
+
+      expect(uncaught).not.toHaveBeenCalled()
+      expect(logged.mock.calls).toEqual([[new Error("no printer")]])
+      expect(isTicked(2)).toBe(true)
+
+      await userEvent.click(screen.getByRole("button", { name: /Preparar/ }))
+      expect(action).toHaveBeenCalledTimes(2)
+      await act(() => new Promise<void>((done) => setTimeout(done, 20)))
+    } finally {
+      process.off("unhandledRejection", uncaught)
+      logged.mockRestore()
+    }
+  })
+
   it("ticks nothing on the last list's orders while a new one loads", async () => {
     const router = open()
     mocks.isPlaceholderData = true
