@@ -108,6 +108,14 @@ describe("selecting inventory items", () => {
     })
   })
 
+  it("puts the bar where the headings are, so the rows stay in place", () => {
+    draw()
+    const heading = () => screen.getAllByRole("columnheader").at(-1)!.querySelector(".h-0")
+    expect(heading()).toBeNull()
+    fireEvent.click(row("iitem_2"))
+    expect(heading()).toBeTruthy()
+  })
+
   it("keeps its stock editor without a plugin", () => {
     delete (globalThis as Record<string, unknown>)[LIST_BULK_KEY]
     draw()
