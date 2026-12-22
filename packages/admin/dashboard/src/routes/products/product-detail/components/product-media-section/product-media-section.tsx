@@ -13,7 +13,7 @@ import {
   toast,
   usePrompt,
 } from "@medusajs/ui"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
 import { useUpdateProduct } from "../../../../../hooks/api/products"
@@ -88,8 +88,13 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
     )
   }
 
-  // Pagly: photos dropped on the bar are uploaded and added after the rest.
+  // Pagly: photos dropped anywhere on the card are uploaded and added after
+  // the rest; the card itself shows it while they are dragged over it.
   const [dragging, setDragging] = useState(false)
+  // The browser offers a photo of the page as a file too: one of the card's
+  // own, dropped back on it, would be added twice.
+  const dragged = useRef<Element | null>(null)
+  const isOwn = () => !!dragged.current?.isConnected
   const [uploading, setUploading] = useState(false)
   const addFiles = async (files: File[]) => {
     const pictures = files.filter((f) => /^(image|video)\//.test(f.type))
@@ -122,8 +127,38 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
     : 0
 
   return (
-    <Container className="divide-y p-0">
-      {/* Pagly: Fotos, the main photo big and the rest beside it, then a bar to drop more. */}
+    <Container
+      className={clx(
+        "divide-y p-0",
+        dragging &&
+          "dark:bg-ui-bg-component bg-[#f5f6fe] outline outline-2 -outline-offset-2 outline-[#acb1f1]"
+      )}
+      data-dragging={dragging || undefined}
+      onDragStart={(e) => {
+        dragged.current = e.target as Element
+      }}
+      onDragEnd={() => {
+        dragged.current = null
+      }}
+      onDragOver={(e) => {
+        if (isOwn() || !e.dataTransfer.types.includes("Files")) return
+        e.preventDefault()
+        setDragging(!uploading)
+      }}
+      onDragLeave={(e) => {
+        // Crossing from one part of the card to another is not leaving it.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setDragging(false)
+        }
+      }}
+      onDrop={(e) => {
+        setDragging(false)
+        if (isOwn()) return
+        e.preventDefault()
+        void addFiles(Array.from(e.dataTransfer.files))
+      }}
+    >
+      {/* Pagly: Fotos, the main photo big and the rest beside it, then a row to add more. */}
       <div className="flex items-center justify-between p-5">
         <Heading level="h2" className="flex items-center gap-x-1.5">
           {t("products.page.photos.title")}
@@ -143,8 +178,8 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
         </IconButton>
       </div>
       {media.length > 0 ? (
-        <div className="flex flex-col gap-y-[15px] p-5">
-          <div className="grid grid-cols-2 gap-[15px] sm:grid-cols-4">
+        <>
+          <div className="grid grid-cols-2 gap-[15px] p-5 sm:grid-cols-4">
             {media.map((i, index) => {
               const isSelected = selection[i.id]
               const main = index === 0
@@ -206,46 +241,31 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
               )
             })}
           </div>
-          <label
-            onDragOver={(e) => {
-              e.preventDefault()
-              setDragging(true)
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault()
-              setDragging(false)
-              void addFiles(Array.from(e.dataTransfer.files))
-            }}
-            className={clx(
-              "txt-compact-small text-ui-fg-subtle focus-within:shadow-borders-focus flex h-[50px] cursor-pointer items-center justify-center gap-x-2.5 rounded-lg border border-dashed border-[#acb1f1]",
-              dragging
-                ? "bg-[rgba(172,177,241,0.25)]"
-                : "bg-[rgba(172,177,241,0.1)]"
-            )}
-          >
-            <input
-              type="file"
-              multiple
-              accept="image/*,video/*"
-              className="sr-only"
-              disabled={uploading}
-              onChange={(e) => {
-                void addFiles(Array.from(e.target.files ?? []))
-                e.target.value = ""
-              }}
-            />
-            <span className="txt-compact-small-plus flex items-center gap-x-1.5 text-[#5371e9]">
-              <Plus />
-              {uploading
-                ? t("products.page.photos.uploading")
-                : t("products.page.photos.addMore")}
-            </span>
-            {!uploading && <span>{t("products.page.photos.orDrop")}</span>}
-          </label>
-        </div>
+          <div className="px-5 py-3">
+            <label className="txt-compact-small text-ui-fg-subtle focus-within:shadow-borders-focus inline-flex cursor-pointer items-center gap-x-2.5 rounded">
+              <input
+                type="file"
+                multiple
+                accept="image/*,video/*"
+                className="sr-only"
+                disabled={uploading}
+                onChange={(e) => {
+                  void addFiles(Array.from(e.target.files ?? []))
+                  e.target.value = ""
+                }}
+              />
+              <span className="txt-compact-small-plus flex items-center gap-x-1.5 text-[#5371e9]">
+                <Plus />
+                {uploading
+                  ? t("products.page.photos.uploading")
+                  : t("products.page.photos.addMore")}
+              </span>
+              {!uploading && <span>{t("products.page.photos.orDrop")}</span>}
+            </label>
+          </div>
+        </>
       ) : (
-        <div className="border-ui-border-strong mx-6 my-4 flex flex-col gap-3 rounded-lg border border-dashed px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col items-start gap-3 px-5 py-[15px] sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col">
             <Text size="small" leading="compact" weight="plus">
               {t("products.page.photos.empty.title")}
@@ -254,11 +274,17 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
               {t("products.page.photos.empty.detail")}
             </Text>
           </div>
-          <Button size="small" variant="secondary" asChild>
-            <Link to="media?view=edit">
-              {t("products.page.photos.empty.action")}
-            </Link>
-          </Button>
+          {uploading ? (
+            <Button size="small" variant="secondary" disabled>
+              {t("products.page.photos.uploading")}
+            </Button>
+          ) : (
+            <Button size="small" variant="secondary" asChild>
+              <Link to="media?view=edit">
+                {t("products.page.photos.empty.action")}
+              </Link>
+            </Button>
+          )}
         </div>
       )}
       {missingAlt > 0 && (
