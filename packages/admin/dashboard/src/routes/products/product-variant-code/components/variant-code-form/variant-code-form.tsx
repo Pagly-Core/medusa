@@ -32,6 +32,12 @@ import { CodeField, takenCode } from "./taken-code"
 
 type Codes = Record<CodeField, string>
 
+/** Sooner than this, a press is a scanner's second Enter or a double click. */
+const ANSWER_MS = 500
+
+/** More digits than any EAN, UPC or GTIN has: two of them together, maybe. */
+const LONG_CODE = /^\d{15,}$/
+
 export const VariantCodeForm = ({
   productId,
   variant,
@@ -86,40 +92,47 @@ export const VariantCodeForm = ({
   const select = useCallback(
     (field: CodeField) => {
       const input = getInput(field)
-      entry.clear()
       input?.focus()
       input?.select()
       current.current = { field, isClicked: false }
     },
-    [getInput, entry]
+    [getInput]
   )
 
   // A new message each time, in place of the last one: one that is on its way
   // out can't be used again.
-  const notSaved = t("products.page.variants.codeNotSaved")
   const lastNotSaved = useRef<string | number>()
-  const sayNotSaved = useCallback(() => {
+  const clearNotSaved = useCallback(() => {
+    // With no message to name, it would clear everybody's.
     if (lastNotSaved.current !== undefined) {
       toast.dismiss(lastNotSaved.current)
     }
-    lastNotSaved.current = toast.error(notSaved)
-  }, [notSaved])
+  }, [])
+  const sayNotSaved = useCallback(
+    (message: string) => {
+      clearNotSaved()
+      lastNotSaved.current = toast.error(message)
+    },
+    [clearNotSaved]
+  )
 
-  /** The start of what comes first went to the page: it can't be saved. */
-  const isCut = useRef(false)
-  /** After a scan that wasn't saved, its second Enter does nothing. */
-  const isEnterIgnored = useRef(false)
+  /** When it said why it didn't save, until something else is entered: the next
+   * press saves what the field shows. */
+  const askedAt = useRef<number | null>(null)
 
+  const early = t("products.page.variants.codeEarly")
   useEffect(() => {
     select(first)
 
-    const early = takeEarlyKeys()
-    if (early !== "none") {
-      isCut.current = early === "coming"
-      isEnterIgnored.current = true
-      sayNotSaved()
+    const keys = takeEarlyKeys()
+    if (keys !== "none") {
+      askedAt.current = performance.now()
+      sayNotSaved(early)
     }
-  }, [select, first, sayNotSaved])
+    if (keys === "coming") {
+      entry.cut()
+    }
+  }, [select, first, sayNotSaved, early, entry])
 
   const { mutate, isPending } = useUpdateProductVariant(productId, variant.id)
 
@@ -207,7 +220,7 @@ export const VariantCodeForm = ({
     saving.current = null
 
     if (!taken) {
-      sayNotSaved()
+      sayNotSaved(t("products.page.variants.codeNotSaved"))
       return
     }
 
@@ -229,39 +242,52 @@ export const VariantCodeForm = ({
     }
   }
 
-  const handleSubmit = () => {
-    const reading = entry.read()
-    const isRefused = isCut.current || reading.kind === "unsure"
-
-    // On screen at once, for its text to be selected.
-    flushSync(() => {
-      if (reading.kind === "unsure") {
-        reading.texts.forEach((text, input) =>
-          form.setValue(input.name as CodeField, text)
-        )
-      } else if (isRefused) {
-        const { field } = current.current
-        form.setValue(field, stored.current[field])
-      } else if (reading.kind === "scan") {
-        form.setValue(reading.input.name as CodeField, reading.code)
-      }
-    })
-
-    // Selected at once, not with the answer: what is typed next replaces it,
-    // whenever the answer comes.
-    select(current.current.field)
-    isEdited.current = false
-
-    if (isRefused) {
-      isCut.current = false
-      isEnterIgnored.current = true
-      sayNotSaved()
+  const handleSubmit = (at: number) => {
+    const isAnswer = askedAt.current !== null
+    if (askedAt.current !== null && at - askedAt.current < ANSWER_MS) {
+      entry.clear()
       return
+    }
+
+    const reading = entry.read()
+    entry.clear()
+    if (reading.kind === "scan") {
+      // On screen at once, for its text to be selected.
+      flushSync(() =>
+        form.setValue(reading.input.name as CodeField, reading.code)
+      )
     }
 
     const values = form.getValues()
     const codes = { ...opened }
     fields.forEach((name) => (codes[name] = values[name].trim()))
+
+    const long = fields.find(
+      (field) =>
+        field !== "sku" &&
+        codes[field] !== stored.current[field] &&
+        LONG_CODE.test(codes[field])
+    )
+    const isUnsure = reading.kind === "unsure"
+    const isAsking = !isAnswer && (isUnsure || !!long)
+
+    // Selected at once, not with the answer: what is typed next replaces it,
+    // whenever the answer comes.
+    select((isAsking && !isUnsure && long) || current.current.field)
+
+    if (isAsking) {
+      askedAt.current = at
+      sayNotSaved(
+        isUnsure
+          ? t("products.page.variants.codeUnsure")
+          : t("products.page.variants.codeLong")
+      )
+      return
+    }
+
+    askedAt.current = null
+    isEdited.current = false
+    clearNotSaved()
 
     if (!saving.current) {
       save(codes)
@@ -283,29 +309,28 @@ export const VariantCodeForm = ({
     }
 
     if (!isScanEnd(key)) {
-      isEdited.current ||= isCharacter(key)
-      isEnterIgnored.current &&= !isCharacter(key)
+      if (isCharacter(key)) {
+        isEdited.current = true
+        askedAt.current = null
+      }
       entry.press(key, input)
       return
     }
 
     // Somebody's Tab goes to the next field.
-    if (key.key === "Tab" && !isCut.current && entry.read().kind === "typed") {
+    if (key.key === "Tab" && entry.read().kind === "typed") {
       return
     }
 
     event.preventDefault()
-    if (isEnterIgnored.current) {
-      isCut.current = false
-    } else if (!key.repeat) {
-      handleSubmit()
+    if (!key.repeat) {
+      handleSubmit(key.timeStamp)
     }
   }
 
   // The first click selects the code, to be replaced; the second one places the
   // caret, to edit it.
   const handleClick = (event: MouseEvent<HTMLInputElement>) => {
-    isEnterIgnored.current = false
     if (!current.current.isClicked) {
       event.currentTarget.select()
       current.current.isClicked = true
@@ -316,7 +341,7 @@ export const VariantCodeForm = ({
     <RouteDrawer.Form form={form}>
       <KeyboundForm
         ref={formRef}
-        onSubmit={handleSubmit}
+        onSubmit={(event) => handleSubmit(event.nativeEvent.timeStamp)}
         onKeyDown={handleKeyDown}
         onInput={(event) => entry.input(event.target as HTMLInputElement)}
         className="flex flex-1 flex-col overflow-hidden"
@@ -343,7 +368,7 @@ export const VariantCodeForm = ({
                         onClick={handleClick}
                         onChange={(event) => {
                           isEdited.current = true
-                          isEnterIgnored.current = false
+                          askedAt.current = null
                           form.clearErrors(name)
                           field.onChange(event)
                         }}

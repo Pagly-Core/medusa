@@ -3802,6 +3802,15 @@
                 "codeNotSaved": {
                   "type": "string"
                 },
+                "codeUnsure": {
+                  "type": "string"
+                },
+                "codeLong": {
+                  "type": "string"
+                },
+                "codeEarly": {
+                  "type": "string"
+                },
                 "addVariant": {
                   "type": "string"
                 },
@@ -3981,6 +3990,9 @@
                 "barcodeTaken",
                 "codeTaken",
                 "codeNotSaved",
+                "codeUnsure",
+                "codeLong",
+                "codeEarly",
                 "addVariant",
                 "editOptions",
                 "noPrice",

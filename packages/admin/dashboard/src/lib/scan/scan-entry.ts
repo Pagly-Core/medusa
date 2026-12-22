@@ -1,55 +1,50 @@
+import { isBarcode } from "./barcode"
 import { isCharacter } from "./keys"
 
 /** The most time between two keys of a scanner, in ms: few people type that fast. */
 const SCAN_GAP_MS = 50
 
-/** A pause this long is also what comes between somebody's typing and a scan. */
+/** A pause this long ends a part: somebody stopped, or the scanner did. */
 const PAUSE_MS = 500
 
 /** The fewest characters that are a scan: fewer can be two quick fingers. */
 const SCAN_MIN_LENGTH = 6
 
-/** Keys that only change others. Somebody's capital has one just before it. */
-const MODIFIERS = new Set([
-  "Shift",
-  "Control",
-  "Alt",
-  "AltGraph",
-  "Meta",
-  "CapsLock",
-])
+/** The slow keys that are surely somebody's: a scanner can stall once or twice. */
+const TYPED_MIN_SLOW = 3
 
 type Input = Pick<HTMLInputElement, "value" | "selectionStart" | "selectionEnd">
 
-type Entry<T extends Input> = {
+/** The keys that write, and how many came soon after the last one or not. */
+type Keys = { characters: number; quick: number; slow: number }
+
+/** What comes into a field in one go. */
+type Part<T extends Input> = Keys & {
   input: T
   /** What was around the caret when it began. */
   before: string
   after: string
-  /** The text of each field it went to, as it was. */
-  texts: Map<T, string>
-  hasInput: boolean
   /** How many characters have come in. */
   length: number
-  /** The keys that write, and how many came soon after the last key or not. */
-  characters: number
-  quick: number
-  slow: number
-  last: number
-  /** Whether it can be the parts of more than one thing. */
-  isBroken: boolean
+  last: number | null
 }
 
 export type EntryReading<T extends Input> =
   /** Somebody typed: the field's text is what they see. */
   | { kind: "typed" }
-  /** All that came in since the scan began, without what was there. */
+  /** A whole scan, without what was in the field. */
   | { kind: "scan"; input: T; code: string }
-  /** A scan, but not surely a whole one: `texts` is what was there. */
-  | { kind: "unsure"; texts: Map<T, string> }
+  /** It may be a part of a scan, or two things together. */
+  | { kind: "unsure" }
+
+const isScan = ({ characters, quick, slow }: Keys) =>
+  characters >= SCAN_MIN_LENGTH && quick > slow
+
+const isTyping = ({ quick, slow }: Keys) =>
+  slow >= TYPED_MIN_SLOW && slow >= quick
 
 /** What came into the field, or nothing when it isn't between what was there. */
-const read = <T extends Input>({ before, after, input }: Entry<T>) =>
+const read = <T extends Input>({ before, after, input }: Part<T>) =>
   input.value.length >= before.length + after.length &&
   input.value.startsWith(before) &&
   input.value.endsWith(after)
@@ -57,12 +52,16 @@ const read = <T extends Input>({ before, after, input }: Entry<T>) =>
     : null
 
 /** Whether the caret is still where the last key left it. */
-const isAtCaret = <T extends Input>(entry: Entry<T>) => {
-  const { value, selectionStart, selectionEnd } = entry.input
-  const end = value.length - entry.after.length
+const isAtCaret = <T extends Input>({
+  input,
+  before,
+  after,
+  length,
+}: Part<T>) => {
+  const end = input.value.length - after.length
   return (
-    selectionEnd === end &&
-    selectionStart === (entry.hasInput ? end : entry.before.length)
+    input.selectionEnd === end &&
+    input.selectionStart === (length ? end : before.length)
   )
 }
 
@@ -71,111 +70,126 @@ const isAtCaret = <T extends Input>(entry: Entry<T>) => {
  *
  * The keys only say whether it is a scan: most of them come faster than
  * anybody types. The code is never put together from them. It is read from the
- * field, between the texts that were around the caret, so no pause, control key
- * or character typed some other way can cut it.
+ * field, between the texts that were around the caret, so no control key or
+ * character typed some other way can cut it.
  *
- * All that comes in until it is saved is one entry. Once something breaks it (a
- * pause, the caret elsewhere, text taken out or pasted, another field), what
- * comes next may be the rest of a scan as much as a new one: with a scan's keys
- * in it, it is no code at all.
+ * A pause, the caret elsewhere, text taken out or pasted, or another field ends
+ * a part. If somebody surely typed it, it is only what was in the field, and a
+ * scan after it replaces it. If not, it may be the start of that scan, unless
+ * each of the two is a whole barcode.
  */
 export const createScanEntry = <T extends Input>() => {
-  let entry: Entry<T> | null = null
+  let part: Part<T> | null = null
+  /** The parts before it that may be the start of a scan. */
+  let earlier: (Keys & { isBarcode: boolean }) | null = null
+
+  const endPart = () => {
+    if (part?.length) {
+      const { value } = part.input
+      earlier = isTyping(part)
+        ? null
+        : {
+            characters: part.characters + (earlier?.characters ?? 0),
+            quick: part.quick + (earlier?.quick ?? 0),
+            slow: part.slow + (earlier?.slow ?? 0) + 1,
+            isBarcode:
+              (earlier?.isBarcode ?? true) &&
+              part.length === value.length &&
+              isBarcode(value),
+          }
+    }
+    part = null
+  }
 
   return {
-    /** What is there was saved, or put back: the next key begins an entry. */
+    /** What is there was saved, or asked about: the next key begins an entry. */
     clear: () => {
-      entry = null
+      part = null
+      earlier = null
+    },
+    /** A scan began before the field was there: this may be the rest of it. */
+    cut: () => {
+      earlier = {
+        characters: Infinity,
+        quick: Infinity,
+        slow: 0,
+        isBarcode: false,
+      }
     },
     /** Any key pressed in a field but the one that ends a scan. */
     press: (
       event: Pick<KeyboardEvent, "key" | "timeStamp" | "repeat">,
       input: T
     ) => {
-      if (event.repeat || MODIFIERS.has(event.key)) {
+      const isWriting = isCharacter(event)
+      if (event.repeat || (part?.length && !isWriting)) {
         return
       }
 
-      if (entry && entry.input !== input) {
-        // Somebody typed in the other field, or nothing came into it.
-        if (!entry.hasInput || (entry.slow && entry.slow >= entry.quick)) {
-          entry = null
-        } else {
-          entry.isBroken = true
-          entry.input = input
-          entry.texts.has(input) || entry.texts.set(input, input.value)
-        }
-      } else if (entry && !isAtCaret(entry)) {
-        if (entry.hasInput) {
-          entry.isBroken = true
-        } else {
-          entry = null
-        }
+      const isPaused = (last: number | null) =>
+        last !== null && event.timeStamp - last >= PAUSE_MS
+
+      if (
+        part &&
+        (part.input !== input || !isAtCaret(part) || isPaused(part.last))
+      ) {
+        endPart()
       }
 
-      const gap = entry ? event.timeStamp - entry.last : null
-
-      if (!entry) {
+      if (!part) {
         const start = input.selectionStart ?? input.value.length
-        entry = {
+        part = {
           input,
           before: input.value.slice(0, start),
           after: input.value.slice(input.selectionEnd ?? start),
-          texts: new Map([[input, input.value]]),
-          hasInput: false,
           length: 0,
           characters: 0,
           quick: 0,
           slow: 0,
-          last: event.timeStamp,
-          isBroken: false,
+          last: null,
         }
       }
 
-      if (gap !== null) {
-        entry.isBroken ||= entry.hasInput && gap >= PAUSE_MS
-        entry.last = event.timeStamp
-      }
-      if (isCharacter(event)) {
-        entry.characters++
-        entry.quick += gap !== null && gap < SCAN_GAP_MS ? 1 : 0
-        entry.slow += gap !== null && gap >= SCAN_GAP_MS ? 1 : 0
+      if (isWriting) {
+        part.characters++
+        if (part.last !== null) {
+          part[event.timeStamp - part.last < SCAN_GAP_MS ? "quick" : "slow"]++
+        }
+        part.last = event.timeStamp
       }
     },
     /** A field's text changed. */
     input: (input: T) => {
-      if (entry?.input !== input) {
-        return
-      }
-
-      const text = read(entry)
-      if (!entry.hasInput && !text) {
-        // Somebody took out what was there, before anything came.
+      if (part?.input !== input) {
         return
       }
 
       // A key adds one character. Anything else is somebody's edit.
-      entry.isBroken ||= text?.length !== entry.length + 1
-      entry.length = text?.length ?? entry.length
-      entry.hasInput = true
+      if (read(part)?.length === part.length + 1) {
+        part.length++
+      } else {
+        endPart()
+      }
     },
     /** What was entered, once it is to be saved. */
     read: (): EntryReading<T> => {
+      const code = part && isScan(part) ? read(part)?.trim() : null
       if (
-        !entry ||
-        entry.characters < SCAN_MIN_LENGTH ||
-        entry.quick <= entry.slow
+        part &&
+        code &&
+        (!earlier || (earlier.isBarcode && isBarcode(code)))
       ) {
-        return { kind: "typed" }
+        return { kind: "scan", input: part.input, code }
       }
 
-      const code = read(entry)?.trim()
-      if (entry.isBroken || code === undefined) {
-        return { kind: "unsure", texts: entry.texts }
-      }
-      return code
-        ? { kind: "scan", input: entry.input, code }
-        : { kind: "typed" }
+      const isCut =
+        earlier &&
+        isScan({
+          characters: earlier.characters + (part?.characters ?? 0),
+          quick: earlier.quick + (part?.quick ?? 0),
+          slow: earlier.slow + (part?.slow ?? 0),
+        })
+      return { kind: isCut ? "unsure" : "typed" }
     },
   }
 }
