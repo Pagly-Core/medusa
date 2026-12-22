@@ -28,7 +28,15 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("../../../../lib/client", () => ({
-  sdk: { admin: { order: { retrieve: mocks.retrieve } } },
+  sdk: {
+    admin: { order: { retrieve: mocks.retrieve } },
+    client: {
+      fetch: (
+        path: string,
+        { query, signal }: { query: unknown; signal?: AbortSignal }
+      ) => mocks.retrieve(path.split("/").pop(), query, signal),
+    },
+  },
 }))
 
 vi.mock("../../../../providers/extension-provider", () => ({
@@ -729,8 +737,13 @@ describe.each([
     expect(dialog().getByText("errorBoundary.defaultTitle")).toBeTruthy()
     expect(shown()).toBeNull()
 
+    // The browser holds an equal request back while the first one hangs.
+    const signals = mocks.retrieve.mock.calls
+      .filter(([, query]) => query.fields !== "id")
+      .map(([, , signal]) => signal)
     mocks.retrieve.mockImplementation(prepared)
     await userEvent.click(dialog().getByText("actions.retry"))
+    expect(signals.at(-1)?.aborted).toBe(true)
     expect(await start()).toBe("starts from 1")
   })
 
@@ -793,6 +806,20 @@ describe("the preparation of an order never read", () => {
     await open()
     await userEvent.click(await screen.findByText("actions.retry"))
     expect(await screen.findByText("actions.retry")).toBeTruthy()
+
+    mocks.retrieve.mockImplementation(async () => ({ order: ORDER }))
+    await userEvent.click(screen.getByText("actions.retry"))
+    expect(await screen.findByText("core form")).toBeTruthy()
+  })
+
+  it("tries again when the read never answers", async () => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout"],
+      shouldAdvanceTime: true,
+    })
+    mocks.retrieve.mockImplementation(() => new Promise(() => {}))
+    await open()
+    await act(async () => vi.advanceTimersByTime(10_000))
 
     mocks.retrieve.mockImplementation(async () => ({ order: ORDER }))
     await userEvent.click(screen.getByText("actions.retry"))

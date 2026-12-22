@@ -14,12 +14,13 @@ vi.mock("../../../../components/modals", () => ({
   RouteFocusModal: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }))
 
-vi.mock("../../../../hooks/api/orders", () => ({
-  useOrder: (_id: string, query: { fields: string }) => {
+vi.mock("../../../../hooks/api/orders", () => {
+  const useOrder = (_id: string, query: { fields: string }) => {
     mocks.fields = query.fields
     return { order: mocks.order, isLoading: false, isError: false }
-  },
-}))
+  }
+  return { useOrder, useOrderToPrepare: useOrder }
+})
 
 vi.mock("../../../../providers/extension-provider", () => ({
   useExtension: () => ({ getWidgets: () => [] }),
