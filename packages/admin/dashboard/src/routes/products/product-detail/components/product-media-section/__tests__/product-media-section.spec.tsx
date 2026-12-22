@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   cleanup,
+  createEvent,
   fireEvent,
   render,
   screen,
@@ -67,6 +68,7 @@ import {
   MEDIA_ALT_HOOK_KEY,
   type MediaAltHook,
 } from "../../../../../../lib/media-alt"
+import { boxesAround } from "../../../__fixtures__/boxes"
 import { ProductMediaSection } from "../product-media-section"
 
 const A = "http://localhost:9000/static/1-a.png"
@@ -254,5 +256,135 @@ describe("ProductMediaSection as Fotos", () => {
     expect(screen.getByText("products.page.photos.empty.title")).toBeTruthy()
     expect(screen.getByText("products.page.photos.empty.detail")).toBeTruthy()
     expect(screen.getByText("products.page.photos.empty.action")).toBeTruthy()
+  })
+})
+
+// Pagly: no box inside the card, with photos or without, and photos can be
+// dropped anywhere on it.
+describe("ProductMediaSection, straight in its card", () => {
+  const bare = {
+    id: "prod_1",
+    title: "Taza",
+    thumbnail: null,
+    images: [],
+  } as never
+  const NEW = "http://localhost:9000/static/new.png"
+  const photo = () => new File(["x"], "new.png", { type: "image/png" })
+  const files = (list: File[] = [photo()]) => ({
+    dataTransfer: { types: ["Files"], files: list },
+  })
+  const cardOf = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>(".shadow-elevation-card-rest")!
+  // jsdom has no DragEvent, so where the drag goes to is set by hand.
+  const dragTo = (card: HTMLElement, to: Element) => {
+    const event = createEvent.dragLeave(card, files())
+    Object.defineProperty(event, "relatedTarget", { value: to })
+    fireEvent(card, event)
+  }
+  const marked = (container: HTMLElement) =>
+    cardOf(container).hasAttribute("data-dragging")
+
+  it("asks for the first photos with no box around the words or the button", () => {
+    render(<ProductMediaSection product={bare} />)
+
+    for (const words of ["title", "detail", "action"]) {
+      const node = screen.getByText(`products.page.photos.empty.${words}`)
+      // The button's own fill is a button's, not a box's.
+      expect(
+        boxesAround(words === "action" ? node.parentElement! : node)
+      ).toEqual([])
+    }
+  })
+
+  it("adds more photos from a plain row", () => {
+    render(<ProductMediaSection product={product} />)
+
+    expect(
+      boxesAround(screen.getByText("products.page.photos.addMore"))
+    ).toEqual([])
+    expect(
+      boxesAround(screen.getByText("products.page.photos.orDrop"))
+    ).toEqual([])
+  })
+
+  it("takes the first photo dropped on it, and makes it the main one", async () => {
+    mutateAsync.mockReset()
+    upload.mockReset()
+    let finish = (_: unknown) => {}
+    upload.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    render(<ProductMediaSection product={bare} />)
+
+    const file = photo()
+    fireEvent.drop(
+      screen.getByText("products.page.photos.empty.title"),
+      files([file])
+    )
+
+    expect(upload).toHaveBeenCalledWith({ files: [file] })
+    expect(
+      await screen.findByText("products.page.photos.uploading")
+    ).toBeTruthy()
+    finish({ files: [{ url: NEW }] })
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        images: [{ url: NEW }],
+        thumbnail: NEW,
+      })
+    )
+    expect(
+      await screen.findByText("products.page.photos.empty.action")
+    ).toBeTruthy()
+  })
+
+  it.each([
+    ["without photos", bare, "products.page.photos.empty.title"],
+    ["with photos", product, "products.page.photos.addMore"],
+  ])(
+    "marks the whole card while photos are dragged over it, %s",
+    (_, shown, inside) => {
+      upload.mockReset()
+      upload.mockResolvedValue({ files: [] })
+      const { container } = render(<ProductMediaSection product={shown} />)
+      const card = cardOf(container)
+      const child = screen.getByText(inside)
+      expect(marked(container)).toBe(false)
+
+      // Taken: without this the browser opens the file instead.
+      expect(fireEvent.dragOver(child, files())).toBe(false)
+      expect(marked(container)).toBe(true)
+      // Crossing from one part of the card to another is not leaving it.
+      dragTo(card, child)
+      expect(marked(container)).toBe(true)
+      dragTo(card, document.body)
+      expect(marked(container)).toBe(false)
+
+      fireEvent.dragOver(child, files())
+      expect(fireEvent.drop(child, files())).toBe(false)
+      expect(marked(container)).toBe(false)
+    }
+  )
+
+  it("is not a place to drop text, a link or one of its own photos", () => {
+    upload.mockReset()
+    const { container } = render(<ProductMediaSection product={product} />)
+    const card = cardOf(container)
+
+    fireEvent.dragOver(card, {
+      dataTransfer: { types: ["text/plain"], files: [] },
+    })
+    expect(marked(container)).toBe(false)
+
+    // The browser offers a photo of the page as a file too: dropping it back
+    // would add it twice.
+    const own = container.querySelector("img")!
+    fireEvent.dragStart(own, files())
+    fireEvent.dragOver(card, files())
+    expect(marked(container)).toBe(false)
+    fireEvent.drop(card, files())
+    expect(upload).not.toHaveBeenCalled()
+
+    fireEvent.dragEnd(own, files())
+    fireEvent.dragOver(card, files())
+    expect(marked(container)).toBe(true)
   })
 })

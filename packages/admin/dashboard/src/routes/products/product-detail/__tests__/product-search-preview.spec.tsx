@@ -4,6 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { boxesAround } from "../__fixtures__/boxes"
 import { makeProduct } from "../__fixtures__/product"
 import { ProductSearchPreview } from "../components/product-search-preview"
 
@@ -66,6 +67,15 @@ describe("the product's search preview", () => {
     expect(
       screen.getByText("salvajes.com > products.domain > remera-lino")
     ).toBeTruthy()
+  })
+
+  // Pagly: no box inside the card.
+  it("shows the result straight in the card", () => {
+    renderCard()
+
+    expect(boxesAround(screen.getByText(resultTitle("Remera lino")))).toEqual(
+      []
+    )
   })
 
   it("shows the name and the subtitle while the product has no SEO texts", () => {
