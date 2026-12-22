@@ -56,6 +56,7 @@ vi.mock("../../../layout-composer", () => ({
 }))
 
 import { SidebarCollapseButton } from "../../sidebar-collapse-button"
+import { SIDEBAR_STATUS_HOOK_KEY } from "../../../../lib/sidebar-status"
 import { Shell } from "../shell"
 
 const renderShell = (
@@ -210,6 +211,57 @@ describe("the top bar's sidebar button", () => {
  * Pagly: the bell stands alone at the top bar's end (the user, 2026-12-21:
  * "Remove organise button from next to the notification bell").
  */
+// Figma 9519-3743: a phone's button has an edge, and a blue dot while something behind it cannot wait.
+describe("the top bar's sidebar button on a phone", () => {
+  const phoneButton = () =>
+    screen
+      .getAllByRole("button", { name: "app.nav.sidebar.show" })
+      .find((each) => each.className.includes("max-lg:flex"))!
+  const status = globalThis as Record<string, unknown>
+
+  afterEach(() => {
+    delete status[SIDEBAR_STATUS_HOOK_KEY]
+  })
+
+  it("has an edge of its own, 34 points wide", () => {
+    renderShell()
+
+    expect(phoneButton().className).toContain("size-[34px]")
+    expect(phoneButton().className).toContain("border-ui-border-base")
+  })
+
+  it("has the dot only while a row behind it cannot wait", () => {
+    const dot = () => phoneButton().querySelector("[data-waits]")
+    const counts = (tone: "urgent" | "quiet") => () => ({
+      nav: { "/orders": { count: { value: 2, tone, label: "2" } } },
+    })
+
+    const { unmount } = renderShell()
+    expect(dot()).toBeNull()
+    unmount()
+
+    status[SIDEBAR_STATUS_HOOK_KEY] = counts("quiet")
+    const quiet = renderShell()
+    expect(dot()).toBeNull()
+    quiet.unmount()
+
+    status[SIDEBAR_STATUS_HOOK_KEY] = counts("urgent")
+    renderShell()
+    expect(dot()).toBeTruthy()
+  })
+})
+
+// A page can ask for the whole room and stand in the middle of it, and one taller than the room still scrolls.
+describe("the room a page has", () => {
+  it("is as tall as what the top bar leaves, and never squeezed under the page's own height", () => {
+    renderShell()
+
+    const gutter = document.querySelector("main")!.firstElementChild!
+    expect(gutter.className).toContain("grow")
+    expect(gutter.className).toContain("shrink-0")
+  })
+})
+
 describe("the top bar's end", () => {
   it("has no button that organises the layout", () => {
     renderShell()
