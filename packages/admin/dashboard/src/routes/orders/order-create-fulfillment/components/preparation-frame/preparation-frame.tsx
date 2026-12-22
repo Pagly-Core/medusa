@@ -62,10 +62,12 @@ export const PreparationWait = ({
           </>
         ) : (
           <>
-            <RouteFocusModal.Title className="sr-only">
-              {t("labels.loading")}
-            </RouteFocusModal.Title>
             <Spinner className="text-ui-fg-muted animate-spin" />
+            <RouteFocusModal.Title asChild>
+              <Text size="small" leading="compact" weight="plus">
+                {t("labels.loading")}
+              </Text>
+            </RouteFocusModal.Title>
           </>
         )}
       </RouteFocusModal.Body>
