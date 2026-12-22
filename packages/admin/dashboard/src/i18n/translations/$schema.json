@@ -6653,6 +6653,9 @@
             "markAsPaidPaymentSuccess": {
               "type": "string"
             },
+            "markAsPaidAmountChanged": {
+              "type": "string"
+            },
             "pendingAuthorization": {
               "type": "string"
             },
@@ -6711,6 +6714,7 @@
             "capturePaymentSuccess",
             "markAsPaidPayment",
             "markAsPaidPaymentSuccess",
+            "markAsPaidAmountChanged",
             "pendingAuthorization",
             "checkStatus",
             "checkStatusSuccess",

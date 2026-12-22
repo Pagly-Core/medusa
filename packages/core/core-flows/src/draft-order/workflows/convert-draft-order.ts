@@ -2,8 +2,11 @@ import {
   ChangeActionType,
   EventPriority,
   Modules,
+  OrderChangeStatus,
+  OrderChangeType,
   OrderStatus,
   OrderWorkflowEvents,
+  PaymentCollectionStatus,
   ReservationItemWorkflowEvents,
 } from "@medusajs/framework/utils"
 import {
@@ -12,6 +15,7 @@ import {
   parallelize,
   StepResponse,
   transform,
+  when,
   WorkflowData,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
@@ -21,7 +25,11 @@ import type {
   OrderDTO,
 } from "@medusajs/framework/types"
 import { emitEventStep, useRemoteQueryStep } from "../../common"
-import { updateOrderTaxLinesWorkflow } from "../../order"
+import {
+  createOrUpdateOrderPaymentCollectionWorkflow,
+  deleteOrderChangesStep,
+  updateOrderTaxLinesWorkflow,
+} from "../../order"
 import { validateDraftOrderStep } from "../steps/validate-draft-order"
 import { acquireLockStep, releaseLockStep } from "../../locking"
 import {
@@ -123,7 +131,12 @@ export const convertDraftOrderWorkflow = createWorkflow(
 
     const order = useRemoteQueryStep({
       entry_point: "orders",
-      fields: ["id", "status", "is_draft_order"],
+      fields: [
+        "id",
+        "status",
+        "is_draft_order",
+        "payment_collections.status",
+      ],
       variables: {
         id: input.id,
       },
@@ -142,6 +155,26 @@ export const convertDraftOrderWorkflow = createWorkflow(
       },
     })
 
+    // Pagly: only an edit gave a draft its payment collection, so one converted
+    // without an edit couldn't be marked as paid. A payment already authorized
+    // on the draft is left as it is, also when part of it was captured: updating
+    // it would cancel it. A partially captured collection holds nothing: it gets
+    // that status when the rest of it is canceled.
+    when("draft-has-no-held-payment", { order }, ({ order }) => {
+      return !order.payment_collections?.some(({ status }) =>
+        [
+          PaymentCollectionStatus.AUTHORIZED,
+          PaymentCollectionStatus.PARTIALLY_AUTHORIZED,
+        ].includes(status)
+      )
+    }).then(() => {
+      createOrUpdateOrderPaymentCollectionWorkflow.runAsStep({
+        input: {
+          order_id: input.id,
+        },
+      })
+    })
+
     const orderItems = useRemoteQueryStep({
       entry_point: "order",
       fields: requiredOrderFieldsForInventoryConfirmation,
@@ -152,9 +185,36 @@ export const convertDraftOrderWorkflow = createWorkflow(
 
     const orderChanges = useRemoteQueryStep({
       entry_point: "order_change",
-      fields: ["id", "actions.action", "actions.details"],
+      fields: [
+        "id",
+        "status",
+        "change_type",
+        "actions.action",
+        "actions.details",
+      ],
       variables: { filters: { order_id: input.id } },
     }).config({ name: "order-changes-query" })
+
+    // Pagly: an edit left open with no changes would only get in the way of the
+    // order's next steps. One with changes stays, to be confirmed or canceled.
+    const emptyEditIds = transform({ orderChanges }, ({ orderChanges }) =>
+      (orderChanges ?? [])
+        .filter(
+          ({ status, change_type, actions }) =>
+            change_type === OrderChangeType.EDIT &&
+            [OrderChangeStatus.PENDING, OrderChangeStatus.REQUESTED].includes(
+              status
+            ) &&
+            !actions?.length
+        )
+        .map(({ id }) => id)
+    )
+
+    when("draft-has-empty-edits", { emptyEditIds }, ({ emptyEditIds }) => {
+      return emptyEditIds.length > 0
+    }).then(() => {
+      deleteOrderChangesStep({ ids: emptyEditIds })
+    })
 
     const { variants, items } = transform(
       { orderItems, orderChanges },
