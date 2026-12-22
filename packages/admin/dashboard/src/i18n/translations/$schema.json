@@ -3742,6 +3742,12 @@
                 "editPrice": {
                   "type": "string"
                 },
+                "editSku": {
+                  "type": "string"
+                },
+                "editBarcode": {
+                  "type": "string"
+                },
                 "addVariant": {
                   "type": "string"
                 },
@@ -3912,6 +3918,8 @@
                 "columns",
                 "editPrices",
                 "editPrice",
+                "editSku",
+                "editBarcode",
                 "addVariant",
                 "editOptions",
                 "noPrice",

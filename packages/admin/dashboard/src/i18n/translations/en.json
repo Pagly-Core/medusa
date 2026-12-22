@@ -946,6 +946,8 @@
         },
         "editPrices": "Edit prices",
         "editPrice": "Edit price",
+        "editSku": "Edit SKU",
+        "editBarcode": "Edit barcode",
         "addVariant": "Add variant",
         "editOptions": "Edit options",
         "noPrice": "No price",

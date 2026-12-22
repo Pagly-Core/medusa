@@ -993,6 +993,8 @@
         },
         "editPrices": "Editar precios",
         "editPrice": "Editar precio",
+        "editSku": "Editar SKU",
+        "editBarcode": "Editar código de barras",
         "addVariant": "Agregar variante",
         "editOptions": "Editar opciones",
         "noPrice": "Sin precio",

@@ -16,6 +16,9 @@ export type FactVariant = Pick<
   HttpTypes.AdminProductVariant,
   "id" | "title" | "sku" | "manage_inventory" | "allow_backorder"
 > & {
+  barcode?: string | null
+  ean?: string | null
+  upc?: string | null
   prices?:
     | {
         amount: number
@@ -117,6 +120,19 @@ export const variantPrice = (
 
   return price ? price.amount : null
 }
+
+const CODE_FIELDS = ["barcode", "ean", "upc"] as const
+
+export type VariantCode = { field: (typeof CODE_FIELDS)[number]; code: string }
+
+/** Every different code a variant can be scanned by; one saved in two fields counts once. */
+export const variantCodes = (variant?: FactVariant): VariantCode[] =>
+  CODE_FIELDS.flatMap((field) => {
+    const code = variant?.[field]
+    return code ? [{ field, code }] : []
+  }).filter(
+    ({ code }, index, all) => all.findIndex((c) => c.code === code) === index
+  )
 
 /** The product's own options, without the create form's default one. */
 export const realOptions = (product: FactProduct) =>

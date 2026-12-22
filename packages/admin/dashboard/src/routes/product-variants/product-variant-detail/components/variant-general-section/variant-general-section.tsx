@@ -16,6 +16,9 @@ export function VariantGeneralSection({ variant }: VariantGeneralSectionProps) {
   return (
     <Container className="divide-y p-0">
       <SectionRow title={t("fields.sku")} value={variant.sku} />
+      <SectionRow title={t("fields.barcode")} value={variant.barcode || null} />
+      <SectionRow title={t("fields.ean")} value={variant.ean || null} />
+      <SectionRow title={t("fields.upc")} value={variant.upc || null} />
       {/* Pagly: no row for the default option of a one-version product. */}
       {variant.options
         ?.filter((o) => !isDefaultOptionValue(o.value))
