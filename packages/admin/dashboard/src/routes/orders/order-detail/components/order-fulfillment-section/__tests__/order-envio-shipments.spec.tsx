@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
 import { cleanup, render, screen, within } from "@testing-library/react"
+import { lazy } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -14,10 +15,18 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-const zones = vi.hoisted(() => ({ parts: [] as unknown[] }))
+const zones = vi.hoisted(() => {
+  // The backend behind a path of its own, as the SDK takes it.
+  ;(globalThis as Record<string, unknown>).__BACKEND_URL__ =
+    "https://api.tienda.uy/pagly/"
+  return { parts: [] as unknown[], print: [] as unknown[] }
+})
 
 vi.mock("../../../../../../providers/extension-provider", () => ({
-  useExtension: () => ({ getWidgets: () => zones.parts }),
+  useExtension: () => ({
+    getWidgets: (zone: string) =>
+      zone === "order.shipment.print" ? zones.print : zones.parts,
+  }),
 }))
 
 vi.mock("../../../../../../hooks/api/orders", () => ({
@@ -35,6 +44,8 @@ vi.mock("../../../../../../hooks/api/stock-locations", () => ({
 afterEach(() => {
   cleanup()
   zones.parts = []
+  zones.print = []
+  vi.restoreAllMocks()
 })
 
 const LABEL = {
@@ -112,6 +123,35 @@ describe("Envío: one shipment said once", () => {
     const print = screen.getByRole("link", { name: "orders.shipping.printLabel" })
     expect(print.getAttribute("href")).toBe(LABEL.label_url)
     expect(screen.queryByText("Label")).toBeNull()
+  })
+
+  // A label Pagly keeps (Correo, DAC) is stored by its route in the backend.
+  const KEPT = "/admin/carrier-shipments/carshp_1/label?file=file_1"
+
+  it("prints a label the backend keeps from the backend's own address", () => {
+    renderEnvio(labelled({ labels: [{ ...LABEL, label_url: KEPT }] }))
+
+    expect(
+      screen
+        .getByRole("link", { name: "orders.shipping.printLabel" })
+        .getAttribute("href")
+    ).toBe(`https://api.tienda.uy/pagly${KEPT}`)
+  })
+
+  it.each([
+    "",
+    "#",
+    "admin/label",
+    "//evil.example/label",
+    "/\\evil.example/label",
+    "/\t/evil.example/label",
+    "javascript:alert(1)",
+  ])("offers no print button for the address %j", (label_url) => {
+    renderEnvio(labelled({ labels: [{ ...LABEL, label_url }] }))
+
+    expect(
+      screen.queryByRole("link", { name: "orders.shipping.printLabel" })
+    ).toBeNull()
   })
 
   it("doesn't name the provider again: the method already says it", () => {
@@ -259,5 +299,89 @@ describe("Envío: several shipments", () => {
         name: "orders.fulfillment.markAsShipped",
       })
     ).toBeNull()
+  })
+})
+
+/**
+ * Pagly: a plugin part in `order.shipment.print` prints a shipment's labels
+ * in place of the links that open each one in a new tab.
+ */
+describe("Envío: a plugin prints a shipment's labels", () => {
+  const PRINT = "orders.shipping.printLabel"
+
+  it("replaces the shipment's print links, with the order, the shipment and the labels it can print", () => {
+    const seen = vi.fn()
+    zones.print = [
+      (props: unknown) => {
+        seen(props)
+        return <button>print</button>
+      },
+    ]
+    const guideOnly = { ...LABEL, tracking_number: "UES2", label_url: "#" }
+    const order = labelled({ labels: [LABEL, guideOnly] })
+    renderEnvio(order)
+
+    expect(screen.getAllByRole("button", { name: "print" })).toHaveLength(1)
+    expect(screen.queryByRole("link", { name: new RegExp(PRINT) })).toBeNull()
+    expect(seen.mock.lastCall![0]).toEqual({
+      order,
+      fulfillment: order.fulfillments[0],
+      labels: [LABEL],
+    })
+    expect(
+      screen.getByRole("button", { name: "orders.fulfillment.markAsShipped" })
+    ).toBeTruthy()
+  })
+
+  it("gets a label the backend keeps with its whole address", () => {
+    const seen = vi.fn()
+    zones.print = [
+      (props: unknown) => {
+        seen(props)
+        return <button>print</button>
+      },
+    ]
+    const label_url = "/admin/carrier-shipments/carshp_1/label?file=file_1"
+    renderEnvio(labelled({ labels: [{ ...LABEL, label_url }] }))
+
+    expect(screen.getAllByRole("button", { name: "print" })).toHaveLength(1)
+    expect(seen.mock.lastCall![0].labels).toEqual([
+      { ...LABEL, label_url: `https://api.tienda.uy/pagly${label_url}` },
+    ])
+  })
+
+  it("can load on demand, without taking the page with it", async () => {
+    zones.print = [
+      lazy(async () => ({ default: () => <button>print</button> })),
+    ]
+    renderEnvio(labelled())
+
+    // The rest of the shipment is there while the part loads.
+    expect(
+      screen.queryByRole("button", { name: "orders.fulfillment.markAsShipped" })
+    ).toBeTruthy()
+    expect(await screen.findByRole("button", { name: "print" })).toBeTruthy()
+  })
+
+  it("isn't asked for a shipment with nothing to print, canceled or without a label", () => {
+    zones.print = [() => <button>print</button>]
+    renderEnvio(labelled({ canceled_at: "2026-12-07T10:00:00.000Z" }))
+    renderEnvio(labelled({ labels: [] }))
+
+    expect(screen.queryByRole("button", { name: "print" })).toBeNull()
+  })
+
+  it("leaves today's links when the plugin's part breaks", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    zones.print = [
+      () => {
+        throw new Error("broken")
+      },
+    ]
+    renderEnvio(labelled())
+
+    expect(
+      screen.getByRole("link", { name: PRINT }).getAttribute("href")
+    ).toBe(LABEL.label_url)
   })
 })

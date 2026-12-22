@@ -1,9 +1,8 @@
-import { Container } from "@medusajs/ui"
-
-import { RowSelectionState } from "@tanstack/react-table"
-import { useState } from "react"
+import { Button, Container } from "@medusajs/ui"
+import { keepPreviousData } from "@tanstack/react-query"
+import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { useNavigate, useSearchParams } from "react-router-dom"
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import {
   SegmentTab,
   StatCards,
@@ -11,10 +10,16 @@ import {
   TAB_ID_BUDGET,
 } from "../../../../components/layout/pagly-page"
 import { _DataTable } from "../../../../components/table/data-table"
+import { SelectionBar } from "../../../../components/table/selection-bar"
 import { useInventoryItems } from "../../../../hooks/api/inventory"
 import { useDataTable } from "../../../../hooks/use-data-table"
-import { INVENTORY_ITEM_IDS_KEY } from "../../common/constants"
+import { registeredListBulk } from "../../../../lib/list-bulk"
+import { useListSelection } from "../../../../lib/list-selection"
 import { LOW_STOCK } from "../../../../lib/stock-levels"
+import {
+  STOCK_EDITOR_MAX,
+  stockEditorPath,
+} from "../../inventory-stock/stock-editor-items"
 import {
   InventoryStats,
   StockBucket,
@@ -34,8 +39,6 @@ export const InventoryListTable = () => {
   const { t } = useTranslation()
   const navigate = useNavigate()
 
-  const [selection, setSelection] = useState<RowSelectionState>({})
-
   const { searchParams, raw } = useInventoryTableQuery({
     pageSize: PAGE_SIZE,
   })
@@ -50,20 +53,49 @@ export const InventoryListTable = () => {
       ? tabIds(stats.ids[bucket]) ?? undefined
       : undefined
 
+  const query = { ...searchParams, ...(bucketIds ? { id: bucketIds } : {}) }
+
   const {
     inventory_items,
     count,
     isPending: isLoading,
+    isPlaceholderData,
     isError,
     error,
-  } = useInventoryItems({
-    ...searchParams,
-    fields: INVENTORY_LIST_FIELDS,
-    ...(bucketIds ? { id: bucketIds } : {}),
-  })
+  } = useInventoryItems(
+    { ...query, fields: INVENTORY_LIST_FIELDS },
+    // Pagly: paging keeps the page, and the selection bar over it, until the next one is in.
+    { placeholderData: keepPreviousData }
+  )
 
   const filters = useInventoryTableFilters()
-  const columns = useInventoryTableColumns()
+  const bulk = registeredListBulk()
+  const ticked = useListSelection({
+    resource: "inventory_item",
+    query,
+    total: count ?? 0,
+    page: (inventory_items ?? []).map((item) => item.id),
+  })
+
+  const columns = useInventoryTableColumns({ onDeleted: ticked.forget })
+
+  // The stock editor opens over the list: once it saves, its rows are done with.
+  const { state, key, pathname } = useLocation()
+  const from = useRef(pathname)
+  const { clear } = ticked
+  const saved = !!(state as { isSubmitSuccessful?: boolean } | null)
+    ?.isSubmitSuccessful
+  useEffect(() => {
+    if (saved && from.current.endsWith("/stock")) {
+      clear()
+    }
+    from.current = pathname
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved, key])
+
+  // Without the plugin the editor is all there is to do, and it takes so many.
+  const takesAll =
+    !isPlaceholderData && (!!bulk || (count ?? 0) <= STOCK_EDITOR_MAX)
 
   const { table } = useDataTable({
     data: inventory_items,
@@ -74,9 +106,10 @@ export const InventoryListTable = () => {
     pageSize: PAGE_SIZE,
     enableRowSelection: true,
     rowSelection: {
-      state: selection,
-      updater: setSelection,
+      state: ticked.rows,
+      updater: ticked.onRowsChange,
     },
+    meta: { selecting: !!ticked.selection },
   })
 
   if (isError) {
@@ -116,6 +149,7 @@ export const InventoryListTable = () => {
           ]}
         />
       )}
+      {bulk && <bulk.Progress resource="inventory_item" />}
       <Container className="divide-y overflow-hidden p-0">
         <_DataTable
           noRecords={{
@@ -141,19 +175,47 @@ export const InventoryListTable = () => {
             { key: "reserved_quantity", label: t("inventory.reserved") },
           ]}
           navigateTo={(row) => `${row.id}`}
-          commands={[
-            {
-              action: async (selection) => {
-                navigate(
-                  `stock?${INVENTORY_ITEM_IDS_KEY}=${Object.keys(
-                    selection
-                  ).join(",")}`
-                )
-              },
-              label: t("inventory.stock.action"),
-              shortcut: "i",
-            },
-          ]}
+          hideHeader={!!ticked.selection}
+          selectionBar={
+            ticked.selection ? (
+              <SelectionBar
+                resource="inventory_item"
+                count={ticked.count}
+                total={count ?? 0}
+                all={ticked.all}
+                page={
+                  table.getIsSomePageRowsSelected()
+                    ? "indeterminate"
+                    : table.getIsAllPageRowsSelected()
+                }
+                onTogglePage={(value) => table.toggleAllPageRowsSelected(value)}
+                onSelectAll={takesAll ? ticked.selectAll : undefined}
+                onClear={ticked.clear}
+              >
+                {ticked.count <= STOCK_EDITOR_MAX && (
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    // A grid is no use on a phone, where the plugin's action does the work.
+                    className={bulk ? "max-sm:hidden" : undefined}
+                    onClick={() =>
+                      navigate(stockEditorPath(ticked.selection!, params))
+                    }
+                  >
+                    {t("inventory.stock.action")}
+                  </Button>
+                )}
+                {bulk && (
+                  <bulk.Actions
+                    resource="inventory_item"
+                    selection={ticked.selection}
+                    count={ticked.count}
+                    clear={ticked.clear}
+                  />
+                )}
+              </SelectionBar>
+            ) : undefined
+          }
         />
       </Container>
     </div>

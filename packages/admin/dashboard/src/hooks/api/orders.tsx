@@ -63,6 +63,31 @@ export const useOrder = (
   return { ...data, ...rest }
 }
 
+/**
+ * Pagly: the order as `useOrder` reads it, with a way to give up a read that
+ * never answers. `readAgain` aborts it first: the browser holds an equal
+ * request back while the first one hangs, and a first read would be joined
+ * instead of made again.
+ */
+export const useOrderToPrepare = (id: string, query?: Record<string, any>) => {
+  const queryKey = ordersQueryKeys.detail(id, query)
+  const { data, ...rest } = useQuery<HttpTypes.AdminOrderResponse, FetchError>({
+    queryFn: ({ signal }) =>
+      sdk.client.fetch<HttpTypes.AdminOrderResponse>(`/admin/orders/${id}`, {
+        query,
+        signal,
+      }),
+    queryKey,
+  })
+
+  const readAgain = () => {
+    queryClient.cancelQueries({ queryKey, exact: true })
+    rest.refetch()
+  }
+
+  return { ...data, ...rest, readAgain }
+}
+
 export const useUpdateOrder = (
   id: string,
   options?: UseMutationOptions<
@@ -203,6 +228,46 @@ export const useOrderLineItems = (
   return { ...data, ...rest }
 }
 
+/** Reads again what preparing an order changes: the order, its reservations and the stock. */
+export const refreshPreparedOrder = (orderId: string) => {
+  queryClient.invalidateQueries({
+    queryKey: ordersQueryKeys.all,
+  })
+
+  queryClient.invalidateQueries({
+    queryKey: ordersQueryKeys.preview(orderId),
+  })
+
+  queryClient.invalidateQueries({
+    queryKey: reservationItemsQueryKeys.lists(),
+  })
+
+  queryClient.invalidateQueries({
+    queryKey: inventoryItemsQueryKeys.details(),
+  })
+}
+
+/**
+ * The same as a plugin's preparation is left, and this order (its preview and
+ * changes too) also where no page shows it now, so the next page to open it
+ * starts from what was prepared. The rest waits, stale, until it is seen.
+ */
+export const refreshLeftOrder = (orderId: string) => {
+  refreshPreparedOrder(orderId)
+
+  queryClient.invalidateQueries({
+    queryKey: ordersQueryKeys.changes(orderId),
+  })
+
+  for (const queryKey of [
+    ordersQueryKeys.detail(orderId),
+    ordersQueryKeys.preview(orderId),
+    ordersQueryKeys.changes(orderId),
+  ]) {
+    queryClient.refetchQueries({ queryKey, type: "inactive" })
+  }
+}
+
 export const useCreateOrderFulfillment = (
   orderId: string,
   options?: UseMutationOptions<
@@ -215,21 +280,7 @@ export const useCreateOrderFulfillment = (
     mutationFn: (payload: HttpTypes.AdminCreateOrderFulfillment) =>
       sdk.admin.order.createFulfillment(orderId, payload),
     onSuccess: (data: any, variables: any, context: any) => {
-      queryClient.invalidateQueries({
-        queryKey: ordersQueryKeys.all,
-      })
-
-      queryClient.invalidateQueries({
-        queryKey: ordersQueryKeys.preview(orderId),
-      })
-
-      queryClient.invalidateQueries({
-        queryKey: reservationItemsQueryKeys.lists(),
-      })
-
-      queryClient.invalidateQueries({
-        queryKey: inventoryItemsQueryKeys.details(),
-      })
+      refreshPreparedOrder(orderId)
 
       options?.onSuccess?.(data, variables, context)
     },

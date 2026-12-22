@@ -56,6 +56,18 @@ export function OrderAllocateItemsItem({
     item.variant?.inventory_items &&
     checkInventoryKit(item as Parameters<typeof checkInventoryKit>[0])
 
+  // Pagly: a kit opens to show the part whose quantity the form refused.
+  const refused = form.formState.errors.quantity as
+    | Record<string, unknown>
+    | undefined
+  if (
+    !isOpen &&
+    hasInventoryKit &&
+    inventory.some((i) => refused?.[`${item.id}-${i.id}`])
+  ) {
+    setIsOpen(true)
+  }
+
   const { availableQuantity, inStockQuantity } = useMemo(() => {
     if (!variant || !locationId) {
       return {}
@@ -77,11 +89,10 @@ export function OrderAllocateItemsItem({
 
   const hasQuantityError =
     !hasInventoryKit &&
-    availableQuantity &&
+    typeof availableQuantity === "number" &&
     quantityField[`${item.id}-${item.variant?.inventory?.[0].id}`] &&
-    ((quantityField[
-      `${item.id}-${item.variant?.inventory?.[0].id}`
-    ] as number) ?? 0) > availableQuantity
+    Number(quantityField[`${item.id}-${item.variant?.inventory?.[0].id}`]) >
+      availableQuantity
 
   const minValue = 0
 
@@ -145,8 +156,8 @@ export function OrderAllocateItemsItem({
                     {t("labels.available")}
                   </span>
                   <span className="text-ui-fg-muted">
-                    {availableQuantity || "-"}
-                    {availableQuantity &&
+                    {availableQuantity ?? "-"}
+                    {!!availableQuantity &&
                       !hasInventoryKit &&
                       quantityField[
                         `${item.id}-${item.variant?.inventory?.[0].id}`
@@ -261,7 +272,7 @@ export function OrderAllocateItemsItem({
 
           const hasQuantityError =
             !!quantityField[`${item.id}-${i.id}`] &&
-            (quantityField[`${item.id}-${i.id}`] as number) >
+            Number(quantityField[`${item.id}-${i.id}`]) >
               (location?.available_quantity ?? 0)
 
           return (
@@ -289,8 +300,8 @@ export function OrderAllocateItemsItem({
                       {t("labels.available")}
                     </span>
                     <span className="text-ui-fg-muted">
-                      {location?.available_quantity || "-"}
-                      {location?.available_quantity &&
+                      {location?.available_quantity ?? "-"}
+                      {!!location?.available_quantity &&
                         quantityField[`${item.id}-${i.id}`] && (
                           <span className="text-ui-fg-error txt-small ml-1">
                             -{quantityField[`${item.id}-${i.id}`]}

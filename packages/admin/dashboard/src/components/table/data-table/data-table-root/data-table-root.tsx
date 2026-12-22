@@ -19,7 +19,7 @@ import { NoResults } from "../../../common/empty-table-content"
 
 type BulkCommand = {
   label: string
-  shortcut: string
+  shortcut?: string
   action: (selection: Record<string, boolean>) => Promise<void>
 }
 
@@ -57,6 +57,11 @@ export interface DataTableRootProps<TData> {
    */
   noHeader?: boolean
   /**
+   * Pagly: the headings take no room but keep the columns' widths and stay
+   * for screen readers, while the selection bar stands in their place.
+   */
+  hideHeader?: boolean
+  /**
    * The layout of the table
    */
   layout?: "fill" | "fit"
@@ -85,6 +90,7 @@ export const DataTableRoot = <TData,>({
   count = 0,
   noResults = false,
   noHeader = false,
+  hideHeader = false,
   layout = "fit",
 }: DataTableRootProps<TData>) => {
   const { t } = useTranslation()
@@ -112,10 +118,25 @@ export const DataTableRoot = <TData,>({
     }
   }
 
+  // Pagly: one command at a time, and only the rows it was sent are unticked:
+  // more may be ticked while it runs.
+  const running = useRef(false)
+
   const handleAction = async (action: BulkCommand["action"]) => {
-    await action(rowSelection).then(() => {
-      table.resetRowSelection()
-    })
+    if (running.current) {
+      return
+    }
+    running.current = true
+    try {
+      await action(rowSelection)
+      table.setRowSelection((ticked) =>
+        Object.fromEntries(
+          Object.entries(ticked).filter(([id]) => !(id in rowSelection))
+        )
+      )
+    } finally {
+      running.current = false
+    }
   }
 
   useEffect(() => {
@@ -139,7 +160,9 @@ export const DataTableRoot = <TData,>({
         {!noResults ? (
           <Table className="relative w-full">
             {!noHeader && (
-              <Table.Header className="border-t-0">
+              <Table.Header
+                className={clx("border-t-0", { "border-b-0": hideHeader })}
+              >
                 {table.getHeaderGroups().map((headerGroup) => {
                   return (
                     <Table.Row
@@ -149,6 +172,7 @@ export const DataTableRoot = <TData,>({
                           hasActions,
                         "[&_th:first-of-type]:w-[1%] [&_th:first-of-type]:whitespace-nowrap":
                           hasSelect,
+                        "border-b-0 [&_th]:h-0": hideHeader,
                       })}
                     >
                       {headerGroup.headers.map((header, index) => {
@@ -186,9 +210,18 @@ export const DataTableRoot = <TData,>({
                                 !isSpecialHeader,
                             })}
                           >
-                            {flexRender(
-                              header.column.columnDef.header,
-                              header.getContext()
+                            {hideHeader ? (
+                              <div className="h-0 overflow-hidden">
+                                {flexRender(
+                                  header.column.columnDef.header,
+                                  header.getContext()
+                                )}
+                              </div>
+                            ) : (
+                              flexRender(
+                                header.column.columnDef.header,
+                                header.getContext()
+                              )
                             )}
                           </Table.HeaderCell>
                         )

@@ -21,8 +21,15 @@ vi.mock("react-router-dom", async (importOriginal) => ({
   Outlet: () => <div data-testid="outlet" />,
 }))
 
+const read = vi.hoisted(() => ({ current: {} as Record<string, unknown> }))
+
 vi.mock("../../../../hooks/api/orders", () => ({
-  useOrder: () => ({ order: makeOrder(), isLoading: false, isError: false }),
+  useOrder: () => ({
+    order: makeOrder(),
+    isLoading: false,
+    isError: false,
+    ...read.current,
+  }),
   useOrderPreview: () => ({ order: { id: "order_1" }, isLoading: false }),
 }))
 
@@ -66,6 +73,8 @@ vi.mock("../components/order-activity-section", markerModule("OrderActivitySecti
 afterEach(() => {
   cleanup()
   parts.current = {}
+  read.current = {}
+  vi.restoreAllMocks()
 })
 
 const order = (ids: string[]) => {
@@ -118,6 +127,25 @@ describe("OrderDetail", () => {
       screen.getByTestId("side-card").closest('[data-side="plain"]')
     ).toBeTruthy()
     expect(screen.getByTestId("side-card").textContent).toBe("order_1")
+  })
+
+  it("stays as it was when reading the order again fails", () => {
+    read.current = { isError: true, error: new Error("offline") }
+    render(<OrderDetail />)
+
+    expect(screen.getByTestId("shipping")).toBeTruthy()
+    expect(screen.getByTestId("outlet")).toBeTruthy()
+  })
+
+  it("fails when there is no order to show", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    read.current = {
+      order: undefined,
+      isError: true,
+      error: new Error("offline"),
+    }
+
+    expect(() => render(<OrderDetail />)).toThrow("offline")
   })
 
   it("keeps the outlet for the order's drawers", () => {

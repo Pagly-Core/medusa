@@ -1,5 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
-import { Checkbox } from "@medusajs/ui"
+import { Checkbox, Hint } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import {
   OnChangeFn,
@@ -35,7 +35,9 @@ function getInitialSelection(products: { id: string }[]) {
 
 export const PriceListProductsForm = ({ form }: PriceListProductsFormProps) => {
   const { t } = useTranslation()
-  const { control, setValue } = form
+  const { control, setValue, clearErrors, formState } = form
+  // Pagly: Continue with no product picked says so here.
+  const unpicked = formState.errors.product_ids
 
   const selectedIds = useWatch({
     control,
@@ -79,6 +81,9 @@ export const PriceListProductsForm = ({ form }: PriceListProductsFormProps) => {
     const update = ids.map((id) => ({ id }))
 
     setValue("product_ids", update, { shouldDirty: true, shouldTouch: true })
+    if (update.length) {
+      clearErrors("product_ids")
+    }
 
     /**
      * Update the product records to ensure that all unselected products
@@ -118,6 +123,11 @@ export const PriceListProductsForm = ({ form }: PriceListProductsFormProps) => {
 
   return (
     <div className="flex size-full flex-col">
+      {unpicked && (
+        <Hint variant="error" role="alert" className="px-6 pt-4">
+          {unpicked.message ?? unpicked.root?.message}
+        </Hint>
+      )}
       <_DataTable
         table={table}
         columns={columns}

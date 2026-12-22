@@ -6,11 +6,14 @@ import { Outlet } from "react-router-dom"
 import { HttpTypes } from "@medusajs/types"
 import { SegmentedTabs } from "../../../../../components/layout/pagly-page"
 import { _DataTable } from "../../../../../components/table/data-table"
+import { SelectionBar } from "../../../../../components/table/selection-bar"
 import { useProducts } from "../../../../../hooks/api/products"
 import { useStore } from "../../../../../hooks/api/store"
 import { useProductTableFilters } from "../../../../../hooks/table/filters/use-product-table-filters"
 import { useProductTableQuery } from "../../../../../hooks/table/query/use-product-table-query"
 import { useDataTable } from "../../../../../hooks/use-data-table"
+import { registeredListBulk } from "../../../../../lib/list-bulk"
+import { useListSelection } from "../../../../../lib/list-selection"
 import { listFields } from "../../list-fields"
 import { useProductListColumns } from "./product-list-columns"
 
@@ -32,7 +35,7 @@ export const ProductListTable = () => {
   const { t } = useTranslation()
 
   const { searchParams, raw } = useProductTableQuery({ pageSize: PAGE_SIZE })
-  const { products, count, isLoading, isError, error } = useProducts(
+  const { products, count, isLoading, isPlaceholderData, isError, error } = useProducts(
     {
       ...searchParams,
       fields: listFields(),
@@ -51,7 +54,19 @@ export const ProductListTable = () => {
 
   // The tabs stand for the status filter, so it leaves the filter menu.
   const filters = useProductTableFilters().filter((f) => f.key !== "status")
-  const columns = useProductListColumns(currency)
+  // The plugin's bulk actions: without them there is nothing to tick rows for.
+  const bulk = registeredListBulk()
+  const ticked = useListSelection({
+    resource: "product",
+    query: searchParams,
+    total: count ?? 0,
+    page: (products ?? []).map((product) => product.id),
+  })
+  const columns = useProductListColumns(currency, {
+    selectable: !!bulk,
+    onDeleted: ticked.forget,
+  })
+  const selecting = !!bulk && !!ticked.selection
 
   const { table } = useDataTable({
     data: (products ?? []) as HttpTypes.AdminProduct[],
@@ -60,6 +75,9 @@ export const ProductListTable = () => {
     enablePagination: true,
     pageSize: PAGE_SIZE,
     getRowId: (row) => row.id,
+    enableRowSelection: !!bulk,
+    rowSelection: { state: ticked.rows, updater: ticked.onRowsChange },
+    meta: { selecting },
   })
 
   if (isError) {
@@ -69,6 +87,7 @@ export const ProductListTable = () => {
   // Pagly: the page header (product-list.tsx) holds the title and the actions.
   return (
     <>
+      {bulk && <bulk.Progress resource="product" />}
       <Container className="divide-y overflow-hidden p-0">
         <_DataTable
           table={table}
@@ -80,6 +99,32 @@ export const ProductListTable = () => {
           pagination
           isLoading={isLoading}
           queryObject={raw}
+          hideHeader={selecting}
+          selectionBar={
+            bulk && ticked.selection ? (
+              <SelectionBar
+                resource="product"
+                count={ticked.count}
+                total={count ?? 0}
+                all={ticked.all}
+                page={
+                  table.getIsSomePageRowsSelected()
+                    ? "indeterminate"
+                    : table.getIsAllPageRowsSelected()
+                }
+                onTogglePage={(value) => table.toggleAllPageRowsSelected(value)}
+                onSelectAll={isPlaceholderData ? undefined : ticked.selectAll}
+                onClear={ticked.clear}
+              >
+                <bulk.Actions
+                  resource="product"
+                  selection={ticked.selection}
+                  count={ticked.count}
+                  clear={ticked.clear}
+                />
+              </SelectionBar>
+            ) : undefined
+          }
           navigateTo={(row) => `${row.original.id}`}
           tabs={
             <SegmentedTabs

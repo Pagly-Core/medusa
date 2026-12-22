@@ -106,6 +106,8 @@ describe.each([
 
     expect(await screen.findByText("orders.payment.refundAmountRequired")).toBeTruthy()
     expect(mocks.refund).not.toHaveBeenCalled()
+    // Still there to be pressed: the error says what is wrong, not a grey button.
+    expect(screen.getByRole("button", { name: "actions.save" }).hasAttribute("disabled")).toBe(false)
   })
 
   // The issue's own steps: Guardar with nothing chosen, then a payment.
@@ -137,6 +139,19 @@ describe.each([
     await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
     expect(mocks.refund.mock.calls[0][0]).toBe(PAYMENT_ID)
     expect(mocks.refund.mock.calls[0][1]).toEqual(expect.objectContaining({ amount: 100 }))
+  })
+})
+
+describe("the balance settlement form, as credit for the customer", () => {
+  it("asks for an amount above zero, and sends nothing, when it is empty", async () => {
+    renderAt(<OrderBalanceSettlementForm order={{ ...order, customer: { has_account: true } }} />)
+    fireEvent.click(screen.getAllByRole("radio")[1])
+    typeAmount("")
+
+    save()
+
+    expect(await screen.findByText("orders.payment.refundAmountRequired")).toBeTruthy()
+    expect(mocks.creditLine).not.toHaveBeenCalled()
   })
 })
 

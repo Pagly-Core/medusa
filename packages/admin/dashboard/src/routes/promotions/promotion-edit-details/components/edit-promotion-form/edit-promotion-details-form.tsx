@@ -243,6 +243,7 @@ export const EditPromotionDetailsForm = ({
                       <Form.Control>
                         <Input {...field} />
                       </Form.Control>
+                      <Form.ErrorMessage />
                     </Form.Item>
                   )
                 }}

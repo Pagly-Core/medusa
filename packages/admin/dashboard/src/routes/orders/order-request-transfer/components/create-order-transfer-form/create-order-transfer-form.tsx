@@ -45,7 +45,9 @@ const CreateOrderTransferSchema = zod
       ctx.addIssue({
         code: zod.ZodIssueCode.custom,
         path: ["email"],
-        message: i18n.t("validation.invalidEmail"),
+        message: i18n.t(
+          data.email ? "validation.invalidEmail" : "validation.required"
+        ),
       })
     }
   })
@@ -217,8 +219,11 @@ export function CreateOrderTransferForm({
                       </span>
 
                       <Form.Control>
+                        {/* Not type="email": the browser's own bubble would stop
+                            the press before the form says its error. */}
                         <Input
-                          type="email"
+                          inputMode="email"
+                          autoComplete="off"
                           {...field}
                           placeholder="customer@example.com"
                         />
@@ -246,7 +251,6 @@ export function CreateOrderTransferForm({
               type="submit"
               variant="primary"
               size="small"
-              disabled={!!Object.keys(form.formState.errors || {}).length}
             >
               {t("actions.save")}
             </Button>

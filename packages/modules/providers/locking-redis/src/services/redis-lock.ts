@@ -197,10 +197,10 @@ export class RedisLockingProvider implements ILockingProvider {
       // The acquire loop can be mid-`SET` when the timeout fires, and then
       // takes keys no job is going to use. Hand them back rather than leaving
       // them locked for a whole lease.
-      void acquisition.then(
-        () => this.release(keys, { ownerId }),
-        () => {}
-      )
+      // Pagly: also when it rejects. Keys are taken side by side, so one that
+      // stayed busy leaves the others locked with nobody using them.
+      const handBack = () => this.release(keys, { ownerId })
+      void acquisition.then(handBack, handBack).catch(() => {})
 
       throw error
     }

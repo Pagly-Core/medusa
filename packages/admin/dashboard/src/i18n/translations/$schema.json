@@ -627,6 +627,9 @@
         "reset": {
           "type": "string"
         },
+        "retry": {
+          "type": "string"
+        },
         "confirm": {
           "type": "string"
         },
@@ -714,6 +717,7 @@
         "addReason",
         "addNote",
         "reset",
+        "retry",
         "confirm",
         "edit",
         "addItems",
@@ -2335,6 +2339,9 @@
                 "productsToCreate": {
                   "type": "string"
                 },
+                "fileRequired": {
+                  "type": "string"
+                },
                 "productsToUpdate": {
                   "type": "string"
                 }
@@ -2344,6 +2351,7 @@
                 "description",
                 "preprocessing",
                 "productsToCreate",
+                "fileRequired",
                 "productsToUpdate"
               ],
               "additionalProperties": false
@@ -7439,11 +7447,17 @@
             "error": {
               "type": "object",
               "properties": {
+                "notEnoughStock": {
+                  "type": "string"
+                },
+                "pastTheOrder": {
+                  "type": "string"
+                },
                 "quantityNotAllocated": {
                   "type": "string"
                 }
               },
-              "required": ["quantityNotAllocated"],
+              "required": ["quantityNotAllocated", "notEnoughStock", "pastTheOrder"],
               "additionalProperties": false
             }
           },
@@ -7597,6 +7611,9 @@
                 "wrongQuantity_other": {
                   "type": "string"
                 },
+                "noQuantity": {
+                  "type": "string"
+                },
                 "noItems": {
                   "type": "string"
                 },
@@ -7609,6 +7626,7 @@
               },
               "required": [
                 "wrongQuantity",
+                "noQuantity",
                 "noItems",
                 "noShippingOption",
                 "noLocation"
@@ -12504,6 +12522,9 @@
             "disableDescription": {
               "type": "string"
             },
+            "codeIncomplete": {
+              "type": "string"
+            },
             "disableChallengeDescription": {
               "type": "string"
             },
@@ -12535,6 +12556,7 @@
             "recoveryCodesError",
             "disableTitle",
             "disableDescription",
+            "codeIncomplete",
             "disableChallengeDescription",
             "disableError",
             "disableSuccess"
@@ -14888,6 +14910,12 @@
             "useRecoveryCode": {
               "type": "string"
             },
+            "codeIncomplete": {
+              "type": "string"
+            },
+            "recoveryCodeRequired": {
+              "type": "string"
+            },
             "useAuthenticatorPrompt": {
               "type": "string"
             },
@@ -14906,6 +14934,8 @@
             "backToLogin",
             "useRecoveryCodePrompt",
             "useRecoveryCode",
+            "codeIncomplete",
+            "recoveryCodeRequired",
             "useAuthenticatorPrompt",
             "useAuthenticator"
           ],
@@ -15394,6 +15424,104 @@
         "list",
         "status"
       ],
+      "additionalProperties": false
+    },
+    "listSelection": {
+      "type": "object",
+      "properties": {
+        "region": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        },
+        "row": {
+          "type": "string"
+        },
+        "count_zero": {
+          "type": "string"
+        },
+        "count_one": {
+          "type": "string"
+        },
+        "count_two": {
+          "type": "string"
+        },
+        "count_few": {
+          "type": "string"
+        },
+        "count_many": {
+          "type": "string"
+        },
+        "count_other": {
+          "type": "string"
+        },
+        "all_zero": {
+          "type": "string"
+        },
+        "all_one": {
+          "type": "string"
+        },
+        "all_two": {
+          "type": "string"
+        },
+        "all_few": {
+          "type": "string"
+        },
+        "all_many": {
+          "type": "string"
+        },
+        "all_other": {
+          "type": "string"
+        },
+        "selectAll": {
+          "type": "object",
+          "properties": {
+            "product_zero": {
+              "type": "string"
+            },
+            "product_one": {
+              "type": "string"
+            },
+            "product_two": {
+              "type": "string"
+            },
+            "product_few": {
+              "type": "string"
+            },
+            "product_many": {
+              "type": "string"
+            },
+            "product_other": {
+              "type": "string"
+            },
+            "inventory_item_zero": {
+              "type": "string"
+            },
+            "inventory_item_one": {
+              "type": "string"
+            },
+            "inventory_item_two": {
+              "type": "string"
+            },
+            "inventory_item_few": {
+              "type": "string"
+            },
+            "inventory_item_many": {
+              "type": "string"
+            },
+            "inventory_item_other": {
+              "type": "string"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "clear": {
+          "type": "string"
+        }
+      },
+      "required": ["region", "page", "row", "selectAll", "clear"],
       "additionalProperties": false
     },
     "shippingOptionTypes": {
@@ -17454,6 +17582,7 @@
     "resetPassword",
     "workflowExecutions",
     "searchIndexes",
+    "listSelection",
     "shippingOptionTypes",
     "productTypes",
     "productTags",
