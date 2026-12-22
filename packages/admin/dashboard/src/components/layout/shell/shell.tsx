@@ -26,6 +26,7 @@ import {
   LayoutCustomizerHostProvider,
   LayoutCustomizerSlot,
 } from "../../../providers/customizer-host-provider/customizer-host-provider"
+import { useSidebarStatus } from "../../../lib/sidebar-status"
 import { Notifications } from "../notifications"
 import { LayoutComposer } from "../../layout-composer"
 import {
@@ -162,8 +163,9 @@ const NavigationBar = ({ loading }: { loading: boolean }) => {
 }
 
 const Gutter = ({ children }: PropsWithChildren) => {
+  // Pagly: as tall as the room under the top bar, and taller with its page, so a page can stand in the middle of it.
   return (
-    <div className="flex w-full max-w-[1600px] flex-col gap-y-2 p-3 lg:px-5">
+    <div className="flex w-full max-w-[1600px] shrink-0 grow flex-col gap-y-2 p-3 lg:px-5">
       {children}
     </div>
   )
@@ -238,6 +240,24 @@ const Breadcrumbs = ({ className }: { className?: string }) => {
 // offers the desktop button only while it is hidden, and takes the focus the
 // sidebar's button had. The buttons go straight into the top bar's cell: an
 // empty wrapper is still a flex item, and its gap pushed the breadcrumbs over.
+/**
+ * Pagly: the blue dot on the phone's button while a row of the closed sidebar
+ * has something that cannot wait. The rows say what, once it is open.
+ */
+const SidebarWaits = () => {
+  const { nav = {} } = useSidebarStatus()
+  if (!Object.values(nav).some(({ count }) => count?.tone === "urgent")) {
+    return null
+  }
+  return (
+    <span
+      aria-hidden
+      data-waits=""
+      className="bg-ui-bg-interactive absolute -end-0.5 -top-0.5 size-1.5 rounded-full"
+    />
+  )
+}
+
 const ToggleSidebar = () => {
   const { t } = useTranslation()
   const { desktop, toggle } = useSidebar()
@@ -268,14 +288,16 @@ const ToggleSidebar = () => {
           <SidebarLeft className="text-ui-fg-muted rtl:rotate-180" />
         </IconButton>
       )}
+      {/* Pagly: with an edge of its own, 34 points wide (Figma 9519-3743). */}
       <IconButton
-        className="hidden max-lg:flex"
+        className="bg-ui-bg-base border-ui-border-base relative hidden size-[34px] overflow-visible flex-none rounded-[10px] border max-lg:flex"
         variant="transparent"
         onClick={() => toggle("mobile")}
         size="small"
         aria-label={t("app.nav.sidebar.show")}
       >
-        <SidebarLeft className="text-ui-fg-muted rtl:rotate-180" />
+        <SidebarLeft className="text-ui-fg-subtle rtl:rotate-180" />
+        <SidebarWaits />
       </IconButton>
     </>
   )
@@ -291,8 +313,8 @@ export const TOPBAR_SLOT_ATTRIBUTE = "data-topbar-slot"
 
 const Topbar = () => {
   return (
-    <div className="grid w-full flex-none grid-cols-[1fr_auto_1fr] border-b p-3 lg:h-[55px] lg:px-5">
-      <div className="flex min-w-0 items-center gap-x-1.5">
+    <div className="grid w-full flex-none grid-cols-[1fr_auto_1fr] border-b px-4 py-2.5 lg:h-[55px] lg:px-5 lg:py-3">
+      <div className="flex min-w-0 items-center gap-x-1.5 max-lg:gap-x-2">
         <ToggleSidebar />
         <div
           {...{ [TOPBAR_SLOT_ATTRIBUTE]: "start" }}
