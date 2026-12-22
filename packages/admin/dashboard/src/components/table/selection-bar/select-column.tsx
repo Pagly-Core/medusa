@@ -2,7 +2,7 @@ import { Checkbox } from "@medusajs/ui"
 import { ColumnDef } from "@tanstack/react-table"
 import { TFunction } from "i18next"
 
-import { SELECT_PAGE } from "./selection-bar"
+import { PageCheckbox } from "./selection-bar"
 
 /** What the table tells its columns: whether the selection bar is up, with the page's checkbox in it. */
 export type SelectionMeta = { selecting?: boolean }
@@ -18,8 +18,7 @@ export const selectColumn = <TData,>(
   id: "select",
   header: ({ table }) =>
     (table.options.meta as SelectionMeta | undefined)?.selecting ? null : (
-      <Checkbox
-        {...{ [SELECT_PAGE]: "" }}
+      <PageCheckbox
         aria-label={t("listSelection.page")}
         checked={
           table.getIsSomePageRowsSelected()

@@ -113,7 +113,7 @@ describe("selecting inventory items", () => {
     fireEvent.click(row("iitem_21"))
     fireEvent.click(editor()!)
 
-    expect(address).toMatch(/^\/stock\?s=/)
+    expect(address).toMatch(/^\/stock\?(offset=20&)?s=/)
     expect(readStockEditor(new URLSearchParams(address.split("?")[1]))).toEqual({
       resource: "inventory_item",
       ids: ["iitem_2", "iitem_21"],
@@ -148,15 +148,15 @@ describe("selecting inventory items", () => {
   })
 
   it("keeps every one of a filter when the stock editor over it is closed", () => {
-    draw("/inventory?q=luz")
-    fireEvent.click(row("iitem_2"))
+    draw("/inventory?stock=low")
+    fireEvent.click(row("iitem_3"))
     all()
     fireEvent.click(editor()!)
-    expect(address).toMatch(/^\/inventory\/stock\?q=luz&s=/)
+    expect(address).toMatch(/^\/stock\?stock=low&s=/)
     close()
 
-    expect(latest?.count).toBe(TOTAL)
-    expect(latest?.selection).toMatchObject({ filter: { q: "luz" } })
+    expect(latest?.count).toBe(LOW.length)
+    expect(latest?.selection).toMatchObject({ filter: { id: LOW } })
   })
 
   it("forgets a row deleted from its own menu", () => {

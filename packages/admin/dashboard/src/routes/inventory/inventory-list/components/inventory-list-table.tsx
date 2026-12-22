@@ -1,6 +1,6 @@
 import { Button, Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import {
@@ -80,14 +80,16 @@ export const InventoryListTable = () => {
   const columns = useInventoryTableColumns({ onDeleted: ticked.forget })
 
   // The stock editor opens over the list: once it saves, its rows are done with.
-  const { state, key } = useLocation()
+  const { state, key, pathname } = useLocation()
+  const from = useRef(pathname)
   const { clear } = ticked
   const saved = !!(state as { isSubmitSuccessful?: boolean } | null)
     ?.isSubmitSuccessful
   useEffect(() => {
-    if (saved) {
+    if (saved && from.current.endsWith("/stock")) {
       clear()
     }
+    from.current = pathname
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved, key])
 
@@ -196,7 +198,9 @@ export const InventoryListTable = () => {
                     variant="secondary"
                     // A grid is no use on a phone, where the plugin's action does the work.
                     className={bulk ? "max-sm:hidden" : undefined}
-                    onClick={() => navigate(stockEditorPath(ticked.selection!))}
+                    onClick={() =>
+                      navigate(stockEditorPath(ticked.selection!, params))
+                    }
                   >
                     {t("inventory.stock.action")}
                   </Button>

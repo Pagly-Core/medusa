@@ -18,6 +18,9 @@ export const InventoryStock = () => {
     queryKey: inventoryItemsQueryKeys.list({ stock_editor: selection }),
     queryFn: () => loadStockEditorItems(selection!),
     enabled: !!selection,
+    // The form starts from what it is given and never takes a later read: it always opens with a fresh one.
+    staleTime: 0,
+    gcTime: 0,
   })
   const listed = useInventoryItems(undefined, {
     enabled: selection === undefined,

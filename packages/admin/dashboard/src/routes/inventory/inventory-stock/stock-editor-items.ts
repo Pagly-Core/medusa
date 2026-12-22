@@ -17,13 +17,21 @@ const storageKey = (key: string) => `pagly:stock-editor:${key}`
 
 /**
  * Pagly: the editor's address for a selection. The ids stay in the tab's
- * storage, under a key: hundreds of them would not fit in an address.
+ * storage, under a key: hundreds of them would not fit in an address. The
+ * list's own parameters stay: it is still there under the editor.
  */
-export const stockEditorPath = (selection: ListBulkSelection) => {
+export const stockEditorPath = (
+  selection: ListBulkSelection,
+  list: URLSearchParams = new URLSearchParams()
+) => {
   const key = Math.random().toString(36).slice(2, 10)
   sessionStorage.setItem(storageKey(key), JSON.stringify(selection))
 
-  return `stock?${KEY_PARAM}=${key}`
+  const params = new URLSearchParams(list)
+  params.delete(INVENTORY_ITEM_IDS_KEY)
+  params.set(KEY_PARAM, key)
+
+  return `stock?${params}`
 }
 
 /**

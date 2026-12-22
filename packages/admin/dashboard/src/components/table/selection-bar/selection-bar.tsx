@@ -1,5 +1,5 @@
 import { Checkbox, clx } from "@medusajs/ui"
-import { type ReactNode, useLayoutEffect, useRef } from "react"
+import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { ListBulkResource } from "../../../lib/list-bulk"
@@ -22,8 +22,28 @@ export type SelectionBarProps = {
   children?: ReactNode
 }
 
-/** Marks the checkbox of the headings, which this bar takes the place of (select-column.tsx). */
-export const SELECT_PAGE = "data-select-page"
+/** Marks the checkbox of the headings, which the bar takes the place of. */
+const SELECT_PAGE = "data-select-page"
+
+/** Whether the keyboard was on the headings' checkbox as it left, for the bar that comes in its place. */
+let handedOver = false
+
+/** Moves the keyboard without moving the page. */
+const quietly = (element: HTMLElement | null | undefined) =>
+  element?.focus({ preventScroll: true })
+
+/** The checkbox of the headings, which ticks the page (select-column.tsx). */
+export const PageCheckbox = (props: ComponentProps<typeof Checkbox>) => {
+  const checkbox = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const element = checkbox.current
+    return () => {
+      handedOver = !!element && element === document.activeElement
+    }
+  }, [])
+
+  return <Checkbox ref={checkbox} {...{ [SELECT_PAGE]: "" }} {...props} />
+}
 
 const LINK =
   "txt-compact-small text-ui-fg-interactive hover:text-ui-fg-interactive-hover focus-visible:shadow-borders-focus rounded-sm outline-none"
@@ -52,23 +72,34 @@ export const SelectionBar = ({
     } as unknown as Intl.NumberFormatOptions).format(value)
   const complete = all && count === total
   // Ticked one by one, more than the filter finds are other rows: it can still take its own.
-  const offered = !!onSelectAll && (all ? count < total : count !== total)
+  const offered =
+    !!onSelectAll && (all ? count < total : count !== total || page !== true)
 
   // The bar and the headings take each other's place, and its links go away
-  // once pressed: the keyboard goes to the checkbox both have, not nowhere.
+  // once pressed: a keyboard that was there goes to the checkbox both have. A
+  // tap on an iPhone focuses nothing, and then nothing moves.
   const bar = useRef<HTMLDivElement>(null)
   const checkbox = useRef<HTMLButtonElement>(null)
+  const link = useRef<HTMLButtonElement>(null)
+  const pressed = useRef(false)
   useLayoutEffect(() => {
-    if (document.activeElement === document.body) {
-      checkbox.current?.focus()
+    if (handedOver) {
+      quietly(checkbox.current)
     }
+    handedOver = false
+  }, [])
+  useLayoutEffect(() => {
+    if (pressed.current && document.activeElement === document.body) {
+      quietly(checkbox.current)
+    }
+    pressed.current = false
   }, [offered])
   useLayoutEffect(() => {
     const element = bar.current
     return () => {
       if (element?.contains(document.activeElement)) {
         queueMicrotask(() =>
-          document.querySelector<HTMLElement>(`[${SELECT_PAGE}]`)?.focus()
+          quietly(document.querySelector<HTMLElement>(`[${SELECT_PAGE}]`))
         )
       }
     }
@@ -104,7 +135,15 @@ export const SelectionBar = ({
         </span>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
           {offered && (
-            <button type="button" className={LINK} onClick={onSelectAll}>
+            <button
+              ref={link}
+              type="button"
+              className={LINK}
+              onClick={() => {
+                pressed.current = link.current === document.activeElement
+                onSelectAll()
+              }}
+            >
               {t(`listSelection.selectAll.${resource}`, {
                 count: total,
                 formatted: format(total),
