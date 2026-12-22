@@ -676,6 +676,280 @@ medusaIntegrationTestRunner({
         expect(response.status).toBe(200)
         expect(response.data.order.status).toBe("pending")
       })
+
+      describe("payment collection", () => {
+        const PAYMENT_FIELDS =
+          "?fields=id,status,payment_status,currency_code,total,+summary,*payment_collections"
+
+        const lShirt = () =>
+          product.variants.find((v) => v.title === "L shirt").id
+
+        /** A draft made in one call, as the API and the assistant make it: it is never edited. */
+        const createDraft = async (data: Record<string, unknown> = {}) =>
+          (
+            await api.post(
+              "/admin/draft-orders",
+              {
+                email: "test@test.com",
+                region_id: region.id,
+                sales_channel_id: salesChannel.id,
+                shipping_address: { country_code: "US" },
+                items: [{ variant_id: lShirt(), quantity: 2 }],
+                ...data,
+              },
+              adminHeaders
+            )
+          ).data.draft_order
+
+        const addItem = async (draftId: string) => {
+          await api.post(
+            `/admin/draft-orders/${draftId}/edit`,
+            {},
+            adminHeaders
+          )
+          await api.post(
+            `/admin/draft-orders/${draftId}/edit/items`,
+            { items: [{ variant_id: lShirt(), quantity: 1 }] },
+            adminHeaders
+          )
+          await api.post(
+            `/admin/draft-orders/${draftId}/edit/confirm`,
+            {},
+            adminHeaders
+          )
+        }
+
+        const convert = (draftId: string) =>
+          api.post(
+            `/admin/draft-orders/${draftId}/convert-to-order`,
+            {},
+            adminHeaders
+          )
+
+        const readOrder = async (orderId: string) =>
+          (
+            await api.get(
+              `/admin/orders/${orderId}${PAYMENT_FIELDS}`,
+              adminHeaders
+            )
+          ).data.order
+
+        const countCollections = async () =>
+          (
+            await getContainer()
+              .resolve("query")
+              .graph({ entity: "payment_collection", fields: ["id"] })
+          ).data.length
+
+        it("should leave a draft that was never edited with one payment collection for its total, which can be marked as paid", async () => {
+          const draft = await createDraft({
+            shipping_methods: [
+              {
+                name: "Test shipping",
+                shipping_option_id: shippingOption.id,
+                amount: 5,
+              },
+            ],
+          })
+
+          await convert(draft.id)
+
+          // (2 x 10 + 5) + 2% tax
+          let order = await readOrder(draft.id)
+          expect(order.total).toBe(25.5)
+          expect(order.payment_status).toBe("not_paid")
+          expect(order.payment_collections).toEqual([
+            expect.objectContaining({
+              status: "not_paid",
+              amount: 25.5,
+              currency_code: "usd",
+            }),
+          ])
+
+          await api.post(
+            `/admin/payment-collections/${order.payment_collections[0].id}/mark-as-paid`,
+            { order_id: order.id },
+            adminHeaders
+          )
+
+          order = await readOrder(draft.id)
+          expect(order.payment_status).toBe("captured")
+          expect(order.summary.pending_difference).toBe(0)
+          expect(order.payment_collections).toHaveLength(1)
+        })
+
+        it("should charge the total after the draft's promotions", async () => {
+          await api.post(
+            "/admin/promotions",
+            {
+              code: "HALF",
+              type: PromotionType.STANDARD,
+              status: PromotionStatus.ACTIVE,
+              application_method: {
+                type: "percentage",
+                target_type: "items",
+                allocation: "across",
+                value: 50,
+              },
+            },
+            adminHeaders
+          )
+          const draft = await createDraft({ promo_codes: ["HALF"] })
+
+          await convert(draft.id)
+
+          const order = await readOrder(draft.id)
+          expect(order.total).toBe(10.2)
+          expect(order.payment_collections).toEqual([
+            expect.objectContaining({ status: "not_paid", amount: 10.2 }),
+          ])
+        })
+
+        it("should charge the taxes of the address the draft has when it is converted", async () => {
+          const draft = await createDraft()
+          await api.post(
+            `/admin/draft-orders/${draft.id}`,
+            { shipping_address: { province: "CA" } },
+            adminHeaders
+          )
+
+          await convert(draft.id)
+
+          const order = await readOrder(draft.id)
+          expect(order.total).toBe(21)
+          expect(order.payment_collections).toEqual([
+            expect.objectContaining({ status: "not_paid", amount: 21 }),
+          ])
+        })
+
+        it("should keep the payment collection of an edited draft, with the amount it owes now", async () => {
+          const draft = await createDraft()
+          await addItem(draft.id)
+
+          const [collection] = (await readOrder(draft.id)).payment_collections
+          expect(collection.amount).toBe(30.6)
+
+          await api.post(
+            `/admin/draft-orders/${draft.id}`,
+            { shipping_address: { province: "CA" } },
+            adminHeaders
+          )
+          await convert(draft.id)
+
+          const order = await readOrder(draft.id)
+          expect(order.total).toBe(31.5)
+          expect(order.payment_collections).toEqual([
+            expect.objectContaining({
+              id: collection.id,
+              status: "not_paid",
+              amount: 31.5,
+            }),
+          ])
+        })
+
+        it("should not touch a payment the customer already authorized on the draft", async () => {
+          const draft = await createDraft()
+          await addItem(draft.id)
+
+          const [collection] = (await readOrder(draft.id)).payment_collections
+          const paymentModule = getContainer().resolve(
+            ModuleRegistrationName.PAYMENT
+          )
+          const session = await paymentModule.createPaymentSession(
+            collection.id,
+            {
+              provider_id: "pp_system_default",
+              amount: collection.amount,
+              currency_code: "usd",
+              data: {},
+            }
+          )
+          await paymentModule.authorizePaymentSession(session.id, {})
+
+          await convert(draft.id)
+
+          const order = await readOrder(draft.id)
+          expect(order.payment_collections).toEqual([
+            expect.objectContaining({
+              id: collection.id,
+              status: "authorized",
+              amount: 30.6,
+            }),
+          ])
+        })
+
+        it("should not ask again for a draft that was already paid", async () => {
+          const draft = await createDraft()
+          await addItem(draft.id)
+
+          const [collection] = (await readOrder(draft.id)).payment_collections
+          await api.post(
+            `/admin/payment-collections/${collection.id}/mark-as-paid`,
+            { order_id: draft.id },
+            adminHeaders
+          )
+
+          await convert(draft.id)
+
+          const order = await readOrder(draft.id)
+          expect(order.payment_status).toBe("captured")
+          expect(order.payment_collections).toEqual([
+            expect.objectContaining({
+              id: collection.id,
+              status: "completed",
+              amount: 30.6,
+            }),
+          ])
+        })
+
+        it("should not make a payment collection for a draft with nothing to pay", async () => {
+          const free = await createDraft({
+            items: [{ title: "Gift", quantity: 1, unit_price: 0 }],
+          })
+
+          await convert(free.id)
+          await convert(testDraftOrder.id)
+
+          expect((await readOrder(free.id)).payment_collections).toEqual([])
+          expect(
+            (await readOrder(testDraftOrder.id)).payment_collections
+          ).toEqual([])
+        })
+
+        it("should make one payment collection when the draft is converted twice, at once or later", async () => {
+          const draft = await createDraft()
+
+          const responses = await Promise.all(
+            [1, 2].map(() => convert(draft.id).catch((e) => e.response))
+          )
+          expect(responses.map((r) => r.status).sort()).toEqual([200, 400])
+
+          const { response } = await convert(draft.id).catch((e) => e)
+          expect(response.status).toBe(400)
+
+          expect((await readOrder(draft.id)).payment_collections).toHaveLength(
+            1
+          )
+        })
+
+        it("should leave no payment collection behind when the conversion fails", async () => {
+          const draft = await createDraft()
+          const collections = await countCollections()
+          await api.post(
+            `/admin/inventory-items/${inventoryItemLarge.id}/location-levels/${stockLocation.id}`,
+            { stocked_quantity: 1 },
+            adminHeaders
+          )
+
+          const { response } = await convert(draft.id).catch((e) => e)
+
+          expect(response.status).toBe(400)
+          const order = await readOrder(draft.id)
+          expect(order.status).toBe("draft")
+          expect(order.payment_collections).toEqual([])
+          expect(await countCollections()).toBe(collections)
+        })
+      })
     })
 
     describe("POST /draft-orders/:id/edit/items/:item_id", () => {

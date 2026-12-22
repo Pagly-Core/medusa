@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import { cleanup, render, screen } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import { useEffect } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -14,6 +21,14 @@ import { OrderNextStep } from "../order-next-step"
 
 const zones = vi.hoisted(() => ({ current: {} as Record<string, any[]> }))
 const returns = vi.hoisted(() => ({ current: [] as any[] }))
+const markCollectionAsPaid = vi.hoisted(() => vi.fn())
+const markOrderAsPaid = vi.hoisted(() => vi.fn())
+const prompt = vi.hoisted(() => vi.fn())
+
+vi.mock("@medusajs/ui", async (original) => ({
+  ...(await original<typeof import("@medusajs/ui")>()),
+  usePrompt: () => prompt,
+}))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -42,7 +57,8 @@ vi.mock("../../../../../../hooks/api/returns", () => ({
 }))
 
 vi.mock("../../../../../../hooks/api/payment-collections", () => ({
-  useMarkPaymentCollectionAsPaid: () => ({ mutateAsync: vi.fn() }),
+  useMarkPaymentCollectionAsPaid: () => ({ mutateAsync: markCollectionAsPaid }),
+  useMarkOrderAsPaid: () => ({ mutateAsync: markOrderAsPaid }),
 }))
 
 vi.mock("../../../../../../hooks/use-date", () => ({
@@ -68,6 +84,9 @@ vi.mock("../../order-active-edit-section", () => ({
 beforeEach(() => {
   zones.current = {}
   returns.current = []
+  markCollectionAsPaid.mockReset().mockResolvedValue({})
+  markOrderAsPaid.mockReset().mockResolvedValue({})
+  prompt.mockReset().mockResolvedValue(true)
 })
 
 afterEach(() => {
@@ -399,5 +418,81 @@ describe("OrderNextStep", () => {
       screen.getByRole("button", { name: "orders.payment.markAsPaid" })
     ).toBeTruthy()
     expect(screen.queryByText("orders.nextStep.prepare.title")).toBeNull()
+  })
+
+  describe("an order that owes and has no payment collection", () => {
+    const owing = (over: Record<string, unknown> = {}) =>
+      makeOrder({
+        payment_status: "not_paid",
+        summary: { pending_difference: 1290 },
+        payment_collections: [],
+        ...over,
+      })
+    const markButton = () =>
+      screen.queryByRole("button", { name: "orders.payment.markAsPaid" })
+
+    it("offers to mark it as paid, with no payment link to copy", () => {
+      renderStep(owing())
+
+      expect(screen.getByText("orders.nextStep.unpaid.title")).toBeTruthy()
+      expect(markButton()).toBeTruthy()
+      expect(
+        screen.queryByRole("button", { name: /CopyPaymentLink/ })
+      ).toBeNull()
+    })
+
+    it("records one payment when the button is pressed twice", async () => {
+      let answer: (confirmed: boolean) => void = () => {}
+      prompt.mockImplementation(
+        () => new Promise((resolve) => (answer = resolve))
+      )
+      let finish: (value: unknown) => void = () => {}
+      markOrderAsPaid.mockImplementation(
+        () => new Promise((resolve) => (finish = resolve))
+      )
+      renderStep(owing())
+
+      fireEvent.click(markButton()!)
+      fireEvent.click(markButton()!)
+      expect(prompt).toHaveBeenCalledTimes(1)
+
+      await act(async () => answer(true))
+      fireEvent.click(markButton()!)
+      await act(async () => finish({}))
+
+      expect(prompt).toHaveBeenCalledTimes(1)
+      expect(markOrderAsPaid).toHaveBeenCalledTimes(1)
+      expect(markCollectionAsPaid).not.toHaveBeenCalled()
+    })
+
+    it("can be pressed again after the merchant said no", async () => {
+      prompt.mockResolvedValueOnce(false)
+      renderStep(owing())
+
+      await act(async () => {
+        fireEvent.click(markButton()!)
+      })
+      expect(markOrderAsPaid).not.toHaveBeenCalled()
+
+      fireEvent.click(markButton()!)
+      await waitFor(() => expect(markOrderAsPaid).toHaveBeenCalledTimes(1))
+    })
+
+    it.each([
+      ["nothing is owed", { summary: { pending_difference: 0 } }],
+      [
+        "a payment is authorized",
+        { payment_collections: [{ id: "paycol_1", status: "authorized" }] },
+      ],
+      [
+        "a payment was made and given back",
+        { payment_collections: [{ id: "paycol_1", status: "completed" }] },
+      ],
+      ["it is canceled", { status: "canceled" }],
+    ])("doesn't offer it when %s", (_, over) => {
+      renderStep(owing(over))
+
+      expect(markButton()).toBeNull()
+    })
   })
 })
