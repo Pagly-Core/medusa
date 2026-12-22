@@ -2,14 +2,15 @@ import { clx } from "@medusajs/ui"
 import { ReactNode, createContext, useContext, useSyncExternalStore } from "react"
 import { useTranslation } from "react-i18next"
 
-import { PAGLY_BLUE, PAGLY_ISOTYPE } from "../../../components/common/pagly-brand"
+import { PAGLY_LOGOTYPE } from "../../../components/common/pagly-brand"
 import { SUPPORTED_LANGUAGES, saveLanguage } from "../../../i18n/config"
 import { EntryShape, entryFilm } from "../entry-links"
 
 /**
  * Pagly: the frame around the sign-in, as the Companion App Figma's entry
  * frames draw it (2026-12-20), the same as the catalog's "Crear tienda"
- * around it. A 60px top bar with the isotype and the language switch; below
+ * around it. A 60px top bar with the black logotype (light on the dark
+ * theme) and the language switch; below
  * it, on a wide screen, the capybara fills the left half and the card sits
  * in the middle of the right half, on three faint glows. On a phone the
  * column goes and the card wears the capybara as a 200px banner.
@@ -89,17 +90,15 @@ const EntryTopBar = () => {
 
   return (
     <header className="bg-ui-bg-base border-ui-border-base flex h-[60px] shrink-0 items-center justify-between border-b px-4 sm:px-6">
-      <span className="flex items-center gap-x-2">
-        <svg
-          viewBox={PAGLY_ISOTYPE.viewBox}
-          aria-hidden="true"
-          focusable="false"
-          className="size-[30px]"
-        >
-          <path d={PAGLY_ISOTYPE.d} fill={PAGLY_BLUE} />
-        </svg>
-        <span className="txt-compact-medium-plus text-ui-fg-base">Pagly</span>
-      </span>
+      <svg
+        viewBox={PAGLY_LOGOTYPE.viewBox}
+        role="img"
+        aria-label="Pagly"
+        focusable="false"
+        className="h-10 w-20 shrink-0 text-[#303030] dark:text-ui-fg-base"
+      >
+        <path d={PAGLY_LOGOTYPE.d} fill="currentColor" />
+      </svg>
       <div
         role="group"
         aria-label={t("login.language")}

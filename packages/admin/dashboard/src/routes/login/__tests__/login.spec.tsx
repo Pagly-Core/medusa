@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
+import { FetchError } from "@medusajs/js-sdk"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -60,6 +61,7 @@ vi.mock("../components/sso-login", () => ({
   SsoLogin: () => <div>sso-login</div>,
 }))
 
+import { PAGLY_LOGOTYPE } from "../../../components/common/pagly-brand"
 import { Login } from "../login"
 
 const globals = globalThis as {
@@ -115,6 +117,29 @@ afterEach(() => {
   cleanup()
   delete globals.__PAGLY_ENTRY_URL__
   delete globals.__PAGLY_MEDIA_URL__
+})
+
+describe("the top bar", () => {
+  it("wears the black logotype alone, 80 by 40, as the entry frames draw it", () => {
+    const { container } = renderLogin()
+
+    const logo = container.querySelector("header svg")!
+    expect(logo.getAttribute("viewBox")).toBe(PAGLY_LOGOTYPE.viewBox)
+    expect(logo.querySelector("path")?.getAttribute("d")).toBe(PAGLY_LOGOTYPE.d)
+    expect(logo.getAttribute("class")).toContain("h-10 w-20")
+    expect(screen.getByRole("img", { name: "Pagly" })).toBe(logo)
+    // The word is the drawing: nothing beside it says Pagly again.
+    expect(screen.queryByText("Pagly")).toBeNull()
+  })
+
+  it("turns light on the dark theme", () => {
+    const { container } = renderLogin()
+
+    const logo = container.querySelector("header svg")!
+    expect(logo.getAttribute("class")).toContain("text-[#303030]")
+    expect(logo.getAttribute("class")).toContain("dark:text-ui-fg-base")
+    expect(logo.querySelector("path")?.getAttribute("fill")).toBe("currentColor")
+  })
 })
 
 describe("the panel's sign-in card", () => {
@@ -196,6 +221,45 @@ describe("the panel's sign-in card", () => {
       email: "ana@pagly.test",
       password: "una-clave",
     })
+  })
+})
+
+describe("pressing Ingresar", () => {
+  const saidBy = (label: string) => {
+    const field = screen.getByLabelText(label)
+    const ids = (field.getAttribute("aria-describedby") ?? "").split(" ")
+    return ids.map((id) => document.getElementById(id)?.textContent ?? "").join("")
+  }
+
+  it("says by each empty field what is missing, and sends nothing", async () => {
+    signIn.mockClear()
+    renderLogin("/products")
+
+    fireEvent.click(screen.getByRole("button", { name: "login.submit" }))
+
+    await waitFor(() => expect(saidBy("login.email")).not.toBe(""))
+    expect(saidBy("login.password")).not.toBe("")
+    expect(document.activeElement).toBe(screen.getByLabelText("login.email"))
+    expect(signIn).not.toHaveBeenCalled()
+  })
+
+  it("says a refused email and password under the password, once", async () => {
+    signIn.mockImplementation(async (_body, { onError }) =>
+      onError(new FetchError("Correo o contraseña incorrectos", "Unauthorized", 401))
+    )
+    renderLogin("/products")
+    fireEvent.change(screen.getByLabelText("login.email"), {
+      target: { value: "ana@pagly.test" },
+    })
+    fireEvent.change(screen.getByLabelText("login.password"), {
+      target: { value: "otra-clave" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "login.submit" }))
+
+    await waitFor(() =>
+      expect(saidBy("login.password")).toBe("Correo o contraseña incorrectos")
+    )
+    expect(saidBy("login.email")).toBe("")
   })
 })
 

@@ -11,6 +11,7 @@ import {
   useRouteModal,
 } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
+import { useForgetFixedErrors } from "../../../../../hooks/use-forget-fixed-errors"
 import { useBatchPriceListPrices } from "../../../../../hooks/api/price-lists"
 import { exctractPricesFromProducts } from "../../../common/utils"
 import { PriceListPricesAddPricesForm } from "./price-list-prices-add-prices-form"
@@ -63,6 +64,7 @@ export const PriceListPricesAddForm = ({
     },
     resolver: zodResolver(PriceListPricesAddSchema),
   })
+  useForgetFixedErrors(form)
 
   const { mutateAsync, isPending } = useBatchPriceListPrices(priceList.id)
 
@@ -99,11 +101,15 @@ export const PriceListPricesAddForm = ({
     const validationResult = schema.safeParse(values)
 
     if (!validationResult.success) {
-      validationResult.error.issues.forEach(({ path, message, code }) => {
-        form.setError(path.join(".") as keyof PriceListPricesAddSchema, {
-          type: code,
-          message,
-        })
+      validationResult.error.issues.forEach(({ path, message, code }, at) => {
+        form.setError(
+          path.join(".") as keyof PriceListPricesAddSchema,
+          {
+            type: code,
+            message,
+          },
+          { shouldFocus: at === 0 }
+        )
       })
 
       return false

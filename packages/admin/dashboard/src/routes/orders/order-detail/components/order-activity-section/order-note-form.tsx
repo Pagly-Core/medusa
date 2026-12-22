@@ -89,6 +89,7 @@ export const OrderNoteForm = ({ order }: OrderNoteFormProps) => {
                         rows={1}
                       />
                     </Form.Control>
+                    <Form.ErrorMessage />
                   </Form.Item>
                 )
               }}

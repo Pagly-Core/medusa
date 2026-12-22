@@ -10,6 +10,9 @@ export enum ShippingOptionPriceType {
 
 export const GEO_ZONE_STACKED_MODAL_ID = "geo-zone"
 
+/** Pagly: the button that opens a zone's areas, where a save that overlaps goes back to. */
+export const GEO_ZONE_AREAS_ACTION_ID = "geo-zone-areas-action"
+
 export const CONDITIONAL_PRICES_STACKED_MODAL_ID = "conditional-prices"
 
 export const ITEM_TOTAL_ATTRIBUTE = "item_total"

@@ -108,7 +108,34 @@ vi.mock("../../../../hooks/api", () => ({
 
 vi.mock(
   "../components/order-create-fulfillment-form/order-create-fulfillment-item",
-  () => ({ OrderCreateFulfillmentItem: () => null })
+  async () => {
+    const { Controller } = await import("react-hook-form")
+
+    // A plain quantity per line, which can send one at most.
+    return {
+      OrderCreateFulfillmentItem: ({ item, form, limits }: any) => {
+        limits.current[item.id] = 1
+        const { error } = form.getFieldState(`quantity.${item.id}`)
+
+        return (
+          <>
+            <Controller
+              control={form.control}
+              name={`quantity.${item.id}`}
+              render={({ field }) => (
+                <input
+                  {...field}
+                  aria-label={item.id}
+                  onChange={(e) => field.onChange(Number(e.target.value))}
+                />
+              )}
+            />
+            {error?.message}
+          </>
+        )
+      },
+    }
+  }
 )
 
 import { OrderCreateFulfillmentForm } from "../components/order-create-fulfillment-form"
@@ -262,6 +289,91 @@ describe("fulfilling items that ship", () => {
     ).toBeTruthy()
   })
 
+  it("says everything it lacks at once", async () => {
+    const order = {
+      id: "order_1",
+      currency_code: "uyu",
+      items: [item("taza", true)],
+      shipping_methods: [],
+    } as any
+
+    render(<OrderCreateFulfillmentForm order={order} requiresShipping />)
+    create()
+
+    expect(
+      await screen.findByText("orders.fulfillment.error.noLocation")
+    ).toBeTruthy()
+    expect(
+      screen.getByText("orders.fulfillment.error.noShippingOption")
+    ).toBeTruthy()
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it("sends no quantity past the most a line can send, and goes back to it", async () => {
+    const order = {
+      id: "order_1",
+      currency_code: "uyu",
+      items: [item("clase", false)],
+      shipping_methods: [],
+    } as any
+
+    render(
+      <OrderCreateFulfillmentForm order={order} requiresShipping={false} />
+    )
+    fireEvent.change(screen.getByLabelText("location_id"), {
+      target: { value: "sloc_1" },
+    })
+    fireEvent.change(screen.getByLabelText("clase"), {
+      target: { value: "99" },
+    })
+    create()
+
+    expect(
+      await screen.findByText("orders.fulfillment.error.wrongQuantity")
+    ).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByLabelText("clase"))
+    expect(mocks.create).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText("clase"), {
+      target: { value: "1" },
+    })
+    create()
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1))
+  })
+
+  it("asks for a quantity when every line is at 0, until any has one, and sends nothing", async () => {
+    const order = {
+      id: "order_1",
+      currency_code: "uyu",
+      items: [item("clase", false), item("taller", false)],
+      shipping_methods: [],
+    } as any
+
+    render(
+      <OrderCreateFulfillmentForm order={order} requiresShipping={false} />
+    )
+    fireEvent.change(screen.getByLabelText("location_id"), {
+      target: { value: "sloc_1" },
+    })
+    for (const line of ["clase", "taller"]) {
+      fireEvent.change(screen.getByLabelText(line), { target: { value: "0" } })
+    }
+    create()
+
+    expect(
+      await screen.findByText("orders.fulfillment.error.noQuantity")
+    ).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByLabelText("clase"))
+    expect(mocks.create).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText("taller"), {
+      target: { value: "1" },
+    })
+    await waitFor(() =>
+      expect(screen.queryByText("orders.fulfillment.error.noQuantity")).toBeNull()
+    )
+  })
+
   it("still needs a shipping option", async () => {
     const order = {
       id: "order_1",
@@ -276,7 +388,9 @@ describe("fulfilling items that ship", () => {
       target: { value: "sloc_1" },
     })
     create()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(
+      await screen.findByText("orders.fulfillment.error.noShippingOption")
+    ).toBeTruthy()
     expect(mocks.create).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByLabelText("shipping_option_id"), {

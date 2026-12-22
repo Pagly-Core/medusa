@@ -87,6 +87,7 @@ function InventoryItemRow({
                     placeholder={t("products.create.inventory.itemPlaceholder")}
                   />
                 </Form.Control>
+                <Form.ErrorMessage />
               </Form.Item>
             )
           }}
