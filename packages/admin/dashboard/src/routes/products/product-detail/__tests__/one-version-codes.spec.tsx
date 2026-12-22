@@ -241,6 +241,11 @@ const FREE = "77300010400330"
 const EAN = "7730001000015"
 const UPC = "012345678905"
 const NOT_SAVED = ["products.page.variants.codeNotSaved"]
+/** Asked before a code that may not be what was scanned is saved. */
+const UNSURE = ["products.page.variants.codeUnsure"]
+const LONG = ["products.page.variants.codeLong"]
+/** The scan began before the edit was there. */
+const EARLY = ["products.page.variants.codeEarly"]
 const TAKEN_ERROR = `Product variant with barcode: ${TAKEN}, already exists.`
 
 /** Opens the variant's whole form at its own address. */
@@ -260,6 +265,14 @@ const closed = () =>
 const save = async () => {
   fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
   await closed()
+}
+
+/** Clicks "Guardar" some time after the last key. */
+const clickSave = (gap: number) => {
+  const stamp = (event: Event) =>
+    Object.defineProperty(event, "timeStamp", { value: (clock += gap) })
+  document.addEventListener("submit", stamp, { capture: true, once: true })
+  fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
 }
 
 const codeRow = () =>
@@ -505,7 +518,7 @@ describe("a scan replaces, typing edits", () => {
   )
 
   it.each(["\n", "\n\n", "\t"])(
-    "changes nothing, and says so, when it stalls for longer (%j)",
+    "saves nothing, and says why, when it stalls for longer (%j)",
     async (end) => {
       const error = vi.spyOn(toast, "error")
       server.variant.barcode = TAKEN
@@ -516,8 +529,10 @@ describe("a scan replaces, typing edits", () => {
       press(`${FREE.slice(4)}${end}`)
       await wait(30)
       expect(server.asked).toBe(0)
-      expect(field("barcode").value).toBe(TAKEN)
-      expect(error.mock.calls).toEqual([NOT_SAVED])
+      // In view and selected: saved again as it is, or scanned again.
+      expect(field("barcode").value).toBe(FREE)
+      expect(selection("barcode")).toEqual([0, FREE.length])
+      expect(error.mock.calls).toEqual([UNSURE])
 
       press(`${FREE}\n`)
       await closed()
@@ -553,7 +568,7 @@ describe("a scan replaces, typing edits", () => {
       [1, 5, 13].map((at) => [what, at, act] as const)
     )
   )(
-    "changes nothing, and says so, when it stalls and there is %s after %i keys",
+    "saves nothing, and says why, when it stalls and there is %s after %i keys",
     async (_what, at, act) => {
       const error = vi.spyOn(toast, "error")
       server.variant.barcode = TAKEN
@@ -564,9 +579,8 @@ describe("a scan replaces, typing edits", () => {
       press(FREE[at], 3000)
       press(`${FREE.slice(at + 1)}\n\n`)
       await wait(30)
-      expect(server.saved).toEqual([])
-      expect(field("barcode").value).toBe(TAKEN)
-      expect(error.mock.calls).toEqual([NOT_SAVED])
+      expect(server.asked).toBe(0)
+      expect(error.mock.calls).toEqual([UNSURE])
 
       press(`${FREE}\n`)
       await closed()
@@ -574,7 +588,7 @@ describe("a scan replaces, typing edits", () => {
     }
   )
 
-  it("changes neither field when half of it goes to each", async () => {
+  it("saves neither field when half of it goes to each", async () => {
     Object.assign(server.variant, { barcode: "A-1", ean: EAN })
     openPage()
     await openCode("editBarcode", "barcode")
@@ -584,8 +598,42 @@ describe("a scan replaces, typing edits", () => {
     press(`${FREE.slice(8)}\n`)
     await wait(30)
     expect(server.asked).toBe(0)
-    expect(field("barcode").value).toBe("A-1")
-    expect(field("ean").value).toBe(EAN)
+  })
+
+  it.each([
+    ["4 digits", "7730"],
+    ["8 digits", "77301234"],
+    ["a whole code", "7730123456783"],
+  ])("replaces %s somebody typed before it", async (_what, typed) => {
+    openPage()
+    await openCode("editBarcode", "barcode")
+    press(typed, 150)
+    press(EAN[0], 4000)
+    press(`${EAN.slice(1)}\n`)
+    await closed()
+    expect(server.saved).toEqual([{ barcode: EAN }])
+  })
+
+  it("replaces the barcode scanned before it, when that sends no Enter", async () => {
+    openPage()
+    await openCode("editBarcode", "barcode")
+    press(EAN)
+    press("7", 4000)
+    press("730001000022")
+    await save()
+    expect(server.saved).toEqual([{ barcode: "7730001000022" }])
+  })
+
+  it("saves the barcode and the EAN, each scanned with no Enter", async () => {
+    Object.assign(server.variant, { barcode: "A-1", ean: EAN })
+    openPage()
+    await openCode("editBarcode", "barcode")
+    press(UPC)
+    clickAt("ean", 0)
+    press("7", 2000)
+    press("730001000022")
+    await save()
+    expect(server.saved).toEqual([{ barcode: UPC, ean: "7730001000022" }])
   })
 
   it("keeps what was typed in one field when the other is scanned", async () => {
@@ -750,6 +798,152 @@ describe("a scan replaces, typing edits", () => {
     await screen.findByText("products.page.variants.barcodeTaken")
     expect(document.activeElement).toBe(field("ean"))
     expect(selection("ean")).toEqual([0, TAKEN.length])
+  })
+})
+
+describe("a code it isn't sure of", () => {
+  /** Ends an entry it can't be sure of, and what the field shows then. */
+  const CASES: [string, () => void, Record<string, string>][] = [
+    [
+      "a scan corrected by hand",
+      () => {
+        press("CAJA-0007")
+        clickAt("barcode", 0)
+        clickAt("barcode", 9)
+        press("8", 900)
+      },
+      { barcode: "CAJA-00078" },
+    ],
+    [
+      "a code of the merchant's own in one field, and a scan in the other",
+      () => {
+        press("CAJA-0007")
+        clickAt("ean", 0)
+        press("7", 2000)
+        press("730001000022")
+      },
+      { barcode: "CAJA-0007", ean: "7730001000022" },
+    ],
+    [
+      "one digit put right, and a scan in the other field",
+      () => {
+        clickAt("barcode", 0)
+        clickAt("barcode", 3)
+        press("2", 900)
+        clickAt("ean", 0)
+        press("7", 2000)
+        press("730001000022")
+      },
+      { barcode: "A-12", ean: "7730001000022" },
+    ],
+  ]
+
+  const openBoth = async () => {
+    Object.assign(server.variant, { barcode: "A-1", ean: EAN })
+    openPage()
+    await openCode("editBarcode", "barcode")
+  }
+
+  it.each(CASES)(
+    "says why, and the same click on save saves it (%s)",
+    async (_what, enter, saved) => {
+      const error = vi.spyOn(toast, "error")
+      await openBoth()
+      enter()
+      clickSave(900)
+      expect(error.mock.calls).toEqual([UNSURE])
+      // The second click of a double one isn't an answer.
+      clickSave(150)
+      await wait(30)
+      expect(server.asked).toBe(0)
+
+      clickSave(900)
+      await closed()
+      expect(server.saved).toEqual([saved])
+      expect(error).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each(CASES)(
+    "says why, and Enter saves it, but not a scanner's second one (%s)",
+    async (_what, enter, saved) => {
+      await openBoth()
+      enter()
+      press("\n\n")
+      await wait(30)
+      expect(server.asked).toBe(0)
+      press("\n", 900)
+      await closed()
+      expect(server.saved).toEqual([saved])
+    }
+  )
+
+  it("takes the next scan with no question", async () => {
+    const error = vi.spyOn(toast, "error")
+    await openBoth()
+    press("CAJA-0007")
+    press("C", 900)
+    press("AJA-0008\n")
+    expect(error.mock.calls).toEqual([UNSURE])
+    press(`${UPC}\n`, 5)
+    await closed()
+    expect(server.saved).toEqual([{ barcode: UPC }])
+    expect(error).toHaveBeenCalledTimes(1)
+  })
+
+  it("asks again when it is changed to another it isn't sure of", async () => {
+    const error = vi.spyOn(toast, "error")
+    await openBoth()
+    for (let i = 0; i < 2; i++) {
+      press("CAJA-0007", 5)
+      press("C", 900)
+      press("AJA-0008\n")
+    }
+    await wait(30)
+    expect(error.mock.calls).toEqual([UNSURE, UNSURE])
+    expect(server.asked).toBe(0)
+  })
+
+  it("stays open with it when the save before it lands", async () => {
+    openPage()
+    await openCode("editBarcode", "barcode")
+    const answer = holdAnswer()
+    press(`${TAKEN}\n`)
+    press("CAJA-0007")
+    press("C", 900)
+    press("AJA-0008\n")
+    await answer()
+    expect(field("barcode").value).toBe("CAJA-0007CAJA-0008")
+    expect(server.saved).toEqual([{ barcode: TAKEN }])
+  })
+
+  it.each([
+    ["scanned", 5],
+    ["typed", 150],
+  ])("asks once before more than 14 digits are saved, %s", async (_h, gap) => {
+    const error = vi.spyOn(toast, "error")
+    openPage()
+    await openCode("editBarcode", "barcode")
+    press("773000100001577\n", gap)
+    await wait(30)
+    expect(server.asked).toBe(0)
+    expect(error.mock.calls).toEqual([LONG])
+    press("\n", 900)
+    await closed()
+    expect(server.saved).toEqual([{ barcode: "773000100001577" }])
+  })
+
+  it.each([
+    ["editBarcode", "barcode", "77300010000157"],
+    ["editBarcode", "barcode", "LOTE-773000100001577"],
+    ["editSku", "sku", "773000100001577"],
+  ])("never asks for a code of 14, with letters, or a SKU", async (...args) => {
+    const [name, code, value] = args
+    openPage()
+    await openCode(name, code)
+    press(`${value}\n`)
+    await closed()
+    expect(server.saved).toEqual([{ [code]: value }])
   })
 })
 
@@ -926,13 +1120,12 @@ describe("keys pressed while the drawer opens", () => {
       const error = vi.spyOn(toast, "error")
       openPage()
       await openWith(FREE.slice(0, 6))
-      expect(error.mock.calls).toEqual([NOT_SAVED])
-      press(`${FREE.slice(6)}\n\n`, gap)
+      expect(error.mock.calls).toEqual([EARLY])
+      press(`${FREE.slice(6)}\n`, gap)
+      press("\n")
       await wait(30)
       expect(server.asked).toBe(0)
-      expect(field("barcode").value).toBe("")
-      // Again, as the first message can be gone by now.
-      expect(error.mock.calls).toEqual([NOT_SAVED, NOT_SAVED])
+      expect(error.mock.calls).toEqual([EARLY, UNSURE])
 
       press(`${FREE}\n`)
       await closed()
@@ -955,7 +1148,7 @@ describe("keys pressed while the drawer opens", () => {
       press(`${FREE.slice(6)}\n`, gap)
       await wait(30)
       expect(server.asked).toBe(0)
-      expect(error.mock.calls).toEqual([NOT_SAVED, NOT_SAVED])
+      expect(error.mock.calls).toEqual([EARLY, UNSURE])
 
       press(`${FREE}\n`)
       await closed()
@@ -980,7 +1173,6 @@ describe("keys pressed while the drawer opens", () => {
     fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
     await wait(30)
     expect(server.asked).toBe(0)
-    expect(field("barcode").value).toBe("")
 
     press(FREE)
     await save()
@@ -994,8 +1186,9 @@ describe("keys pressed while the drawer opens", () => {
     const error = vi.spyOn(toast, "error")
     openPage()
     await openWith(early)
-    expect(error.mock.calls).toEqual([NOT_SAVED])
-    // The scanner's Enter doesn't close it.
+    expect(error.mock.calls).toEqual([EARLY])
+    // The scanner's Enter doesn't close it: it comes right after.
+    clock = performance.now()
     press("\n")
     await wait(30)
     expect(field("barcode")).toBeTruthy()
@@ -1014,7 +1207,7 @@ describe("keys pressed while the drawer opens", () => {
     press(`${FREE}\n`)
     fireEvent.click(pencil("editBarcode"), { detail: 0 })
     await waitFor(() => expect(field("barcode")).toBeTruthy())
-    expect(error.mock.calls).toEqual([NOT_SAVED])
+    expect(error.mock.calls).toEqual([EARLY])
   })
 
   it("never holds back a paste or a shortcut", async () => {
