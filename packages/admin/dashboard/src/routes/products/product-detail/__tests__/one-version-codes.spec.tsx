@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import {
   act,
   cleanup,
+  createEvent,
   fireEvent,
   render,
   screen,
@@ -32,6 +33,8 @@ const server = vi.hoisted(() => ({
   product: {} as Record<string, any>,
   variant: {} as Record<string, any>,
   saved: [] as Record<string, any>[],
+  /** Every save asked for, refused ones too. */
+  asked: 0,
   /** What the next save is refused with. */
   refusal: null as string | null,
   readMs: 0,
@@ -60,6 +63,7 @@ vi.mock("../../../../lib/client", () => {
             { options: _options, ...payload }: Record<string, any>
           ) => {
             const { gate, refusal } = server
+            server.asked++
             server.gate = null
             server.refusal = null
             await new Promise((resolve) => setTimeout(resolve, server.readMs))
@@ -170,27 +174,27 @@ const fields = () =>
 const wait = (ms: number) =>
   act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
 
-/** Clicks a pencil, and returns as soon as its drawer has the field. */
-const clickPencil = async (name: string, first: string) => {
+/** Opens the drawer behind a pencil, with its first field focused. */
+const openCode = async (name: string, first: string) => {
   await waitFor(() => expect(pencil(name)).toBeTruthy())
   fireEvent.click(pencil(name))
   await waitFor(() => expect(field(first)).toBeTruthy())
 }
 
-/** Opens the drawer behind a pencil, and scans nothing for a moment. */
-const openCode = async (name: string, first: string) => {
-  await clickPencil(name, first)
-  await wait(150)
-}
+let clock = 0
 
-/** Keys as a scanner sends them: to whatever has the focus, over what is selected. */
-const press = (keys: string) => {
-  for (const key of keys) {
+/**
+ * Presses keys `gap` ms apart, on whatever has the focus and over what is
+ * selected: a scanner's by default, a person's from 50 ms.
+ */
+const press = (keys: string, gap = 5) => {
+  for (const char of keys) {
+    const key = { "\n": "Enter", "\t": "Tab" }[char] ?? char
     const input = document.activeElement as HTMLInputElement
-    const isTyped = fireEvent.keyDown(input, {
-      key: key === "\n" ? "Enter" : key,
-    })
-    if (isTyped && key !== "\n" && input instanceof HTMLInputElement) {
+    const event = createEvent.keyDown(input, { key })
+    Object.defineProperty(event, "timeStamp", { value: (clock += gap) })
+    const isTyped = fireEvent(input, event)
+    if (isTyped && key === char && input instanceof HTMLInputElement) {
       const [start, end] = [input.selectionStart!, input.selectionEnd!]
       const value = input.value.slice(0, start) + key + input.value.slice(end)
       fireEvent.change(input, { target: { value } })
@@ -198,6 +202,18 @@ const press = (keys: string) => {
     }
   }
 }
+
+/** Clicks into a field, where the browser leaves the caret. */
+const clickAt = (name: string, caret: number) => {
+  field(name).focus()
+  field(name).setSelectionRange(caret, caret)
+  fireEvent.click(field(name))
+}
+
+const selection = (name: string) => [
+  field(name).selectionStart,
+  field(name).selectionEnd,
+]
 
 /** Holds the next save's answer; the function it returns lets it through. */
 const holdAnswer = (refusal: string | null = null) => {
@@ -240,6 +256,7 @@ const codeRow = () =>
 beforeEach(() => {
   queryClient.clear()
   server.saved = []
+  server.asked = 0
   server.refusal = null
   server.readMs = 0
   server.gate = null
@@ -409,17 +426,139 @@ describe("the field a scan goes to", () => {
   })
 })
 
+describe("a scan replaces, typing edits", () => {
+  it.each([
+    ["editBarcode", "barcode"],
+    ["editSku", "sku"],
+  ])("replaces the code wherever the caret is (%s)", async (name, code) => {
+    server.variant[code] = TAKEN
+    openPage()
+    await openCode(name, code)
+    clickAt(code, 7)
+    clickAt(code, 7)
+    expect(selection(code)).toEqual([7, 7])
+
+    press(`${FREE}\n`)
+    await closed()
+    expect(server.saved).toEqual([{ [code]: FREE }])
+  })
+
+  it.each([1, 9, 12])(
+    "takes the whole scan when the scanner stalls after %i of its keys",
+    async (at) => {
+      server.variant.barcode = TAKEN
+      openPage()
+      await openCode("editBarcode", "barcode")
+      clickAt("barcode", 7)
+      clickAt("barcode", 7)
+      press(FREE.slice(0, at))
+      press(FREE[at], 200)
+      press(`${FREE.slice(at + 1)}\n`)
+      await closed()
+      expect(server.saved).toEqual([{ barcode: FREE }])
+    }
+  )
+
+  it("replaces a refused code after a click into it", async () => {
+    openPage()
+    await openCode("editBarcode", "barcode")
+    server.refusal = TAKEN_ERROR
+    press(`${TAKEN}\n`)
+    await screen.findByText("products.page.variants.barcodeTaken")
+    clickAt("barcode", 3)
+    clickAt("barcode", 3)
+    press(`${FREE}\n`)
+    await closed()
+    expect(server.saved).toEqual([{ barcode: FREE }])
+  })
+
+  it("ends a scan with Tab, too", async () => {
+    server.variant.barcode = TAKEN
+    openPage()
+    await openCode("editBarcode", "barcode")
+    clickAt("barcode", 2)
+    clickAt("barcode", 2)
+    press(`${FREE}\t`)
+    await closed()
+    expect(server.saved).toEqual([{ barcode: FREE }])
+  })
+
+  it("selects all on the first click, and leaves the caret on the second", async () => {
+    server.variant.barcode = "7730"
+    openPage()
+    await openCode("editBarcode", "barcode")
+    clickAt("barcode", 2)
+    expect(selection("barcode")).toEqual([0, 4])
+    clickAt("barcode", 2)
+    expect(selection("barcode")).toEqual([2, 2])
+
+    press("9\n", 200)
+    await closed()
+    expect(server.saved).toEqual([{ barcode: "77930" }])
+  })
+
+  it("selects all again on the first click after a refusal", async () => {
+    openPage()
+    await openCode("editBarcode", "barcode")
+    clickAt("barcode", 0)
+    server.refusal = TAKEN_ERROR
+    press(`${TAKEN}\n`)
+    await screen.findByText("products.page.variants.barcodeTaken")
+    clickAt("barcode", 3)
+    expect(selection("barcode")).toEqual([0, TAKEN.length])
+  })
+
+  it("replaces the one code the card shows in every field that has it", async () => {
+    Object.assign(server.variant, { barcode: TAKEN, ean: TAKEN })
+    openPage()
+    await openCode("editBarcode", "barcode")
+    expect(fields()).toEqual(["barcode"])
+    press(`${FREE}\n`)
+    await closed()
+    expect(server.saved).toEqual([{ barcode: FREE, ean: FREE }])
+    await waitFor(() => expect(codeRow()).toBe(FREE))
+  })
+
+  it("says it under the one field when another product has its EAN", async () => {
+    Object.assign(server.variant, { barcode: "A-1", ean: "A-1" })
+    openPage()
+    await openCode("editBarcode", "barcode")
+    server.refusal = `Product variant with ean: ${TAKEN}, already exists.`
+    press(`${TAKEN}\n`)
+    await screen.findByText("products.page.variants.barcodeTaken")
+  })
+
+  it("moves to the field another product has the code of", async () => {
+    Object.assign(server.variant, { barcode: "A-1", ean: "7730001000031" })
+    openPage()
+    await openCode("editBarcode", "barcode")
+    type("ean", TAKEN)
+    server.refusal = `Product variant with ean: ${TAKEN}, already exists.`
+    press("\n", 200)
+    await screen.findByText("products.page.variants.barcodeTaken")
+    expect(document.activeElement).toBe(field("ean"))
+    expect(selection("ean")).toEqual([0, TAKEN.length])
+  })
+})
+
 describe("scans one after the other", () => {
-  it.each([0, 1, 5, 13])(
-    "saves the second whole when the first is refused after %i of its keys",
-    async (typed) => {
+  it.each([
+    [0, 5],
+    [1, 5],
+    [5, 5],
+    [13, 5],
+    [1, 90],
+    [5, 90],
+  ])(
+    "saves the second whole when the first is refused after %i of its keys, %i ms apart",
+    async (typed, gap) => {
       openPage()
       await openCode("editBarcode", "barcode")
       const answer = holdAnswer(TAKEN_ERROR)
-      press(`${TAKEN}\n`)
-      press(FREE.slice(0, typed))
+      press(`${TAKEN}\n`, gap)
+      press(FREE.slice(0, typed), gap)
       await answer()
-      press(`${FREE.slice(typed)}\n\n`)
+      press(`${FREE.slice(typed)}\n\n`, gap)
       await closed()
       expect(server.saved).toEqual([{ barcode: FREE }])
     }
@@ -492,19 +631,57 @@ describe("scans one after the other", () => {
     expect(server.saved).toEqual([{ barcode: FREE }])
   })
 
-  it("saves nothing from a scan that began before the drawer opened", async () => {
-    const error = vi.spyOn(toast, "error")
-    openPage()
-    await clickPencil("editBarcode", "barcode")
-    press(`${FREE.slice(9)}\n`)
-    await wait(150)
-    expect(server.saved).toEqual([])
-    expect(field("barcode").value).toBe("")
-    expect(error).toHaveBeenCalledWith("products.page.variants.codeNotSaved")
+  it.each([
+    ["saved", null, [{ barcode: "7730" }, { barcode: "7730001" }]],
+    [
+      "refused",
+      "Product variant with barcode: 7730, already exists.",
+      [{ barcode: "7730001" }],
+    ],
+  ])(
+    "keeps the end of a code that begins with the one just %s",
+    async (_answer, refusal, saved) => {
+      openPage()
+      await openCode("editBarcode", "barcode")
+      const answer = holdAnswer(refusal)
+      press("7730\n7730")
+      await answer()
+      press("001\n")
+      await closed()
+      expect(server.saved).toEqual(saved)
+    }
+  )
 
-    press(`${FREE}\n`)
+  it("saves the code it opened on, scanned after another was saved", async () => {
+    server.variant.barcode = FREE
+    openPage()
+    await openCode("editBarcode", "barcode")
+    const answer = holdAnswer()
+    press(`${TAKEN}\n${FREE.slice(0, 5)}`)
+    await answer()
+    press(`${FREE.slice(5)}\n`)
     await closed()
-    expect(server.saved).toEqual([{ barcode: FREE }])
+    expect(server.saved).toEqual([{ barcode: TAKEN }, { barcode: FREE }])
+  })
+
+  it("asks once for a refused code sent with two Enters", async () => {
+    openPage()
+    await openCode("editBarcode", "barcode")
+    const answer = holdAnswer(TAKEN_ERROR)
+    press(`${TAKEN}\n\n`)
+    await answer()
+    expect(server.asked).toBe(1)
+    expect(screen.getByText("products.page.variants.barcodeTaken")).toBeTruthy()
+  })
+
+  it("keeps the last of three scans when it is the one being saved", async () => {
+    openPage()
+    await openCode("editBarcode", "barcode")
+    const answer = holdAnswer()
+    press(`${TAKEN}\n${FREE}\n${TAKEN}\n`)
+    await answer()
+    await closed()
+    expect(server.saved).toEqual([{ barcode: TAKEN }])
   })
 
   it("stays on the product when the code is the one it has", async () => {
@@ -516,6 +693,94 @@ describe("scans one after the other", () => {
     await wait(30)
     expect(router.state.location.pathname).toMatch(/^\/products\/prod_taza\/?$/)
     expect(server.saved).toEqual([])
+  })
+})
+
+describe("keys pressed while the drawer opens", () => {
+  /** Presses `early` before the drawer is there, and waits for it. */
+  const openWith = async (early: string) => {
+    server.readMs = 40
+    await waitFor(() => expect(pencil("editBarcode")).toBeTruthy())
+    fireEvent.click(pencil("editBarcode"))
+    expect(field("barcode")).toBeNull()
+    press(early)
+    await waitFor(() => expect(field("barcode")).toBeTruthy())
+    server.readMs = 0
+  }
+
+  it.each([10, 90, 300])(
+    "drops the rest of a scan %i ms a key, says so, and takes the next",
+    async (gap) => {
+      const error = vi.spyOn(toast, "error")
+      openPage()
+      await openWith(FREE.slice(0, 9))
+      for (const key of `${FREE.slice(9)}\n`) {
+        press(key, gap)
+        await wait(gap)
+      }
+      await wait(80)
+      expect(server.asked).toBe(0)
+      expect(field("barcode").value).toBe("")
+      expect(error.mock.calls).toEqual([
+        ["products.page.variants.codeNotSaved"],
+      ])
+
+      press(`${FREE}\n`)
+      await closed()
+      expect(server.saved).toEqual([{ barcode: FREE }])
+    }
+  )
+
+  it("says so when nothing more comes, and when it was all early", async () => {
+    const error = vi.spyOn(toast, "error")
+    openPage()
+    await openWith("773")
+    expect(error).not.toHaveBeenCalled()
+    await wait(550)
+    expect(error).toHaveBeenCalledTimes(1)
+    press("48", 200)
+    expect(field("barcode").value).toBe("48")
+    cleanup()
+
+    openPage()
+    await openWith(`${FREE}\n`)
+    // The scanner's second Enter doesn't close it.
+    press("\n")
+    await wait(80)
+    expect(error).toHaveBeenCalledTimes(2)
+    expect(field("barcode")).toBeTruthy()
+  })
+
+  it("says so when the scan's Enter clicked the pencil again", async () => {
+    const error = vi.spyOn(toast, "error")
+    server.readMs = 40
+    openPage()
+    await waitFor(() => expect(pencil("editBarcode")).toBeTruthy())
+    fireEvent.click(pencil("editBarcode"))
+    press(`${FREE}\n`)
+    fireEvent.click(pencil("editBarcode"))
+    await waitFor(() => expect(field("barcode")).toBeTruthy())
+    await wait(80)
+    expect(error).toHaveBeenCalledTimes(1)
+  })
+
+  it("never holds back a paste or a shortcut", async () => {
+    openPage()
+    await openWith("7")
+    expect(
+      fireEvent.keyDown(field("barcode"), { key: "v", ctrlKey: true })
+    ).toBe(true)
+    expect(
+      fireEvent.keyDown(field("barcode"), { key: "v", metaKey: true })
+    ).toBe(true)
+    expect(fireEvent.keyDown(field("barcode"), { key: "Shift" })).toBe(true)
+  })
+
+  it("takes every key typed as soon as it opens", async () => {
+    openPage()
+    await openCode("editBarcode", "barcode")
+    press("48210", 60)
+    expect(field("barcode").value).toBe("48210")
   })
 })
 
@@ -560,7 +825,7 @@ describe("the small edit, when it can't save or was left", () => {
 
     server.variant = { ...server.variant, barcode: "NEW-1" }
     server.readMs = 60
-    await clickPencil("editBarcode", "barcode")
+    await openCode("editBarcode", "barcode")
     expect(field("barcode").value).toBe("NEW-1")
   })
 })
