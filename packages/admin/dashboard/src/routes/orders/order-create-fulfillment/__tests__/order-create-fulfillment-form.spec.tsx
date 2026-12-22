@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -30,6 +31,7 @@ vi.stubGlobal(
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
+  handleSuccess: vi.fn(),
   initialOption: undefined as any,
   askedOption: undefined as string | undefined,
 }))
@@ -54,7 +56,7 @@ vi.mock("../../../../components/modals", async () => {
       Footer: Pass,
       Close: Pass,
     }),
-    useRouteModal: () => ({ handleSuccess: vi.fn() }),
+    useRouteModal: () => ({ handleSuccess: mocks.handleSuccess }),
   }
 })
 
@@ -130,7 +132,41 @@ const create = () =>
 afterEach(() => {
   cleanup()
   mocks.create.mockReset()
+  mocks.handleSuccess.mockReset()
   mocks.initialOption = undefined
+})
+
+describe("once the preparation is made", () => {
+  // Buying its label can take 20 seconds: whoever left stays where they went.
+  it.each([
+    ["goes back to the order", false],
+    ["doesn't move whoever has left already", true],
+  ])("%s", async (_, left) => {
+    let answer = () => {}
+    mocks.create.mockImplementation(
+      () => new Promise<void>((resolve) => (answer = resolve))
+    )
+    const order = {
+      id: "order_1",
+      currency_code: "uyu",
+      items: [item("taller", false)],
+      shipping_methods: [],
+    } as any
+    const { unmount } = render(
+      <OrderCreateFulfillmentForm order={order} requiresShipping={false} />
+    )
+    fireEvent.change(screen.getByLabelText("location_id"), {
+      target: { value: "sloc_1" },
+    })
+    create()
+    await waitFor(() => expect(mocks.create).toHaveBeenCalled())
+    if (left) {
+      unmount()
+    }
+    await act(async () => answer())
+
+    expect(mocks.handleSuccess.mock.calls).toEqual(left ? [] : [["/orders/order_1"]])
+  })
 })
 
 describe("fulfilling items that don't ship", () => {

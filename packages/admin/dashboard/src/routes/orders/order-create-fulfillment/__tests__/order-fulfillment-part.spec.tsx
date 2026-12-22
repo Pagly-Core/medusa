@@ -100,6 +100,7 @@ const show = (search = "?requires_shipping=true") => {
           { path: "fulfillment", element: <OrderCreateFulfillment /> },
         ],
       },
+      { path: "/list", element: <p>list</p> },
     ],
     { initialEntries: [`/orders/order_1/fulfillment${search}`] }
   )
@@ -203,24 +204,102 @@ describe("a plugin part in order.fulfillment", () => {
     await waitFor(() => expect(pageReads()).toBe(2))
   })
 
-  it("done reads again, once, what no page shows now", async () => {
-    const list = vi.fn(async () => ({ orders: [] }))
-    await queryClient.prefetchQuery({
-      queryKey: ordersQueryKeys.list({ limit: 20 }),
-      queryFn: list,
-    })
-    fill(({ done }) => <button onClick={done}>finish</button>)
-    const router = await open()
-    await userEvent.click(await screen.findByText("finish"))
+  describe.each([
+    ["done", () => userEvent.click(screen.getByText("finish"))],
+    ["Escape", () => userEvent.keyboard("{Escape}")],
+  ])("left by %s", (_, leave) => {
+    it("reads this order again wherever it is kept, once, and leaves the rest for when it is seen", async () => {
+      const kept = (queryKey: readonly unknown[]) => {
+        const read = vi.fn(async () => ({}))
+        return queryClient
+          .prefetchQuery({ queryKey, queryFn: read })
+          .then(() => ({
+            reads: () => read.mock.calls.length,
+            stale: () => queryClient.getQueryState(queryKey)!.isInvalidated,
+          }))
+      }
+      const own = await Promise.all(
+        [
+          ordersQueryKeys.detail("order_1"),
+          ordersQueryKeys.preview("order_1"),
+          ordersQueryKeys.changes("order_1"),
+        ].map(kept)
+      )
+      const rest = await Promise.all(
+        [
+          ordersQueryKeys.detail("order_2"),
+          ordersQueryKeys.list({ limit: 20 }),
+        ].map(kept)
+      )
+      fill(({ done }) => <button onClick={done}>finish</button>)
+      const router = await open()
+      await screen.findByText("finish")
+      await leave()
 
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/orders/order_1")
-    )
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
-    expect(list).toHaveBeenCalledTimes(2)
-    expect(pageReads()).toBe(2)
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe("/orders/order_1")
+      )
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+      expect(own.map(({ reads }) => reads())).toEqual([2, 2, 2])
+      expect(rest.map(({ reads }) => reads())).toEqual([1, 1])
+      expect(rest.map(({ stale }) => stale())).toEqual([true, true])
+      expect(pageReads()).toBe(2)
+    })
   })
+
+  it("opened again, starts from what was prepared before it was closed", async () => {
+    fill(({ order }) => {
+      const [start] = useState(
+        (order as unknown as typeof ORDER).items[0].detail.fulfilled_quantity
+      )
+      return <p>starts from {start}</p>
+    })
+    const router = await open()
+    await screen.findByText("starts from 0")
+
+    // A parcel was made, and the answer takes a moment.
+    mocks.retrieve.mockImplementation(async (id: string) => {
+      await new Promise((answer) => setTimeout(answer, 30))
+      return {
+        order: {
+          id,
+          items: [{ ...ORDER.items[0], detail: { fulfilled_quantity: 1 } }],
+        },
+      }
+    })
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await act(() => router.navigate("/orders/order_1/fulfillment"))
+
+    expect((await screen.findByText(/starts from/)).textContent).toBe(
+      "starts from 1"
+    )
+  })
+
+  it.each(["done", "close"] as const)(
+    "%s doesn't move whoever has left already",
+    async (exit) => {
+      let late: PartProps
+      fill((props) => {
+        late = props
+        return <p>part</p>
+      })
+      const router = await open()
+      await screen.findByText("part")
+      await userEvent.keyboard("{Escape}")
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      await act(() => router.navigate("/list"))
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+      const before = mocks.retrieve.mock.calls.length
+
+      await act(async () => late[exit]())
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+      expect(router.state.location.pathname).toBe("/list")
+      // What was bought meanwhile shows when the order is seen again.
+      expect(mocks.retrieve.mock.calls.length > before).toBe(exit === "done")
+    }
+  )
 
   it("is asked for the lines that don't ship when the address says so", async () => {
     const seen = vi.fn()
@@ -454,6 +533,30 @@ describe("a plugin part in order.fulfillment", () => {
       order: { id: "order_1" },
       requiresShipping: false,
     })
+    expect(router.state.location.pathname).toBe("/orders/order_1/fulfillment")
+  })
+
+  it("asks before core's form takes the place of unsaved work", async () => {
+    fill(({ setUnsaved, useCoreForm }) => (
+      <>
+        <button onClick={() => setUnsaved(true)}>type</button>
+        <button onClick={useCoreForm}>other way</button>
+      </>
+    ))
+    const router = await open()
+    await userEvent.click(await screen.findByText("type"))
+    await userEvent.click(screen.getByText("other way"))
+
+    expect(await screen.findByText(PROMPT)).toBeTruthy()
+    await userEvent.click(screen.getByText("actions.cancel"))
+    await waitFor(() => expect(screen.queryByText(PROMPT)).toBeNull())
+    expect(screen.getByText("other way")).toBeTruthy()
+    expect(screen.queryByText("core form")).toBeNull()
+
+    await userEvent.click(screen.getByText("other way"))
+    await userEvent.click(await screen.findByText("actions.continue"))
+    expect(await screen.findByText("core form")).toBeTruthy()
+    expect(screen.queryByText(PROMPT)).toBeNull()
     expect(router.state.location.pathname).toBe("/orders/order_1/fulfillment")
   })
 
