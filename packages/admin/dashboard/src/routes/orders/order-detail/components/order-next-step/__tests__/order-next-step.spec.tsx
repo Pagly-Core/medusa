@@ -185,6 +185,44 @@ describe("OrderNextStep", () => {
     expect(screen.getByText("1 · UES a domicilio")).toBeTruthy()
   })
 
+  it("still names several methods when all that was prepared is a line that doesn't ship", () => {
+    const [method] = makeOrder().shipping_methods
+    renderStep(
+      makeOrder({
+        items: [
+          orderItem("item_tree"),
+          orderItem("item_ornaments"),
+          orderItem("item_service", {
+            requires_shipping: false,
+            detail: { fulfilled_quantity: 2 },
+          }),
+        ],
+        shipping_methods: [
+          { ...method, id: "sm_1", name: "Envío de árbol" },
+          { ...method, id: "sm_2", name: "Envío de adornos" },
+        ],
+      })
+    )
+
+    expect(
+      screen.getByText("4 · Envío de árbol + Envío de adornos")
+    ).toBeTruthy()
+  })
+
+  it("names no method for products that don't ship, only their count", () => {
+    renderStep(
+      makeOrder({
+        items: [
+          orderItem("item_mug", { detail: { fulfilled_quantity: 2 } }),
+          orderItem("item_service", { requires_shipping: false }),
+        ],
+      })
+    )
+
+    expect(screen.getByText("2 items")).toBeTruthy()
+    expect(screen.queryByText(/UES a domicilio/)).toBeNull()
+  })
+
   it("counts the products of an order without a shipping method", () => {
     renderStep(makeOrder({ shipping_methods: [] }))
 
