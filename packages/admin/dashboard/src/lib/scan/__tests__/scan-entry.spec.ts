@@ -218,6 +218,22 @@ describe("a scan", () => {
       }
     )
 
+    it("is unsure after a whole barcode when it isn't one itself", () => {
+      for (const code of ["7730001", "73513530", "CAJA-0007"]) {
+        expect(
+          readAfter(code, 900, ["OLD-1"], ({ type }) => type("73513537", 8))
+        ).toEqual({ kind: "unsure" })
+      }
+    })
+
+    it("is unsure after a digit that makes the old code a whole barcode", () => {
+      expect(
+        readAfter(CODES["EAN-13"], 900, ["7351353", 7, 7], ({ type }) =>
+          type("7", 200)
+        )
+      ).toEqual({ kind: "unsure" })
+    })
+
     it("is unsure when it stalls itself, after what somebody typed", () => {
       const code = CODES["EAN-13"]
       for (let at = 1; at < code.length; at++) {
@@ -339,6 +355,46 @@ describe("a scan", () => {
       }
       expect(field.entry.read()).toEqual({ kind: "unsure" })
     }
+  })
+
+  it("is none when half of it went to another field with no pause", () => {
+    const field = openField("OLD-1")
+    const other = { value: "", selectionStart: 0, selectionEnd: 0 }
+    field.type("7730001", 8)
+    for (const [i, key] of [..."000015"].entries()) {
+      field.entry.press({ key, timeStamp: 1200 + i * 8, repeat: false }, other)
+      other.value += key
+      other.selectionStart = other.selectionEnd = i + 1
+      field.entry.input(other)
+    }
+    expect(field.entry.read()).toEqual({ kind: "unsure" })
+  })
+
+  it("is none when a character of it was taken out with no pause", () => {
+    const field = openField("OLD-1")
+    field.type("7730001", 8)
+    field.backspace(60)
+    field.type("000015", 8)
+    expect(field.read()).toEqual({ kind: "unsure" })
+  })
+
+  it("is none when its start stalled some times before a long stall", () => {
+    const code = CODES["Code 128"]
+    const field = openField("OLD-1")
+    ;[...code.slice(0, 14)].forEach((char, i) =>
+      field.type(char, [3, 6, 9].includes(i) ? 200 : 8)
+    )
+    field.type(code[14], 900)
+    field.type(code.slice(15), 8)
+    expect(field.read()).toEqual({ kind: "unsure" })
+  })
+
+  it("is whole when a key that writes nothing comes after a click", () => {
+    const field = openField("OLD-1")
+    field.type(CODES["EAN-13"], 8)
+    field.input.selectionStart = field.input.selectionEnd = 3
+    field.press("End", 900)
+    expect(field.read()).toEqual({ kind: "scan", code: CODES["EAN-13"] })
   })
 
   it("is whole after a key that moved the caret", () => {

@@ -928,9 +928,21 @@ describe("a code it isn't sure of", () => {
     await wait(30)
     expect(server.asked).toBe(0)
     expect(error.mock.calls).toEqual([LONG])
+    const dismiss = vi.spyOn(toast, "dismiss")
     press("\n", 900)
     await closed()
+    // Its message goes, as it is saved now.
+    expect(dismiss).toHaveBeenCalledWith(error.mock.results[0].value)
     expect(server.saved).toEqual([{ barcode: "773000100001577" }])
+  })
+
+  it("never asks about a long code it already had", async () => {
+    Object.assign(server.variant, { barcode: "773000100001577", ean: EAN })
+    openPage()
+    await openCode("editBarcode", "barcode")
+    type("ean", "7730001000022")
+    await save()
+    expect(server.saved).toEqual([{ ean: "7730001000022" }])
   })
 
   it.each([
