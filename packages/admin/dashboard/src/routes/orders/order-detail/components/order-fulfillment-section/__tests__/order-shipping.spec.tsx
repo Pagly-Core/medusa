@@ -80,6 +80,14 @@ const twoShipments = () =>
     ],
   })
 
+/** One of the order's methods: the fixture's own, with another ID, name, date or detail. */
+const method = (id: string, name: string, over: Record<string, unknown> = {}) => ({
+  ...makeOrder().shipping_methods[0],
+  id,
+  name,
+  ...over,
+})
+
 describe("OrderFulfillmentSection as Envío", () => {
   it("is one card titled Envío", () => {
     renderShipping()
@@ -94,6 +102,85 @@ describe("OrderFulfillmentSection as Envío", () => {
     expect(screen.queryByText("orders.shipping.method")).toBeNull()
     expect(screen.queryByText("orders.shipping.recipient")).toBeNull()
     expect(screen.queryByText(/Av\. 18 de Julio 1234/)).toBeNull()
+  })
+
+  it("lists every method the order ships with, oldest first, without reordering the order's own list", () => {
+    const order = makeOrder({
+      shipping_methods: [
+        method("sm_2", "Envío de adornos", {
+          created_at: "2026-12-21T10:00:01.000Z",
+        }),
+        method("sm_1", "Envío de árbol · Montevideo", {
+          created_at: "2026-12-21T10:00:00.000Z",
+        }),
+      ],
+    })
+    renderShipping(order)
+
+    const tree = screen.getByText("Envío de árbol · Montevideo")
+    const ornaments = screen.getByText("Envío de adornos")
+    expect(
+      tree.compareDocumentPosition(ornaments) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(order.shipping_methods.map((sm: any) => sm.id)).toEqual([
+      "sm_2",
+      "sm_1",
+    ])
+  })
+
+  it("leaves out the method of a return, also when an exchange or a claim asked for it", () => {
+    renderShipping(
+      makeOrder({
+        shipping_methods: [
+          method("sm_ret", "Retiro en domicilio", {
+            detail: { return_id: "ret_1" },
+          }),
+          method("sm_exc_in", "Vuelta del cambio", {
+            detail: { return_id: "ret_2", exchange_id: "exc_1" },
+          }),
+          method("sm_claim_in", "Vuelta del reclamo", {
+            detail: { return_id: "ret_3", claim_id: "claim_1" },
+          }),
+          method("sm_1", "UES a domicilio"),
+        ],
+      })
+    )
+
+    expect(screen.getByText("UES a domicilio")).toBeTruthy()
+    expect(screen.queryByText("Retiro en domicilio")).toBeNull()
+    expect(screen.queryByText("Vuelta del cambio")).toBeNull()
+    expect(screen.queryByText("Vuelta del reclamo")).toBeNull()
+  })
+
+  it("lists what an exchange or a claim sends to the customer, and says in words which it is", () => {
+    renderShipping(
+      makeOrder({
+        shipping_methods: [
+          method("sm_1", "UES a domicilio"),
+          method("sm_exc", "UES a domicilio", {
+            detail: { exchange_id: "exc_1" },
+          }),
+          method("sm_claim", "UES a domicilio", {
+            detail: { claim_id: "claim_1" },
+          }),
+        ],
+      })
+    )
+
+    const rows = screen.getAllByText(/^UES a domicilio/)
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "UES a domicilio",
+      "UES a domicilio (orders.shipping.exchange)",
+      "UES a domicilio (orders.shipping.claim)",
+    ])
+  })
+
+  it("shows a single method as a plain name in one row", () => {
+    renderShipping()
+    const name = screen.getByText("UES a domicilio")
+    expect(name.innerHTML).toBe("UES a domicilio")
+    expect(name.parentElement!.className).toBe("px-6 py-4")
+    expect(name.parentElement!.children).toHaveLength(1)
   })
 
   it("doesn't list the products again while nothing has left", () => {

@@ -17,7 +17,12 @@ const returns = vi.hoisted(() => ({ current: [] as any[] }))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, values?: Record<string, unknown>) =>
+      key === "orders.nextStep.prepare.detail"
+        ? `${values?.count} · ${values?.method}`
+        : key === "general.items"
+        ? `${values?.count} items`
+        : key,
     i18n: { language: "es" },
   }),
 }))
@@ -107,6 +112,121 @@ describe("OrderNextStep", () => {
     expect(action.getAttribute("href")).toBe(
       "/orders/order_1/fulfillment?requires_shipping=true"
     )
+  })
+
+  it("names every method the order ships with, each once, and never a return's", () => {
+    const [method] = makeOrder().shipping_methods
+    renderStep(
+      makeOrder({
+        shipping_methods: [
+          { ...method, id: "sm_1", name: "Envío de árbol" },
+          { ...method, id: "sm_2", name: "Envío de adornos" },
+          {
+            ...method,
+            id: "sm_exc",
+            name: "Envío de árbol",
+            detail: { exchange_id: "exc_1" },
+          },
+          {
+            ...method,
+            id: "sm_ret",
+            name: "Retiro en domicilio",
+            detail: { return_id: "ret_1" },
+          },
+        ],
+      })
+    )
+
+    expect(
+      screen.getByText(/^\d+ · Envío de árbol \+ Envío de adornos$/)
+    ).toBeTruthy()
+  })
+
+  it("names none of several methods once part of the order was prepared, and keeps the count", () => {
+    const [method] = makeOrder().shipping_methods
+    renderStep(
+      makeOrder({
+        items: [
+          orderItem("item_ornaments", { detail: { fulfilled_quantity: 2 } }),
+          orderItem("item_tree"),
+        ],
+        shipping_methods: [
+          { ...method, id: "sm_1", name: "Envío de árbol" },
+          { ...method, id: "sm_2", name: "Envío de adornos" },
+        ],
+      })
+    )
+
+    expect(screen.getByText("2 items")).toBeTruthy()
+    expect(screen.queryByText(/Envío de/)).toBeNull()
+  })
+
+  it("keeps naming the order's only method once part of it was prepared, an exchange by the same one included", () => {
+    const [method] = makeOrder().shipping_methods
+    renderStep(
+      makeOrder({
+        items: [
+          orderItem("item_mug", { detail: { fulfilled_quantity: 1 } }),
+          orderItem("item_apron", { detail: { fulfilled_quantity: 2 } }),
+        ],
+        shipping_methods: [
+          method,
+          { ...method, id: "sm_exc", detail: { exchange_id: "exc_1" } },
+          {
+            ...method,
+            id: "sm_ret",
+            name: "Retiro en domicilio",
+            detail: { return_id: "ret_1" },
+          },
+        ],
+      })
+    )
+
+    expect(screen.getByText("1 · UES a domicilio")).toBeTruthy()
+  })
+
+  it("still names several methods when all that was prepared is a line that doesn't ship", () => {
+    const [method] = makeOrder().shipping_methods
+    renderStep(
+      makeOrder({
+        items: [
+          orderItem("item_tree"),
+          orderItem("item_ornaments"),
+          orderItem("item_service", {
+            requires_shipping: false,
+            detail: { fulfilled_quantity: 2 },
+          }),
+        ],
+        shipping_methods: [
+          { ...method, id: "sm_1", name: "Envío de árbol" },
+          { ...method, id: "sm_2", name: "Envío de adornos" },
+        ],
+      })
+    )
+
+    expect(
+      screen.getByText("4 · Envío de árbol + Envío de adornos")
+    ).toBeTruthy()
+  })
+
+  it("names no method for products that don't ship, only their count", () => {
+    renderStep(
+      makeOrder({
+        items: [
+          orderItem("item_mug", { detail: { fulfilled_quantity: 2 } }),
+          orderItem("item_service", { requires_shipping: false }),
+        ],
+      })
+    )
+
+    expect(screen.getByText("2 items")).toBeTruthy()
+    expect(screen.queryByText(/UES a domicilio/)).toBeNull()
+  })
+
+  it("counts the products of an order without a shipping method", () => {
+    renderStep(makeOrder({ shipping_methods: [] }))
+
+    expect(screen.getByText("3 items")).toBeTruthy()
   })
 
   it("gives a plugin's next step the order and a claim, and hides its own step while it is claimed", () => {
