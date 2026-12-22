@@ -60,6 +60,7 @@ vi.mock("../components/sso-login", () => ({
   SsoLogin: () => <div>sso-login</div>,
 }))
 
+import { PAGLY_LOGOTYPE } from "../../../components/common/pagly-brand"
 import { Login } from "../login"
 
 const globals = globalThis as {
@@ -115,6 +116,29 @@ afterEach(() => {
   cleanup()
   delete globals.__PAGLY_ENTRY_URL__
   delete globals.__PAGLY_MEDIA_URL__
+})
+
+describe("the top bar", () => {
+  it("wears the black logotype alone, 80 by 40, as the entry frames draw it", () => {
+    const { container } = renderLogin()
+
+    const logo = container.querySelector("header svg")!
+    expect(logo.getAttribute("viewBox")).toBe(PAGLY_LOGOTYPE.viewBox)
+    expect(logo.querySelector("path")?.getAttribute("d")).toBe(PAGLY_LOGOTYPE.d)
+    expect(logo.getAttribute("class")).toContain("h-10 w-20")
+    expect(screen.getByRole("img", { name: "Pagly" })).toBe(logo)
+    // The word is the drawing: nothing beside it says Pagly again.
+    expect(screen.queryByText("Pagly")).toBeNull()
+  })
+
+  it("turns light on the dark theme", () => {
+    const { container } = renderLogin()
+
+    const logo = container.querySelector("header svg")!
+    expect(logo.getAttribute("class")).toContain("text-[#303030]")
+    expect(logo.getAttribute("class")).toContain("dark:text-ui-fg-base")
+    expect(logo.querySelector("path")?.getAttribute("fill")).toBe("currentColor")
+  })
 })
 
 describe("the panel's sign-in card", () => {
