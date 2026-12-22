@@ -1,2 +1,2 @@
-export { editProductVariantLoader as loader } from "../../product-variants/product-variant-edit/loader"
+export { variantCodeLoader as loader } from "./loader"
 export { ProductVariantCode as Component } from "./product-variant-code"

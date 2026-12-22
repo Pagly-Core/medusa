@@ -8,6 +8,7 @@ import { PublicLayout } from "../../components/layout/public-layout"
 import { SettingsLayout } from "../../components/layout/settings-layout"
 import { ErrorBoundary } from "../../components/utilities/error-boundary"
 import { HydrateFallback } from "../../components/utilities/hydrate-fallback"
+import { watchEarlyKeys } from "../../lib/scan"
 import { MovedRoute } from "./moved-route"
 import { PlatformRoute, whenLoaded, whenPlatformPage } from "./platform-route"
 import { withSectionTabs } from "./with-section-tabs"
@@ -100,10 +101,13 @@ export function getRouteMap({
                         // Pagly: the SKU or the barcode of a product in one version, on its own.
                         {
                           path: "variant-code",
-                          lazy: () =>
-                            import(
+                          lazy: () => {
+                            // A scan can begin before the page's code is here.
+                            watchEarlyKeys()
+                            return import(
                               "../../routes/products/product-variant-code"
-                            ),
+                            )
+                          },
                         },
                         {
                           path: "edit-variant",

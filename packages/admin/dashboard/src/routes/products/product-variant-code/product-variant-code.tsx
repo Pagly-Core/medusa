@@ -4,8 +4,8 @@ import { useLoaderData, useParams, useSearchParams } from "react-router-dom"
 
 import { RouteDrawer } from "../../../components/modals"
 import { useProductVariant } from "../../../hooks/api/products"
-import { editProductVariantLoader } from "../../product-variants/product-variant-edit/loader"
 import { VariantCodeForm } from "./components/variant-code-form"
+import { variantCodeLoader } from "./loader"
 
 /**
  * Pagly: the drawer behind the SKU and barcode pencils of a product in one
@@ -14,7 +14,7 @@ import { VariantCodeForm } from "./components/variant-code-form"
  */
 export const ProductVariantCode = () => {
   const initialData = useLoaderData() as Awaited<
-    ReturnType<typeof editProductVariantLoader>
+    ReturnType<typeof variantCodeLoader>
   >
   const { t } = useTranslation()
   const { id } = useParams()

@@ -68,7 +68,7 @@ export const VariantCodeForm = ({
         ? [field]
         : CODE_FIELDS.filter((other) => opened[other] === opened[field]))
 
-  const [entry] = useState(createScanEntry)
+  const [entry] = useState(createScanEntry<HTMLInputElement>)
   const form = useForm<Codes>({ defaultValues: opened })
   const formRef = useRef<HTMLFormElement>(null)
   /** The field last used, and whether a click has selected its text already. */
@@ -230,23 +230,26 @@ export const VariantCodeForm = ({
   }
 
   const handleSubmit = () => {
-    const { field } = current.current
-    const input = getInput(field)
-    const reading = input ? entry.read(input) : null
-    const isRefused = isCut.current || reading?.kind === "unsure"
+    const reading = entry.read()
+    const isRefused = isCut.current || reading.kind === "unsure"
 
     // On screen at once, for its text to be selected.
-    if (isRefused) {
-      const text =
-        reading?.kind === "unsure" ? reading.text : stored.current[field]
-      flushSync(() => form.setValue(field, text))
-    } else if (reading?.kind === "scan") {
-      flushSync(() => form.setValue(field, reading.code))
-    }
+    flushSync(() => {
+      if (reading.kind === "unsure") {
+        reading.texts.forEach((text, input) =>
+          form.setValue(input.name as CodeField, text)
+        )
+      } else if (isRefused) {
+        const { field } = current.current
+        form.setValue(field, stored.current[field])
+      } else if (reading.kind === "scan") {
+        form.setValue(reading.input.name as CodeField, reading.code)
+      }
+    })
 
     // Selected at once, not with the answer: what is typed next replaces it,
     // whenever the answer comes.
-    select(field)
+    select(current.current.field)
     isEdited.current = false
 
     if (isRefused) {
@@ -287,11 +290,7 @@ export const VariantCodeForm = ({
     }
 
     // Somebody's Tab goes to the next field.
-    if (
-      key.key === "Tab" &&
-      !isCut.current &&
-      entry.read(input).kind === "typed"
-    ) {
+    if (key.key === "Tab" && !isCut.current && entry.read().kind === "typed") {
       return
     }
 

@@ -9,12 +9,17 @@ type EarlyKeys = {
 let current: EarlyKeys | null = null
 
 /**
- * Watches the keys pressed from the click that opens an edit until it opens. A
- * scan can begin in between, and only its end would reach the field.
+ * Watches the keys pressed from the click that opens an edit until it opens, or
+ * from the first its route is asked for when there was no click. A scan can
+ * begin in between, and only its end would reach the field.
  */
-export const watchEarlyKeys = (click: { detail: number }) => {
+export const watchEarlyKeys = (click?: { detail: number }) => {
+  if (current && !click) {
+    return
+  }
+
   // The scan's own Enter, on the pencil that still has the focus.
-  if (current && current.state !== "none" && click.detail === 0) {
+  if (current && current.state !== "none" && click?.detail === 0) {
     return
   }
 
