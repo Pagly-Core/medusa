@@ -1,8 +1,4 @@
-import {
-  BellAlert,
-  BellAlertDone,
-  InformationCircleSolid,
-} from "@medusajs/icons"
+import { BellAlertDone, InformationCircleSolid } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import { clx, Drawer, Heading, IconButton, Text } from "@medusajs/ui"
 import { formatDistance } from "date-fns"
@@ -72,9 +68,11 @@ export const Notifications = () => {
         <IconButton
           variant="transparent"
           size="small"
-          className="text-ui-fg-muted hover:text-ui-fg-subtle"
+          aria-label={t("notifications.domain")}
+          // Pagly: the bell itself, not its button's edge, ends the top bar.
+          className="text-ui-fg-base -me-[7px]"
         >
-          {hasUnread ? <BellAlertDone /> : <BellAlert />}
+          <Bell hasUnread={hasUnread} />
         </IconButton>
       </Drawer.Trigger>
       <Drawer.Content>
@@ -121,6 +119,33 @@ export const Notifications = () => {
     </Drawer>
   )
 }
+
+/** Pagly: the Companion App's bell, with a blue dot for what is unread. */
+const Bell = ({ hasUnread }: { hasUnread: boolean }) => (
+  <span className="relative flex h-[15px] w-[13px] items-center justify-center">
+    <svg
+      viewBox="0 0 12.125 14"
+      fill="none"
+      stroke="currentColor"
+      strokeOpacity={0.7}
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className="h-[15px] w-[13px]"
+    >
+      <path d="M6.0625 10.6548C9.58702 10.6548 11.2175 10.2026 11.375 8.38782C11.375 6.57425 10.2382 6.69087 10.2382 4.46569C10.2382 2.72759 8.59077 0.75 6.0625 0.75C3.53423 0.75 1.88678 2.72759 1.88678 4.46569C1.88678 6.69087 0.75 6.57425 0.75 8.38782C0.908095 10.2095 2.53861 10.6548 6.0625 10.6548Z" />
+      <path d="M7.5555 12.5358C6.70291 13.4825 5.3729 13.4937 4.51216 12.5358" />
+    </svg>
+    {hasUnread && (
+      <span
+        data-unread=""
+        className="bg-ui-bg-interactive ring-ui-bg-subtle absolute -end-0.5 -top-0.5 size-1.5 rounded-full ring-1"
+      />
+    )}
+  </span>
+)
 
 const Notification = ({
   notification,

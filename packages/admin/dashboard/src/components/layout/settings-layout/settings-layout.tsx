@@ -1,6 +1,6 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
 import { ArrowUturnLeft } from "@medusajs/icons"
-import { clx, Input, Text } from "@medusajs/ui"
+import { clx, Input } from "@medusajs/ui"
 import { ReactNode, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useLocation } from "react-router-dom"
@@ -15,7 +15,13 @@ import { CUSTOMIZE_IDS } from "../../layout-composer/constants"
 import { INavItem, NavItem } from "../nav-item"
 import { useHiddenNav, withoutHidden } from "../../../lib/hidden-nav"
 import { Shell } from "../shell"
-import { SHELL_FRAME_BG, SHELL_FRAME_HOVER } from "../shell/frame"
+import {
+  SHELL_FRAME_HOVER,
+  SHELL_ROW,
+  SHELL_ROW_ICON,
+  SHELL_ROW_TEXT,
+  SHELL_SCROLL,
+} from "../shell/frame"
 import { SidebarCollapseButton } from "../sidebar-collapse-button"
 import { UserMenu } from "../user-menu"
 import {
@@ -168,11 +174,12 @@ export const SettingsSidebar = () => {
     : []
 
   return (
-    // Pagly: on the shell's grey frame like the main sidebar, with no dashed lines.
-    <aside className="relative flex flex-1 flex-col justify-between overflow-y-auto">
-      <div className={clx("sticky top-0 z-[1]", SHELL_FRAME_BG)}>
+    // Pagly: on the shell's navy frame like the main sidebar: the way back, the
+    // search and the user's row stay put, and the pages scroll between them.
+    <aside className="flex min-h-0 flex-1 flex-col">
+      <div className="flex-none px-3 pb-2 lg:px-0">
         <Header />
-        <div className="px-2 pb-2">
+        <div className="pt-2">
           <Input
             type="search"
             size="small"
@@ -183,37 +190,37 @@ export const SettingsSidebar = () => {
           />
         </div>
       </div>
-      <div className="flex flex-1 flex-col">
-        <div className="flex flex-1 flex-col overflow-y-auto">
-          {searching ? (
-            // Pagly: the frame's 8px sidebar padding.
-            <div className="flex flex-col gap-y-0.5 p-2">
-              {matches.map((item) => (
-                <NavItem key={item.to} type="setting" {...item} />
-              ))}
-            </div>
-          ) : (
-            <LayoutComposer
-              widgetsZonePrefix="settings.sidebar"
-              preferredLayoutId={CORE_LAYOUT_IDS.SETTINGS_SIDEBAR}
-              hasOutlet={false}
-              disableWidgets
-              customizeId={CUSTOMIZE_IDS.SETTINGS_SIDEBAR}
-              controlSize="small"
-              sections={
-                Object.fromEntries(
-                  SETTINGS_SIDEBAR_SECTION_IDS.map((id) => [
-                    id,
-                    sectionEntries(sections, id),
-                  ])
-                ) as Record<(typeof SETTINGS_SIDEBAR_SECTION_IDS)[number], ReactNode>
-              }
-            />
-          )}
-        </div>
-        <div className={clx("sticky bottom-0", SHELL_FRAME_BG)}>
-          <UserSection />
-        </div>
+      <div data-sidebar-scroll="" className={SHELL_SCROLL}>
+        {searching ? (
+          <div className="flex flex-col">
+            {matches.map((item) => (
+              <NavItem key={item.to} type="setting" {...item} />
+            ))}
+          </div>
+        ) : (
+          <LayoutComposer
+            widgetsZonePrefix="settings.sidebar"
+            preferredLayoutId={CORE_LAYOUT_IDS.SETTINGS_SIDEBAR}
+            hasOutlet={false}
+            disableWidgets
+            customizeId={CUSTOMIZE_IDS.SETTINGS_SIDEBAR}
+            controlSize="small"
+            sections={
+              Object.fromEntries(
+                SETTINGS_SIDEBAR_SECTION_IDS.map((id) => [
+                  id,
+                  sectionEntries(sections, id),
+                ])
+              ) as Record<
+                (typeof SETTINGS_SIDEBAR_SECTION_IDS)[number],
+                ReactNode
+              >
+            }
+          />
+        )}
+      </div>
+      <div className="flex-none border-t border-white/10 pt-2 max-lg:mx-3 lg:border-0 lg:pt-0">
+        <UserSection />
       </div>
     </aside>
   )
@@ -233,24 +240,16 @@ const Header = () => {
 
   // Pagly: the way back and the button that hides the sidebar, side by side.
   return (
-    <div className="flex items-center gap-x-0.5 p-2">
+    <div className="flex items-center gap-x-1 lg:h-[38px]">
       <Link
         to={from}
         replace
-        className={clx(
-          "transition-fg flex h-8 min-w-0 flex-1 items-center rounded-lg outline-none",
-          SHELL_FRAME_HOVER,
-          "focus-visible:shadow-borders-focus"
-        )}
+        className={clx(SHELL_ROW, SHELL_FRAME_HOVER, "min-w-0 flex-1")}
       >
-        <div className="flex items-center gap-x-2 pl-1.5 pr-2">
-          <div className="flex size-6 items-center justify-center">
-            <ArrowUturnLeft className="text-ui-fg-subtle" />
-          </div>
-          <Text leading="compact" weight="plus" size="small">
-            {t("app.nav.settings.header")}
-          </Text>
-        </div>
+        <span className={SHELL_ROW_ICON}>
+          <ArrowUturnLeft />
+        </span>
+        <span className={SHELL_ROW_TEXT}>{t("app.nav.settings.header")}</span>
       </Link>
       <SidebarCollapseButton />
     </div>

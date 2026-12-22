@@ -96,6 +96,9 @@ const storeTrigger = () => screen.getByRole("button", { name: "Tits" })
 const hideButton = () =>
   screen.getByRole("button", { name: "app.nav.sidebar.hide" })
 
+/** The part of the sidebar that scrolls: the list alone. */
+const list = () => screen.getByRole("navigation")
+
 afterEach(() => {
   cleanup()
   canReadStore = true
@@ -150,19 +153,25 @@ describe("the main sidebar's header", () => {
     expect(hideButton()).toBeTruthy()
   })
 
-  it("shows hover and open states a step below the current page in dark mode", () => {
+  it("lightens the frame a step on hover and while its menu is open", () => {
     renderSidebar()
     const classes = storeTrigger().classList
-    expect(classes).toContain("dark:hover:bg-white/[0.05]")
-    expect(classes).toContain("dark:data-[state=open]:bg-white/[0.05]")
+    expect(classes).toContain("hover:bg-white/[0.08]")
+    expect(classes).toContain("data-[state=open]:bg-white/[0.08]")
   })
 
-  it("stays on the frame's colour while the list scrolls under it", () => {
+  // The user, 2026-12-21: 'Do not add "Tienda publicada" under the store name'.
+  it("says nothing under the store's name", () => {
     renderSidebar()
-    const band = storeTrigger().closest(".sticky") as HTMLElement
-    expect(band).toBeTruthy()
-    expect(band.classList).toContain("bg-[#F4F4F5]")
-    expect(band.classList).toContain("dark:bg-[#111113]")
+    expect(storeTrigger().textContent).toBe("Tits")
+  })
+
+  it("stays put while the list scrolls, with the search under it", () => {
+    renderSidebar()
+    expect(list().contains(storeTrigger())).toBe(false)
+    expect(
+      list().contains(screen.getByRole("button", { name: /app\.search\.label/ }))
+    ).toBe(false)
   })
 })
 
@@ -172,20 +181,21 @@ describe("the main sidebar's body", () => {
     expect(container.querySelectorAll('[role="separator"]')).toHaveLength(0)
   })
 
-  it("sets search as a white field with an edge", () => {
+  it("sets search as a pale field with an edge, its shortcut in a chip", () => {
     renderSidebar()
     const search = screen.getByRole("button", { name: /app\.search\.label/ })
-    expect(search.classList).toContain("bg-ui-bg-base")
-    expect(search.classList).toContain("border")
-    expect(search.classList).toContain("border-ui-border-base")
+    expect(search.classList).toContain("lg:bg-white/10")
+    expect(search.classList).toContain("lg:border-white/20")
+    expect(search.querySelector("kbd")?.classList).toContain("border-[0.5px]")
   })
 
-  it("keeps the user's row at the foot, on the frame's colour", () => {
+  it("scrolls the list alone, over Settings and the user's row", () => {
     renderSidebar()
-    const band = screen
-      .getByTestId("user-menu")
-      .closest(".sticky") as HTMLElement
-    expect(band).toBeTruthy()
-    expect(band.classList).toContain("bg-[#F4F4F5]")
+    expect(list().classList).toContain("overflow-y-auto")
+    const settings = screen.getByRole("link", {
+      name: "app.nav.settings.header",
+    })
+    expect(list().contains(settings)).toBe(false)
+    expect(list().contains(screen.getByTestId("user-menu"))).toBe(false)
   })
 })

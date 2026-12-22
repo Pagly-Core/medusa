@@ -51,11 +51,12 @@ vi.mock(
 )
 vi.mock("../../notifications", () => ({ Notifications: () => null }))
 vi.mock("../../../layout-composer", () => ({
-  CustomizerMenu: () => null,
+  CustomizerMenu: () => <button type="button">organise</button>,
   LayoutComposer: Object.assign(() => null, { Entry: () => null }),
 }))
 
 import { SidebarCollapseButton } from "../../sidebar-collapse-button"
+import { SIDEBAR_STATUS_HOOK_KEY } from "../../../../lib/sidebar-status"
 import { Shell } from "../shell"
 
 const renderShell = (
@@ -123,15 +124,27 @@ describe("the shell", () => {
 })
 
 /**
- * Pagly: the sidebar sits on a grey frame and the page on a sheet inset from
- * the window, one step lighter, with a 1px edge and round corners. The sheet
- * keeps the page ground every page was built on, so pages look as before.
+ * Pagly: the sidebar sits on a navy frame and the page on a sheet inset 8px
+ * from the window, with a 1px edge and round corners (Figma 9501-1717). The
+ * sheet keeps the page ground every page was built on.
  */
 describe("the frame and the sheet", () => {
-  it("paints the frame one step darker than the page, in both themes", () => {
+  it("paints the frame navy, in both themes", () => {
     renderShell()
-    expect(frame().classList).toContain("bg-[#F4F4F5]")
-    expect(frame().classList).toContain("dark:bg-[#111113]")
+    expect(frame().classList).toContain("bg-[#132439]")
+    expect(frame().className).not.toMatch(/dark:bg-/)
+  })
+
+  it("draws the sidebars with the light-on-dark tokens, and the page with its own", () => {
+    setSidebar({ mobile: true })
+    renderShell()
+    const sidebars = screen.getAllByTestId("sidebar")
+    expect(sidebars).toHaveLength(2)
+    for (const sidebar of sidebars) {
+      expect(sidebar.closest(".dark")).toBeTruthy()
+    }
+    // The open sheet hides the page from roles, so it is found by its mark.
+    expect(screen.getByTestId("page").closest(".dark")).toBeNull()
   })
 
   it("sets the top bar and the page on a sheet with the page ground, an edge and round corners on desktop", () => {
@@ -140,28 +153,27 @@ describe("the frame and the sheet", () => {
     expect(classes).toContain("bg-ui-bg-subtle")
     expect(classes).toContain("lg:border")
     expect(classes).toContain("lg:border-ui-border-base")
-    expect(classes).toContain("lg:rounded-xl")
+    expect(classes).toContain("lg:rounded-[10px]")
     expect(classes).toContain("lg:my-2")
     expect(classes).toContain("lg:me-2")
   })
 
-  it("leaves no rule between the sidebar and the frame, and widens the sidebar to 240px", () => {
+  it("gives the sidebar 200px and an 8px margin, with no rule beside it", () => {
     renderShell()
     const container = screen.getByTestId("sidebar").parentElement as HTMLElement
-    expect(container.classList).toContain("w-[240px]")
+    expect(container.classList).toContain("w-[208px]")
+    expect(container.classList).toContain("ps-2")
     expect(container.classList).not.toContain("border-e")
   })
 
-  it("insets the sheet from the window's left edge too once the sidebar is hidden", () => {
-    setSidebar({ desktop: false })
-    renderShell()
-    expect(sheet().classList).toContain("lg:ms-2")
-  })
-
-  it("does not inset the sheet on the left while the sidebar is beside it", () => {
-    renderShell()
-    expect(sheet().classList).not.toContain("lg:ms-2")
-  })
+  it.each([true, false])(
+    "keeps 8px on the sheet's left with the sidebar shown: %s",
+    (desktop) => {
+      setSidebar({ desktop })
+      renderShell()
+      expect(sheet().classList).toContain("lg:ms-2")
+    }
+  )
 })
 
 /**
@@ -192,6 +204,76 @@ describe("the top bar's sidebar button", () => {
     renderShell()
     const phone = showSidebarButtons()[0]
     expect(phone.parentElement?.classList).toContain("gap-x-1.5")
+  })
+})
+
+/**
+ * Pagly: the bell stands alone at the top bar's end (the user, 2026-12-21:
+ * "Remove organise button from next to the notification bell").
+ */
+// Figma 9519-3743: a phone's button has an edge, and a blue dot while something behind it cannot wait.
+describe("the top bar's sidebar button on a phone", () => {
+  const phoneButton = () =>
+    screen
+      .getAllByRole("button", { name: "app.nav.sidebar.show" })
+      .find((each) => each.className.includes("max-lg:flex"))!
+  const status = globalThis as Record<string, unknown>
+
+  afterEach(() => {
+    delete status[SIDEBAR_STATUS_HOOK_KEY]
+  })
+
+  it("has an edge of its own, 34 points wide", () => {
+    renderShell()
+
+    expect(phoneButton().className).toContain("size-[34px]")
+    expect(phoneButton().className).toContain("border-ui-border-base")
+  })
+
+  it("has the dot only while a row behind it cannot wait", () => {
+    const dot = () => phoneButton().querySelector("[data-waits]")
+    const counts = (tone: "urgent" | "quiet") => () => ({
+      nav: { "/orders": { count: { value: 2, tone, label: "2" } } },
+    })
+
+    const { unmount } = renderShell()
+    expect(dot()).toBeNull()
+    unmount()
+
+    status[SIDEBAR_STATUS_HOOK_KEY] = counts("quiet")
+    const quiet = renderShell()
+    expect(dot()).toBeNull()
+    quiet.unmount()
+
+    status[SIDEBAR_STATUS_HOOK_KEY] = counts("urgent")
+    renderShell()
+    expect(dot()).toBeTruthy()
+  })
+})
+
+// A page can ask for the whole room and stand in the middle of it, and one taller than the room still scrolls.
+describe("the room a page has", () => {
+  it("is as tall as what the top bar leaves, and never squeezed under the page's own height", () => {
+    renderShell()
+
+    const gutter = document.querySelector("main")!.firstElementChild!
+    expect(gutter.className).toContain("grow")
+    expect(gutter.className).toContain("shrink-0")
+  })
+})
+
+describe("the top bar's end", () => {
+  it("has no button that organises the layout", () => {
+    renderShell()
+    expect(screen.queryByRole("button", { name: "organise" })).toBeNull()
+  })
+
+  it("is 55px high, with 20px at its sides on desktop", () => {
+    renderShell()
+    const bar = document.querySelector('[data-topbar-slot="center"]')
+      ?.parentElement as HTMLElement
+    expect(bar.classList).toContain("lg:h-[55px]")
+    expect(bar.classList).toContain("lg:px-5")
   })
 })
 
@@ -285,24 +367,33 @@ describe("focus as the sidebar hides and comes back", () => {
 })
 
 /**
- * Pagly: the phone's sheet closes with its own button. The desktop hide button
- * stays out of it, or a window widened while the sheet is open would show a
- * button that hides the sidebar behind the sheet instead of closing it.
+ * Pagly: the phone's sheet closes with the button in the sidebar's header,
+ * the same one that hides the desktop sidebar (Figma 9519-3743). In the sheet
+ * it only ever closes the sheet, or a window widened while the sheet is open
+ * would hide the sidebar behind it instead.
  */
 describe("the hide button and the phone's sheet", () => {
-  it("is left out of the phone's sheet and kept in the desktop sidebar", () => {
+  it("closes the sheet from inside it, and is the only button there to do so", () => {
     setSidebar({ mobile: true })
     renderShell(<SidebarCollapseButton />)
 
-    const dialog = screen.getByRole("dialog")
-    expect(
-      within(dialog).queryByRole("button", { name: "app.nav.sidebar.hide" })
-    ).toBeNull()
-    expect(
-      screen.getAllByRole("button", {
-        name: "app.nav.sidebar.hide",
-        hidden: true,
-      })
-    ).toHaveLength(1)
+    const buttons = within(screen.getByRole("dialog")).getAllByRole("button")
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0].getAttribute("aria-label")).toBe("app.nav.sidebar.hide")
+    expect(buttons[0].classList).not.toContain("hidden")
+
+    buttons[0].click()
+    expect(toggle).toHaveBeenCalledTimes(1)
+    expect(toggle).toHaveBeenCalledWith("mobile")
+  })
+
+  it("stands flush on the window's left edge, at full height", () => {
+    setSidebar({ mobile: true })
+    renderShell()
+    const classes = screen.getByRole("dialog").classList
+    expect(classes).toContain("inset-y-0")
+    expect(classes).toContain("start-0")
+    expect(classes).toContain("max-w-[316px]")
+    expect(classes).toContain("bg-[#151A2E]")
   })
 })

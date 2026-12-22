@@ -302,12 +302,18 @@
         "manageStores": "Manage stores",
         "platformView": "Platform view",
         "platformViewHint": "All stores",
+        "published": "Published",
         "unpublished": "Unpublished",
         "roles": {
           "owner": "Store owner",
           "staff": "Full access",
           "platform": "Platform"
         }
+      },
+      "groups": {
+        "sales": "Sales",
+        "store": "Store",
+        "business": "Business"
       },
       "salesChannels": "Sales channels",
       "settings": {
@@ -3963,6 +3969,22 @@
       "ready": "Ready",
       "error": "Error"
     }
+  },
+  "listSelection": {
+    "region": "Selection",
+    "page": "Select this page",
+    "row": "Select {{formatted}}",
+    "count_one": "{{formatted}} selected",
+    "count_other": "{{formatted}} selected",
+    "all_one": "{{formatted}} selected",
+    "all_other": "All {{formatted}} selected",
+    "selectAll": {
+      "product_one": "Select the product",
+      "product_other": "Select all {{formatted}} products",
+      "inventory_item_one": "Select the item",
+      "inventory_item_other": "Select all {{formatted}} items"
+    },
+    "clear": "Clear selection"
   },
   "shippingOptionTypes": {
     "domain": "Shipping Option Types",

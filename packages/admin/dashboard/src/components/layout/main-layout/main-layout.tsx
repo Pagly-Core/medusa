@@ -1,26 +1,22 @@
-import {
-  ChevronUpDown,
-  CogSixTooth,
-  MagnifyingGlass,
-  SquaresPlus,
-} from "@medusajs/icons"
-import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
-import { clx, DropdownMenu, Text } from "@medusajs/ui"
+import { SquaresPlus } from "@medusajs/icons"
+import { clx, DropdownMenu, Kbd } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 
 import { useStore } from "../../../hooks/api/store"
 import { useMyStores } from "../../../hooks/api/tenants"
-import { LayoutComposer } from "../../layout-composer"
 import { PaglyLogo } from "../../common/pagly-logo"
 import { PermissionGuard } from "../../common/permission-guard"
 import { Skeleton } from "../../common/skeleton"
-import { NavItem } from "../../layout/nav-item"
+import { INavItem, NavItem } from "../../layout/nav-item"
 import { Shell } from "../../layout/shell"
 import {
-  SHELL_FRAME_BG,
   SHELL_FRAME_HOVER,
   SHELL_FRAME_OPEN,
+  SHELL_HEADING,
+  SHELL_QUIET,
+  SHELL_SCROLL,
 } from "../../layout/shell/frame"
+import { NavSearch, NavSettings, NavUpDown } from "../nav-icons"
 import { SidebarCollapseButton } from "../sidebar-collapse-button"
 
 import { useLocation } from "react-router-dom"
@@ -29,11 +25,14 @@ import { useSearch } from "../../../providers/search-provider"
 import { searchShortcutLabel } from "../../../providers/search-provider/search-shortcut"
 import { UserMenu } from "../user-menu"
 import { useDocumentDirection } from "../../../hooks/use-document-direction"
-import { CUSTOMIZE_IDS } from "../../layout-composer/constants"
 import { useCoreRoutes } from "./core-routes"
 import { useHiddenNav, withoutHidden } from "../../../lib/hidden-nav"
-import { SALES_CHANNEL_PATHS } from "./sales-channel-paths"
+import { useSidebarStatus } from "../../../lib/sidebar-status"
+import { groupNavEntries } from "./nav-groups"
 import { StoreMenuContent } from "./store-menu"
+
+/** The plugin's online store, whose row says whether the store is open. */
+const ONLINE_STORE = "/online-store"
 
 export const MainLayout = () => {
   return (
@@ -43,33 +42,23 @@ export const MainLayout = () => {
   )
 }
 
-// Pagly: the sidebar sits on the shell's grey frame with no dashed lines; its
-// sticky bands take the frame's colour so the list scrolls under them.
+// Pagly: the sidebar sits on the shell's navy frame. Its header, the search,
+// Settings and the user's row stay put, and the list scrolls between them.
 const MainSidebar = () => {
   return (
-    <aside className="flex flex-1 flex-col justify-between overflow-y-auto">
-      <div className="flex flex-1 flex-col">
-        <div
-          className={clx(
-            "sticky top-0 z-[1] flex items-center justify-end gap-x-0.5 p-2",
-            SHELL_FRAME_BG
-          )}
-        >
-          <PermissionGuard resource="store" operation="read">
-            <Header />
-          </PermissionGuard>
-          {/* Outside the guard: everyone can hide the sidebar. */}
-          <SidebarCollapseButton />
-        </div>
-        <div className="flex flex-1 flex-col justify-between">
-          <div className="flex flex-1 flex-col">
-            <SidebarRoutes />
-          </div>
-          <UtilitySection />
-        </div>
-        <div className={clx("sticky bottom-0", SHELL_FRAME_BG)}>
-          <UserSection />
-        </div>
+    <aside className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-none items-center justify-end gap-x-1 px-3 lg:px-0">
+        <PermissionGuard resource="store" operation="read">
+          <Header />
+        </PermissionGuard>
+        {/* Outside the guard: everyone can hide the sidebar. */}
+        <SidebarCollapseButton />
+      </div>
+      <Searchbar />
+      <SidebarRoutes />
+      <div className="flex-none border-t border-white/10 px-0 pt-2 max-lg:mx-3 lg:border-0 lg:pt-0">
+        <UtilitySection />
+        <UserSection />
       </div>
     </aside>
   )
@@ -90,14 +79,15 @@ const Header = () => {
     throw error
   }
 
-  // Pagly: the Pagly logo where the store's initial was, then the store's name.
+  // Pagly: the Pagly logo where the store's initial was, then the store's name
+  // alone, with nothing under it.
   return (
     <div className="min-w-0 flex-1">
       <DropdownMenu dir={direction}>
         <DropdownMenu.Trigger
           disabled={!isLoaded}
           className={clx(
-            "transition-fg flex h-12 w-full items-center gap-x-2.5 rounded-lg pe-2 ps-1.5 outline-none",
+            "transition-fg flex h-[46px] w-full items-center gap-x-2.5 rounded-xl px-1.5 outline-none lg:h-[38px] lg:gap-x-2 lg:rounded-md lg:pe-1 lg:ps-2.5",
             SHELL_FRAME_HOVER,
             SHELL_FRAME_OPEN,
             "focus-visible:shadow-borders-focus"
@@ -107,19 +97,16 @@ const Header = () => {
           <PaglyLogo decorative />
           <div className="block min-w-0 flex-1 overflow-hidden text-start">
             {name ? (
-              <Text
-                size="small"
-                weight="plus"
-                leading="compact"
-                className="truncate"
-              >
+              <span className="block truncate text-[15px] font-medium leading-5 text-white lg:text-xs lg:leading-4 lg:text-white/90">
                 {store.name}
-              </Text>
+              </span>
             ) : (
               <Skeleton className="h-[9px] w-[120px]" />
             )}
           </div>
-          <ChevronUpDown className="text-ui-fg-muted flex-none" />
+          <span className={clx("flex-none lg:text-white/50", SHELL_QUIET)}>
+            <NavUpDown />
+          </span>
         </DropdownMenu.Trigger>
         {isLoaded && (
           <DropdownMenu.Content className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[280px]">
@@ -135,53 +122,57 @@ const Searchbar = () => {
   const { t } = useTranslation()
   const { toggleSearch } = useSearch()
 
-  // Pagly: search reads as a white field on the frame.
+  // Pagly: search reads as a pale field on the frame.
   return (
-    <div className="pb-2">
+    <div className="flex-none px-4 pb-2.5 pt-3.5 lg:px-0 lg:pb-5 lg:pt-4">
       <button
         onClick={toggleSearch}
         className={clx(
-          "bg-ui-bg-base border-ui-border-base text-ui-fg-muted transition-fg flex h-8 w-full items-center gap-x-2 rounded-lg border pe-2 ps-[5px] outline-none",
-          "hover:border-ui-border-strong",
+          "transition-fg flex h-[42px] w-full items-center gap-x-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 outline-none lg:h-[30px] lg:gap-x-2.5 lg:rounded-md lg:border-white/20 lg:bg-white/10 lg:px-[9px]",
+          "hover:border-white/30",
           "focus-visible:shadow-borders-focus"
         )}
       >
-        <div className="flex size-6 items-center justify-center">
-          <MagnifyingGlass />
-        </div>
-        <div className="flex-1 text-start">
-          <Text size="small" leading="compact">
-            {t("app.search.label")}
-          </Text>
-        </div>
-        <Text size="small" leading="compact" className="text-ui-fg-muted">
+        <span
+          className={clx(
+            "flex size-[17px] flex-none lg:size-3.5 lg:text-white/60 [&>svg]:size-full",
+            SHELL_QUIET
+          )}
+        >
+          <NavSearch />
+        </span>
+        <span
+          className={clx(
+            "min-w-0 flex-1 truncate text-start text-[14.5px] leading-5 lg:text-[11px] lg:leading-[18px] lg:text-white/80",
+            SHELL_QUIET
+          )}
+        >
+          {t("app.search.label")}
+        </span>
+        {/* A keyboard's shortcut, so a phone shows none. */}
+        <Kbd className="hidden h-auto rounded-[3px] border-[0.5px] border-white/20 bg-transparent px-1 py-0.5 text-[8px] leading-[10px] text-white/60 lg:inline-flex">
           {searchShortcutLabel(navigator.platform)}
-        </Text>
+        </Kbd>
       </button>
     </div>
   )
 }
 
-// Pagly: the label above the sales channels, styled like the settings sidebar's group labels.
-const SalesChannelsHeading = () => {
-  const { t } = useTranslation()
+/** Pagly: whether the store open now is published, once the host says so. */
+const useIsStoreLive = () => {
+  const { data } = useMyStores()
 
-  // Pagly: 16px above, to set the group apart on the frame without a line.
-  return (
-    <div className="text-ui-fg-muted mt-4 flex h-7 items-center px-2">
-      <Text size="small" leading="compact">
-        {t("app.nav.salesChannels")}
-      </Text>
-    </div>
-  )
+  return !!data?.tenants.find((store) => store.id === data.active_tenant_id)
+    ?.published_at
 }
 
 /**
- * The customizable nav. Every top-level route(core and extensions) is
- * fed to the `LayoutComposer` as its own entry, so each can be reordered/hidden
- * (and its children reordered) independently in edit mode.
+ * Pagly: every top-level page, core's and the plugin's, under the design's
+ * groups (`NAV_GROUPS`). The order is the design's, so a layout saved while
+ * the sidebar could be rearranged no longer applies here.
  */
 export const SidebarRoutes = () => {
+  const { t } = useTranslation()
   const coreRoutes = useCoreRoutes()
 
   const { getMenu } = useExtension()
@@ -204,65 +195,51 @@ export const SidebarRoutes = () => {
   const extensionItems = menuItems.filter(
     (item) => !item.nested && !corePaths.has(item.to)
   )
-  // Pagly: sales channels leave the flat list and render last, under a heading.
-  const salesChannelItems = SALES_CHANNEL_PATHS.flatMap((path) =>
-    extensionItems.filter((item) => item.to === path)
-  )
-  const otherExtensionItems = extensionItems.filter(
-    (item) => !SALES_CHANNEL_PATHS.includes(item.to)
-  )
+  const { nav } = useSidebarStatus()
+  const isLive = useIsStoreLive()
 
-  const renderExtension = (item: (typeof extensionItems)[number]) => (
-    <LayoutComposer.Entry id={`nav:${item.to}`} key={item.to}>
-      <NavItem
-        key={item.to}
-        to={item.to}
-        label={item.label}
-        icon={item.icon ? item.icon : <SquaresPlus />}
-        items={item.items}
-        translationNs={item.translationNs}
-        type="extension"
-      />
-    </LayoutComposer.Entry>
-  )
+  const entries: INavItem[] = [
+    ...coreRoutes,
+    ...extensionItems.map((item) => ({
+      to: item.to,
+      label: item.label,
+      icon: item.icon ?? <SquaresPlus />,
+      items: item.items,
+      translationNs: item.translationNs,
+      type: "extension" as const,
+    })),
+  ]
 
-  // Pagly: the frame's 8px sidebar padding, and rows 2px apart.
   return (
-    <nav className="pb-3 pt-1">
-      <div className="px-2">
-        <LayoutComposer
-          widgetsZonePrefix="sidebar"
-          preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-          hasOutlet={false}
-          disableWidgets
-          customizeId={CUSTOMIZE_IDS.MAIN_SIDEBAR}
-          controlSize="small"
-          layoutProps={{
-            className: "gap-y-0.5",
-          }}
-          sections={{
-            main: (
-              <>
-                <LayoutComposer.Entry id="Searchbar">
-                  <Searchbar />
-                </LayoutComposer.Entry>
-                {coreRoutes.map((route) => (
-                  <LayoutComposer.Entry id={`nav:${route.to}`} key={route.to}>
-                    <NavItem key={route.to} {...route} />
-                  </LayoutComposer.Entry>
-                ))}
-                {otherExtensionItems.map(renderExtension)}
-                {salesChannelItems.length > 0 && (
-                  <LayoutComposer.Entry id="SalesChannels">
-                    <SalesChannelsHeading />
-                  </LayoutComposer.Entry>
-                )}
-                {salesChannelItems.map(renderExtension)}
-              </>
-            ),
-          }}
-        />
-      </div>
+    <nav className={SHELL_SCROLL}>
+      {groupNavEntries(entries).map((group) => (
+        <div key={group.id} data-nav-group={group.id}>
+          {group.label && (
+            <div
+              data-nav-heading=""
+              className={clx(
+                "truncate px-3 pb-[5px] pt-[15px] lg:px-2.5 lg:pb-1 lg:pt-3",
+                SHELL_HEADING
+              )}
+            >
+              {t(group.label as any)}
+            </div>
+          )}
+          {group.entries.map((entry) => (
+            <div key={entry.to} data-nav-entry={entry.to}>
+              <NavItem
+                {...entry}
+                status={nav?.[entry.to]}
+                live={
+                  entry.to === ONLINE_STORE && isLive
+                    ? t("app.nav.main.published")
+                    : undefined
+                }
+              />
+            </div>
+          ))}
+        </div>
+      ))}
     </nav>
   )
 }
@@ -271,16 +248,13 @@ const UtilitySection = () => {
   const location = useLocation()
   const { t } = useTranslation()
 
-  // Pagly: the frame's 8px sidebar padding.
   return (
-    <div className="flex flex-col gap-y-0.5 p-2">
-      <NavItem
-        label={t("app.nav.settings.header")}
-        to="/settings"
-        from={location.pathname}
-        icon={<CogSixTooth />}
-      />
-    </div>
+    <NavItem
+      label={t("app.nav.settings.header")}
+      to="/settings"
+      from={location.pathname}
+      icon={<NavSettings />}
+    />
   )
 }
 
