@@ -1,6 +1,8 @@
+import { HttpTypes } from "@medusajs/types"
 import { Container } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { RowSelectionState } from "@tanstack/react-table"
+import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, Outlet, useSearchParams } from "react-router-dom"
 
@@ -56,7 +58,7 @@ export const OrderListTable = () => {
   const extension = useOrderListExtension(params)
   const ids = narrowedIds(bucketIds, extension.ids)
 
-  const { orders, count, isError, error, isLoading } = useOrders(
+  const { orders, count, isError, error, isLoading, isPlaceholderData } = useOrders(
     {
       fields: [DEFAULT_FIELDS, "customer_id", extension.fields]
         .filter(Boolean)
@@ -77,10 +79,31 @@ export const OrderListTable = () => {
     [coreFilters, extension.filters]
   )
   const sorts = useOrderListSorts()
+  const commands = extension.commands ?? []
+  const selectable = commands.length > 0
   const columns = useOrderListColumns(
     stats?.perCustomer ?? null,
-    extension.columns
+    extension.columns,
+    selectable
   )
+
+  // Ticked orders hold from page to page and however the list is sorted, and
+  // go once a search, a filter or a tab changes which orders it lists.
+  const { limit: _limit, offset: _offset, order: _order, ...narrowed } =
+    searchParams
+  const listed = JSON.stringify([bucket, narrowed, extension.query])
+  const [ticked, setTicked] = useState<RowSelectionState>({})
+  const [tickedIn, setTickedIn] = useState(listed)
+  if (tickedIn !== listed) {
+    setTickedIn(listed)
+    setTicked({})
+  }
+  // While a new list loads the last one's orders still show: none is ticked.
+  const [shown, setShown] = useState(listed)
+  if (!isPlaceholderData && shown !== listed) {
+    setShown(listed)
+  }
+  const loadingList = isPlaceholderData && shown !== listed
 
   const { table } = useDataTable({
     data: orders ?? [],
@@ -88,6 +111,14 @@ export const OrderListTable = () => {
     enablePagination: true,
     count,
     pageSize: PAGE_SIZE,
+    ...(selectable && {
+      enableRowSelection: true,
+      getRowId: (order: HttpTypes.AdminOrder) => order.id,
+      rowSelection: {
+        state: ticked,
+        updater: (next) => !loadingList && setTicked(next),
+      },
+    }),
   })
 
   // The plugin's ids failing is the list's error too: never an endless wait.
@@ -175,6 +206,11 @@ export const OrderListTable = () => {
           noRecords={{
             kind: "orders",
           }}
+          commands={commands.map(({ label, action, shortcut }) => ({
+            label,
+            shortcut,
+            action: async (selection) => action(Object.keys(selection)),
+          }))}
         />
       </Container>
       <Outlet />

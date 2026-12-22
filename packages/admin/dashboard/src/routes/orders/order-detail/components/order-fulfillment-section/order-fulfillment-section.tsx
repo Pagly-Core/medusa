@@ -19,12 +19,15 @@ import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import { Skeleton } from "../../../../../components/common/skeleton"
+import { PartBoundary } from "../../../../../components/utilities/part-boundary"
 import {
   useCancelOrderFulfillment,
   useMarkOrderFulfillmentAsDelivered,
 } from "../../../../../hooks/api/orders"
 import { useStockLocation } from "../../../../../hooks/api/stock-locations"
 import { getVariantTitle } from "../../../../../lib/default-names"
+import { printableLabels } from "../../../../../lib/label-address"
+import type { OrderShipmentPrintPartProps } from "../../../../../lib/order-parts"
 import { getOutboundShippingMethods } from "../../../../../lib/orders"
 import { useExtension } from "../../../../../providers/extension-provider"
 import { FulfillmentSetType } from "../../../../locations/common/constants"
@@ -182,6 +185,10 @@ const Fulfillment = ({
   const { t } = useTranslation()
   const prompt = usePrompt()
   const navigate = useNavigate()
+  const { getWidgets } = useExtension()
+  const [PrintPart] = getWidgets(
+    "order.shipment.print"
+  ) as ComponentType<OrderShipmentPrintPartProps>[]
 
   const showLocation = !!fulfillment.location_id
 
@@ -312,9 +319,21 @@ const Fulfillment = ({
   const labels = fulfillment.labels ?? []
   // A label with no number has no guía to say (its print button stays).
   const guides = labels.filter((label) => !!label.tracking_number)
-  const printable = canceled
-    ? []
-    : labels.filter((label) => isValidUrl(label.label_url))
+  const printable = canceled ? [] : printableLabels(labels, __BACKEND_URL__)
+  const printLinks = printable.map((label, i) => (
+    <Button
+      key={`${i}-${label.tracking_number}`}
+      size="small"
+      variant="secondary"
+      asChild
+    >
+      <a href={label.label_url} target="_blank" rel="noopener noreferrer">
+        {t("orders.shipping.printLabel")}
+        {/* Several parcels: each button says which one it prints. */}
+        {printable.length > 1 && ` ${label.tracking_number}`}
+      </a>
+    </Button>
+  ))
 
   return (
     <div
@@ -451,20 +470,18 @@ const Fulfillment = ({
 
       {(!!printable.length || showShippingButton) && (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {printable.map((label, i) => (
-            <Button
-              key={`${i}-${label.tracking_number}`}
-              size="small"
-              variant="secondary"
-              asChild
-            >
-              <a href={label.label_url} target="_blank" rel="noopener noreferrer">
-                {t("orders.shipping.printLabel")}
-                {/* Several parcels: each button says which one it prints. */}
-                {printable.length > 1 && ` ${label.tracking_number}`}
-              </a>
-            </Button>
-          ))}
+          {/* Pagly: a plugin part prints them all in the links' place. */}
+          {PrintPart && !!printable.length ? (
+            <PartBoundary fallback={printLinks}>
+              <PrintPart
+                order={order}
+                fulfillment={fulfillment}
+                labels={printable}
+              />
+            </PartBoundary>
+          ) : (
+            printLinks
+          )}
           {showShippingButton && (
             <Button
               size="small"
