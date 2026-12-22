@@ -21,6 +21,10 @@ vi.mock("../../../../hooks/api/orders", () => ({
   },
 }))
 
+vi.mock("../../../../providers/extension-provider", () => ({
+  useExtension: () => ({ getWidgets: () => [] }),
+}))
+
 // What the form is asked to fulfil: the items that need shipping, or the rest.
 vi.mock("../components/order-create-fulfillment-form", () => ({
   OrderCreateFulfillmentForm: ({ requiresShipping }: { requiresShipping: boolean }) => {

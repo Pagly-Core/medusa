@@ -14,10 +14,16 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-const zones = vi.hoisted(() => ({ parts: [] as unknown[] }))
+const zones = vi.hoisted(() => ({
+  parts: [] as unknown[],
+  print: [] as unknown[],
+}))
 
 vi.mock("../../../../../../providers/extension-provider", () => ({
-  useExtension: () => ({ getWidgets: () => zones.parts }),
+  useExtension: () => ({
+    getWidgets: (zone: string) =>
+      zone === "order.shipment.print" ? zones.print : zones.parts,
+  }),
 }))
 
 vi.mock("../../../../../../hooks/api/orders", () => ({
@@ -35,6 +41,8 @@ vi.mock("../../../../../../hooks/api/stock-locations", () => ({
 afterEach(() => {
   cleanup()
   zones.parts = []
+  zones.print = []
+  vi.restoreAllMocks()
 })
 
 const LABEL = {
@@ -259,5 +267,59 @@ describe("Envío: several shipments", () => {
         name: "orders.fulfillment.markAsShipped",
       })
     ).toBeNull()
+  })
+})
+
+/**
+ * Pagly: a plugin part in `order.shipment.print` prints a shipment's labels
+ * in place of the links that open each one in a new tab.
+ */
+describe("Envío: a plugin prints a shipment's labels", () => {
+  const PRINT = "orders.shipping.printLabel"
+
+  it("replaces the shipment's print links, with the order, the shipment and the labels it can print", () => {
+    const seen = vi.fn()
+    zones.print = [
+      (props: unknown) => {
+        seen(props)
+        return <button>print</button>
+      },
+    ]
+    const guideOnly = { ...LABEL, tracking_number: "UES2", label_url: "#" }
+    const order = labelled({ labels: [LABEL, guideOnly] })
+    renderEnvio(order)
+
+    expect(screen.getAllByRole("button", { name: "print" })).toHaveLength(1)
+    expect(screen.queryByRole("link", { name: new RegExp(PRINT) })).toBeNull()
+    expect(seen.mock.lastCall![0]).toEqual({
+      order,
+      fulfillment: order.fulfillments[0],
+      labels: [LABEL],
+    })
+    expect(
+      screen.getByRole("button", { name: "orders.fulfillment.markAsShipped" })
+    ).toBeTruthy()
+  })
+
+  it("isn't asked for a shipment with nothing to print, canceled or without a label", () => {
+    zones.print = [() => <button>print</button>]
+    renderEnvio(labelled({ canceled_at: "2026-12-07T10:00:00.000Z" }))
+    renderEnvio(labelled({ labels: [] }))
+
+    expect(screen.queryByRole("button", { name: "print" })).toBeNull()
+  })
+
+  it("leaves today's links when the plugin's part breaks", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    zones.print = [
+      () => {
+        throw new Error("broken")
+      },
+    ]
+    renderEnvio(labelled())
+
+    expect(
+      screen.getByRole("link", { name: PRINT }).getAttribute("href")
+    ).toBe(LABEL.label_url)
   })
 })
