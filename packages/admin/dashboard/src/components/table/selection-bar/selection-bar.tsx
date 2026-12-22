@@ -73,7 +73,9 @@ export const SelectionBar = ({
   const complete = all && count === total
   // Ticked one by one, more than the filter finds are other rows: it can still take its own.
   const offered =
-    !!onSelectAll && (all ? count < total : count !== total || page !== true)
+    !!onSelectAll &&
+    total > 0 &&
+    (all ? count < total : count !== total || page !== true)
 
   // The bar and the headings take each other's place, and its links go away
   // once pressed: a keyboard that was there goes to the checkbox both have. A

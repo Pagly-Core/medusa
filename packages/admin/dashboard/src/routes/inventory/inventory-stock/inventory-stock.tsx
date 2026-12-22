@@ -21,6 +21,7 @@ export const InventoryStock = () => {
     // The form starts from what it is given and never takes a later read: it always opens with a fresh one.
     staleTime: 0,
     gcTime: 0,
+    refetchOnReconnect: false,
   })
   const listed = useInventoryItems(undefined, {
     enabled: selection === undefined,
