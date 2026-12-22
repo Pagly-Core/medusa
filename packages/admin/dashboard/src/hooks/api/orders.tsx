@@ -206,6 +206,26 @@ export const useOrderChanges = (
   return { ...data, ...rest }
 }
 
+/**
+ * Pagly: whether the order's open edit has no changes yet; false until it is
+ * known. The preview doesn't list the changes. Kept under the preview's key, so
+ * whatever changes the edit asks again.
+ */
+export const useIsEmptyOrderEdit = (
+  orderId: string,
+  change?: HttpTypes.AdminOrderPreview["order_change"]
+) => {
+  const { data } = useQuery({
+    queryKey: [...ordersQueryKeys.preview(orderId), "edit", change?.id],
+    queryFn: () =>
+      sdk.admin.order.listChanges(orderId, { change_type: "edit" }),
+    enabled: change?.change_type === "edit",
+  })
+  const edit = data?.order_changes.find(({ id }) => id === change?.id)
+
+  return !!edit && !edit.actions?.length
+}
+
 export const useOrderLineItems = (
   id: string,
   query?: HttpTypes.AdminOrderItemsFilters,

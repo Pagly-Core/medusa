@@ -2,6 +2,8 @@ import {
   ChangeActionType,
   EventPriority,
   Modules,
+  OrderChangeStatus,
+  OrderChangeType,
   OrderStatus,
   OrderWorkflowEvents,
   PaymentCollectionStatus,
@@ -25,6 +27,7 @@ import type {
 import { emitEventStep, useRemoteQueryStep } from "../../common"
 import {
   createOrUpdateOrderPaymentCollectionWorkflow,
+  deleteOrderChangesStep,
   updateOrderTaxLinesWorkflow,
 } from "../../order"
 import { validateDraftOrderStep } from "../steps/validate-draft-order"
@@ -181,9 +184,36 @@ export const convertDraftOrderWorkflow = createWorkflow(
 
     const orderChanges = useRemoteQueryStep({
       entry_point: "order_change",
-      fields: ["id", "actions.action", "actions.details"],
+      fields: [
+        "id",
+        "status",
+        "change_type",
+        "actions.action",
+        "actions.details",
+      ],
       variables: { filters: { order_id: input.id } },
     }).config({ name: "order-changes-query" })
+
+    // Pagly: an edit left open with no changes would only get in the way of the
+    // order's next steps. One with changes stays, to be confirmed or canceled.
+    const emptyEditIds = transform({ orderChanges }, ({ orderChanges }) =>
+      (orderChanges ?? [])
+        .filter(
+          ({ status, change_type, actions }) =>
+            change_type === OrderChangeType.EDIT &&
+            [OrderChangeStatus.PENDING, OrderChangeStatus.REQUESTED].includes(
+              status
+            ) &&
+            !actions?.length
+        )
+        .map(({ id }) => id)
+    )
+
+    when("draft-has-empty-edits", { emptyEditIds }, ({ emptyEditIds }) => {
+      return emptyEditIds.length > 0
+    }).then(() => {
+      deleteOrderChangesStep({ ids: emptyEditIds })
+    })
 
     const { variants, items } = transform(
       { orderItems, orderChanges },

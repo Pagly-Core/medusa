@@ -13,6 +13,13 @@ import { ordersQueryKeys } from "./orders"
 import { shippingOptionsQueryKeys } from "./shipping-options"
 const DRAFT_ORDERS_QUERY_KEY = "draft-orders"
 
+/** Pagly: names what ends a draft's open edit, saving it or discarding it. */
+export const closeDraftOrderEditKey = (id: string) => [
+  "draft-orders",
+  "close-edit",
+  id,
+]
+
 export const draftOrdersQueryKeys = {
   detail: (id: string, query?: Record<string, any>) => [
     DRAFT_ORDERS_QUERY_KEY,
@@ -188,6 +195,9 @@ export const useConvertDraftOrder = (
 
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.detail(id),
+      })
+      queryClient.invalidateQueries({
+        queryKey: ordersQueryKeys.preview(id),
       })
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.lists(),
@@ -494,6 +504,7 @@ export const useDraftOrderCancelEdit = (
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: closeDraftOrderEditKey(id),
     mutationFn: () => sdk.admin.draftOrder.cancelEdit(id),
     onSuccess: (data, variables, context) => {
       queryClient.invalidateQueries({
@@ -548,6 +559,7 @@ export const useDraftOrderConfirmEdit = (
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: closeDraftOrderEditKey(id),
     mutationFn: () => sdk.admin.draftOrder.confirmEdit(id),
     onSuccess: (data, variables, context) => {
       queryClient.invalidateQueries({

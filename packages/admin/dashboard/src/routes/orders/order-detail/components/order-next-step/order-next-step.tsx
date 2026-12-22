@@ -24,7 +24,10 @@ import { ArrowLongRight } from "@medusajs/icons"
 
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
-import { useMarkOrderFulfillmentAsDelivered } from "../../../../../hooks/api/orders"
+import {
+  useIsEmptyOrderEdit,
+  useMarkOrderFulfillmentAsDelivered,
+} from "../../../../../hooks/api/orders"
 import {
   useMarkOrderAsPaid,
   useMarkPaymentCollectionAsPaid,
@@ -92,9 +95,10 @@ export const OrderNextStep = ({ order, orderPreview }: OrderNextStepProps) => {
 }
 
 /**
- * The page's own step. An open change stands alone. Money and returns (a
- * return to receive, a payment owed) always show, even while a plugin part
- * holds the slot; preparing and marking delivered only when nothing else waits.
+ * The page's own step. An open change stands alone, but for the payment owed
+ * while it is an edit with no changes. Money and returns (a return to receive, a
+ * payment owed) always show, even while a plugin part holds the slot; preparing
+ * and marking delivered only when nothing else waits.
  */
 const OwnStep = ({
   order,
@@ -107,23 +111,13 @@ const OwnStep = ({
     fields: "+received_at",
   })
 
+  const change = orderPreview?.order_change
+  const isEmptyEdit = useIsEmptyOrderEdit(order.id, change)
+
   if (order.status === "canceled") {
     return null
   }
 
-  const change = orderPreview?.order_change
-  if (change && OPEN_CHANGE.has(change.status as string)) {
-    return (
-      <>
-        <OrderActiveEditSection order={order} />
-        <ActiveOrderClaimSection orderPreview={orderPreview!} />
-        <ActiveOrderExchangeSection orderPreview={orderPreview!} />
-        <ActiveOrderReturnSection orderPreview={orderPreview!} />
-      </>
-    )
-  }
-
-  const receivable = returns.filter((r) => !r.canceled_at)
   const unpaid = order.payment_collections?.find(
     (collection) => collection.status === "not_paid"
   )
@@ -133,6 +127,25 @@ const OwnStep = ({
     (!!unpaid || order.payment_collections?.length === 0) &&
     pending > 0 &&
     !isAmountLessThenRoundingError(pending, order.currency_code)
+
+  if (change && OPEN_CHANGE.has(change.status as string)) {
+    return (
+      <>
+        {/* An edit with no changes doesn't change what is owed. */}
+        {owes && isEmptyEdit && (
+          <div className="mb-4">
+            <UnpaidStep order={order} collection={unpaid} />
+          </div>
+        )}
+        <OrderActiveEditSection order={order} />
+        <ActiveOrderClaimSection orderPreview={orderPreview!} />
+        <ActiveOrderExchangeSection orderPreview={orderPreview!} />
+        <ActiveOrderReturnSection orderPreview={orderPreview!} />
+      </>
+    )
+  }
+
+  const receivable = returns.filter((r) => !r.canceled_at)
 
   if (receivable.length || owes) {
     return (
