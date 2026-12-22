@@ -213,6 +213,8 @@ describe("what a row says at its end", () => {
     // Once in the desktop's link, once in the phone's fold.
     expect(row.querySelectorAll("a [data-nav-face]")).toHaveLength(3)
     expect(row.querySelector("a [data-nav-more]")?.textContent).toBe("+6")
+    // Positioned as the faces are: the last one would paint over its plus.
+    expect(row.querySelector("a [data-nav-more]")?.classList).toContain("relative")
   })
 
   it("says nothing without the plugin", () => {

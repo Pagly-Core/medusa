@@ -51,7 +51,7 @@ export const NavStatusMark = ({
               data-nav-more=""
               className={clx(
                 FACE,
-                "bg-[#2A3150] text-[10px] font-medium leading-none text-white lg:bg-[#36465A] lg:text-[8px]"
+                "relative bg-[#2A3150] text-[10px] font-medium leading-none text-white lg:bg-[#36465A] lg:text-[8px]"
               )}
             >
               +{faces.more}
