@@ -14,6 +14,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
 } from "react"
 import { useTranslation } from "react-i18next"
@@ -23,8 +24,11 @@ import { ArrowLongRight } from "@medusajs/icons"
 
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
-import { useMarkOrderFulfillmentAsDelivered } from "../../../../../hooks/api/orders"
-import { useMarkPaymentCollectionAsPaid } from "../../../../../hooks/api/payment-collections"
+import {
+  useIsEmptyOrderEdit,
+  useMarkOrderFulfillmentAsDelivered,
+} from "../../../../../hooks/api/orders"
+import { useMarkOrderAsPaid } from "../../../../../hooks/api/payment-collections"
 import { useReturns } from "../../../../../hooks/api/returns"
 import { useDate } from "../../../../../hooks/use-date"
 import { formatCurrency } from "../../../../../lib/format-currency"
@@ -88,9 +92,10 @@ export const OrderNextStep = ({ order, orderPreview }: OrderNextStepProps) => {
 }
 
 /**
- * The page's own step. An open change stands alone. Money and returns (a
- * return to receive, a payment owed) always show, even while a plugin part
- * holds the slot; preparing and marking delivered only when nothing else waits.
+ * The page's own step. An open change stands alone, but for the payment owed
+ * while it is an edit with no changes. Money and returns (a return to receive, a
+ * payment owed) always show, even while a plugin part holds the slot; preparing
+ * and marking delivered only when nothing else waits.
  */
 const OwnStep = ({
   order,
@@ -103,14 +108,32 @@ const OwnStep = ({
     fields: "+received_at",
   })
 
+  const change = orderPreview?.order_change
+  const isEmptyEdit = useIsEmptyOrderEdit(order.id, change)
+
   if (order.status === "canceled") {
     return null
   }
 
-  const change = orderPreview?.order_change
+  const unpaid = order.payment_collections?.find(
+    (collection) => collection.status === "not_paid"
+  )
+  const pending = order.summary?.pending_difference || 0
+  // An order made without a payment collection gets it when it's marked as paid.
+  const owes =
+    (!!unpaid || order.payment_collections?.length === 0) &&
+    pending > 0 &&
+    !isAmountLessThenRoundingError(pending, order.currency_code)
+
   if (change && OPEN_CHANGE.has(change.status as string)) {
     return (
       <>
+        {/* An edit with no changes doesn't change what is owed. */}
+        {owes && isEmptyEdit && (
+          <div className="mb-4">
+            <UnpaidStep order={order} collection={unpaid} />
+          </div>
+        )}
         <OrderActiveEditSection order={order} />
         <ActiveOrderClaimSection orderPreview={orderPreview!} />
         <ActiveOrderExchangeSection orderPreview={orderPreview!} />
@@ -120,14 +143,6 @@ const OwnStep = ({
   }
 
   const receivable = returns.filter((r) => !r.canceled_at)
-  const unpaid = order.payment_collections?.find(
-    (collection) => collection.status === "not_paid"
-  )
-  const pending = order.summary?.pending_difference || 0
-  const owes =
-    !!unpaid &&
-    pending > 0 &&
-    !isAmountLessThenRoundingError(pending, order.currency_code)
 
   if (receivable.length || owes) {
     return (
@@ -135,7 +150,7 @@ const OwnStep = ({
         {!!receivable.length && (
           <ReceiveStep order={order} returns={receivable} />
         )}
-        {owes && <UnpaidStep order={order} collection={unpaid!} />}
+        {owes && <UnpaidStep order={order} collection={unpaid} />}
       </>
     )
   }
@@ -423,20 +438,18 @@ const UnpaidStep = ({
   collection,
 }: {
   order: HttpTypes.AdminOrder
-  collection: HttpTypes.AdminPaymentCollection
+  collection?: HttpTypes.AdminPaymentCollection
 }) => {
   const { t } = useTranslation()
   const prompt = usePrompt()
-  const { mutateAsync: markAsPaid } = useMarkPaymentCollectionAsPaid(
-    order.id,
-    collection.id
-  )
-  const amount = formatCurrency(
-    collection.amount as number,
-    order.currency_code
-  )
+  const { mutateAsync: markOrderAsPaid } = useMarkOrderAsPaid(order.id)
+  const busy = useRef(false)
+  const owed = collection
+    ? (collection.amount as number)
+    : order.summary.pending_difference
+  const amount = formatCurrency(owed, order.currency_code)
 
-  const onPaid = async () => {
+  const markAsPaid = async () => {
     const confirmed = await prompt({
       title: t("orders.payment.markAsPaid"),
       description: t("orders.payment.markAsPaidPayment", { amount }),
@@ -447,16 +460,37 @@ const UnpaidStep = ({
     if (!confirmed) {
       return
     }
-    await markAsPaid(
-      { order_id: order.id },
-      {
-        onSuccess: () =>
+    await markOrderAsPaid(owed, {
+      onSuccess: (answer) => {
+        if (answer && "changedTo" in answer) {
+          toast.warning(
+            t("orders.payment.markAsPaidAmountChanged", {
+              amount: formatCurrency(answer.changedTo, order.currency_code),
+            })
+          )
+        } else if (answer) {
           toast.success(
             t("orders.payment.markAsPaidPaymentSuccess", { amount })
-          ),
-        onError: (error) => toast.error(error.message),
-      }
-    )
+          )
+        }
+      },
+      onError: (error) => {
+        toast.error(error.message)
+      },
+    })
+  }
+
+  // One press at a time: a second one would record the payment twice.
+  const onPaid = async () => {
+    if (busy.current) {
+      return
+    }
+    busy.current = true
+    try {
+      await markAsPaid()
+    } finally {
+      busy.current = false
+    }
   }
 
   return (
@@ -465,7 +499,9 @@ const UnpaidStep = ({
       detail={t("orders.nextStep.unpaid.detail", { amount })}
       action={
         <>
-          <CopyPaymentLink paymentCollection={collection} order={order} />
+          {collection && (
+            <CopyPaymentLink paymentCollection={collection} order={order} />
+          )}
           <Button size="small" onClick={onPaid}>
             {t("orders.payment.markAsPaid")}
           </Button>

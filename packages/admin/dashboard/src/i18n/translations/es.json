@@ -1737,6 +1737,7 @@
       "capturePaymentSuccess": "Pago de {{amount}} capturado correctamente",
       "markAsPaidPayment": "El pago de {{amount}} será marcado como pagado.",
       "markAsPaidPaymentSuccess": "Pago de {{amount}} marcado como pagado correctamente",
+      "markAsPaidAmountChanged": "El monto cambió. Ahora son {{amount}}.",
       "pendingAuthorization": "El pago está esperando autorización del proveedor de pagos.",
       "checkStatus": "Verificar estado",
       "checkStatusSuccess": "El pago ha sido autorizado correctamente.",

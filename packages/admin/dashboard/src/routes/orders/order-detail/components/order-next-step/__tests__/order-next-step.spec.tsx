@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
-import { TooltipProvider } from "@medusajs/ui"
-import { cleanup, render, screen } from "@testing-library/react"
+import { toast, TooltipProvider } from "@medusajs/ui"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import { useEffect } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -14,6 +21,16 @@ import { OrderNextStep } from "../order-next-step"
 
 const zones = vi.hoisted(() => ({ current: {} as Record<string, any[]> }))
 const returns = vi.hoisted(() => ({ current: [] as any[] }))
+const markCollectionAsPaid = vi.hoisted(() => vi.fn())
+const markOrderAsPaid = vi.hoisted(() => vi.fn())
+const prompt = vi.hoisted(() => vi.fn())
+const warning = vi.spyOn(toast, "warning")
+const success = vi.spyOn(toast, "success")
+
+vi.mock("@medusajs/ui", async (original) => ({
+  ...(await original<typeof import("@medusajs/ui")>()),
+  usePrompt: () => prompt,
+}))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -22,6 +39,8 @@ vi.mock("react-i18next", () => ({
         ? `${values?.count} · ${values?.method}`
         : key === "general.items"
         ? `${values?.count} items`
+        : key === "orders.payment.markAsPaidAmountChanged"
+        ? `The amount is ${values?.amount}`
         : key,
     i18n: { language: "es" },
   }),
@@ -35,6 +54,8 @@ vi.mock("../../../../../../providers/extension-provider", () => ({
 
 vi.mock("../../../../../../hooks/api/orders", () => ({
   useMarkOrderFulfillmentAsDelivered: () => ({ mutateAsync: vi.fn() }),
+  useIsEmptyOrderEdit: (_: string, change?: { id: string }) =>
+    change?.id === "ordch_empty",
 }))
 
 vi.mock("../../../../../../hooks/api/returns", () => ({
@@ -42,7 +63,8 @@ vi.mock("../../../../../../hooks/api/returns", () => ({
 }))
 
 vi.mock("../../../../../../hooks/api/payment-collections", () => ({
-  useMarkPaymentCollectionAsPaid: () => ({ mutateAsync: vi.fn() }),
+  useMarkPaymentCollectionAsPaid: () => ({ mutateAsync: markCollectionAsPaid }),
+  useMarkOrderAsPaid: () => ({ mutateAsync: markOrderAsPaid }),
 }))
 
 vi.mock("../../../../../../hooks/use-date", () => ({
@@ -62,12 +84,17 @@ vi.mock("../../active-order-claim-section", () => ({
   ActiveOrderClaimSection: () => null,
 }))
 vi.mock("../../order-active-edit-section", () => ({
-  OrderActiveEditSection: () => null,
+  OrderActiveEditSection: () => <div data-testid="active-edit" />,
 }))
 
 beforeEach(() => {
   zones.current = {}
   returns.current = []
+  markCollectionAsPaid.mockReset().mockResolvedValue({})
+  markOrderAsPaid.mockReset().mockResolvedValue({})
+  prompt.mockReset().mockResolvedValue(true)
+  warning.mockReset()
+  success.mockReset()
 })
 
 afterEach(() => {
@@ -399,5 +426,179 @@ describe("OrderNextStep", () => {
       screen.getByRole("button", { name: "orders.payment.markAsPaid" })
     ).toBeTruthy()
     expect(screen.queryByText("orders.nextStep.prepare.title")).toBeNull()
+  })
+
+  it.each([
+    ["its payment collection's", [{ id: "paycol_1", status: "not_paid", amount: 1290 }], 1500],
+    ["what is pending, with no payment collection", [], 1290],
+  ])(
+    "sends the amount the merchant confirms: %s",
+    async (_, payment_collections, pending_difference) => {
+      renderStep(
+        makeOrder({
+          payment_status: "not_paid",
+          summary: { pending_difference },
+          payment_collections,
+        })
+      )
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "orders.payment.markAsPaid" })
+      )
+
+      await waitFor(() => expect(markOrderAsPaid).toHaveBeenCalledTimes(1))
+      expect(markOrderAsPaid.mock.calls[0][0]).toBe(1290)
+      expect(markCollectionAsPaid).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ["changed: it says the new one", { changedTo: 13980 }, 1, 0],
+    ["is the one confirmed: it was recorded", { payment_collection: {} }, 0, 1],
+    ["was paid by somebody else: the page shows it", null, 0, 0],
+  ])("when the amount %s", async (_, answer, warnings, successes) => {
+    markOrderAsPaid.mockImplementation(async (_amount, { onSuccess }) =>
+      onSuccess(answer)
+    )
+    renderStep(
+      makeOrder({
+        payment_status: "not_paid",
+        summary: { pending_difference: 6990 },
+        payment_collections: [],
+      })
+    )
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "orders.payment.markAsPaid" })
+    )
+
+    await waitFor(() => expect(markOrderAsPaid).toHaveBeenCalledTimes(1))
+    expect(warning).toHaveBeenCalledTimes(warnings)
+    expect(success).toHaveBeenCalledTimes(successes)
+    if (warnings) {
+      expect(warning.mock.calls[0][0]).toMatch(/^The amount is .*13[.,]980/)
+    }
+  })
+
+  describe("an order that owes, with an edit left open", () => {
+    const owing = () =>
+      makeOrder({
+        payment_status: "not_paid",
+        summary: { pending_difference: 1290 },
+        payment_collections: [
+          { id: "paycol_1", status: "not_paid", amount: 1290 },
+        ],
+      })
+    const change = (over: Record<string, unknown> = {}) => ({
+      id: "order_1",
+      order_change: {
+        id: "ordch_empty",
+        change_type: "edit",
+        status: "pending",
+        ...over,
+      },
+    })
+
+    it("can be marked as paid when the edit has no changes, and still shows the edit", () => {
+      renderStep(owing(), change())
+
+      expect(
+        screen.getByRole("button", { name: "orders.payment.markAsPaid" })
+      ).toBeTruthy()
+      expect(screen.getByTestId("active-edit")).toBeTruthy()
+    })
+
+    it("waits for an edit that has changes, or whose changes it doesn't know yet", () => {
+      renderStep(owing(), change({ id: "ordch_1" }))
+
+      expect(
+        screen.queryByRole("button", { name: "orders.payment.markAsPaid" })
+      ).toBeNull()
+      expect(screen.getByTestId("active-edit")).toBeTruthy()
+    })
+
+    it("shows only the edit when nothing is owed", () => {
+      renderStep(makeOrder(), change())
+
+      expect(screen.getByTestId("active-edit")).toBeTruthy()
+      expect(screen.queryByText("orders.nextStep.unpaid.title")).toBeNull()
+      expect(screen.queryByText("orders.nextStep.prepare.title")).toBeNull()
+    })
+  })
+
+  describe("an order that owes and has no payment collection", () => {
+    const owing = (over: Record<string, unknown> = {}) =>
+      makeOrder({
+        payment_status: "not_paid",
+        summary: { pending_difference: 1290 },
+        payment_collections: [],
+        ...over,
+      })
+    const markButton = () =>
+      screen.queryByRole("button", { name: "orders.payment.markAsPaid" })
+
+    it("offers to mark it as paid, with no payment link to copy", () => {
+      renderStep(owing())
+
+      expect(screen.getByText("orders.nextStep.unpaid.title")).toBeTruthy()
+      expect(markButton()).toBeTruthy()
+      expect(
+        screen.queryByRole("button", { name: /CopyPaymentLink/ })
+      ).toBeNull()
+    })
+
+    it("records one payment when the button is pressed twice", async () => {
+      let answer: (confirmed: boolean) => void = () => {}
+      prompt.mockImplementation(
+        () => new Promise((resolve) => (answer = resolve))
+      )
+      let finish: (value: unknown) => void = () => {}
+      markOrderAsPaid.mockImplementation(
+        () => new Promise((resolve) => (finish = resolve))
+      )
+      renderStep(owing())
+
+      fireEvent.click(markButton()!)
+      fireEvent.click(markButton()!)
+      expect(prompt).toHaveBeenCalledTimes(1)
+
+      await act(async () => answer(true))
+      fireEvent.click(markButton()!)
+      await act(async () => finish({}))
+
+      expect(prompt).toHaveBeenCalledTimes(1)
+      expect(markOrderAsPaid).toHaveBeenCalledTimes(1)
+      expect(markCollectionAsPaid).not.toHaveBeenCalled()
+    })
+
+    it("can be pressed again after the merchant said no", async () => {
+      prompt.mockResolvedValueOnce(false)
+      renderStep(owing())
+
+      await act(async () => {
+        fireEvent.click(markButton()!)
+      })
+      expect(markOrderAsPaid).not.toHaveBeenCalled()
+
+      fireEvent.click(markButton()!)
+      await waitFor(() => expect(markOrderAsPaid).toHaveBeenCalledTimes(1))
+    })
+
+    it.each([
+      ["nothing is owed", { summary: { pending_difference: 0 } }],
+      [
+        "a payment is authorized",
+        { payment_collections: [{ id: "paycol_1", status: "authorized" }] },
+      ],
+      [
+        "a payment was made and given back",
+        { payment_collections: [{ id: "paycol_1", status: "completed" }] },
+      ],
+      ["it is canceled", { status: "canceled" }],
+    ])("doesn't offer it when %s", (_, over) => {
+      renderStep(owing(over))
+
+      expect(markButton()).toBeNull()
+    })
   })
 })
