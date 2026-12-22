@@ -123,6 +123,31 @@ describe("VariantHeader", () => {
 })
 
 describe("VariantGeneralSection", () => {
+  const value = (title: string) =>
+    screen.getByText(title).nextElementSibling?.textContent
+
+  it("shows the SKU and the three codes", () => {
+    renderSection({
+      ...shirt,
+      barcode: "REM-A",
+      ean: "7730001000031",
+      upc: "012345678905",
+    })
+
+    expect(value("fields.sku")).toBe("REMERA-M-NEGRO")
+    expect(value("fields.barcode")).toBe("REM-A")
+    expect(value("fields.ean")).toBe("7730001000031")
+    expect(value("fields.upc")).toBe("012345678905")
+  })
+
+  it("shows a dash for each code it doesn't have", () => {
+    renderSection({ ...shirt, barcode: null, ean: "", upc: null })
+
+    expect(value("fields.barcode")).toBe("-")
+    expect(value("fields.ean")).toBe("-")
+    expect(value("fields.upc")).toBe("-")
+  })
+
   it("leaves the name to the page header", () => {
     renderSection(shirt)
 

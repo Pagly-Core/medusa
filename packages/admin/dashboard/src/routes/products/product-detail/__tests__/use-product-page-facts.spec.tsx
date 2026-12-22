@@ -11,13 +11,19 @@ vi.hoisted(() => {
 
 const state = vi.hoisted(() => ({
   variantOptions: [] as unknown[],
+  variantQueries: [] as { fields: string }[],
   store: { store: undefined as unknown, isPending: true },
   lists: [] as unknown[],
   listPrices: {} as Record<string, unknown[]>,
 }))
 
 vi.mock("../../../../hooks/api/products", () => ({
-  useProductVariants: (_id: string, _query: unknown, options: unknown) => {
+  useProductVariants: (
+    _id: string,
+    query: { fields: string },
+    options: unknown
+  ) => {
+    state.variantQueries.push(query)
     state.variantOptions.push(options)
     return {
       variants: [
@@ -54,6 +60,7 @@ import { useProductPageFacts } from "../use-product-page-facts"
 
 afterEach(() => {
   state.variantOptions = []
+  state.variantQueries = []
   state.store = { store: undefined, isPending: true }
   state.lists = []
   state.listPrices = {}
@@ -65,6 +72,14 @@ const STORE = {
 }
 
 describe("useProductPageFacts", () => {
+  // Naming fields without a "+" leaves out every default one.
+  it("asks for each variant's SKU and its three codes", () => {
+    renderHook(() => useProductPageFacts({ id: "prod_1" } as any, null))
+    expect(state.variantQueries[0].fields.split(",")).toEqual(
+      expect.arrayContaining(["sku", "barcode", "ean", "upc"])
+    )
+  })
+
   it("never shows the previous product's variants while this one's load", () => {
     renderHook(() => useProductPageFacts({ id: "prod_1" } as any, null))
     expect(

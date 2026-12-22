@@ -12,6 +12,10 @@ import { RouteDrawer, useRouteModal } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useUpdateProductVariant } from "../../../../../hooks/api/products"
 import {
+  isDefaultOption,
+  isDefaultVariantTitle,
+} from "../../../../../lib/default-names"
+import {
   transformNullableFormData,
   transformNullableFormNumber,
 } from "../../../../../lib/form-helpers"
@@ -48,6 +52,12 @@ export const ProductEditVariantForm = ({
 }: ProductEditVariantFormProps) => {
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
+
+  // Pagly: a product in one version never shows the names the create form gave
+  // it, and saving it leaves them as they are.
+  const isOneVersion = (product.options ?? []).every(isDefaultOption)
+  const hidesTitle = isOneVersion && isDefaultVariantTitle(variant.title)
+
   const defaultOptions = product.options?.reduce((acc: any, option: any) => {
     const varOpt = variant.options?.find((o: any) => o.option_id === option.id)
     acc[option.title] = varOpt?.value
@@ -71,7 +81,8 @@ export const ProductEditVariantForm = ({
       mid_code: variant.mid_code || "",
       hs_code: variant.hs_code || "",
       origin_country: variant.origin_country || "",
-      options: defaultOptions,
+      // Not shown, so nothing about them can stop a save.
+      options: isOneVersion ? {} : defaultOptions,
     },
     resolver: zodResolver(ProductEditVariantSchema),
   })
@@ -103,10 +114,10 @@ export const ProductEditVariantForm = ({
         height: transformNullableFormNumber(height),
         width: transformNullableFormNumber(width),
         length: transformNullableFormNumber(length),
-        title,
+        ...(hidesTitle ? {} : { title }),
         allow_backorder,
         manage_inventory,
-        options,
+        ...(isOneVersion ? {} : { options }),
         ...nullableData,
       },
       {
@@ -129,21 +140,23 @@ export const ProductEditVariantForm = ({
       >
         <RouteDrawer.Body className="flex size-full flex-col gap-y-8 overflow-auto">
           <div className="flex flex-col gap-y-4">
-            <Form.Field
-              control={form.control}
-              name="title"
-              render={({ field }) => {
-                return (
-                  <Form.Item>
-                    <Form.Label>{t("fields.title")}</Form.Label>
-                    <Form.Control>
-                      <Input {...field} />
-                    </Form.Control>
-                    <Form.ErrorMessage />
-                  </Form.Item>
-                )
-              }}
-            />
+            {!hidesTitle && (
+              <Form.Field
+                control={form.control}
+                name="title"
+                render={({ field }) => {
+                  return (
+                    <Form.Item>
+                      <Form.Label>{t("fields.title")}</Form.Label>
+                      <Form.Control>
+                        <Input {...field} />
+                      </Form.Control>
+                      <Form.ErrorMessage />
+                    </Form.Item>
+                  )
+                }}
+              />
+            )}
             <Form.Field
               control={form.control}
               name="material"
@@ -159,7 +172,7 @@ export const ProductEditVariantForm = ({
                 )
               }}
             />
-            {product.options?.map((option: any) => {
+            {(isOneVersion ? [] : product.options)?.map((option: any) => {
               return (
                 <Form.Field
                   key={option.id}

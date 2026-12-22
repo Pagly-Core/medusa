@@ -38,6 +38,7 @@ import { isColourOption, swatchHex } from "../../../../../lib/colour-swatches"
 import { parseLocaleAmount } from "../../../../../lib/number-helper"
 import { LOW_STOCK } from "../../../../../lib/stock-levels"
 import { getVariantTitle } from "../../../../../lib/default-names"
+import { watchEarlyKeys } from "../../../../../lib/scan"
 import {
   getLocaleAmount,
   getNativeSymbol,
@@ -46,6 +47,7 @@ import { useFeatureFlag } from "../../../../../providers/feature-flag-provider"
 import {
   FactVariant,
   SalePrice,
+  VariantCode,
   groupsStartOpen,
   isCovered,
   isOutOfStock,
@@ -53,6 +55,7 @@ import {
   priceRange,
   realOptions,
   shopperPrice,
+  variantCodes,
   variantName,
   variantPrice,
 } from "../../product-facts"
@@ -73,8 +76,8 @@ const ROW =
 /**
  * Pagly: Variantes y precios. The options sit over the rows they make, each
  * row says its price and its stock, and with two options or more the rows
- * group by the first one. A product in one version shows its price, stock and
- * SKU as rows instead.
+ * group by the first one. A product in one version shows its price, stock,
+ * SKU and barcode as rows instead.
  */
 
 export const ProductVariantSection = ({ product, facts }: Props) => {
@@ -994,7 +997,7 @@ const VariantMenu = ({
   )
 }
 
-/** A product in one version: its price, stock and SKU, and a way to add options. */
+/** A product in one version: its price, stock, SKU and barcode, and a way to add options. */
 const OneVersion = ({ product, facts }: Props) => {
   const { t } = useTranslation()
   const variant = facts.variants[0]
@@ -1010,6 +1013,7 @@ const OneVersion = ({ product, facts }: Props) => {
       </div>
       {variant && <PriceField product={product} facts={facts} variant={variant} />}
       <FactRow
+        stacked={!!variant && isTracked(variant)}
         label={t("products.page.variants.stock")}
         action={
           variant && isTracked(variant) ? (
@@ -1023,10 +1027,36 @@ const OneVersion = ({ product, facts }: Props) => {
       >
         {variant ? <StockLine facts={facts} variant={variant} /> : null}
       </FactRow>
-      <FactRow label={t("products.page.variants.sku")}>
-        <span className="font-mono">{variant?.sku || "—"}</span>
+      <FactRow
+        label={t("products.page.variants.sku")}
+        action={
+          variant && (
+            <EditCodePencil
+              variant={variant}
+              field="sku"
+              label={t("products.page.variants.editSku")}
+            />
+          )
+        }
+      >
+        <span className="break-words font-mono">{variant?.sku || "—"}</span>
       </FactRow>
       <FactRow
+        label={t("fields.barcode")}
+        action={
+          variant && (
+            <EditCodePencil
+              variant={variant}
+              field="barcode"
+              label={t("products.page.variants.editBarcode")}
+            />
+          )
+        }
+      >
+        <Codes codes={variantCodes(variant)} />
+      </FactRow>
+      <FactRow
+        stacked
         label={t("products.page.variants.variants")}
         action={
           <Button size="small" variant="secondary" asChild>
@@ -1041,6 +1071,52 @@ const OneVersion = ({ product, facts }: Props) => {
         </span>
       </FactRow>
     </Container>
+  )
+}
+
+/** Opens the row's one value to edit. */
+const EditCodePencil = ({
+  variant,
+  field,
+  label,
+}: {
+  variant: FactVariant
+  field: "sku" | "barcode"
+  label: string
+}) => (
+  <IconButton size="small" asChild>
+    <Link
+      to={`variant-code?variant_id=${variant.id}&field=${field}`}
+      onClick={watchEarlyKeys}
+      aria-label={label}
+    >
+      <PencilSquare />
+    </Link>
+  </IconButton>
+)
+
+/** The barcode; with several different codes, each one, and which is the EAN or the UPC. */
+const Codes = ({ codes }: { codes: VariantCode[] }) => {
+  const { t } = useTranslation()
+
+  if (codes.length <= 1) {
+    return (
+      <span className="break-words font-mono">{codes[0]?.code ?? "—"}</span>
+    )
+  }
+
+  return (
+    <ul className="flex flex-col gap-y-1.5">
+      {codes.map(({ field, code }) => (
+        // On a phone the code goes under its name: an EAN doesn't fit beside it.
+        <li key={field} className="flex flex-col md:flex-row md:gap-x-1.5">
+          {field !== "barcode" && (
+            <span className="text-ui-fg-muted">{t(`fields.${field}`)} </span>
+          )}
+          <span className="min-w-0 break-words font-mono">{code}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -1153,13 +1229,21 @@ const StockLine = ({
 const FactRow = ({
   label,
   action,
+  stacked,
   children,
 }: {
   label: string
   action?: ReactNode
+  /** On a phone, one under the other: the value has no room beside a named button. */
+  stacked?: boolean
   children: ReactNode
 }) => (
-  <div className="grid grid-cols-[120px_minmax(0,1fr)_auto] items-center gap-x-4 px-5 py-[15px] md:grid-cols-[143px_minmax(0,1fr)_auto]">
+  <div
+    className={clx(
+      "grid items-center gap-x-4 px-5 py-[15px] md:grid-cols-[143px_minmax(0,1fr)_auto]",
+      stacked ? "grid-cols-1 gap-y-2" : "grid-cols-[120px_minmax(0,1fr)_auto]"
+    )}
+  >
     <Text size="small" leading="compact" weight="plus">
       {label}
     </Text>

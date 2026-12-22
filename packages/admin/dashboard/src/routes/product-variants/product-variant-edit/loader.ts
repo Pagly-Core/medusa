@@ -1,6 +1,6 @@
 import { LoaderFunctionArgs } from "react-router-dom"
 
-import { productVariantQueryKeys } from "../../../hooks/api"
+import { variantsQueryKeys } from "../../../hooks/api/products"
 import { sdk } from "../../../lib/client"
 import { queryClient } from "../../../lib/query-client"
 
@@ -9,7 +9,8 @@ const queryFn = async (id: string, variantId: string) => {
 }
 
 const editProductVariantQuery = (id: string, variantId: string) => ({
-  queryKey: productVariantQueryKeys.detail(variantId),
+  // The key the page reads, and a save marks as old.
+  queryKey: variantsQueryKeys.detail(variantId),
   queryFn: async () => queryFn(id, variantId),
 })
 
@@ -26,8 +27,7 @@ export const editProductVariantLoader = async ({
 
   const query = editProductVariantQuery(id!, variantId || searchVariantId!)
 
-  return (
-    queryClient.getQueryData<ReturnType<typeof queryFn>>(query.queryKey) ??
-    (await queryClient.fetchQuery(query))
-  )
+  // Pagly: always read again, and waited for. The form fills in once, so an old
+  // copy would put the old values back on the next save.
+  return await queryClient.fetchQuery({ ...query, staleTime: 0 })
 }

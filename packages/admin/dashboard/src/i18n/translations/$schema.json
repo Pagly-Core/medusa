@@ -3775,6 +3775,42 @@
                 "editPrice": {
                   "type": "string"
                 },
+                "editSku": {
+                  "type": "string"
+                },
+                "editBarcode": {
+                  "type": "string"
+                },
+                "barcodeHint": {
+                  "type": "string"
+                },
+                "skuSaved": {
+                  "type": "string"
+                },
+                "barcodeSaved": {
+                  "type": "string"
+                },
+                "skuTaken": {
+                  "type": "string"
+                },
+                "barcodeTaken": {
+                  "type": "string"
+                },
+                "codeTaken": {
+                  "type": "string"
+                },
+                "codeNotSaved": {
+                  "type": "string"
+                },
+                "codeUnsure": {
+                  "type": "string"
+                },
+                "codeLong": {
+                  "type": "string"
+                },
+                "codeEarly": {
+                  "type": "string"
+                },
                 "addVariant": {
                   "type": "string"
                 },
@@ -3945,6 +3981,18 @@
                 "columns",
                 "editPrices",
                 "editPrice",
+                "editSku",
+                "editBarcode",
+                "barcodeHint",
+                "skuSaved",
+                "barcodeSaved",
+                "skuTaken",
+                "barcodeTaken",
+                "codeTaken",
+                "codeNotSaved",
+                "codeUnsure",
+                "codeLong",
+                "codeEarly",
                 "addVariant",
                 "editOptions",
                 "noPrice",
