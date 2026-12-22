@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import en from "../../../../i18n/translations/en.json"
 import es from "../../../../i18n/translations/es.json"
-import { SELECT_PAGE, SelectionBar, SelectionBarProps } from "../selection-bar"
+import { PageCheckbox, SelectionBar, SelectionBarProps } from "../selection-bar"
 
 const draw = (props: Partial<SelectionBarProps> = {}, language = "es") => {
   const i18n = createInstance()
@@ -88,18 +88,55 @@ describe("the selection bar", () => {
         {open ? (
           <SelectionBar resource="product" count={2} total={9} all={false} page onTogglePage={() => {}} onSelectAll={() => {}} onClear={() => {}} />
         ) : (
-          <button {...{ [SELECT_PAGE]: "" }}>Página</button>
+          <PageCheckbox checked={false} aria-label="Página" />
         )}
       </>
     )
     const { rerender } = render(<List open={false} />)
-    screen.getByText("Página").focus()
+    screen.getByLabelText("Página").focus()
     rerender(<List open />)
     expect(document.activeElement).toBe(screen.getByRole("checkbox"))
 
     screen.getAllByRole("button").at(-1)!.focus()
     rerender(<List open={false} />)
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByText("Página")))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Página")))
+  })
+
+  it("never moves the page when a tap left the focus nowhere, as on an iPhone", () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus")
+    const bar = (count: number, onSelectAll?: () => void) => (
+      <SelectionBar resource="product" count={count} total={9} all={false} page={false} onTogglePage={() => {}} onSelectAll={onSelectAll} onClear={() => {}} />
+    )
+    const { rerender } = render(<PageCheckbox checked={false} aria-label="Página" />)
+    rerender(bar(1, () => {}))
+    // The next page loading takes the offer away and brings it back.
+    rerender(bar(1))
+    rerender(bar(1, () => {}))
+
+    expect(focus).not.toHaveBeenCalled()
+    focus.mockRestore()
+  })
+
+  it("keeps the keyboard in the bar, without moving the page, when its link goes away once pressed", () => {
+    const bar = (all: boolean) => (
+      <SelectionBar resource="product" count={all ? 9 : 1} total={9} all={all} page onTogglePage={() => {}} onSelectAll={() => {}} onClear={() => {}} />
+    )
+    const { rerender } = render(bar(false))
+    const focus = vi.spyOn(HTMLElement.prototype, "focus")
+    const link = screen.getAllByRole("button")[0]
+    link.focus()
+    fireEvent.click(link)
+    rerender(bar(true))
+
+    expect(document.activeElement).toBe(screen.getByRole("checkbox"))
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
+    focus.mockRestore()
+  })
+
+  it("offers every one while as many are ticked as the filter finds, but not these", () => {
+    draw({ count: 2, total: 2, page: false })
+
+    expect(screen.getByRole("button", { name: "Seleccionar los 2 productos" })).toBeTruthy()
   })
 
   it("leaves the keyboard on the row that was ticked", () => {

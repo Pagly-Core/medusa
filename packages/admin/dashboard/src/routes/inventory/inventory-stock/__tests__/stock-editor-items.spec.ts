@@ -43,6 +43,15 @@ describe("the items the stock editor opens with", () => {
     expect(readStockEditor(new URLSearchParams(path.split("?")[1]))).toEqual(selection)
   })
 
+  it("leave the list's own filter in the address, so the list under the editor stays as it was", () => {
+    const selection = { resource: "inventory_item" as const, ids: ["iitem_1"] }
+    const params = new URLSearchParams(stockEditorPath(selection, new URLSearchParams("q=luz&s=old")).split("?")[1])
+
+    expect(params.get("q")).toBe("luz")
+    expect(params.getAll("s")).toHaveLength(1)
+    expect(readStockEditor(params)).toEqual(selection)
+  })
+
   it("still open from a link with ids", () => {
     expect(readStockEditor(new URLSearchParams("inventory_item_ids=a,b"))).toEqual({ resource: "inventory_item", ids: ["a", "b"] })
     expect(readStockEditor(new URLSearchParams(""))).toBeUndefined()

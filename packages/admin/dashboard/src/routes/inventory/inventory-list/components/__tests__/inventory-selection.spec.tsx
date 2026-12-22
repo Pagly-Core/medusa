@@ -58,7 +58,8 @@ import { InventoryListTable } from "../inventory-list-table"
 let latest: ListBulkActionsProps | null = null
 let address = ""
 let go: (params: Record<string, string>) => void = () => {}
-let saved: () => void = () => {}
+let saved: (from: string) => void = () => {}
+let close: () => void = () => {}
 
 const Address = () => {
   const location = useLocation()
@@ -66,7 +67,11 @@ const Address = () => {
   address = `${location.pathname}${location.search}`
   go = (params) => act(() => set(params))
   const navigate = useNavigate()
-  saved = () => act(() => navigate("/inventory", { state: { isSubmitSuccessful: true } }))
+  saved = (from) => {
+    act(() => navigate(from))
+    act(() => navigate("/inventory", { state: { isSubmitSuccessful: true } }))
+  }
+  close = () => act(() => navigate({ pathname: "/inventory", search: location.search }))
   return null
 }
 
@@ -130,8 +135,28 @@ describe("selecting inventory items", () => {
     expect(latest?.count).toBe(1)
 
     latest = null
-    saved()
+    saved("/inventory/stock")
     expect(screen.queryByRole("region")).toBeNull()
+  })
+
+  it("keeps them ticked after an item was made or the list exported over it", () => {
+    draw()
+    fireEvent.click(row("iitem_2"))
+    saved("/inventory/create")
+
+    expect(screen.getByRole("region")).toBeTruthy()
+  })
+
+  it("keeps every one of a filter when the stock editor over it is closed", () => {
+    draw("/inventory?q=luz")
+    fireEvent.click(row("iitem_2"))
+    all()
+    fireEvent.click(editor()!)
+    expect(address).toMatch(/^\/inventory\/stock\?q=luz&s=/)
+    close()
+
+    expect(latest?.count).toBe(TOTAL)
+    expect(latest?.selection).toMatchObject({ filter: { q: "luz" } })
   })
 
   it("forgets a row deleted from its own menu", () => {
