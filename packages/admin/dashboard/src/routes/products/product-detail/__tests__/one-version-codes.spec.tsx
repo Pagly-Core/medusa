@@ -125,7 +125,7 @@ const Page = () => {
   )
 }
 
-const openPage = () => {
+const openPage = (at = "/products/prod_taza") => {
   const router = createMemoryRouter(
     [
       {
@@ -145,7 +145,7 @@ const openPage = () => {
         ],
       },
     ],
-    { initialEntries: ["/products/prod_taza"] }
+    { initialEntries: [at] }
   )
   render(
     <QueryClientProvider client={queryClient}>
@@ -204,6 +204,13 @@ const press = (keys: string, gap = 5) => {
       input.setSelectionRange(start + 1, start + 1)
     }
   }
+}
+
+/** Presses a key that writes nothing. */
+const hold = (key: string, gap = 5) => {
+  const event = createEvent.keyDown(document.activeElement!, { key })
+  Object.defineProperty(event, "timeStamp", { value: (clock += gap) })
+  fireEvent(document.activeElement!, event)
 }
 
 /** Clicks into a field, where the browser leaves the caret. */
@@ -513,6 +520,109 @@ describe("a scan replaces, typing edits", () => {
       expect(error.mock.calls).toEqual([NOT_SAVED])
 
       press(`${FREE}\n`)
+      await closed()
+      expect(server.saved).toEqual([{ barcode: FREE }])
+    }
+  )
+
+  /** What somebody does while the scanner stalls, and how the browser does it. */
+  const BREAKS: [string, () => void][] = [
+    ["a click", () => clickAt("barcode", 3)],
+    ["two clicks", () => [3, 3].forEach((at) => clickAt("barcode", at))],
+    [
+      "Home",
+      () => {
+        fireEvent.keyDown(field("barcode"), { key: "Home" })
+        field("barcode").setSelectionRange(0, 0)
+      },
+    ],
+    [
+      "Backspace",
+      () => {
+        const { value } = field("barcode")
+        fireEvent.keyDown(field("barcode"), { key: "Backspace" })
+        fireEvent.input(field("barcode"), {
+          target: { value: value.slice(0, -1) },
+        })
+      },
+    ],
+  ]
+
+  it.each(
+    BREAKS.flatMap(([what, act]) =>
+      [1, 5, 13].map((at) => [what, at, act] as const)
+    )
+  )(
+    "changes nothing, and says so, when it stalls and there is %s after %i keys",
+    async (_what, at, act) => {
+      const error = vi.spyOn(toast, "error")
+      server.variant.barcode = TAKEN
+      openPage()
+      await openCode("editBarcode", "barcode")
+      press(FREE.slice(0, at))
+      act()
+      press(FREE[at], 3000)
+      press(`${FREE.slice(at + 1)}\n\n`)
+      await wait(30)
+      expect(server.saved).toEqual([])
+      expect(field("barcode").value).toBe(TAKEN)
+      expect(error.mock.calls).toEqual([NOT_SAVED])
+
+      press(`${FREE}\n`)
+      await closed()
+      expect(server.saved).toEqual([{ barcode: FREE }])
+    }
+  )
+
+  it("changes neither field when half of it goes to each", async () => {
+    Object.assign(server.variant, { barcode: "A-1", ean: EAN })
+    openPage()
+    await openCode("editBarcode", "barcode")
+    press(FREE.slice(0, 7))
+    clickAt("ean", 0)
+    press(FREE[7], 900)
+    press(`${FREE.slice(8)}\n`)
+    await wait(30)
+    expect(server.asked).toBe(0)
+    expect(field("barcode").value).toBe("A-1")
+    expect(field("ean").value).toBe(EAN)
+  })
+
+  it("keeps what was typed in one field when the other is scanned", async () => {
+    Object.assign(server.variant, { barcode: "A-1", ean: EAN })
+    openPage()
+    await openCode("editBarcode", "barcode")
+    press("CAJA-7", 150)
+    clickAt("ean", 0)
+    press("7", 900)
+    press("730001000022\n")
+    await closed()
+    expect(server.saved).toEqual([{ barcode: "CAJA-7", ean: "7730001000022" }])
+  })
+
+  it("is not capitals somebody types, with Shift close before each", async () => {
+    openPage()
+    await openCode("editSku", "sku")
+    clickAt("sku", 7)
+    clickAt("sku", 7)
+    for (const char of "AZULXL") {
+      hold("Shift", 80)
+      press(char, 35)
+    }
+    press("\n", 300)
+    await closed()
+    expect(server.saved).toEqual([{ sku: "TAZA-01AZULXL" }])
+  })
+
+  it.each(["Shift", "Control", "Alt"])(
+    "is whole when %s was pressed long before it",
+    async (key) => {
+      server.variant.barcode = TAKEN
+      openPage()
+      await openCode("editBarcode", "barcode")
+      hold(key)
+      press(FREE[0], 800)
+      press(`${FREE.slice(1)}\n`)
       await closed()
       expect(server.saved).toEqual([{ barcode: FREE }])
     }
@@ -829,6 +939,39 @@ describe("keys pressed while the drawer opens", () => {
       expect(server.saved).toEqual([{ barcode: FREE }])
     }
   )
+
+  it.each([5, 90, 3000])(
+    "never saves the end of a scan %i ms a key that began as the page loaded",
+    async (gap) => {
+      const error = vi.spyOn(toast, "error")
+      server.readMs = 40
+      openPage(
+        "/products/prod_taza/variant-code?variant_id=variant_taza&field=barcode"
+      )
+      press(FREE.slice(0, 6))
+      expect(field("barcode")).toBeNull()
+      await waitFor(() => expect(field("barcode")).toBeTruthy())
+      server.readMs = 0
+      press(`${FREE.slice(6)}\n`, gap)
+      await wait(30)
+      expect(server.asked).toBe(0)
+      expect(error.mock.calls).toEqual([NOT_SAVED, NOT_SAVED])
+
+      press(`${FREE}\n`)
+      await closed()
+      expect(server.saved).toEqual([{ barcode: FREE }])
+    }
+  )
+
+  it("takes the first scan when the page is opened at its address", async () => {
+    openPage(
+      "/products/prod_taza/variant-code?variant_id=variant_taza&field=barcode"
+    )
+    await waitFor(() => expect(field("barcode")).toBeTruthy())
+    press(`${FREE}\n`)
+    await closed()
+    expect(server.saved).toEqual([{ barcode: FREE }])
+  })
 
   it("never saves the end of a scan that sends no Enter", async () => {
     openPage()

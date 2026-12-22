@@ -13,7 +13,7 @@ describe("the variant code route", () => {
     )
 
     expect(map).toMatch(
-      /path: "variant-code",\s*lazy: \(\) =>\s*import\(\s*"\.\.\/\.\.\/routes\/products\/product-variant-code"\s*\)/
+      /path: "variant-code",\s*lazy: \(\) => \{\s*\/\/[^\n]*\n\s*watchEarlyKeys\(\)\s*return import\(\s*"\.\.\/\.\.\/routes\/products\/product-variant-code"\s*\)/
     )
   })
 })

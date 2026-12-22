@@ -29,7 +29,16 @@ const openField = (value = "", start = 0, end = value.length) => {
     }
   }
 
-  return { input, entry, press, write, type, read: () => entry.read(input) }
+  const read = () => {
+    const reading = entry.read()
+    return reading.kind === "scan"
+      ? { kind: "scan", code: reading.code }
+      : reading.kind === "unsure"
+      ? { kind: "unsure", text: reading.texts.get(input) }
+      : reading
+  }
+
+  return { input, entry, press, write, type, read }
 }
 
 const CODES = {
@@ -49,6 +58,11 @@ const PLACES: [string, Parameters<typeof openField>][] = [
   ["a caret in the middle", ["7730001000048", 7, 7]],
   ["a caret at the end", ["7730001000048", 13, 13]],
   ["a part selected", ["7730001000048", 3, 9]],
+]
+
+const SELECTED_OR_PLACED: Parameters<typeof openField>[] = [
+  ["OLD-1"],
+  ["OLD-1", 5, 5],
 ]
 
 const STALLS = [50, 90, 200, 450, 499, 500, 600, 1000, 3000]
@@ -146,14 +160,110 @@ describe("a scan", () => {
     expect(field.read()).toEqual({ kind: "unsure", text: "OLD-1" })
   })
 
-  it.each(["ArrowLeft", "End", "Backspace", "Delete"])(
-    "is none when somebody presses %s inside it",
+  /** What somebody does to the field while the scanner stalls. */
+  const BREAKS: [string, (field: ReturnType<typeof openField>) => void][] = [
+    ["a click that selects it all", ({ input }) => (input.selectionStart = 0)],
+    [
+      "a click at its start, or Home",
+      ({ input }) => (input.selectionStart = input.selectionEnd = 0),
+    ],
+    [
+      "Ctrl+A",
+      ({ input, press }) => {
+        press("Control", 90)
+        press("a", 40)
+        input.selectionStart = 0
+        input.selectionEnd = input.value.length
+      },
+    ],
+    [
+      "Backspace, some times",
+      ({ input, entry, press }) => {
+        for (let i = 0; i < 6; i++) {
+          press("Backspace", 120)
+          const at = Math.max(0, input.selectionStart - 1)
+          input.value =
+            input.value.slice(0, at) + input.value.slice(input.selectionStart)
+          input.selectionStart = input.selectionEnd = at
+          entry.input(input)
+        }
+      },
+    ],
+  ]
+
+  describe.each(BREAKS)("with %s in it", (_break, act) => {
+    it.each(Object.entries(CODES))("is none, for a %s", (_name, code) => {
+      for (const start of SELECTED_OR_PLACED) {
+        for (const pause of [8, 499, 600, 3000, 60000]) {
+          for (let at = 1; at < code.length; at++) {
+            const field = openField(...start)
+            field.type(code.slice(0, at), 8)
+            act(field)
+            field.type(code[at], pause)
+            field.type(code.slice(at + 1), 8)
+            expect(field.read()).toEqual({ kind: "unsure", text: "OLD-1" })
+          }
+        }
+      }
+    })
+  })
+
+  it("is none when half of it went to another field", () => {
+    for (let at = 1; at < 13; at++) {
+      const field = openField("OLD-1")
+      const other = { value: "OLD-2", selectionStart: 0, selectionEnd: 5 }
+      field.type(CODES["EAN-13"].slice(0, at), 8)
+      for (const [i, key] of [...CODES["EAN-13"].slice(at)].entries()) {
+        const timeStamp = 5000 + i * 8
+        field.entry.press({ key, timeStamp, repeat: false }, other)
+        other.value = other.value.slice(0, i) + key
+        other.selectionStart = other.selectionEnd = i + 1
+        field.entry.input(other)
+      }
+      const reading = field.entry.read()
+      expect(reading.kind === "unsure" && [...reading.texts.values()]).toEqual([
+        "OLD-1",
+        "OLD-2",
+      ])
+    }
+  })
+
+  it("is whole after a key that moved the caret", () => {
+    const field = openField("OLD-1")
+    field.press("ArrowRight", 100)
+    field.input.selectionStart = 5
+    field.type(CODES["EAN-13"], 8)
+    expect(field.read()).toEqual({ kind: "scan", code: CODES["EAN-13"] })
+  })
+
+  it("is whole over a code somebody deleted first", () => {
+    for (const start of SELECTED_OR_PLACED) {
+      const field = openField(...start)
+      while (field.input.value) {
+        field.press("Backspace", 150)
+        const { selectionStart: from, selectionEnd: to, value } = field.input
+        field.input.value =
+          from === to ? value.slice(0, from - 1) : value.slice(to)
+        field.input.selectionStart = field.input.selectionEnd =
+          field.input.value.length
+        field.entry.input(field.input)
+      }
+      field.type(CODES["EAN-13"][0], 900)
+      field.type(CODES["EAN-13"].slice(1), 8)
+      expect(field.read()).toEqual({ kind: "scan", code: CODES["EAN-13"] })
+    }
+  })
+
+  it.each(["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"])(
+    "is whole however long before it %s was pressed",
     (key) => {
-      const field = openField("OLD-1", 5, 5)
-      field.type("7730001", 8)
-      field.press(key, 8)
-      field.type("000015", 8)
-      expect(field.read()).toEqual({ kind: "unsure", text: "OLD-1" })
+      for (const start of SELECTED_OR_PLACED) {
+        const field = openField(...start)
+        field.press(key, 100)
+        field.type(CODES["EAN-13"][0], 2000)
+        field.type(CODES["EAN-13"].slice(1), 8)
+        expect(field.read()).toEqual({ kind: "scan", code: CODES["EAN-13"] })
+      }
     }
   )
 
@@ -162,17 +272,6 @@ describe("a scan", () => {
     field.type(CODES["EAN-13"], 8)
     field.input.selectionStart = 0
     expect(field.read()).toEqual({ kind: "scan", code: CODES["EAN-13"] })
-  })
-
-  it("replaces one that somebody corrected", () => {
-    const field = openField()
-    field.type(CODES["UPC-A"], 8)
-    field.press("Backspace", 900)
-    field.type(CODES["EAN-13"], 900)
-    expect(field.read().kind).toBe("typed")
-    field.entry.clear()
-    field.type(CODES["EAN-8"], 8)
-    expect(field.read()).toEqual({ kind: "scan", code: CODES["EAN-8"] })
   })
 })
 
@@ -207,22 +306,38 @@ describe("typing", () => {
     expect(field.read()).toEqual({ kind: "typed" })
   })
 
-  it("is quick keys that write next to nothing", () => {
+  it("in capitals, with Shift close before each, is typing", () => {
     const field = openField("OLD-1", 5, 5)
-    for (let i = 0; i < 8; i++) {
-      field.press("Shift", 20)
+    for (const char of "AZULXL") {
+      field.press("Shift", 80)
+      field.press(char, 35)
+      field.write(char)
     }
-    expect(field.read()).toEqual({ kind: "typed" })
-    field.type("7", 20)
     expect(field.read()).toEqual({ kind: "typed" })
   })
 
-  it("is what the mouse pastes over a scan", () => {
+  it("is quick keys that write only spaces", () => {
     const field = openField("OLD-1", 5, 5)
-    field.type(CODES["EAN-13"], 8)
-    field.input.selectionStart = 0
-    field.write("CAJA-7")
+    field.type("        ", 20)
     expect(field.read()).toEqual({ kind: "typed" })
+  })
+
+  it("is what somebody typed in one field, before a scan in another", () => {
+    const field = openField("OLD-1")
+    field.type("CAJA-7", 150)
+    const other = { value: "", selectionStart: 0, selectionEnd: 0 }
+    for (const [i, key] of [...CODES["EAN-13"]].entries()) {
+      const timeStamp = 9000 + i * 8
+      field.entry.press({ key, timeStamp, repeat: false }, other)
+      other.value += key
+      other.selectionStart = other.selectionEnd = i + 1
+      field.entry.input(other)
+    }
+    expect(field.entry.read()).toEqual({
+      kind: "scan",
+      input: other,
+      code: CODES["EAN-13"],
+    })
   })
 
   it("is a key held down", () => {
@@ -232,16 +347,6 @@ describe("typing", () => {
       field.press("7", 30, { repeat: true })
       field.write("7")
     }
-    expect(field.read()).toEqual({ kind: "typed" })
-  })
-
-  it("is what somebody corrects in a scan", () => {
-    const field = openField()
-    field.type("7730001000015", 8)
-    field.press("Backspace", 900)
-    field.input.value = "773000100001"
-    field.input.selectionStart = field.input.selectionEnd = 12
-    field.type("8", 300)
     expect(field.read()).toEqual({ kind: "typed" })
   })
 })
