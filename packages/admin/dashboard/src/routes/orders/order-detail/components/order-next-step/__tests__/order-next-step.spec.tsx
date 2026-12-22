@@ -416,9 +416,10 @@ describe("OrderNextStep", () => {
     renderStep(order)
 
     expect(screen.getByText("orders.nextStep.unpaid.title")).toBeTruthy()
+    // No payment link: the store has no page for it yet.
     expect(
-      screen.getByRole("button", { name: "orders.payment.markAsPaid" })
-    ).toBeTruthy()
+      screen.getAllByRole("button").map((button) => button.textContent)
+    ).toEqual(["orders.payment.markAsPaid"])
     expect(screen.queryByText("orders.nextStep.prepare.title")).toBeNull()
   })
 
