@@ -45,7 +45,6 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
   const direction = useDocumentDirection()
-  const [disableSubmit, setDisableSubmit] = useState(false)
   const [filterTerm, setFilterTerm] = useState("")
 
   const { mutateAsync: allocateItems, isPending: isMutating } =
@@ -83,7 +82,29 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
 
   const { stock_locations = [] } = useStockLocations()
 
+  // Pagly: whether a line asks for more than the location has available.
+  const asksTooMuch = (payload: (string | number)[][], locationId: string) =>
+    payload.some(([itemId, inventoryId, quantity]) => {
+      const inventory = itemsToAllocate
+        .find((i) => i.id === itemId)
+        ?.variant?.inventory?.find((i) => i.id === inventoryId)
+      const level = inventory?.location_levels?.find(
+        (l) => l.location_id === locationId
+      )
+
+      return !!level && (level.available_quantity ?? 0) < Number(quantity)
+    })
+
   const handleSubmit = form.handleSubmit(async (data) => {
+    if (!data.location_id) {
+      form.setError(
+        "location_id",
+        { type: "manual", message: t("orders.fulfillment.error.noLocation") },
+        { shouldFocus: true }
+      )
+      return
+    }
+
     try {
       const payload = Object.entries(data.quantity)
         .filter(([key]) => !key.endsWith("-"))
@@ -93,6 +114,15 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
         form.setError("root.quantityNotAllocated", {
           type: "manual",
           message: t("orders.allocateItems.error.quantityNotAllocated"),
+        })
+
+        return
+      }
+
+      if (asksTooMuch(payload, data.location_id)) {
+        form.setError("root.quantityNotAllocated", {
+          type: "manual",
+          message: t("orders.allocateItems.error.notEnoughStock"),
         })
 
         return
@@ -148,28 +178,12 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
     value: number | null,
     isRoot?: boolean
   ) => {
-    let shouldDisableSubmit = false
-
     const key =
       isRoot && hasInventoryKit
         ? `quantity.${lineItem.id}-`
         : `quantity.${lineItem.id}-${inventoryItem.id}`
 
     form.setValue(key as keyof AllocateItemsSchemaType, `${value ?? ""}`)
-
-    // For a kit root, `value` is the line item quantity rather than a demand on
-    // any single inventory item. The per-item demand is derived below, once the
-    // line quantity has been multiplied by each item's required_quantity.
-    if (value && !(isRoot && hasInventoryKit)) {
-      const location = inventoryItem.location_levels?.find(
-        (l) => l.location_id === selectedLocationId
-      )
-      if (location) {
-        if ((location.available_quantity ?? 0) < value) {
-          shouldDisableSubmit = true
-        }
-      }
-    }
 
     if (hasInventoryKit && !isRoot) {
       // changed subitem in the kit -> we need to set parent to "-"
@@ -190,22 +204,10 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
           `quantity.${lineItem.id}-${inventory?.id}`,
           requiredQuantity
         )
-
-        if (value) {
-          const location = inventory?.location_levels?.find(
-            (l) => l.location_id === selectedLocationId
-          )
-          if (location) {
-            if ((location.available_quantity ?? 0) < requiredQuantity) {
-              shouldDisableSubmit = true
-            }
-          }
-        }
       })
     }
 
     form.clearErrors("root.quantityNotAllocated")
-    setDisableSubmit(shouldDisableSubmit)
   }
 
   const selectedLocationId = useWatch({
@@ -300,7 +302,7 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
                     </div>
 
                     {allocationError && (
-                      <Alert className="mb-4" dismissible variant="error">
+                      <Alert className="mb-4" dismissible role="alert" variant="error">
                         {allocationError}
                       </Alert>
                     )}
@@ -333,7 +335,6 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
               size="small"
               type="submit"
               isLoading={isMutating}
-              disabled={!selectedLocationId || disableSubmit}
             >
               {t("orders.allocateItems.action")}
             </Button>

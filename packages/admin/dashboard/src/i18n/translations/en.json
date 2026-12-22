@@ -582,7 +582,8 @@
         "description": "Through imports you can add or update products. To update existing products you must use the existing handle and ID, to update existing variants you must use the existing ID. You will be asked for confirmation before we import products.",
         "preprocessing": "Preprocessing...",
         "productsToCreate": "Products will be created",
-        "productsToUpdate": "Products will be updated"
+        "productsToUpdate": "Products will be updated",
+        "fileRequired": "Upload the file you want to import."
       },
       "success": {
         "title": "We are processing your import",
@@ -1868,7 +1869,8 @@
         "error": "Failed to allocate following items: {{items}}"
       },
       "error": {
-        "quantityNotAllocated": "There are unallocated items."
+        "quantityNotAllocated": "There are unallocated items.",
+        "notEnoughStock": "Some items ask for more than that location has available."
       }
     },
     "shipment": {
@@ -3208,7 +3210,8 @@
       "disableDescription": "You are about to disable two-factor authentication for your account.",
       "disableChallengeDescription": "Enter the 6-digit code from your authenticator app to disable two-factor authentication.",
       "disableError": "Two-factor authentication could not be disabled.",
-      "disableSuccess": "Two-factor authentication disabled"
+      "disableSuccess": "Two-factor authentication disabled",
+      "codeIncomplete": "Enter the 6 digits of the code."
     },
     "edit": {
       "header": "Edit Profile",
@@ -3827,7 +3830,9 @@
       "useRecoveryCodePrompt": "Lost access to your authenticator app?",
       "useRecoveryCode": "Use a recovery code",
       "useAuthenticatorPrompt": "Have access to your authenticator app?",
-      "useAuthenticator": "Use an authenticator code"
+      "useAuthenticator": "Use an authenticator code",
+      "codeIncomplete": "Enter the 6 digits of the code.",
+      "recoveryCodeRequired": "Enter a recovery code."
     }
   },
   "invite": {

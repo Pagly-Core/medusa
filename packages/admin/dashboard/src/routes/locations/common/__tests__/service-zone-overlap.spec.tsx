@@ -32,6 +32,10 @@ vi.mock("../../../../components/modals", async () => {
     useRouteModal: () => ({ handleSuccess: vi.fn() }),
   }
 })
+vi.mock("@tanstack/react-query", async (original) => ({
+  ...(await original<object>()),
+  useQuery: () => ({ data: [], isPending: false }),
+}))
 vi.mock("../../../../hooks/api/fulfillment-sets", () => ({
   useCreateFulfillmentSetServiceZone: () => ({ mutateAsync: mocks.create, isPending: false }),
   useUpdateFulfillmentSetServiceZone: () => ({ mutateAsync: mocks.update, isPending: false }),

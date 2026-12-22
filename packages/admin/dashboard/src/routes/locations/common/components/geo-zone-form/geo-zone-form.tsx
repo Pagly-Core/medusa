@@ -27,7 +27,10 @@ import {
 import { useCountries } from "../../../../regions/common/hooks/use-countries"
 import { useCountryTableColumns } from "../../../../regions/common/hooks/use-country-table-columns"
 import { useCountryTableQuery } from "../../../../regions/common/hooks/use-country-table-query"
-import { GEO_ZONE_STACKED_MODAL_ID } from "../../constants"
+import {
+  GEO_ZONE_AREAS_ACTION_ID,
+  GEO_ZONE_STACKED_MODAL_ID,
+} from "../../constants"
 import {
   areaChip,
   areaConflicts,
@@ -101,7 +104,12 @@ const GeoZoneFormImpl = <TForm extends UseFormReturn<any>>({
                 </Form.Hint>
               </div>
               <StackedFocusModal.Trigger asChild>
-                <Button size="small" variant="secondary" type="button">
+                <Button
+                  id={GEO_ZONE_AREAS_ACTION_ID}
+                  size="small"
+                  variant="secondary"
+                  type="button"
+                >
                   {t("stockLocations.serviceZones.manageAreas.action")}
                 </Button>
               </StackedFocusModal.Trigger>

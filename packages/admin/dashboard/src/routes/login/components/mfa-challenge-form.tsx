@@ -1,9 +1,10 @@
 import { Button, Heading, Hint, Input, OtpInput, Text } from "@medusajs/ui"
 import type { AuthTypes } from "@medusajs/types"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 import { useVerifyAuthMfaChallenge } from "../../../hooks/api"
+import { focusCode } from "../../../lib/focus-code"
 
 const getDefaultMethod = (
   methods: AuthTypes.AuthMfaChallengeMethod[]
@@ -32,13 +33,15 @@ export const MfaChallengeForm = ({
   )
   const [code, setCode] = useState("")
   const [error, setError] = useState<string | null>(null)
+  // Pagly: Verificar pressed without a whole code; typing again clears it.
+  const [missing, setMissing] = useState(false)
+  const field = useRef<HTMLDivElement>(null)
   const [verifiedToken, setVerifiedToken] = useState<string | null>(null)
   const [isCompleting, setIsCompleting] = useState(false)
   const { mutateAsync, isPending } = useVerifyAuthMfaChallenge()
 
   const isRecoveryCode = method === "recovery_code"
   const canUseRecoveryCode = challenge.methods.includes("recovery_code")
-  const canVerify = isRecoveryCode ? !!code.trim() : code.length === 6
   const isLoading = isPending || isCompleting
 
   const handleVerify = async (nextCode = code) => {
@@ -48,9 +51,13 @@ export const MfaChallengeForm = ({
       !verifiedToken &&
       (!verificationCode || (!isRecoveryCode && verificationCode.length !== 6))
     ) {
+      setError(null)
+      setMissing(true)
+      focusCode(field.current)
       return
     }
 
+    setMissing(false)
     setError(null)
 
     let token = verifiedToken
@@ -82,6 +89,7 @@ export const MfaChallengeForm = ({
   }
 
   const handleOtpChange = (value: string) => {
+    setMissing(false)
     setCode(value)
   }
 
@@ -89,6 +97,7 @@ export const MfaChallengeForm = ({
     setMethod(nextMethod)
     setCode("")
     setError(null)
+    setMissing(false)
     setVerifiedToken(null)
   }
 
@@ -103,35 +112,44 @@ export const MfaChallengeForm = ({
         </Text>
       </div>
       <div className="flex w-full flex-col gap-y-4">
-        {isRecoveryCode ? (
-          <Input
-            autoComplete="one-time-code"
-            className="bg-ui-bg-field-component"
-            placeholder={t("login.mfa.recoveryCodePlaceholder")}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            disabled={isLoading || !!verifiedToken}
-          />
-        ) : (
-          <OtpInput
-            value={code}
-            onChange={handleOtpChange}
-            onComplete={handleVerify}
-            disabled={isLoading || !!verifiedToken}
-            autoFocus
-          />
-        )}
-        {error && (
+        <div ref={field}>
+          {isRecoveryCode ? (
+            <Input
+              autoComplete="one-time-code"
+              className="bg-ui-bg-field-component"
+              placeholder={t("login.mfa.recoveryCodePlaceholder")}
+              aria-invalid={missing || undefined}
+              value={code}
+              onChange={(e) => handleOtpChange(e.target.value)}
+              disabled={isLoading || !!verifiedToken}
+            />
+          ) : (
+            <OtpInput
+              value={code}
+              aria-invalid={missing || undefined}
+              onChange={handleOtpChange}
+              onComplete={handleVerify}
+              disabled={isLoading || !!verifiedToken}
+              autoFocus
+            />
+          )}
+        </div>
+        {(missing || error) && (
           <div className="text-center">
-            <Hint className="inline-flex" variant="error">
-              {error}
+            <Hint className="inline-flex" variant="error" role="alert">
+              {missing
+                ? t(
+                    isRecoveryCode
+                      ? "login.mfa.recoveryCodeRequired"
+                      : "login.mfa.codeIncomplete"
+                  )
+                : error}
             </Hint>
           </div>
         )}
         <Button
           className="w-full"
           isLoading={isLoading}
-          disabled={!verifiedToken && !canVerify}
           onClick={() => handleVerify()}
         >
           {t("login.mfa.verify")}

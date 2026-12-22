@@ -119,7 +119,7 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
         float: normalizedAmount,
       },
       // Pagly: after a first Guardar, choosing the payment checks the amount
-      // it brings again, or its old error keeps Guardar disabled.
+      // it brings again, or its old error stays.
       { shouldValidate: form.formState.isSubmitted }
     )
   }, [payment?.id || ""])
@@ -313,7 +313,6 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
               type="submit"
               variant="primary"
               size="small"
-              disabled={!!Object.keys(form.formState.errors || {}).length}
             >
               {t("actions.save")}
             </Button>

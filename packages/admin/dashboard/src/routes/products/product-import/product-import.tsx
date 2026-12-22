@@ -1,4 +1,4 @@
-import { Button, Heading, Text, toast } from "@medusajs/ui"
+import { Button, Heading, Hint, Text, toast } from "@medusajs/ui"
 import { RouteDrawer, useRouteModal } from "../../../components/modals"
 import { useTranslation } from "react-i18next"
 import { useMemo, useState } from "react"
@@ -56,6 +56,8 @@ const RegisteredImportContent = ({
 const ProductImportContent = () => {
   const { t } = useTranslation()
   const [filename, setFilename] = useState<string>()
+  // Pagly: Importar pressed without a file; uploading one clears it.
+  const [missing, setMissing] = useState(false)
 
   const { mutateAsync: importProducts, isPending, data } = useImportProducts()
   const { mutateAsync: confirm } = useConfirmImportProducts()
@@ -66,6 +68,7 @@ const ProductImportContent = () => {
   }, [])
 
   const handleUploaded = async (file: File) => {
+    setMissing(false)
     setFilename(file.name)
     await importProducts(
       { file },
@@ -79,7 +82,8 @@ const ProductImportContent = () => {
   }
 
   const handleConfirm = async () => {
-    if (!data?.transaction_id) {
+    if (!data?.transaction_id || !filename) {
+      setMissing(true)
       return
     }
 
@@ -128,6 +132,11 @@ const ProductImportContent = () => {
             <UploadImport onUploaded={handleUploaded} />
           )}
         </div>
+        {missing && !filename && (
+          <Hint className="mt-2" variant="error" role="alert">
+            {t("products.import.upload.fileRequired")}
+          </Hint>
+        )}
 
         {data?.summary && !!filename && (
           <div className="mt-4">
@@ -158,7 +167,8 @@ const ProductImportContent = () => {
           <Button
             onClick={handleConfirm}
             size="small"
-            disabled={!data?.transaction_id || !filename}
+            // The file is still being read.
+            disabled={isPending}
           >
             {t("actions.import")}
           </Button>

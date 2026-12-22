@@ -126,19 +126,29 @@ export function OrderCreateFulfillmentForm({
   const handleSubmit = form.handleSubmit(async (data) => {
     // Pagly: items that don't ship need a location only; the server takes no option for them
     // (Pagly-Core/medusa#158), and a carrier's would buy a label (F-274).
-    if (requiresShipping && !selectedShippingOption) {
+    // Everything missing is said at once, and the first one takes the focus.
+    const noOption = requiresShipping && !selectedShippingOption
+    if (noOption) {
       form.setError("shipping_option_id", {
         type: "manual",
         message: t("orders.fulfillment.error.noShippingOption"),
       })
-      return
     }
 
     if (!selectedLocationId) {
-      form.setError("location_id", {
-        type: "manual",
-        message: t("orders.fulfillment.error.noLocation"),
-      })
+      form.setError(
+        "location_id",
+        {
+          type: "manual",
+          message: t("orders.fulfillment.error.noLocation"),
+        },
+        { shouldFocus: true }
+      )
+    } else if (noOption) {
+      form.setFocus("shipping_option_id")
+    }
+
+    if (noOption || !selectedLocationId) {
       return
     }
 
@@ -429,7 +439,6 @@ export function OrderCreateFulfillmentForm({
               size="small"
               type="submit"
               isLoading={isMutating}
-              disabled={requiresShipping && !selectedShippingOptionId}
             >
               {t("orders.fulfillment.create")}
             </Button>

@@ -54,13 +54,14 @@ const OrderBalanceSettlementSchema = zod.object({
     .optional(),
 })
 
-// Pagly: a refund's amount must be above zero, said on the field
+// Pagly: the amount, of either kind, must be above zero, said on the field
 // (Pagly-Core/pagly-app#255).
 const settlementSchemaOf = (amountRequired: string) =>
   OrderBalanceSettlementSchema.superRefine((data, ctx) => {
-    const float = data.refund?.amount.float
-    if (data.settlement_type === "refund" && !(typeof float === "number" && float > 0)) {
-      ctx.addIssue({ code: "custom", path: ["refund", "amount"], message: amountRequired })
+    const kind = data.settlement_type
+    const float = data[kind]?.amount.float
+    if (!(typeof float === "number" && float > 0)) {
+      ctx.addIssue({ code: "custom", path: [kind, "amount"], message: amountRequired })
     }
   })
 
@@ -432,7 +433,6 @@ export const OrderBalanceSettlementForm = ({
               type="submit"
               variant="primary"
               size="small"
-              disabled={!!Object.keys(form.formState.errors || {}).length}
             >
               {t("actions.save")}
             </Button>
