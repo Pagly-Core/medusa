@@ -17,7 +17,7 @@ const draw = (props: Partial<SelectionBarProps> = {}, language = "es") => {
   })
   const handlers = { onTogglePage: vi.fn(), onSelectAll: vi.fn(), onClear: vi.fn() }
   render(
-    <I18nextProvider i18n={i18n}>
+    <I18nextProvider i18n={i18n as never}>
       <SelectionBar resource="product" count={8} total={1248} all={false} page={true} {...handlers} {...props}>
         <button>Publicar</button>
       </SelectionBar>

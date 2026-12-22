@@ -63,6 +63,9 @@ const draw = (address = "/products") =>
 const row = (id: string) => screen.getByRole("checkbox", { name: new RegExp(`listSelection.row ${id}$`) })
 const all = () => fireEvent.click(screen.getByRole("button", { name: /listSelection.selectAll/ }))
 
+// jsdom has no scrolling; the table goes back to its top on every page.
+Element.prototype.scroll = () => {}
+
 /** Pagly: Productos can be ticked, page by page or every one the filters find, for the plugin's bulk actions. */
 describe("selecting products", () => {
   beforeEach(() => {

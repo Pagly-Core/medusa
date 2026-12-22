@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { MemoryRouter, useLocation, useSearchParams } from "react-router-dom"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+vi.hoisted(() => {
+  Object.assign(globalThis, {
+    __BASE__: "/",
+    __BACKEND_URL__: "/",
+    __STOREFRONT_URL__: "/",
+    __AUTH_TYPE__: "session",
+    __JWT_TOKEN_STORAGE_KEY__: undefined,
+  })
+})
+
+const TOTAL = 612
+const LOW = ["iitem_3", "iitem_4"]
+
+vi.mock("react-i18next", () => {
+  const t = (key: string, values?: { formatted?: string }) => (values?.formatted ? `${key} ${values.formatted}` : key)
+  const i18n = { language: "es" }
+  return { useTranslation: () => ({ t, i18n }) }
+})
+vi.mock("../../../../../hooks/api/inventory", () => ({
+  useInventoryItems: (query: { limit: number; offset?: number; id?: string[] }) => {
+    const ids = query.id ?? Array.from({ length: TOTAL }, (_, index) => `iitem_${index + 1}`)
+    const offset = query.offset ?? 0
+    return {
+      inventory_items: ids.slice(offset, offset + query.limit).map((id) => ({ id, title: id, sku: id })),
+      count: ids.length,
+      isPending: false,
+      isError: false,
+    }
+  },
+}))
+vi.mock("../inventory-stats", () => ({
+  LOW_STOCK: 5,
+  useInventoryStats: () => ({
+    units: 0,
+    reserved: 0,
+    products: 0,
+    variants: 0,
+    ids: { all: [], stocked: [], low: LOW, out: [] },
+    counts: { all: TOTAL, stocked: 600, low: 2, out: 0 },
+  }),
+}))
+vi.mock("../use-inventory-table-filters", () => ({ useInventoryTableFilters: () => [] }))
+vi.mock("../inventory-actions", () => ({ InventoryActions: () => null }))
+
+import { LIST_BULK_KEY, ListBulkActionsProps } from "../../../../../lib/list-bulk"
+import { readStockEditor } from "../../../inventory-stock/stock-editor-items"
+import { InventoryListTable } from "../inventory-list-table"
+
+let latest: ListBulkActionsProps | null = null
+let address = ""
+let go: (params: Record<string, string>) => void = () => {}
+
+const Address = () => {
+  const location = useLocation()
+  const [, set] = useSearchParams()
+  address = `${location.pathname}${location.search}`
+  go = (params) => act(() => set(params))
+  return null
+}
+
+const draw = (at = "/inventory") =>
+  render(
+    <MemoryRouter initialEntries={[at]}>
+      <Address />
+      <InventoryListTable />
+    </MemoryRouter>
+  )
+
+const row = (id: string) => screen.getByLabelText(`listSelection.row ${id}`)
+const all = () => fireEvent.click(screen.getByText(/listSelection.selectAll/))
+const editor = () => screen.queryByText("inventory.stock.action")
+
+Element.prototype.scroll = () => {}
+
+/** Pagly: Inventario can be ticked past its page, for the stock editor and the plugin's bulk action. */
+describe("selecting inventory items", () => {
+  beforeEach(() => {
+    latest = null
+    ;(globalThis as Record<string, unknown>)[LIST_BULK_KEY] = {
+      Actions: (props: ListBulkActionsProps) => {
+        latest = props
+        return null
+      },
+      Progress: () => null,
+    }
+  })
+  afterEach(() => {
+    cleanup()
+    delete (globalThis as Record<string, unknown>)[LIST_BULK_KEY]
+  })
+
+  it("opens the stock editor with every item ticked, on every page", () => {
+    draw()
+    fireEvent.click(row("iitem_2"))
+    go({ offset: "20" })
+    fireEvent.click(row("iitem_21"))
+    fireEvent.click(editor()!)
+
+    expect(address).toMatch(/^\/stock\?s=/)
+    expect(readStockEditor(new URLSearchParams(address.split("?")[1]))).toEqual({
+      resource: "inventory_item",
+      ids: ["iitem_2", "iitem_21"],
+    })
+  })
+
+  it("keeps its stock editor without a plugin", () => {
+    delete (globalThis as Record<string, unknown>)[LIST_BULK_KEY]
+    draw()
+    fireEvent.click(row("iitem_2"))
+
+    expect(editor()).toBeTruthy()
+  })
+
+  it("hands every item to the plugin's action, too many for the editor's grid", () => {
+    draw()
+    fireEvent.click(row("iitem_1"))
+    all()
+
+    expect(latest).toMatchObject({ resource: "inventory_item", count: TOTAL, selection: { filter: {} } })
+    expect(editor()).toBeNull()
+  })
+
+  it("takes a stock tab as the items it shows", () => {
+    draw("/inventory?stock=low")
+    fireEvent.click(screen.getByLabelText("listSelection.page"))
+
+    expect(latest?.selection).toEqual({ resource: "inventory_item", ids: LOW })
+  })
+})

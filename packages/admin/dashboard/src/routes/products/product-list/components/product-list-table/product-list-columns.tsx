@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 
 import { StatusBadge, TagBadge } from "../../../../../components/common/status-badge"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
+import { selectColumn } from "../../../../../components/table/selection-bar"
 import { PlaceholderCell } from "../../../../../components/table/table-cells/common/placeholder-cell"
 import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
 import { productCollections } from "../../../../../lib/product-collections"
@@ -40,13 +41,20 @@ export const productPriceLabel = (
 
 /**
  * Pagly: the Companion App product list. Photo, name and "Tipo · variantes",
- * then price, collection, channel and state.
+ * then price, collection, channel and state. `selectable` adds the
+ * checkboxes of the plugin's bulk actions.
  */
-export const useProductListColumns = (currency: string) => {
+export const useProductListColumns = (
+  currency: string,
+  { selectable = false }: { selectable?: boolean } = {}
+) => {
   const { t } = useTranslation()
 
   return useMemo(
     () => [
+      ...(selectable
+        ? [selectColumn<HttpTypes.AdminProduct>(t, (product) => product.title)]
+        : []),
       columnHelper.display({
         id: "product",
         header: () => t("fields.product"),
@@ -151,6 +159,6 @@ export const useProductListColumns = (currency: string) => {
         cell: ({ row }) => <ProductActions product={row.original} />,
       }),
     ],
-    [t, currency]
+    [t, currency, selectable]
   )
 }

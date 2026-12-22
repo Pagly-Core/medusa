@@ -1,5 +1,5 @@
 import { clx } from "@medusajs/ui"
-import { ComponentProps, memo } from "react"
+import { ComponentProps, memo, ReactNode } from "react"
 import { NoRecords } from "../../common/empty-table-content"
 import { TableSkeleton } from "../../common/skeleton"
 import { DataTableQuery, DataTableQueryProps } from "./data-table-query"
@@ -10,6 +10,8 @@ interface DataTableProps<TData>
     DataTableQueryProps<TData> {
   isLoading?: boolean
   pageSize: number
+  /** Pagly: the bar over the rows while some are ticked (components/table/selection-bar). */
+  selectionBar?: ReactNode
   queryObject?: Record<string, any>
   noRecords?: Pick<
     ComponentProps<typeof NoRecords>,
@@ -41,6 +43,8 @@ export const _DataTable = <TData,>({
   pageSize,
   isLoading = false,
   noHeader = false,
+  hideHeader = false,
+  selectionBar,
   layout = "fit",
   noRecords: noRecordsProps = {},
 }: DataTableProps<TData>) => {
@@ -87,6 +91,7 @@ export const _DataTable = <TData,>({
         prefix={prefix}
         tabs={tabs}
       />
+      {selectionBar}
       <DataTableRoot
         table={table}
         count={count}
@@ -96,6 +101,7 @@ export const _DataTable = <TData,>({
         commands={commands}
         noResults={noResults}
         noHeader={noHeader}
+        hideHeader={hideHeader}
         layout={layout}
       />
     </div>
