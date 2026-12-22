@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
 import { QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { ComponentType, useState } from "react"
+import { ComponentType, lazy, useState } from "react"
 import { Outlet, RouterProvider, createMemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -43,7 +43,8 @@ vi.mock("../components/order-create-fulfillment-form", () => ({
   },
 }))
 
-import { useOrder } from "../../../../hooks/api/orders"
+import { RouteFocusModal } from "../../../../components/modals"
+import { ordersQueryKeys, useOrder } from "../../../../hooks/api/orders"
 import { queryClient } from "../../../../lib/query-client"
 import { OrderCreateFulfillment } from "../order-create-fulfillments"
 
@@ -88,7 +89,7 @@ const OrderPage = () => {
   )
 }
 
-const open = async (search = "?requires_shipping=true") => {
+const show = (search = "?requires_shipping=true") => {
   const router = createMemoryRouter(
     [
       {
@@ -109,9 +110,22 @@ const open = async (search = "?requires_shipping=true") => {
       </TooltipProvider>
     </QueryClientProvider>
   )
+  return router
+}
+
+const open = async (search?: string) => {
+  const router = show(search)
   await screen.findByRole("dialog")
   return router
 }
+
+/** Every open read of the order again, as after anything that changes it. */
+const readAgain = () =>
+  act(async () => {
+    await queryClient.invalidateQueries({ queryKey: ordersQueryKeys.all })
+    // The pages are told a moment after the answer.
+    await new Promise((told) => setTimeout(told, 0))
+  })
 
 const PROMPT = "general.unsavedChangesTitle"
 const pageReads = () =>
@@ -119,7 +133,11 @@ const pageReads = () =>
 
 beforeEach(() => {
   mocks.zones = {}
-  mocks.retrieve.mockImplementation(async () => ({ order: ORDER }))
+  mocks.retrieve.mockImplementation(async (id: string) => ({
+    order: { ...ORDER, id },
+  }))
+  const { queries } = queryClient.getDefaultOptions()
+  queryClient.setDefaultOptions({ queries: { ...queries, retry: false } })
 })
 
 afterEach(() => {
@@ -183,6 +201,175 @@ describe("a plugin part in order.fulfillment", () => {
     )
     expect(screen.queryByText(PROMPT)).toBeNull()
     await waitFor(() => expect(pageReads()).toBe(2))
+  })
+
+  it("done reads again, once, what no page shows now", async () => {
+    const list = vi.fn(async () => ({ orders: [] }))
+    await queryClient.prefetchQuery({
+      queryKey: ordersQueryKeys.list({ limit: 20 }),
+      queryFn: list,
+    })
+    fill(({ done }) => <button onClick={done}>finish</button>)
+    const router = await open()
+    await userEvent.click(await screen.findByText("finish"))
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/orders/order_1")
+    )
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(pageReads()).toBe(2)
+  })
+
+  it("is asked for the lines that don't ship when the address says so", async () => {
+    const seen = vi.fn()
+    fill((props) => {
+      seen(props.requiresShipping)
+      return <p>part</p>
+    })
+    await open("?requires_shipping=false")
+    await screen.findByText("part")
+
+    expect(seen).toHaveBeenLastCalledWith(false)
+  })
+
+  it("prepares the same lines from opening to closing, whatever is prepared meanwhile", async () => {
+    const seen = vi.fn()
+    fill((props) => {
+      seen(props.requiresShipping)
+      return <p>part</p>
+    })
+    await open("")
+    await screen.findByText("part")
+    expect(seen).toHaveBeenLastCalledWith(true)
+
+    mocks.retrieve.mockImplementation(async (id: string) => ({
+      order: {
+        id,
+        items: [
+          { ...ORDER.items[0], detail: { fulfilled_quantity: 1 } },
+          { ...ORDER.items[0], id: "item_2", requires_shipping: false },
+        ],
+      },
+    }))
+    const before = seen.mock.calls.length
+    await readAgain()
+
+    await waitFor(() => expect(seen.mock.calls.length).toBeGreaterThan(before))
+    expect(seen).toHaveBeenLastCalledWith(true)
+  })
+
+  it("starts over on another order", async () => {
+    fill(({ order }) => {
+      const [scanned, setScanned] = useState(0)
+      return (
+        <button onClick={() => setScanned(scanned + 1)}>
+          {`${order.id}: ${scanned}`}
+        </button>
+      )
+    })
+    const router = await open()
+    await screen.findByText("order_1: 0")
+    await act(() => router.navigate("/orders/order_2/fulfillment"))
+    await userEvent.click(await screen.findByText("order_2: 0"))
+    await screen.findByText("order_2: 1")
+
+    // Read before, so it opens at once: nothing goes away in between.
+    await act(() => router.navigate("/orders/order_1/fulfillment"))
+    expect(await screen.findByText(/order_1/)).toHaveProperty(
+      "textContent",
+      "order_1: 0"
+    )
+  })
+
+  it("stays as it was when reading the order again fails", async () => {
+    fill(() => {
+      const [text, setText] = useState("")
+      return (
+        <input
+          aria-label="note"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      )
+    })
+    await open()
+    await userEvent.type(await screen.findByLabelText("note"), "fragile")
+
+    mocks.retrieve.mockRejectedValue(new Error("offline"))
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    await readAgain()
+
+    expect(screen.queryByText("order page is down")).toBeNull()
+    expect(screen.getByLabelText<HTMLInputElement>("note").value).toBe(
+      "fragile"
+    )
+  })
+
+  it("fails when there is no order to prepare", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    mocks.retrieve.mockRejectedValue(new Error("offline"))
+    fill(() => <p>part</p>)
+    show()
+
+    expect(await screen.findByText("order page is down")).toBeTruthy()
+  })
+
+  it("can load on demand, inside the modal", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    fill(
+      lazy(async () => ({
+        default: () => <p>part</p>,
+      })) as unknown as ComponentType<PartProps>
+    )
+    await open()
+
+    expect((await screen.findByText("part")).closest("[role=dialog]")).toBeTruthy()
+    expect(screen.getByText("order page")).toBeTruthy()
+  })
+
+  describe("on opening", () => {
+    /** Opened with its order already read: the part is there with the modal. */
+    const reopen = async () => {
+      const router = await open()
+      await screen.findByText("part")
+      await userEvent.keyboard("{Escape}")
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      await act(() =>
+        router.navigate("/orders/order_1/fulfillment?requires_shipping=true")
+      )
+      await screen.findByText("part")
+      return router
+    }
+
+    it("has the focus itself, so a scan's Enter never presses the X", async () => {
+      fill(() => (
+        <>
+          <RouteFocusModal.Header />
+          <p>part</p>
+        </>
+      ))
+      const router = await reopen()
+
+      expect(document.activeElement?.closest("[role=dialog]")).toBeTruthy()
+      await userEvent.keyboard("7730000000017{Enter}")
+      expect(router.state.location.pathname).toBe("/orders/order_1/fulfillment")
+      expect(document.activeElement?.tagName).not.toBe("BUTTON")
+    })
+
+    it("leaves the focus where the part puts it", async () => {
+      fill(() => (
+        <>
+          <RouteFocusModal.Header />
+          <p>part</p>
+          <input aria-label="code" autoFocus />
+        </>
+      ))
+      await reopen()
+
+      expect(document.activeElement).toBe(screen.getByLabelText("code"))
+    })
   })
 
   it("close goes back to the order", async () => {

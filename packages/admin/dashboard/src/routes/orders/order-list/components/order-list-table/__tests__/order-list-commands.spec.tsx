@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => {
   } as unknown as typeof ResizeObserver
   // The table goes back to its start on each page; jsdom can't scroll.
   Element.prototype.scroll ??= () => {}
-  return { orders: [] as Record<string, unknown>[] }
+  return { orders: [] as Record<string, unknown>[], isPlaceholderData: false }
 })
 
 vi.mock("react-i18next", () => ({
@@ -44,6 +44,7 @@ vi.mock("../../../../../../hooks/api/orders", () => ({
       : {
           orders: mocks.orders.slice(offset ?? 0, (offset ?? 0) + limit),
           count: mocks.orders.length,
+          isPlaceholderData: mocks.isPlaceholderData,
           isLoading: false,
           isError: false,
           error: null,
@@ -89,6 +90,7 @@ const bar = (count: number) =>
   screen.queryByText(`general.countSelected ${count}`)
 
 beforeEach(() => {
+  mocks.isPlaceholderData = false
   mocks.orders = Array.from({ length: 25 }, (_, i) => ({
     id: `order_${i + 1}`,
     display_id: i + 1,
@@ -134,14 +136,63 @@ describe("the order list's plugin commands", () => {
     await waitFor(() => expect(isTicked(2)).toBe(false))
   })
 
-  it("ticks with the keyboard, and runs a command by its place in the bar", async () => {
+  // A scanner types its code as a keyboard does: a digit must run nothing.
+  it("ticks with the keyboard, and gives a command no key it didn't ask for", async () => {
     open()
     act(() => row(3).focus())
     await userEvent.keyboard(" ")
     expect(isTicked(3)).toBe(true)
 
     await userEvent.keyboard("1")
-    expect(action).toHaveBeenCalledWith(["order_3"])
+    expect(action).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole("button", { name: "Preparar" }).querySelector("kbd")
+    ).toBeNull()
+  })
+
+  it("runs once at a time, and unticks only the orders it was sent", async () => {
+    let end = () => {}
+    action.mockImplementation(() => new Promise<void>((done) => (end = done)))
+    register({
+      commands: [{ key: "prepare", label: "Preparar", action, shortcut: "p" }],
+    })
+    open()
+    await userEvent.click(row(2))
+    await userEvent.click(screen.getByRole("button", { name: /Preparar/ }))
+
+    // One more is ticked while the first is being prepared.
+    await userEvent.click(row(5))
+    await userEvent.click(screen.getByRole("button", { name: /Preparar/ }))
+    await userEvent.keyboard("p")
+    expect(action).toHaveBeenCalledTimes(1)
+    expect(action).toHaveBeenCalledWith(["order_2"])
+
+    await act(async () => end())
+    expect(isTicked(2)).toBe(false)
+    expect(isTicked(5)).toBe(true)
+
+    await userEvent.click(screen.getByRole("button", { name: /Preparar/ }))
+    expect(action).toHaveBeenLastCalledWith(["order_5"])
+    await act(async () => end())
+  })
+
+  it("ticks nothing on the last list's orders while a new one loads", async () => {
+    const router = open()
+    mocks.isPlaceholderData = true
+    await act(() => router.navigate("/orders?q=ana"))
+    await userEvent.click(row(1))
+    expect(isTicked(1)).toBe(false)
+
+    mocks.isPlaceholderData = false
+    await act(() => router.navigate("/orders?q=ana&order=display_id"))
+    await userEvent.click(row(1))
+    expect(isTicked(1)).toBe(true)
+
+    // Another page of the same list: what is shown is still in it.
+    mocks.isPlaceholderData = true
+    await act(() => router.navigate("/orders?q=ana&offset=20"))
+    await userEvent.click(row(21))
+    expect(bar(2)).toBeTruthy()
   })
 
   it("runs a command by the shortcut it names", async () => {
