@@ -148,7 +148,13 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
         .map(([key, quantity]) => [...key.split("-"), quantity])
 
       // Pagly: a line at 0 is left as it is, not sent; with every line at 0 there is nothing to do.
-      const asked = payload.filter((d) => d[2] === "" || Number(d[2]) !== 0)
+      // A kit goes whole: a part at 0 beside others is sent as 0, so the kit can't leave without it.
+      const wanted = new Set(
+        payload
+          .filter((d) => d[2] === "" || Number(d[2]) !== 0)
+          .map(([itemId]) => itemId)
+      )
+      const asked = payload.filter(([itemId]) => wanted.has(itemId))
       const empty = asked.length
         ? asked.filter((d) => d[2] === "" || Number(d[2]) < 0)
         : payload

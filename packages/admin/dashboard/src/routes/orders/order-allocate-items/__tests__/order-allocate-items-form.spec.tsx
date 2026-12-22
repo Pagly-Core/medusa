@@ -45,14 +45,16 @@ vi.mock("../../../../lib/query-client", () => ({ queryClient: { invalidateQuerie
 vi.mock("../../../../hooks/use-document-direction", () => ({ useDocumentDirection: () => "ltr" }))
 // A plain quantity per line, as the real row reports it.
 vi.mock("../components/order-create-fulfillment-form/order-allocate-items-item", () => ({
-  OrderAllocateItemsItem: ({ item, onQuantityChange }: any) => (
-    <input
-      aria-label={item.id}
-      onChange={(e) =>
-        onQuantityChange(item.variant.inventory[0], item, false, Number(e.target.value))
-      }
-    />
-  ),
+  OrderAllocateItemsItem: ({ item, onQuantityChange }: any) =>
+    item.variant.inventory.map((part: any, at: number) => (
+      <input
+        key={part.id}
+        aria-label={at ? `${item.id}:${at}` : item.id}
+        onChange={(e) =>
+          onQuantityChange(part, item, item.variant.inventory.length > 1, Number(e.target.value))
+        }
+      />
+    )),
 }))
 
 import { OrderAllocateItemsForm } from "../components/order-create-fulfillment-form/order-allocate-items-form"
@@ -124,6 +126,42 @@ describe("allocating an order's items", () => {
     press()
     expect(await screen.findByText("orders.allocateItems.error.pastTheOrder")).toBeTruthy()
     expect(allocate).not.toHaveBeenCalled()
+  })
+
+  it("takes a kit whole: up to what its parts add up to, and a part at 0 is sent with the rest", async () => {
+    allocate.mockResolvedValue({})
+    const levels = [{ location_id: "sloc_1", available_quantity: 99 }]
+    const kit = {
+      ...line("kit", 99),
+      variant: {
+        manage_inventory: true,
+        inventory: [
+          { id: "iitem_x", location_levels: levels },
+          { id: "iitem_y", location_levels: levels },
+        ],
+        inventory_items: [
+          { inventory_item_id: "iitem_x", required_quantity: 2 },
+          { inventory_item_id: "iitem_y", required_quantity: 1 },
+        ],
+      },
+    }
+    // The second part, as its own box in the row sets it.
+    const parts = render(<OrderAllocateItemsForm order={{ id: "order_1", items: [kit] } as any} />)
+    await pickLocation()
+    fireEvent.change(parts.getByLabelText("kit:1"), { target: { value: "0" } })
+
+    // Five kits take ten of the first part.
+    fireEvent.change(parts.getByLabelText("kit"), { target: { value: "11" } })
+    press()
+    expect(await screen.findByText("orders.allocateItems.error.pastTheOrder")).toBeTruthy()
+
+    fireEvent.change(parts.getByLabelText("kit"), { target: { value: "10" } })
+    press()
+    await waitFor(() => expect(allocate).toHaveBeenCalledTimes(2))
+    expect(allocate.mock.calls.map(([one]) => [one.inventory_item_id, one.quantity])).toEqual([
+      ["iitem_x", 10],
+      ["iitem_y", 0],
+    ])
   })
 
   it("leaves a line at 0 out, and asks for a quantity when all are at 0", async () => {

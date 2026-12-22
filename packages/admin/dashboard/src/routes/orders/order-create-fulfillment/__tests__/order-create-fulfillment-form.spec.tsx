@@ -305,11 +305,11 @@ describe("fulfilling items that ship", () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1))
   })
 
-  it("asks for a quantity when every line is at 0, and sends nothing", async () => {
+  it("asks for a quantity when every line is at 0, until any has one, and sends nothing", async () => {
     const order = {
       id: "order_1",
       currency_code: "uyu",
-      items: [item("clase", false)],
+      items: [item("clase", false), item("taller", false)],
       shipping_methods: [],
     } as any
 
@@ -319,9 +319,9 @@ describe("fulfilling items that ship", () => {
     fireEvent.change(screen.getByLabelText("location_id"), {
       target: { value: "sloc_1" },
     })
-    fireEvent.change(screen.getByLabelText("clase"), {
-      target: { value: "0" },
-    })
+    for (const line of ["clase", "taller"]) {
+      fireEvent.change(screen.getByLabelText(line), { target: { value: "0" } })
+    }
     create()
 
     expect(
@@ -329,6 +329,13 @@ describe("fulfilling items that ship", () => {
     ).toBeTruthy()
     expect(document.activeElement).toBe(screen.getByLabelText("clase"))
     expect(mocks.create).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText("taller"), {
+      target: { value: "1" },
+    })
+    await waitFor(() =>
+      expect(screen.queryByText("orders.fulfillment.error.noQuantity")).toBeNull()
+    )
   })
 
   it("still needs a shipping option", async () => {

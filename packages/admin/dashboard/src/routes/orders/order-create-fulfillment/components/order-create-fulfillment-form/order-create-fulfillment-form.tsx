@@ -30,6 +30,9 @@ import { sdk } from "../../../../../lib/client"
 import { useComboboxData } from "../../../../../hooks/use-combobox-data"
 import { Combobox } from "../../../../../components/inputs/combobox"
 
+/** Pagly: what a press with nothing to send is told, until that changes. */
+const NOTHING_TO_SEND = "nothing-to-send"
+
 type OrderCreateFulfillmentFormProps = {
   order: AdminOrder & {
     no_notification?: boolean
@@ -123,6 +126,23 @@ export function OrderCreateFulfillmentForm({
     { enabled: !!initialShippingOptionId }
   )
 
+  // Pagly: that message goes once any line has a quantity, or another option is picked.
+  const quantities = useWatch({ name: "quantity", control: form.control })
+  const hasQuantity = Object.values(quantities ?? {}).some(Boolean)
+  useEffect(() => {
+    const { root, quantity } = form.formState.errors
+    if (root?.type === NOTHING_TO_SEND) {
+      form.clearErrors("root")
+    }
+    if (hasQuantity) {
+      Object.entries(quantity ?? {}).forEach(([id, error]) => {
+        if (error?.type === NOTHING_TO_SEND) {
+          form.clearErrors(`quantity.${id}`)
+        }
+      })
+    }
+  }, [hasQuantity, selectedShippingOptionId])
+
   const limits = useRef<Record<string, number>>({})
 
   const handleSubmit = form.handleSubmit(async (data) => {
@@ -182,7 +202,7 @@ export function OrderCreateFulfillmentForm({
     if (!items.length) {
       const first = lines[0] && (`quantity.${lines[0].id}` as const)
       form.setError(first ?? "root", {
-        type: "manual",
+        type: NOTHING_TO_SEND,
         message: t(
           first
             ? "orders.fulfillment.error.noQuantity"
