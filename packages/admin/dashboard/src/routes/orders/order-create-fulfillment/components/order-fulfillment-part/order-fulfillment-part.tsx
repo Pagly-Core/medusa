@@ -1,16 +1,18 @@
 import { Button, Text } from "@medusajs/ui"
-import { ComponentType, useCallback, useEffect, useRef } from "react"
+import { ComponentType, useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
 
 import {
   RouteFocusModal,
   RouteModalGuard,
+  UnsavedPrompt,
   useRouteModal,
 } from "../../../../../components/modals"
+import { useLeft } from "../../../../../components/modals/hooks/use-left"
 import { useStateAwareTo } from "../../../../../components/modals/hooks/use-state-aware-to"
 import { PartBoundary } from "../../../../../components/utilities/part-boundary"
-import { refreshPreparedOrder } from "../../../../../hooks/api/orders"
+import { refreshLeftOrder } from "../../../../../hooks/api/orders"
 import type { OrderFulfillmentPartProps } from "../../../../../lib/order-parts"
 
 type Props = Pick<
@@ -44,16 +46,31 @@ export const OrderFulfillmentPart = ({
   useEffect(
     () => () => {
       if (!refreshed.current) {
-        refreshPreparedOrder(order.id)
+        refreshLeftOrder(order.id)
       }
     },
     [order.id]
   )
+
+  // Buying a label can take 20 seconds: whoever left meanwhile isn't moved.
+  const left = useLeft()
+  const close = () => {
+    if (!left.current) {
+      navigate(to, { replace: true })
+    }
+  }
   const done = () => {
     refreshed.current = true
-    refreshPreparedOrder(order.id, "all")
-    handleSuccess(`/orders/${order.id}`)
+    refreshLeftOrder(order.id)
+    if (!left.current) {
+      handleSuccess(`/orders/${order.id}`)
+    }
   }
+
+  // Core's form takes the part's place in the same route: the guard can't see it.
+  const [asking, setAsking] = useState(false)
+  const openCoreForm = () =>
+    unsaved.current ? setAsking(true) : useCoreForm()
 
   // The modal would focus its X, which the Enter that ends a scan presses.
   const frame = useRef<HTMLDivElement>(null)
@@ -72,19 +89,24 @@ export const OrderFulfillmentPart = ({
       >
         <PartBoundary
           onError={() => setUnsaved(false)}
-          fallback={<BrokenPart useCoreForm={useCoreForm} />}
+          fallback={<BrokenPart useCoreForm={openCoreForm} />}
           loading={<RouteFocusModal.Header />}
         >
           <Part
             order={order}
             requiresShipping={requiresShipping}
-            close={() => navigate(to, { replace: true })}
+            close={close}
             done={done}
-            useCoreForm={useCoreForm}
+            useCoreForm={openCoreForm}
             setUnsaved={setUnsaved}
           />
         </PartBoundary>
       </div>
+      <UnsavedPrompt
+        open={asking}
+        onCancel={() => setAsking(false)}
+        onContinue={useCoreForm}
+      />
     </RouteModalGuard>
   )
 }

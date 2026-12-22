@@ -203,33 +203,44 @@ export const useOrderLineItems = (
   return { ...data, ...rest }
 }
 
-/**
- * Reads again what preparing an order changes: the order, its reservations
- * and the stock. With "all", at once also what no page shows now.
- */
-export const refreshPreparedOrder = (
-  orderId: string,
-  refetchType: "active" | "all" = "active"
-) => {
+/** Reads again what preparing an order changes: the order, its reservations and the stock. */
+export const refreshPreparedOrder = (orderId: string) => {
   queryClient.invalidateQueries({
     queryKey: ordersQueryKeys.all,
-    refetchType,
   })
 
   queryClient.invalidateQueries({
     queryKey: ordersQueryKeys.preview(orderId),
-    refetchType,
   })
 
   queryClient.invalidateQueries({
     queryKey: reservationItemsQueryKeys.lists(),
-    refetchType,
   })
 
   queryClient.invalidateQueries({
     queryKey: inventoryItemsQueryKeys.details(),
-    refetchType,
   })
+}
+
+/**
+ * The same as a plugin's preparation is left, and this order (its preview and
+ * changes too) also where no page shows it now, so the next page to open it
+ * starts from what was prepared. The rest waits, stale, until it is seen.
+ */
+export const refreshLeftOrder = (orderId: string) => {
+  refreshPreparedOrder(orderId)
+
+  queryClient.invalidateQueries({
+    queryKey: ordersQueryKeys.changes(orderId),
+  })
+
+  for (const queryKey of [
+    ordersQueryKeys.detail(orderId),
+    ordersQueryKeys.preview(orderId),
+    ordersQueryKeys.changes(orderId),
+  ]) {
+    queryClient.refetchQueries({ queryKey, type: "inactive" })
+  }
 }
 
 export const useCreateOrderFulfillment = (

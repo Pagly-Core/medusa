@@ -18,11 +18,20 @@ export type OrderFulfillmentPartProps = {
   order: AdminOrder & { no_notification?: boolean }
   /** Whether to prepare the lines that ship, or the ones that don't. The same until it is left. */
   requiresShipping: boolean
-  /** Leaves as the modal's X does: asks first while there is unsaved work. */
+  /**
+   * Leaves as the modal's X does: asks first while there is unsaved work.
+   * Like `done`, it moves nobody once the part was left another way.
+   */
   close: () => void
-  /** Leaves once the order is prepared: never asks. The part says it went well. */
+  /**
+   * Leaves once the order is prepared: never asks. The part says it went
+   * well. When it was left meanwhile, it only reads the order again.
+   */
   done: () => void
-  /** Puts core's own form in the part's place. A callback, not a React hook. */
+  /**
+   * Puts core's own form in the part's place, asking first while there is
+   * unsaved work. A callback, not a React hook.
+   */
   useCoreForm: () => void
   /** Whether closing now would lose work. The last call counts, at once. */
   setUnsaved: (unsaved: boolean) => void

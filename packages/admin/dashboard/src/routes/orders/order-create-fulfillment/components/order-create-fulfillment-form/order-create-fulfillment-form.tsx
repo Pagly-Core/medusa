@@ -12,6 +12,7 @@ import {
   RouteFocusModal,
   useRouteModal,
 } from "../../../../../components/modals"
+import { useLeft } from "../../../../../components/modals/hooks/use-left"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useCreateOrderFulfillment } from "../../../../../hooks/api/orders"
 import { getFulfillableQuantity } from "../../../../../lib/order-item"
@@ -43,6 +44,7 @@ export function OrderCreateFulfillmentForm({
 }: OrderCreateFulfillmentFormProps) {
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
+  const left = useLeft()
   const { mutateAsync: createOrderFulfillment, isPending: isMutating } =
     useCreateOrderFulfillment(order.id)
 
@@ -179,7 +181,10 @@ export function OrderCreateFulfillmentForm({
       await createOrderFulfillment(payload)
 
       toast.success(t("orders.fulfillment.toast.created"))
-      handleSuccess(`/orders/${order.id}`)
+      // Pagly: buying its label can take long; whoever left stays where they are.
+      if (!left.current) {
+        handleSuccess(`/orders/${order.id}`)
+      }
     } catch (e) {
       toast.error(
         e instanceof Error ? e.message : t("errorBoundary.defaultTitle")
