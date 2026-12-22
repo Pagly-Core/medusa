@@ -146,6 +146,18 @@ describe("useMarkOrderAsPaid", () => {
     expect(isStale(ORDER)).toBe(true)
   })
 
+  it.each([0, -1290, 0.004])(
+    "records nothing when what is pending is %s, even if that is what was confirmed",
+    async (pending_difference) => {
+      stored({ summary: { pending_difference }, payment_collections: [] })
+
+      expect(await press(pending_difference)).toBeNull()
+
+      expect(create).not.toHaveBeenCalled()
+      expect(markAsPaid).not.toHaveBeenCalled()
+    }
+  )
+
   it("reads the order again when marking fails, so the next press uses the collection it made", async () => {
     stored({ summary: { pending_difference: 1290 }, payment_collections: [] })
     markAsPaid.mockRejectedValue(new Error("no network"))
