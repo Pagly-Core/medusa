@@ -4,6 +4,7 @@ import {
   Modules,
   OrderStatus,
   OrderWorkflowEvents,
+  PaymentCollectionStatus,
   ReservationItemWorkflowEvents,
 } from "@medusajs/framework/utils"
 import {
@@ -12,6 +13,7 @@ import {
   parallelize,
   StepResponse,
   transform,
+  when,
   WorkflowData,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
@@ -21,7 +23,10 @@ import type {
   OrderDTO,
 } from "@medusajs/framework/types"
 import { emitEventStep, useRemoteQueryStep } from "../../common"
-import { updateOrderTaxLinesWorkflow } from "../../order"
+import {
+  createOrUpdateOrderPaymentCollectionWorkflow,
+  updateOrderTaxLinesWorkflow,
+} from "../../order"
 import { validateDraftOrderStep } from "../steps/validate-draft-order"
 import { acquireLockStep, releaseLockStep } from "../../locking"
 import {
@@ -123,7 +128,12 @@ export const convertDraftOrderWorkflow = createWorkflow(
 
     const order = useRemoteQueryStep({
       entry_point: "orders",
-      fields: ["id", "status", "is_draft_order"],
+      fields: [
+        "id",
+        "status",
+        "is_draft_order",
+        "payment_collections.status",
+      ],
       variables: {
         id: input.id,
       },
@@ -140,6 +150,25 @@ export const convertDraftOrderWorkflow = createWorkflow(
       input: {
         order_id: input.id,
       },
+    })
+
+    // Pagly: only an edit gave a draft its payment collection, so one converted
+    // without an edit couldn't be marked as paid. A payment already authorized
+    // on the draft is left as it is: updating it would cancel it.
+    when("draft-has-no-held-payment", { order }, ({ order }) => {
+      return !order.payment_collections?.some(({ status }) =>
+        [
+          PaymentCollectionStatus.AUTHORIZED,
+          PaymentCollectionStatus.PARTIALLY_AUTHORIZED,
+          PaymentCollectionStatus.PARTIALLY_CAPTURED,
+        ].includes(status)
+      )
+    }).then(() => {
+      createOrUpdateOrderPaymentCollectionWorkflow.runAsStep({
+        input: {
+          order_id: input.id,
+        },
+      })
     })
 
     const orderItems = useRemoteQueryStep({

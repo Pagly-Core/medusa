@@ -2,6 +2,7 @@ import { FetchError } from "@medusajs/js-sdk"
 import { HttpTypes } from "@medusajs/types"
 import { useMutation, UseMutationOptions } from "@tanstack/react-query"
 import { sdk } from "../../lib/client"
+import { isAmountLessThenRoundingError } from "../../lib/money-amount-helpers"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import { ordersQueryKeys } from "./orders"
@@ -53,6 +54,11 @@ export const useMarkPaymentCollectionAsPaid = (
     mutationFn: (payload) =>
       sdk.admin.paymentCollection.markAsPaid(paymentCollectionId, payload),
     onSuccess: (data, variables, context) => {
+      // Pagly: the list and its tabs say who has paid.
+      queryClient.invalidateQueries({
+        queryKey: ordersQueryKeys.lists(),
+      })
+
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -68,6 +74,52 @@ export const useMarkPaymentCollectionAsPaid = (
       options?.onSuccess?.(data, variables, context)
     },
     ...options,
+  })
+}
+
+/**
+ * Pagly: records the payment of an order that has no payment collection. The
+ * order is read again first: a collection made since the page was read is used
+ * instead of making a second one, and nothing is recorded (null) once the order
+ * was paid.
+ */
+export const useMarkOrderAsPaid = (orderId: string) => {
+  return useMutation<
+    HttpTypes.AdminPaymentCollectionResponse | null,
+    FetchError,
+    void
+  >({
+    mutationFn: async () => {
+      const { order } = await sdk.admin.order.retrieve(orderId, {
+        fields: "id,currency_code,total,+summary,*payment_collections",
+      })
+      const collections = order.payment_collections ?? []
+      let id = collections.find(({ status }) => status === "not_paid")?.id
+
+      if (!id) {
+        const amount = order.summary?.pending_difference ?? 0
+        if (
+          collections.length ||
+          amount <= 0 ||
+          isAmountLessThenRoundingError(amount, order.currency_code)
+        ) {
+          return null
+        }
+        const { payment_collection } = await sdk.admin.paymentCollection.create(
+          { order_id: orderId, amount }
+        )
+        id = payment_collection.id
+      }
+
+      return sdk.admin.paymentCollection.markAsPaid(id, { order_id: orderId })
+    },
+    // After a failure too: the page then finds the collection it made.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ordersQueryKeys.all })
+      queryClient.invalidateQueries({
+        queryKey: paymentCollectionQueryKeys.all,
+      })
+    },
   })
 }
 

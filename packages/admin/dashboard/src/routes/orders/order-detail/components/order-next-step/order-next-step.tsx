@@ -14,6 +14,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
 } from "react"
 import { useTranslation } from "react-i18next"
@@ -24,7 +25,10 @@ import { ArrowLongRight } from "@medusajs/icons"
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
 import { useMarkOrderFulfillmentAsDelivered } from "../../../../../hooks/api/orders"
-import { useMarkPaymentCollectionAsPaid } from "../../../../../hooks/api/payment-collections"
+import {
+  useMarkOrderAsPaid,
+  useMarkPaymentCollectionAsPaid,
+} from "../../../../../hooks/api/payment-collections"
 import { useReturns } from "../../../../../hooks/api/returns"
 import { useDate } from "../../../../../hooks/use-date"
 import { formatCurrency } from "../../../../../lib/format-currency"
@@ -124,8 +128,9 @@ const OwnStep = ({
     (collection) => collection.status === "not_paid"
   )
   const pending = order.summary?.pending_difference || 0
+  // An order made without a payment collection gets it when it's marked as paid.
   const owes =
-    !!unpaid &&
+    (!!unpaid || order.payment_collections?.length === 0) &&
     pending > 0 &&
     !isAmountLessThenRoundingError(pending, order.currency_code)
 
@@ -135,7 +140,7 @@ const OwnStep = ({
         {!!receivable.length && (
           <ReceiveStep order={order} returns={receivable} />
         )}
-        {owes && <UnpaidStep order={order} collection={unpaid!} />}
+        {owes && <UnpaidStep order={order} collection={unpaid} />}
       </>
     )
   }
@@ -423,20 +428,24 @@ const UnpaidStep = ({
   collection,
 }: {
   order: HttpTypes.AdminOrder
-  collection: HttpTypes.AdminPaymentCollection
+  collection?: HttpTypes.AdminPaymentCollection
 }) => {
   const { t } = useTranslation()
   const prompt = usePrompt()
-  const { mutateAsync: markAsPaid } = useMarkPaymentCollectionAsPaid(
+  const { mutateAsync: markCollectionAsPaid } = useMarkPaymentCollectionAsPaid(
     order.id,
-    collection.id
+    collection?.id as string
   )
+  const { mutateAsync: markOrderAsPaid } = useMarkOrderAsPaid(order.id)
+  const busy = useRef(false)
   const amount = formatCurrency(
-    collection.amount as number,
+    collection
+      ? (collection.amount as number)
+      : order.summary.pending_difference,
     order.currency_code
   )
 
-  const onPaid = async () => {
+  const markAsPaid = async () => {
     const confirmed = await prompt({
       title: t("orders.payment.markAsPaid"),
       description: t("orders.payment.markAsPaidPayment", { amount }),
@@ -447,16 +456,34 @@ const UnpaidStep = ({
     if (!confirmed) {
       return
     }
-    await markAsPaid(
-      { order_id: order.id },
-      {
-        onSuccess: () =>
+    const answer = {
+      onSuccess: (recorded: HttpTypes.AdminPaymentCollectionResponse | null) => {
+        if (recorded) {
           toast.success(
             t("orders.payment.markAsPaidPaymentSuccess", { amount })
-          ),
-        onError: (error) => toast.error(error.message),
-      }
-    )
+          )
+        }
+      },
+      onError: (error: Error) => {
+        toast.error(error.message)
+      },
+    }
+    await (collection
+      ? markCollectionAsPaid({ order_id: order.id }, answer)
+      : markOrderAsPaid(undefined, answer))
+  }
+
+  // One press at a time: a second one would record the payment twice.
+  const onPaid = async () => {
+    if (busy.current) {
+      return
+    }
+    busy.current = true
+    try {
+      await markAsPaid()
+    } finally {
+      busy.current = false
+    }
   }
 
   return (
@@ -465,7 +492,9 @@ const UnpaidStep = ({
       detail={t("orders.nextStep.unpaid.detail", { amount })}
       action={
         <>
-          <CopyPaymentLink paymentCollection={collection} order={order} />
+          {collection && (
+            <CopyPaymentLink paymentCollection={collection} order={order} />
+          )}
           <Button size="small" onClick={onPaid}>
             {t("orders.payment.markAsPaid")}
           </Button>
