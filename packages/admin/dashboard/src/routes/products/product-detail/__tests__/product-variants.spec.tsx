@@ -368,7 +368,7 @@ describe("review fixes", () => {
 })
 
 describe("Precio y stock, for a product in one version", () => {
-  const one = () =>
+  const one = (over: Record<string, unknown> = {}) =>
     renderIn(
       <ProductVariantSection
         product={makeProduct({ title: "Taza", options: [DEFAULT_OPTION] })}
@@ -381,11 +381,16 @@ describe("Precio y stock, for a product in one version", () => {
               options: [
                 { option_id: "opt_default", value: "Default option value" },
               ],
+              ...over,
             }),
           ],
         })}
       />
     )
+
+  /** What the row with this label says. */
+  const row = (label: string) =>
+    screen.getByText(label).nextElementSibling as HTMLElement
 
   it("shows price, stock and SKU as rows, not a table", () => {
     one()
@@ -410,6 +415,61 @@ describe("Precio y stock, for a product in one version", () => {
         .getByRole("link", { name: "products.page.variants.addOptions" })
         .getAttribute("href")
     ).toBe("/options/manage")
+  })
+
+  it("shows the barcode, whichever field holds it", () => {
+    for (const field of ["barcode", "ean", "upc"]) {
+      one({ [field]: "7730001000031" })
+      expect(row("fields.barcode").textContent).toBe("7730001000031")
+      cleanup()
+    }
+  })
+
+  it("shows every different code, saying which is the EAN and the UPC", () => {
+    one({ barcode: "TAZA-A", ean: "7730001000031", upc: "012345678905" })
+    const codes = [...row("fields.barcode").querySelectorAll("li")]
+    expect(codes.map((code) => code.textContent)).toEqual([
+      "TAZA-A",
+      "fields.ean 7730001000031",
+      "fields.upc 012345678905",
+    ])
+  })
+
+  it("shows a code saved in two fields once", () => {
+    one({ barcode: "7730001000031", ean: "7730001000031" })
+    expect(row("fields.barcode").textContent).toBe("7730001000031")
+  })
+
+  it("shows a dash without a barcode or a SKU", () => {
+    one({ sku: null, barcode: null, ean: "", upc: null })
+    expect(row("fields.barcode").textContent).toBe("—")
+    expect(row("products.page.variants.sku").textContent).toBe("—")
+  })
+
+  it("edits the SKU and the barcode from a pencil, in the variant's form", () => {
+    one({ id: "variant_taza" })
+    for (const name of ["editSku", "editBarcode"]) {
+      const pencil = screen.getByRole("link", {
+        name: `products.page.variants.${name}`,
+      })
+      expect(pencil.getAttribute("href")).toBe(
+        "/edit-variant?variant_id=variant_taza"
+      )
+      expect(pencil.textContent).toBe("")
+    }
+  })
+
+  it("has no pencil to a form while there is no variant", () => {
+    renderIn(
+      <ProductVariantSection
+        product={makeProduct({ options: [] })}
+        facts={makeFacts({ variants: [] })}
+      />
+    )
+    expect(row("fields.barcode").textContent).toBe("—")
+    expect(
+      screen.queryByRole("link", { name: "products.page.variants.editBarcode" })
+    ).toBeNull()
   })
 })
 
