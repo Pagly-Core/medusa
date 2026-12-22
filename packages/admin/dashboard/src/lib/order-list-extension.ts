@@ -2,7 +2,7 @@ import type { HttpTypes } from "@medusajs/types"
 import type { ComponentType } from "react"
 
 import { TAB_ID_BUDGET } from "../components/layout/pagly-page/tab-ids"
-import type { Filter } from "../components/table/data-table"
+import type { BulkCommandResult, Filter } from "../components/table/data-table"
 
 /**
  * Pagly: where @pagly/storefront registers the hook that adds its columns
@@ -28,9 +28,11 @@ export type OrderListCommand = {
   /**
    * Gets the ticked orders' ids, from every page, in the order they were
    * ticked. Until it ends no command of the bar runs; then those orders are
-   * unticked. It says its own errors.
+   * unticked, unless it answers `{ keepSelection: true }`, as when it did
+   * nothing because too many were ticked. They also stay when it throws or
+   * rejects, which only reaches the console: it says its own errors.
    */
-  action: (ids: string[]) => void | Promise<void>
+  action: (ids: string[]) => BulkCommandResult | Promise<BulkCommandResult>
   /**
    * The one key that runs it while orders are ticked, shown beside its
    * label. None by default: a barcode scanner types its codes as a keyboard
