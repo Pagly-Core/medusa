@@ -17,10 +17,16 @@ import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 import { NoResults } from "../../../common/empty-table-content"
 
+/**
+ * Pagly: what a command may answer. The rows it was sent stay ticked with
+ * `{ keepSelection: true }`; with anything else, or nothing, they are unticked.
+ */
+export type BulkCommandResult = void | { keepSelection?: boolean }
+
 type BulkCommand = {
   label: string
   shortcut?: string
-  action: (selection: Record<string, boolean>) => Promise<void>
+  action: (selection: Record<string, boolean>) => Promise<BulkCommandResult>
 }
 
 export interface DataTableRootProps<TData> {
@@ -128,12 +134,18 @@ export const DataTableRoot = <TData,>({
     }
     running.current = true
     try {
-      await action(rowSelection)
+      const result = await action(rowSelection)
+      if (result?.keepSelection === true) {
+        return
+      }
       table.setRowSelection((ticked) =>
         Object.fromEntries(
           Object.entries(ticked).filter(([id]) => !(id in rowSelection))
         )
       )
+    } catch (error) {
+      // Nobody waits for this promise. The rows stay ticked, to try again.
+      console.error(error)
     } finally {
       running.current = false
     }
