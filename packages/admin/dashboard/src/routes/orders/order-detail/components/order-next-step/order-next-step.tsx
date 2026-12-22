@@ -249,8 +249,10 @@ const PrepareStep = ({
   const methods = requiresShipping
     ? [...new Set(getOutboundShippingMethods(order).map(({ name }) => name))]
     : []
-  // Of several methods, which one is left isn't known once something was prepared: no names then.
-  const untouched = order.items.every((item) => !item.detail.fulfilled_quantity)
+  // Of several methods, which one is left isn't known once something that ships was prepared: no names then.
+  const untouched = order.items.every(
+    (item) => !item.requires_shipping || !item.detail.fulfilled_quantity
+  )
   const method =
     methods.length === 1 || untouched ? methods.join(" + ") : undefined
 
