@@ -1,9 +1,10 @@
-import { SidebarLeft } from "@medusajs/icons"
-import { IconButton } from "@medusajs/ui"
+import { clx, IconButton } from "@medusajs/ui"
 import { createContext, useContext } from "react"
 import { useTranslation } from "react-i18next"
 
 import { useSidebar } from "../../../providers/sidebar-provider"
+import { NavCollapse } from "../nav-icons"
+import { SHELL_QUIET } from "../shell/frame"
 
 /**
  * Pagly: marks the button, so the shell can hand focus back to it when the
@@ -12,37 +13,39 @@ import { useSidebar } from "../../../providers/sidebar-provider"
 export const SIDEBAR_COLLAPSE_ATTRIBUTE = "data-sidebar-collapse"
 
 /**
- * Pagly: where a sidebar is rendered. The phone's sheet closes with its own
- * button, so the hide button stays out of it: in a window widened while the
- * sheet is open it would hide the desktop sidebar behind the sheet instead.
+ * Pagly: where a sidebar is rendered: beside the page, or in the phone's
+ * sheet. The button in its header puts away the one it stands in.
  */
 const SidebarPlacementContext = createContext<"desktop" | "mobile">("desktop")
 export const SidebarPlacementProvider = SidebarPlacementContext.Provider
 
 /**
- * Pagly: hides the desktop sidebar from inside it. The top bar shows the
- * button that brings it back only while it is hidden. On a phone the sidebar
- * is a sheet with its own close button, so this one is desktop only.
+ * Pagly: hides the sidebar from inside it. Beside the page it hides the
+ * desktop sidebar, and the top bar shows the button that brings it back; in
+ * the phone's sheet it closes the sheet, also in a window widened meanwhile.
  */
 export const SidebarCollapseButton = () => {
   const { t } = useTranslation()
   const { toggle } = useSidebar()
   const placement = useContext(SidebarPlacementContext)
-
-  if (placement === "mobile") {
-    return null
-  }
+  const isDesktop = placement === "desktop"
 
   return (
     <IconButton
       size="small"
       variant="transparent"
-      className="text-ui-fg-muted hidden flex-none lg:flex"
+      className={clx(
+        "size-10 flex-none lg:size-7 lg:text-white/50",
+        SHELL_QUIET,
+        isDesktop && "hidden lg:flex"
+      )}
       aria-label={t("app.nav.sidebar.hide")}
-      onClick={() => toggle("desktop")}
-      {...{ [SIDEBAR_COLLAPSE_ATTRIBUTE]: "" }}
+      onClick={() => toggle(placement)}
+      {...(isDesktop ? { [SIDEBAR_COLLAPSE_ATTRIBUTE]: "" } : {})}
     >
-      <SidebarLeft className="rtl:rotate-180" />
+      <span className="size-[17px] lg:size-3.5 rtl:rotate-180 [&>svg]:size-full">
+        <NavCollapse />
+      </span>
     </IconButton>
   )
 }

@@ -302,12 +302,18 @@
         "manageStores": "Manage stores",
         "platformView": "Platform view",
         "platformViewHint": "All stores",
+        "published": "Published",
         "unpublished": "Unpublished",
         "roles": {
           "owner": "Store owner",
           "staff": "Full access",
           "platform": "Platform"
         }
+      },
+      "groups": {
+        "sales": "Sales",
+        "store": "Store",
+        "business": "Business"
       },
       "salesChannels": "Sales channels",
       "settings": {

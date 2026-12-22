@@ -365,12 +365,18 @@
         "manageStores": "Administrar tiendas",
         "platformView": "Vista de plataforma",
         "platformViewHint": "Todas las tiendas",
+        "published": "Publicada",
         "unpublished": "Sin publicar",
         "roles": {
           "owner": "Dueño de la tienda",
           "staff": "Acceso completo",
           "platform": "Plataforma"
         }
+      },
+      "groups": {
+        "sales": "Ventas",
+        "store": "Tienda",
+        "business": "Negocio"
       },
       "salesChannels": "Canales de venta",
       "settings": {

@@ -118,7 +118,7 @@ describe("NavItem for a tab group", () => {
   const isHighlighted = (name: string) =>
     screen
       .getAllByRole("link", { name })
-      .some((link) => link.classList.contains("bg-ui-bg-base"))
+      .some((link) => link.classList.contains("bg-[#5371E9]"))
 
   it.each(["/categories", "/product-options", "/product-types/ptyp_01", "/product-tags"])(
     "highlights Organization, not Products, on %s",
@@ -151,55 +151,66 @@ const renderOrdersAt = (pathname: string) =>
   )
 
 /**
- * Pagly: on the sidebar's grey frame the current page is a white pill with a
- * hairline edge and no drop shadow, and rows are 32px with 8px corners.
+ * Pagly: on the sidebar's navy frame the current page is a pill in the brand
+ * blue, and rows are 30px with 6px corners, 46px with 12px on a phone.
  */
 describe("NavItem on the sidebar's frame", () => {
-  it("marks the current page with a white pill and no drop shadow", () => {
+  it("marks the current page with a blue pill, white text and no shadow", () => {
     renderOrdersAt("/orders")
     const link = screen.getByRole("link", { name: "Orders" })
-    expect(link.classList).toContain("bg-ui-bg-base")
-    expect(link.classList).toContain("text-ui-fg-base")
-    expect(link.classList).not.toContain("shadow-elevation-card-rest")
+    expect(link.classList).toContain("bg-[#5371E9]")
+    expect(link.className).toMatch(/(^| )lg:text-white( |$)/)
+    expect(link.className).not.toMatch(/(^| )shadow-/)
   })
 
-  it("is a 32px row with 8px corners", () => {
+  it("is a 30px row with 6px corners on desktop, 46px with 12px on a phone", () => {
     renderOrdersAt("/products")
     const link = screen.getByRole("link", { name: "Orders" })
-    expect(link.classList).toContain("h-8")
-    expect(link.classList).toContain("rounded-lg")
+    for (const name of ["h-[46px]", "rounded-xl", "lg:h-[30px]", "lg:rounded-md"]) {
+      expect(link.classList).toContain(name)
+    }
   })
 
-  it("darkens on hover by a step the frame can show", () => {
+  it("lightens on hover by a step the frame can show", () => {
     renderOrdersAt("/products")
     const link = screen.getByRole("link", { name: "Orders" })
-    // The old hover was the frame's own grey, so it showed nothing.
-    expect(link.classList).toContain("hover:bg-ui-bg-subtle-pressed")
-    expect(link.classList).not.toContain("hover:bg-ui-bg-subtle-hover")
-  })
-})
-
-/**
- * Pagly: in dark mode the frame is #111113 and the current page's pill
- * #212124, so hover takes a fill between the two rather than a brighter one.
- */
-describe("NavItem hover in dark mode", () => {
-  it("keeps a hovered row below the current page's fill", () => {
-    renderOrdersAt("/products")
-    const link = screen.getByRole("link", { name: "Orders" })
-    expect(link.classList).toContain("dark:hover:bg-white/[0.05]")
+    expect(link.classList).toContain("hover:bg-white/[0.08]")
   })
 
   it("keeps the current page's pill on hover", () => {
     renderOrdersAt("/orders")
     const link = screen.getByRole("link", { name: "Orders" })
-    expect(link.classList).toContain("dark:hover:bg-ui-bg-base")
+    expect(link.classList).toContain("hover:bg-[#5371E9]")
+    expect(link.classList).not.toContain("hover:bg-white/[0.08]")
+  })
+})
+
+/** Pagly: on a phone a row with pages under it folds, and says so. */
+describe("NavItem folding on a phone", () => {
+  const renderWithPages = (items: { label: string; to: string }[]) =>
+    render(
+      <MemoryRouter initialEntries={["/orders"]}>
+        <NavItem label="Content" to="/content" items={items} />
+      </MemoryRouter>
+    )
+
+  it("shows a chevron on a row with pages under it", () => {
+    renderWithPages([{ label: "Files", to: "/content/files" }])
+    const fold = screen.getByRole("button", { name: "Content" })
+    expect(fold.getAttribute("aria-expanded")).toBe("false")
+    expect(fold.querySelector("[data-nav-chevron]")).toBeTruthy()
+  })
+
+  it("shows none on a row with nothing under it", () => {
+    renderWithPages([])
+    expect(screen.queryByRole("button")).toBeNull()
+    expect(document.querySelector("[data-nav-chevron]")).toBeNull()
   })
 })
 
 /**
  * Pagly: a settings entry has no icon, so its nested pages indent from the
- * entry's 8px start; the setting padding used to win and set them flush.
+ * entry's 10px start; the setting padding used to win and set them flush.
  */
 describe("NavItem nested settings pages", () => {
   it("indents a settings entry's nested pages under it", () => {
@@ -226,7 +237,7 @@ describe("NavItem nested settings pages", () => {
       </MemoryRouter>
     )
     const nested = screen.getByRole("link", { name: "Locations" })
-    expect(nested.classList).toContain("pl-6")
-    expect(nested.classList).not.toContain("pl-2")
+    expect(nested.classList).toContain("lg:ps-6")
+    expect(nested.classList).not.toContain("lg:ps-2.5")
   })
 })
