@@ -21,6 +21,7 @@ import { ordersQueryKeys } from "../../../../../hooks/api/orders"
 import { useCreateReservationItem } from "../../../../../hooks/api/reservations"
 import { useStockLocations } from "../../../../../hooks/api/stock-locations"
 import { multiplyDecimal } from "../../../../../lib/number-helper"
+import { getFulfillableQuantity } from "../../../../../lib/order-item"
 import { queryClient } from "../../../../../lib/query-client"
 import { AllocateItemsSchema } from "./constants"
 import { OrderAllocateItemsItem } from "./order-allocate-items-item"
@@ -40,12 +41,12 @@ type OrderAllocateItemsFormProps = {
 }
 
 type AllocateItemsSchemaType = zod.infer<typeof AllocateItemsSchema>
+type QuantityField = `quantity.${string}-${string}`
 
 export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
   const direction = useDocumentDirection()
-  const [disableSubmit, setDisableSubmit] = useState(false)
   const [filterTerm, setFilterTerm] = useState("")
 
   const { mutateAsync: allocateItems, isPending: isMutating } =
@@ -83,22 +84,107 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
 
   const { stock_locations = [] } = useStockLocations()
 
+  // Pagly: the quantities that ask for more than the location has available.
+  const askingTooMuch = (payload: (string | number)[][], locationId: string) =>
+    payload.filter(([itemId, inventoryId, quantity]) => {
+      const inventory = itemsToAllocate
+        .find((i) => i.id === itemId)
+        ?.variant?.inventory?.find((i) => i.id === inventoryId)
+      const level = inventory?.location_levels?.find(
+        (l) => l.location_id === locationId
+      )
+
+      return !!level && (level.available_quantity ?? 0) < Number(quantity)
+    })
+
+  // Pagly: the quantities that ask for more than the order still needs.
+  const pastTheOrder = (payload: (string | number)[][]) =>
+    payload.filter(([itemId, inventoryId, quantity]) => {
+      const item = itemsToAllocate.find((i) => i.id === itemId)
+      const perUnit =
+        item?.variant?.inventory_items?.find(
+          (i) => i.inventory_item_id === inventoryId
+        )?.required_quantity ?? 1
+
+      return (
+        !!item &&
+        Number(quantity) > multiplyDecimal(getFulfillableQuantity(item), perUnit)
+      )
+    })
+
+  // Pagly: the quantities at fault are marked in their rows, all of them
+  // shown, and the first one takes the focus once it is on the page.
+  const [wrong, setWrong] = useState<QuantityField[]>([])
+  const refuseQuantities = (lines: (string | number)[][], message: string) => {
+    const fields = lines.map(
+      ([itemId, inventoryId]) =>
+        `quantity.${itemId}-${inventoryId}` as QuantityField
+    )
+    form.setError("root.quantityNotAllocated", { type: "manual", message })
+    fields.forEach((field) => form.setError(field, { type: "manual" }))
+    setFilterTerm("")
+    setWrong(fields)
+  }
+
+  useEffect(() => {
+    if (wrong.length) {
+      form.setFocus(wrong[0])
+    }
+  }, [wrong])
+
   const handleSubmit = form.handleSubmit(async (data) => {
+    if (!data.location_id) {
+      form.setError(
+        "location_id",
+        { type: "manual", message: t("orders.fulfillment.error.noLocation") },
+        { shouldFocus: true }
+      )
+      return
+    }
+
     try {
       const payload = Object.entries(data.quantity)
         .filter(([key]) => !key.endsWith("-"))
         .map(([key, quantity]) => [...key.split("-"), quantity])
 
-      if (payload.some((d) => d[2] === "")) {
-        form.setError("root.quantityNotAllocated", {
-          type: "manual",
-          message: t("orders.allocateItems.error.quantityNotAllocated"),
-        })
+      // Pagly: a line at 0 is left as it is, not sent; with every line at 0 there is nothing to do.
+      // A kit goes whole: a part at 0 beside others is sent as 0, so the kit can't leave without it.
+      const wanted = new Set(
+        payload
+          .filter((d) => d[2] === "" || Number(d[2]) !== 0)
+          .map(([itemId]) => itemId)
+      )
+      const asked = payload.filter(([itemId]) => wanted.has(itemId))
+      const empty = asked.length
+        ? asked.filter((d) => d[2] === "" || Number(d[2]) < 0)
+        : payload
+      if (empty.length) {
+        refuseQuantities(
+          empty,
+          t("orders.allocateItems.error.quantityNotAllocated")
+        )
 
         return
       }
 
-      const promises = payload.map(([itemId, inventoryId, quantity]) =>
+      const past = pastTheOrder(asked)
+      if (past.length) {
+        refuseQuantities(past, t("orders.allocateItems.error.pastTheOrder"))
+
+        return
+      }
+
+      const tooMuch = askingTooMuch(asked, data.location_id)
+      if (tooMuch.length) {
+        refuseQuantities(
+          tooMuch,
+          t("orders.allocateItems.error.notEnoughStock")
+        )
+
+        return
+      }
+
+      const promises = asked.map(([itemId, inventoryId, quantity]) =>
         allocateItems({
           location_id: data.location_id,
           inventory_item_id: inventoryId as string,
@@ -148,28 +234,12 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
     value: number | null,
     isRoot?: boolean
   ) => {
-    let shouldDisableSubmit = false
-
     const key =
       isRoot && hasInventoryKit
         ? `quantity.${lineItem.id}-`
         : `quantity.${lineItem.id}-${inventoryItem.id}`
 
     form.setValue(key as keyof AllocateItemsSchemaType, `${value ?? ""}`)
-
-    // For a kit root, `value` is the line item quantity rather than a demand on
-    // any single inventory item. The per-item demand is derived below, once the
-    // line quantity has been multiplied by each item's required_quantity.
-    if (value && !(isRoot && hasInventoryKit)) {
-      const location = inventoryItem.location_levels?.find(
-        (l) => l.location_id === selectedLocationId
-      )
-      if (location) {
-        if ((location.available_quantity ?? 0) < value) {
-          shouldDisableSubmit = true
-        }
-      }
-    }
 
     if (hasInventoryKit && !isRoot) {
       // changed subitem in the kit -> we need to set parent to "-"
@@ -190,22 +260,11 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
           `quantity.${lineItem.id}-${inventory?.id}`,
           requiredQuantity
         )
-
-        if (value) {
-          const location = inventory?.location_levels?.find(
-            (l) => l.location_id === selectedLocationId
-          )
-          if (location) {
-            if ((location.available_quantity ?? 0) < requiredQuantity) {
-              shouldDisableSubmit = true
-            }
-          }
-        }
       })
     }
 
     form.clearErrors("root.quantityNotAllocated")
-    setDisableSubmit(shouldDisableSubmit)
+    form.clearErrors("quantity")
   }
 
   const selectedLocationId = useWatch({
@@ -216,6 +275,9 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
   useEffect(() => {
     if (selectedLocationId) {
       form.setValue("quantity", defaultAllocations(itemsToAllocate))
+      // Pagly: what was said is about the other location's stock.
+      form.clearErrors("root.quantityNotAllocated")
+      form.clearErrors("quantity")
     }
   }, [selectedLocationId])
 
@@ -300,7 +362,7 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
                     </div>
 
                     {allocationError && (
-                      <Alert className="mb-4" dismissible variant="error">
+                      <Alert className="mb-4" role="alert" variant="error">
                         {allocationError}
                       </Alert>
                     )}
@@ -333,7 +395,6 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
               size="small"
               type="submit"
               isLoading={isMutating}
-              disabled={!selectedLocationId || disableSubmit}
             >
               {t("orders.allocateItems.action")}
             </Button>

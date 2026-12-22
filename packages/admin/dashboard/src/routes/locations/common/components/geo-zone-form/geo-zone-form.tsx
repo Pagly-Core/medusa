@@ -27,7 +27,10 @@ import {
 import { useCountries } from "../../../../regions/common/hooks/use-countries"
 import { useCountryTableColumns } from "../../../../regions/common/hooks/use-country-table-columns"
 import { useCountryTableQuery } from "../../../../regions/common/hooks/use-country-table-query"
-import { GEO_ZONE_STACKED_MODAL_ID } from "../../constants"
+import {
+  GEO_ZONE_AREAS_ACTION_ID,
+  GEO_ZONE_STACKED_MODAL_ID,
+} from "../../constants"
 import {
   areaChip,
   areaConflicts,
@@ -88,7 +91,7 @@ const GeoZoneFormImpl = <TForm extends UseFormReturn<any>>({
     <Form.Field
       control={form.control}
       name="countries"
-      render={() => {
+      render={({ field: { ref } }) => {
         return (
           <Form.Item>
             <div className="flex items-center justify-between gap-x-4">
@@ -101,7 +104,14 @@ const GeoZoneFormImpl = <TForm extends UseFormReturn<any>>({
                 </Form.Hint>
               </div>
               <StackedFocusModal.Trigger asChild>
-                <Button size="small" variant="secondary" type="button">
+                {/* Pagly: with no area chosen, the form sends the focus here. */}
+                <Button
+                  ref={ref}
+                  id={GEO_ZONE_AREAS_ACTION_ID}
+                  size="small"
+                  variant="secondary"
+                  type="button"
+                >
                   {t("stockLocations.serviceZones.manageAreas.action")}
                 </Button>
               </StackedFocusModal.Trigger>
@@ -375,6 +385,10 @@ const AreaStackedModal = <TForm extends UseFormReturn<any>>({
       shouldDirty: true,
       shouldTouch: true,
     })
+    // Pagly: "required" goes once there is an area. Setting a list checks nothing.
+    if (state.length) {
+      castForm.clearErrors("countries")
+    }
     setIsOpen(GEO_ZONE_STACKED_MODAL_ID, false)
   }
 

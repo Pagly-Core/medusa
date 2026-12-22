@@ -645,7 +645,8 @@
         "description": "Con las importaciones podés agregar o actualizar productos. Para actualizar productos existentes tenés que usar el identificador y el ID existentes. Te vamos a pedir confirmación antes de importar los productos.",
         "preprocessing": "Preprocesando...",
         "productsToCreate": "Productos serán creados",
-        "productsToUpdate": "Productos serán actualizados"
+        "productsToUpdate": "Productos serán actualizados",
+        "fileRequired": "Subí el archivo que querés importar."
       },
       "success": {
         "title": "Estamos procesando tu importación",
@@ -1936,7 +1937,9 @@
         "error": "Error al asignar los siguientes artículos: {{items}}"
       },
       "error": {
-        "quantityNotAllocated": "Existen artículos no asignados."
+        "quantityNotAllocated": "Existen artículos no asignados.",
+        "pastTheOrder": "Hay artículos con más cantidad que la que falta del pedido.",
+        "notEnoughStock": "Hay artículos con más cantidad que la disponible en esa ubicación."
       }
     },
     "shipment": {
@@ -1977,6 +1980,7 @@
         "wrongQuantity": "Solo hay un artículo disponible para preparar",
         "wrongQuantity_one": "Solo hay un artículo disponible para preparar",
         "wrongQuantity_other": "La cantidad debe ser un número entre 1 y {{number}}",
+        "noQuantity": "Poné una cantidad en al menos un artículo.",
         "noItems": "No hay artículos para preparar.",
         "noShippingOption": "La opción de envío es obligatoria",
         "noLocation": "La ubicación es obligatoria"
@@ -3333,7 +3337,8 @@
       "disableDescription": "Estás a punto de deshabilitar la autenticación de dos factores para tu cuenta.",
       "disableChallengeDescription": "Ingresá el código de 6 dígitos de tu aplicación autenticadora para deshabilitar la autenticación de dos factores.",
       "disableError": "No se pudo deshabilitar la autenticación de dos factores.",
-      "disableSuccess": "Autenticación de dos factores deshabilitada"
+      "disableSuccess": "Autenticación de dos factores deshabilitada",
+      "codeIncomplete": "Ingresá los 6 dígitos del código."
     },
     "edit": {
       "header": "Editar perfil",
@@ -3954,7 +3959,9 @@
       "useRecoveryCodePrompt": "¿Perdiste el acceso a tu aplicación autenticadora?",
       "useRecoveryCode": "Usar un código de recuperación",
       "useAuthenticatorPrompt": "¿Tenés acceso a tu aplicación autenticadora?",
-      "useAuthenticator": "Usar un código de autenticador"
+      "useAuthenticator": "Usar un código de autenticador",
+      "codeIncomplete": "Ingresá los 6 dígitos del código.",
+      "recoveryCodeRequired": "Ingresá un código de recuperación."
     }
   },
   "invite": {

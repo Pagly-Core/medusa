@@ -61,7 +61,9 @@ export function EditOrderEmailForm({ order }: EditOrderEmailFormProps) {
                   <Form.Label>{t("fields.email")}</Form.Label>
 
                   <Form.Control>
-                    <Input type="email" {...field} />
+                    {/* Not type="email": the browser's own bubble would stop
+                        the press before the form says its error. */}
+                    <Input inputMode="email" autoComplete="off" {...field} />
                   </Form.Control>
 
                   <Form.ErrorMessage />

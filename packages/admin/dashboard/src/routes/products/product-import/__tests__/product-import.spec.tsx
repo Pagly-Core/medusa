@@ -126,4 +126,12 @@ describe("Productos › Importar", () => {
     expect(screen.getByText("products.import.upload.title")).toBeTruthy()
     expect(seen).toEqual([])
   })
+
+  it("asks for the file when the CSV import is pressed without one", () => {
+    render(<ProductImport />)
+
+    fireEvent.click(screen.getByRole("button", { name: "actions.import" }))
+
+    expect(screen.getByRole("alert").textContent).toBe("products.import.upload.fileRequired")
+  })
 })

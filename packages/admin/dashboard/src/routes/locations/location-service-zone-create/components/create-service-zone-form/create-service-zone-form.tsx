@@ -16,6 +16,7 @@ import { useCreateFulfillmentSetServiceZone } from "../../../../../hooks/api/ful
 import { GeoZoneForm } from "../../../common/components/geo-zone-form"
 import {
   FulfillmentSetType,
+  GEO_ZONE_AREAS_ACTION_ID,
   GEO_ZONE_STACKED_MODAL_ID,
 } from "../../../common/constants"
 import { areaConflicts, toGeoZones } from "../../../common/utils/geo-zone-areas"
@@ -62,10 +63,11 @@ export function CreateServiceZoneForm({
 
   // Pagly: an area sits in one zone of a set; the field says which.
   const otherZones = fulfillmentSet.service_zones ?? []
-  const overlaps = areaConflicts(form.watch("countries") ?? [], otherZones).length > 0
 
   const handleSubmit = form.handleSubmit(async (data) => {
     if (areaConflicts(data.countries, otherZones).length) {
+      // The field already says which area: back to where it is changed.
+      document.getElementById(GEO_ZONE_AREAS_ACTION_ID)?.focus()
       return
     }
 
@@ -149,7 +151,7 @@ export function CreateServiceZoneForm({
                 {t("actions.cancel")}
               </Button>
             </RouteFocusModal.Close>
-            <Button type="submit" size="small" isLoading={isPending} disabled={overlaps}>
+            <Button type="submit" size="small" isLoading={isPending}>
               {t("actions.save")}
             </Button>
           </div>

@@ -1,8 +1,12 @@
 import i18n from "i18next"
 import { z } from "zod"
 
+// A number box left empty reads as NaN.
 const isEmpty = (input: unknown) =>
-  input === undefined || input === null || input === ""
+  input === undefined ||
+  input === null ||
+  input === "" ||
+  Number.isNaN(input)
 
 /**
  * Pagly: every validation message in the admin's language, read from the
@@ -46,6 +50,10 @@ export const paglyZodErrorMap: z.core.$ZodErrorMap = (issue) => {
       return i18n.t("validation.invalid")
     }
     case "invalid_format":
+      // Left empty is missing, not malformed.
+      if (isEmpty(issue.input)) {
+        return i18n.t("validation.required")
+      }
       return issue.format === "email"
         ? i18n.t("validation.invalidEmail")
         : i18n.t("validation.invalid")

@@ -250,4 +250,42 @@ describe("RedisLockingProvider - execute", () => {
       expect.any(String)
     )
   })
+
+  it("should hand back the keys it took when another one stayed busy until the timeout", async () => {
+    // "free" is taken at once; "busy" belongs to someone else all along.
+    redisClientMock.acquireLock.mockImplementation(async (key: string) =>
+      key === "test:busy" ? 0 : 1
+    )
+
+    let fireTimeout: () => void
+    delayMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        fireTimeout = () => resolve(undefined)
+      })
+    )
+    let retry: () => void
+    delayMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        retry = () => resolve(undefined)
+      })
+    )
+
+    const job = jest.fn(async () => "unreachable")
+    const executing = provider
+      .execute(["free", "busy"], job, { timeout: 1 })
+      .catch((error) => error)
+
+    await settle()
+    fireTimeout!()
+    expect((await executing).message).toEqual("Timed-out acquiring lock.")
+    retry!()
+    await settle()
+
+    const ownerId = redisClientMock.acquireLock.mock.calls[0][1]
+    expect(redisClientMock.releaseLock).toHaveBeenCalledWith(
+      "test:free",
+      ownerId
+    )
+    expect(job).not.toHaveBeenCalled()
+  })
 })
