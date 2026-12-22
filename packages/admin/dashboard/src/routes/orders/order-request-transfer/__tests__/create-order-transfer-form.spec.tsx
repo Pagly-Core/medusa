@@ -106,6 +106,18 @@ describe("transfer an order", () => {
     expect(screen.queryByText("orders.transfer.registered")).toBeNull()
   })
 
+  it("says what is wrong with the email, and can be pressed again", async () => {
+    render(<CreateOrderTransferForm order={order} />)
+
+    fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+
+    expect(await screen.findByText("validation.invalidEmail")).toBeTruthy()
+    expect(mocks.toGuest).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole("button", { name: "actions.save" }).hasAttribute("disabled")
+    ).toBe(false)
+  })
+
   it("opens on the guest's email and transfers to it", async () => {
     render(<CreateOrderTransferForm order={order} />)
 

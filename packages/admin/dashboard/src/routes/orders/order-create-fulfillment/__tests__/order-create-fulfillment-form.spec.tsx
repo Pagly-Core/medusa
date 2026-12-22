@@ -226,6 +226,23 @@ describe("fulfilling items that ship", () => {
     ).toBeTruthy()
   })
 
+  it("says everything it lacks at once", async () => {
+    const order = {
+      id: "order_1",
+      currency_code: "uyu",
+      items: [item("taza", true)],
+      shipping_methods: [],
+    } as any
+
+    render(<OrderCreateFulfillmentForm order={order} requiresShipping />)
+    create()
+
+    expect(
+      await screen.findByText("orders.fulfillment.error.noLocation")
+    ).toBeTruthy()
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
   it("still needs a shipping option", async () => {
     const order = {
       id: "order_1",
@@ -240,7 +257,9 @@ describe("fulfilling items that ship", () => {
       target: { value: "sloc_1" },
     })
     create()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(
+      await screen.findByText("orders.fulfillment.error.noShippingOption")
+    ).toBeTruthy()
     expect(mocks.create).not.toHaveBeenCalled()
 
     fireEvent.change(screen.getByLabelText("shipping_option_id"), {
