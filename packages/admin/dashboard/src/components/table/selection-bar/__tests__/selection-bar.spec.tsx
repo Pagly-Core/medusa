@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import en from "../../../../i18n/translations/en.json"
 import es from "../../../../i18n/translations/es.json"
-import { SelectionBar, SelectionBarProps } from "../selection-bar"
+import { SELECT_PAGE, SelectionBar, SelectionBarProps } from "../selection-bar"
 
 const draw = (props: Partial<SelectionBarProps> = {}, language = "es") => {
   const i18n = createInstance()
@@ -68,6 +68,54 @@ describe("the selection bar", () => {
 
     expect(screen.queryByRole("button", { name: /Seleccionar los/ })).toBeNull()
     expect(screen.getByRole("button", { name: "Quitar selección" })).toBeTruthy()
+  })
+
+  it("offers every one while more are ticked than the filter finds: they are other rows", () => {
+    draw({ count: 40, total: 30, page: false })
+
+    expect(screen.getByRole("button", { name: "Seleccionar los 30 productos" })).toBeTruthy()
+  })
+
+  it("offers nothing to take where the list cannot, or its number is not known yet", () => {
+    draw({ onSelectAll: undefined })
+
+    expect(screen.queryByRole("button", { name: /Seleccionar los/ })).toBeNull()
+  })
+
+  it("keeps the keyboard's place: on its own checkbox when it takes the headings' one, back there when it closes", () => {
+    const List = ({ open }: { open: boolean }) => (
+      <>
+        {open ? (
+          <SelectionBar resource="product" count={2} total={9} all={false} page onTogglePage={() => {}} onSelectAll={() => {}} onClear={() => {}} />
+        ) : (
+          <button {...{ [SELECT_PAGE]: "" }}>Página</button>
+        )}
+      </>
+    )
+    const { rerender } = render(<List open={false} />)
+    screen.getByText("Página").focus()
+    rerender(<List open />)
+    expect(document.activeElement).toBe(screen.getByRole("checkbox"))
+
+    screen.getAllByRole("button").at(-1)!.focus()
+    rerender(<List open={false} />)
+    expect(document.activeElement).toBe(screen.getByText("Página"))
+  })
+
+  it("leaves the keyboard on the row that was ticked", () => {
+    const List = ({ open }: { open: boolean }) => (
+      <>
+        <button>Fila</button>
+        {open && (
+          <SelectionBar resource="product" count={1} total={9} all={false} page={false} onTogglePage={() => {}} onSelectAll={() => {}} onClear={() => {}} />
+        )}
+      </>
+    )
+    const { rerender } = render(<List open={false} />)
+    screen.getByText("Fila").focus()
+    rerender(<List open />)
+
+    expect(document.activeElement).toBe(screen.getByText("Fila"))
   })
 
   it("speaks of items in Inventario, and in English", () => {

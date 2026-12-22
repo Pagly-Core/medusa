@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { MemoryRouter, useLocation, useSearchParams } from "react-router-dom"
+import { MemoryRouter, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.hoisted(() => {
@@ -45,7 +45,11 @@ vi.mock("../inventory-stats", () => ({
   }),
 }))
 vi.mock("../use-inventory-table-filters", () => ({ useInventoryTableFilters: () => [] }))
-vi.mock("../inventory-actions", () => ({ InventoryActions: () => null }))
+vi.mock("../inventory-actions", () => ({
+  InventoryActions: ({ item, onDeleted }: { item: { id: string }; onDeleted?: () => void }) => (
+    <button onClick={onDeleted}>{`borrar ${item.id}`}</button>
+  ),
+}))
 
 import { LIST_BULK_KEY, ListBulkActionsProps } from "../../../../../lib/list-bulk"
 import { readStockEditor } from "../../../inventory-stock/stock-editor-items"
@@ -54,12 +58,15 @@ import { InventoryListTable } from "../inventory-list-table"
 let latest: ListBulkActionsProps | null = null
 let address = ""
 let go: (params: Record<string, string>) => void = () => {}
+let saved: () => void = () => {}
 
 const Address = () => {
   const location = useLocation()
   const [, set] = useSearchParams()
   address = `${location.pathname}${location.search}`
   go = (params) => act(() => set(params))
+  const navigate = useNavigate()
+  saved = () => act(() => navigate("/inventory", { state: { isSubmitSuccessful: true } }))
   return null
 }
 
@@ -114,6 +121,35 @@ describe("selecting inventory items", () => {
     expect(heading()).toBeNull()
     fireEvent.click(row("iitem_2"))
     expect(heading()).toBeTruthy()
+  })
+
+  it("unticks the rows the stock editor saved, and keeps them when it was closed", () => {
+    draw()
+    fireEvent.click(row("iitem_2"))
+    go({})
+    expect(latest?.count).toBe(1)
+
+    latest = null
+    saved()
+    expect(screen.queryByRole("region")).toBeNull()
+  })
+
+  it("forgets a row deleted from its own menu", () => {
+    draw()
+    fireEvent.click(row("iitem_2"))
+    fireEvent.click(row("iitem_3"))
+    fireEvent.click(screen.getByText("borrar iitem_2"))
+
+    expect(latest?.selection).toEqual({ resource: "inventory_item", ids: ["iitem_3"] })
+  })
+
+  it("never offers more than its editor takes when there is no plugin to do it", () => {
+    delete (globalThis as Record<string, unknown>)[LIST_BULK_KEY]
+    draw()
+    fireEvent.click(row("iitem_2"))
+
+    expect(screen.queryByText(/listSelection.selectAll/)).toBeNull()
+    expect(editor()).toBeTruthy()
   })
 
   it("keeps its stock editor without a plugin", () => {

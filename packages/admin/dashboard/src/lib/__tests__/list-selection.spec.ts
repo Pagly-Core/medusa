@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+import { act, renderHook } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -8,6 +10,7 @@ import {
   rowsOf,
   selectedCount,
   selectionFor,
+  useListSelection,
 } from "../list-selection"
 
 /** Pagly: what is ticked in Productos and Inventario, across pages. */
@@ -67,5 +70,71 @@ describe("a list's selection", () => {
     expect(listBulkSelection(picked, "product", { q: "luz" }, 9)).toEqual({ resource: "product", ids: ["a"] })
     expect(listBulkSelection(but, "product", { q: "luz" }, 9)).toEqual({ resource: "product", filter: { q: "luz" }, except: ["b"] })
     expect(listBulkSelection(allSelected(ALL), "inventory_item", {}, 9)).toEqual({ resource: "inventory_item", filter: {} })
+  })
+})
+
+describe("a list's selection as the list lives", () => {
+  const PUBLISHED = { status: ["published"] }
+  const use = (rows: string[], query: object = PUBLISHED) =>
+    renderHook(
+      (props: { rows: string[]; query: object }) =>
+        useListSelection({
+          resource: "product",
+          query: props.query,
+          total: props.rows.length,
+          page: props.rows,
+        }),
+      { initialProps: { rows, query } }
+    )
+  const untick = (hook: ReturnType<typeof use>, id: string) =>
+    act(() => hook.result.current.onRowsChange((rows) => ({ ...rows, [id]: false })))
+
+  it("lets go of every row for good when the filter changes: coming back ticks nothing", () => {
+    const hook = use(PAGE_1)
+    act(() => hook.result.current.selectAll())
+    hook.rerender({ rows: PAGE_2, query: { status: ["draft"] } })
+    hook.rerender({ rows: PAGE_1, query: PUBLISHED })
+
+    expect(hook.result.current.count).toBe(0)
+    expect(hook.result.current.selection).toBeNull()
+  })
+
+  it("forgets a row that was deleted, ticked or not, so the count stays true", () => {
+    const hook = use(PAGE_1)
+    act(() => hook.result.current.selectAll())
+    untick(hook, "a")
+    act(() => hook.result.current.forget("a"))
+    hook.rerender({ rows: ["b", "c"], query: PUBLISHED })
+
+    expect(hook.result.current.count).toBe(2)
+    expect(hook.result.current.selection).toEqual({ resource: "product", filter: PUBLISHED })
+
+    const picked = use(PAGE_1)
+    act(() => picked.result.current.onRowsChange({ a: true, b: true }))
+    act(() => picked.result.current.forget("a"))
+    expect(picked.result.current.selection).toEqual({ resource: "product", ids: ["b"] })
+  })
+
+  it("never says less than the page shows ticked", () => {
+    const hook = use(["a", "b"])
+    act(() => hook.result.current.selectAll())
+    untick(hook, "a")
+    // "a" left the list some other way: another person deleted it.
+    hook.rerender({ rows: ["b"], query: PUBLISHED })
+
+    expect(hook.result.current.rows).toEqual({ b: true })
+    expect(hook.result.current.count).toBe(1)
+    expect(hook.result.current.selection).not.toBeNull()
+  })
+
+  it("ends once every row was unticked: a new one is not ticked by itself", () => {
+    const hook = use(["a", "b"])
+    act(() => hook.result.current.selectAll())
+    untick(hook, "a")
+    untick(hook, "b")
+    hook.rerender({ rows: ["a", "b", "new"], query: PUBLISHED })
+
+    expect(hook.result.current.selection).toBeNull()
+    expect(hook.result.current.rows).toEqual({})
   })
 })

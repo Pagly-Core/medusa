@@ -4,6 +4,7 @@ import { MemoryRouter, useSearchParams } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const TOTAL = 45
+const loading = vi.hoisted(() => ({ next: false }))
 
 vi.mock("react-i18next", () => {
   const t = (key: string, values?: { formatted?: string }) => (values?.formatted ? `${key} ${values.formatted}` : key)
@@ -22,13 +23,18 @@ vi.mock("../../../../../../hooks/api/products", () => ({
       })),
       count,
       isLoading: false,
+      isPlaceholderData: loading.next,
       isError: false,
     }
   },
 }))
 vi.mock("../../../../../../hooks/api/store", () => ({ useStore: () => ({ store: undefined }) }))
 vi.mock("../../../../../../hooks/table/filters/use-product-table-filters", () => ({ useProductTableFilters: () => [] }))
-vi.mock("../product-list-table-actions", () => ({ ProductActions: () => null }))
+vi.mock("../product-list-table-actions", () => ({
+  ProductActions: ({ product, onDeleted }: { product: { id: string }; onDeleted?: () => void }) => (
+    <button onClick={onDeleted}>{`borrar ${product.id}`}</button>
+  ),
+}))
 
 import { LIST_BULK_KEY, ListBulkActionsProps } from "../../../../../../lib/list-bulk"
 import { ProductListTable } from "../product-list-table"
@@ -143,5 +149,24 @@ describe("selecting products", () => {
     fireEvent.click(row("Producto 1"))
     act(() => latest?.clear())
     expect(screen.queryByRole("region")).toBeNull()
+  })
+
+  it("forgets a product deleted from its own menu", () => {
+    draw()
+    fireEvent.click(row("Producto 2"))
+    fireEvent.click(row("Producto 3"))
+    fireEvent.click(screen.getByText("borrar prod_2"))
+
+    expect(latest?.selection).toEqual({ resource: "product", ids: ["prod_3"] })
+  })
+
+  it("offers no number while the next filter's is on its way", () => {
+    draw()
+    fireEvent.click(row("Producto 2"))
+    loading.next = true
+    go({ q: "luz" })
+
+    expect(screen.queryByRole("button", { name: /listSelection.selectAll/ })).toBeNull()
+    loading.next = false
   })
 })
