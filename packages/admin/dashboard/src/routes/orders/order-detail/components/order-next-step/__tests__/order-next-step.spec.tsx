@@ -24,6 +24,8 @@ const returns = vi.hoisted(() => ({ current: [] as any[] }))
 const markCollectionAsPaid = vi.hoisted(() => vi.fn())
 const markOrderAsPaid = vi.hoisted(() => vi.fn())
 const prompt = vi.hoisted(() => vi.fn())
+const warning = vi.spyOn(toast, "warning")
+const success = vi.spyOn(toast, "success")
 
 vi.mock("@medusajs/ui", async (original) => ({
   ...(await original<typeof import("@medusajs/ui")>()),
@@ -91,6 +93,8 @@ beforeEach(() => {
   markCollectionAsPaid.mockReset().mockResolvedValue({})
   markOrderAsPaid.mockReset().mockResolvedValue({})
   prompt.mockReset().mockResolvedValue(true)
+  warning.mockReset()
+  success.mockReset()
 })
 
 afterEach(() => {
@@ -454,8 +458,6 @@ describe("OrderNextStep", () => {
     ["is the one confirmed: it was recorded", { payment_collection: {} }, 0, 1],
     ["was paid by somebody else: the page shows it", null, 0, 0],
   ])("when the amount %s", async (_, answer, warnings, successes) => {
-    const warning = vi.spyOn(toast, "warning").mockReturnValue("1")
-    const success = vi.spyOn(toast, "success").mockReturnValue("1")
     markOrderAsPaid.mockImplementation(async (_amount, { onSuccess }) =>
       onSuccess(answer)
     )
@@ -477,8 +479,6 @@ describe("OrderNextStep", () => {
     if (warnings) {
       expect(warning.mock.calls[0][0]).toMatch(/^The amount is .*13[.,]980/)
     }
-    warning.mockRestore()
-    success.mockRestore()
   })
 
   describe("an order that owes, with an edit left open", () => {
