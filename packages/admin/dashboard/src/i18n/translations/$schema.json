@@ -15401,6 +15401,104 @@
       ],
       "additionalProperties": false
     },
+    "listSelection": {
+      "type": "object",
+      "properties": {
+        "region": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        },
+        "row": {
+          "type": "string"
+        },
+        "count_zero": {
+          "type": "string"
+        },
+        "count_one": {
+          "type": "string"
+        },
+        "count_two": {
+          "type": "string"
+        },
+        "count_few": {
+          "type": "string"
+        },
+        "count_many": {
+          "type": "string"
+        },
+        "count_other": {
+          "type": "string"
+        },
+        "all_zero": {
+          "type": "string"
+        },
+        "all_one": {
+          "type": "string"
+        },
+        "all_two": {
+          "type": "string"
+        },
+        "all_few": {
+          "type": "string"
+        },
+        "all_many": {
+          "type": "string"
+        },
+        "all_other": {
+          "type": "string"
+        },
+        "selectAll": {
+          "type": "object",
+          "properties": {
+            "product_zero": {
+              "type": "string"
+            },
+            "product_one": {
+              "type": "string"
+            },
+            "product_two": {
+              "type": "string"
+            },
+            "product_few": {
+              "type": "string"
+            },
+            "product_many": {
+              "type": "string"
+            },
+            "product_other": {
+              "type": "string"
+            },
+            "inventory_item_zero": {
+              "type": "string"
+            },
+            "inventory_item_one": {
+              "type": "string"
+            },
+            "inventory_item_two": {
+              "type": "string"
+            },
+            "inventory_item_few": {
+              "type": "string"
+            },
+            "inventory_item_many": {
+              "type": "string"
+            },
+            "inventory_item_other": {
+              "type": "string"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "clear": {
+          "type": "string"
+        }
+      },
+      "required": ["region", "page", "row", "selectAll", "clear"],
+      "additionalProperties": false
+    },
     "shippingOptionTypes": {
       "type": "object",
       "properties": {
@@ -17459,6 +17557,7 @@
     "resetPassword",
     "workflowExecutions",
     "searchIndexes",
+    "listSelection",
     "shippingOptionTypes",
     "productTypes",
     "productTags",

@@ -1,11 +1,11 @@
 import { AdminInventoryItem } from "@medusajs/types"
 
-import { Checkbox } from "@medusajs/ui"
 import { createColumnHelper } from "@tanstack/react-table"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { StatusBadge } from "../../../../components/common/status-badge"
 import { Thumbnail } from "../../../../components/common/thumbnail"
+import { selectColumn } from "../../../../components/table/selection-bar"
 import { PlaceholderCell } from "../../../../components/table/table-cells/common/placeholder-cell"
 import { isColourOption, swatchHex } from "../../../../lib/colour-swatches"
 import { formatQuantity } from "../../../../lib/format-quantity"
@@ -37,39 +37,17 @@ export const itemOptions = (variant: ItemVariant | null) =>
 export const INVENTORY_LIST_FIELDS =
   "id,title,sku,unit_of_measure,stocked_quantity,reserved_quantity,*location_levels,variants.title,variants.thumbnail,variants.product.title,variants.product.thumbnail,variants.options.value,variants.options.option.title"
 
-export const useInventoryTableColumns = () => {
+export const useInventoryTableColumns = ({
+  onDeleted,
+}: { onDeleted?: (id: string) => void } = {}) => {
   const { t } = useTranslation()
 
   return useMemo(
     () => [
-      columnHelper.display({
-        id: "select",
-        header: ({ table }) => {
-          return (
-            <Checkbox
-              checked={
-                table.getIsSomePageRowsSelected()
-                  ? "indeterminate"
-                  : table.getIsAllPageRowsSelected()
-              }
-              onCheckedChange={(value) =>
-                table.toggleAllPageRowsSelected(!!value)
-              }
-            />
-          )
-        },
-        cell: ({ row }) => {
-          return (
-            <Checkbox
-              checked={row.getIsSelected()}
-              onCheckedChange={(value) => row.toggleSelected(!!value)}
-              onClick={(e) => {
-                e.stopPropagation()
-              }}
-            />
-          )
-        },
-      }),
+      selectColumn<AdminInventoryItem>(
+        t,
+        (item) => itemVariant(item)?.product?.title ?? item.title ?? item.sku ?? item.id
+      ),
       columnHelper.display({
         id: "product",
         header: t("fields.product"),
@@ -169,9 +147,14 @@ export const useInventoryTableColumns = () => {
       }),
       columnHelper.display({
         id: "actions",
-        cell: ({ row }) => <InventoryActions item={row.original} />,
+        cell: ({ row }) => (
+          <InventoryActions
+            item={row.original}
+            onDeleted={() => onDeleted?.(row.original.id)}
+          />
+        ),
       }),
     ],
-    [t]
+    [t, onDeleted]
   )
 }

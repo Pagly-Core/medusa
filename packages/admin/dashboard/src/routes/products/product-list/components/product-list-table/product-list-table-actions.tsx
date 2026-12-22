@@ -9,8 +9,10 @@ import { useFeatureFlag } from "../../../../../providers/feature-flag-provider"
 
 export const ProductActions = ({
   product,
+  onDeleted,
 }: {
   product: HttpTypes.AdminProduct
+  onDeleted?: () => void
 }) => {
   const { t } = useTranslation()
   const prompt = usePrompt()
@@ -33,6 +35,7 @@ export const ProductActions = ({
 
     await mutateAsync(undefined, {
       onSuccess: () => {
+        onDeleted?.()
         toast.success(t("products.toasts.delete.success.header"), {
           description: t("products.toasts.delete.success.description", {
             title: product.title,

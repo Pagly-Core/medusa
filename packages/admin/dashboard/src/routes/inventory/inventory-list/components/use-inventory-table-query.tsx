@@ -58,7 +58,8 @@ export const useInventoryTableQuery = ({
     hs_code: params.hs_code,
     material: params.material,
     location_levels: {
-      location_id: params.location_id || [],
+      // Pagly: two locations picked are two ids, not one that matches nothing.
+      location_id: params.location_id?.split(",") || [],
     },
     id: params.id ? params.id.split(",") : undefined,
   }

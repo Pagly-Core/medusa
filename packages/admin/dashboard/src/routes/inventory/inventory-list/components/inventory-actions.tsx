@@ -6,7 +6,13 @@ import { useDeleteInventoryItem } from "../../../../hooks/api/inventory"
 import { usePrompt } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 
-export const InventoryActions = ({ item }: { item: AdminInventoryItem }) => {
+export const InventoryActions = ({
+  item,
+  onDeleted,
+}: {
+  item: AdminInventoryItem
+  onDeleted?: () => void
+}) => {
   const { t } = useTranslation()
   const prompt = usePrompt()
   const { mutateAsync } = useDeleteInventoryItem(item.id)
@@ -24,6 +30,7 @@ export const InventoryActions = ({ item }: { item: AdminInventoryItem }) => {
     }
 
     await mutateAsync()
+    onDeleted?.()
   }
 
   return (

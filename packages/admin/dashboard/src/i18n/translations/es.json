@@ -70,6 +70,22 @@
     "exclusive": "Específico del producto",
     "global": "Global"
   },
+  "listSelection": {
+    "region": "Selección",
+    "page": "Seleccionar esta página",
+    "row": "Seleccionar {{formatted}}",
+    "count_one": "{{formatted}} seleccionado",
+    "count_other": "{{formatted}} seleccionados",
+    "all_one": "{{formatted}} seleccionado",
+    "all_other": "Los {{formatted}} seleccionados",
+    "selectAll": {
+      "product_one": "Seleccionar el producto",
+      "product_other": "Seleccionar los {{formatted}} productos",
+      "inventory_item_one": "Seleccionar el artículo",
+      "inventory_item_other": "Seleccionar los {{formatted}} artículos"
+    },
+    "clear": "Quitar selección"
+  },
   "shippingOptionTypes": {
     "domain": "Tipos de opciones de envío",
     "subtitle": "Organizá tus opciones de envío por tipos.",
