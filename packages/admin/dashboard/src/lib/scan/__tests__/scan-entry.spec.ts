@@ -311,6 +311,20 @@ describe("a scan", () => {
     })
   })
 
+  it("is none when somebody types while the scanner stalls", () => {
+    for (const [name, code] of Object.entries(CODES)) {
+      for (let at = 2; at < code.length; at++) {
+        const field = openField("OLD-1")
+        field.type(code.slice(0, at), 8)
+        field.type("1", 3000)
+        field.type("234", 200)
+        field.type(code[at], 900)
+        field.type(code.slice(at + 1), 8)
+        expect([name, at, field.read()]).toEqual([name, at, { kind: "unsure" }])
+      }
+    }
+  })
+
   it("is none when half of it went to another field", () => {
     for (let at = 1; at < 13; at++) {
       const field = openField("OLD-1")
@@ -460,6 +474,17 @@ describe("typing", () => {
       expect(field.read()).toEqual({ kind: "unsure" })
       field.entry.clear()
       expect(field.read()).toEqual({ kind: "typed" })
+    }
+  })
+
+  it("is the end of a slow scan that began before it, with a stall in it", () => {
+    for (const stall of [490, 600, 3000]) {
+      const field = openField()
+      field.entry.cut()
+      field.type("0001", 90)
+      field.type("0", stall)
+      field.type("15", 90)
+      expect(field.read()).toEqual({ kind: "unsure" })
     }
   })
 
