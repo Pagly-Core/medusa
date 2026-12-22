@@ -309,10 +309,7 @@ export const VariantCodeForm = ({
     }
 
     if (!isScanEnd(key)) {
-      if (isCharacter(key)) {
-        isEdited.current = true
-        askedAt.current = null
-      }
+      isEdited.current ||= isCharacter(key)
       entry.press(key, input)
       return
     }
