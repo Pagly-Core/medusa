@@ -121,7 +121,7 @@ export const variantPrice = (
   return price ? price.amount : null
 }
 
-const CODE_FIELDS = ["barcode", "ean", "upc"] as const
+export const CODE_FIELDS = ["barcode", "ean", "upc"] as const
 
 export type VariantCode = { field: (typeof CODE_FIELDS)[number]; code: string }
 

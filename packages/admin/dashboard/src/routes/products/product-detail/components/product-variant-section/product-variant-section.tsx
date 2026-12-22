@@ -38,6 +38,7 @@ import { isColourOption, swatchHex } from "../../../../../lib/colour-swatches"
 import { parseLocaleAmount } from "../../../../../lib/number-helper"
 import { LOW_STOCK } from "../../../../../lib/stock-levels"
 import { getVariantTitle } from "../../../../../lib/default-names"
+import { watchEarlyKeys } from "../../../../../lib/scan"
 import {
   getLocaleAmount,
   getNativeSymbol,
@@ -1086,6 +1087,7 @@ const EditCodePencil = ({
   <IconButton size="small" asChild>
     <Link
       to={`variant-code?variant_id=${variant.id}&field=${field}`}
+      onClick={watchEarlyKeys}
       aria-label={label}
     >
       <PencilSquare />

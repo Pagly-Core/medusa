@@ -1,7 +1,15 @@
 import { ScanText } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import { Button, Input, clx, toast } from "@medusajs/ui"
-import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react"
+import {
+  KeyboardEvent,
+  MouseEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
+import { flushSync } from "react-dom"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 
@@ -9,8 +17,11 @@ import { Form } from "../../../../../components/common/form"
 import { RouteDrawer, useRouteModal } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useUpdateProductVariant } from "../../../../../hooks/api/products"
-import { variantCodes } from "../../../product-detail/product-facts"
-import { dropKeysUntilPause } from "./drop-keys-until-pause"
+import { createBurst, dropEarlyKeys } from "../../../../../lib/scan"
+import {
+  CODE_FIELDS,
+  variantCodes,
+} from "../../../product-detail/product-facts"
 import { CodeField, takenCode } from "./taken-code"
 
 type Codes = Record<CodeField, string>
@@ -34,38 +45,44 @@ export const VariantCodeForm = ({
     ean: variant.ean ?? "",
     upc: variant.upc ?? "",
   }))
+  const [shown] = useState(() => variantCodes(variant).map((c) => c.field))
   const fields: CodeField[] = isSku
     ? ["sku"]
-    : [
-        "barcode",
-        ...(["ean", "upc"] as const).filter((field) => !!opened[field]),
-      ]
-
-  const form = useForm<Codes>({ defaultValues: opened })
+    : [...new Set(["barcode", ...shown] as const)]
 
   // The field of the code the page shows: a scan replaces it, never adds another.
-  const [first] = useState<CodeField>(() =>
-    isSku ? "sku" : variantCodes(variant)[0]?.field ?? "barcode"
-  )
-  const current = useRef(first)
+  const first = isSku ? "sku" : shown[0] ?? "barcode"
+
+  // The page shows a code saved in two fields once, and so does the edit: it
+  // replaces it in both.
+  const savedIn = (field: CodeField): CodeField[] =>
+    isSku || !opened[field]
+      ? [field]
+      : CODE_FIELDS.filter((other) => opened[other] === opened[field])
+
+  const form = useForm<Codes>({ defaultValues: opened })
+  const formRef = useRef<HTMLFormElement>(null)
+  /** The field last used, and whether a click has selected its text already. */
+  const current = useRef<{ field: CodeField; isClicked: boolean }>({
+    field: first,
+    isClicked: false,
+  })
 
   // Not the form's own setFocus: it waits a tick, and a key can come before it.
-  const formRef = useRef<HTMLFormElement>(null)
-  const select = useCallback((name: CodeField) => {
-    const input = formRef.current?.elements.namedItem(name)
+  const select = useCallback((field: CodeField) => {
+    const input = formRef.current?.elements.namedItem(field)
     if (input instanceof HTMLInputElement) {
       input.focus()
       input.select()
+      current.current = { field, isClicked: false }
     }
   }, [])
 
   const notSaved = t("products.page.variants.codeNotSaved")
 
-  // Selected, so what a scanner types replaces it. A scan that began before the
-  // drawer opened would leave only its end here, so its keys are dropped.
   useEffect(() => {
     select(first)
-    return dropKeysUntilPause(() => toast.error(notSaved))
+    return dropEarlyKeys(() => toast.error(notSaved))
   }, [select, first, notSaved])
 
   const { mutate, isPending } = useUpdateProductVariant(productId, variant.id)
@@ -75,9 +92,8 @@ export const VariantCodeForm = ({
   const saving = useRef<Codes | null>(null)
   /** The codes to save after those: a scan can end before the last one's answer. */
   const next = useRef<Codes | null>(null)
-
-  const isSame = (a: Codes, b: Codes) =>
-    fields.every((field) => a[field] === b[field])
+  /** Whether something came into a field since the last save was asked for. */
+  const isEdited = useRef(false)
 
   const save = (codes: Codes) => {
     saving.current = codes
@@ -85,27 +101,27 @@ export const VariantCodeForm = ({
     // Null, not "": two products can both have no code, never the same one.
     const changes = Object.fromEntries(
       fields
-        .map((field) => [field, codes[field].trim() || null] as const)
-        .filter(([field, code]) => code !== (stored.current[field] || null))
+        .filter((field) => codes[field] !== stored.current[field])
+        .flatMap((field) =>
+          savedIn(field).map((name) => [name, codes[field] || null])
+        )
     )
 
     if (!Object.keys(changes).length) {
-      handleSaved(codes)
+      handleSaved()
       return
     }
 
     // These run only while the drawer is open.
     mutate(changes, {
       onSuccess: () => {
-        stored.current = Object.fromEntries(
-          Object.entries(codes).map(([field, code]) => [field, code.trim()])
-        ) as Codes
+        stored.current = codes
         toast.success(
           isSku
             ? t("products.page.variants.skuSaved")
             : t("products.page.variants.barcodeSaved")
         )
-        handleSaved(codes)
+        handleSaved()
       },
       onError: (error) => handleRefused(codes, error.message),
     })
@@ -120,13 +136,13 @@ export const VariantCodeForm = ({
     return !!codes
   }
 
-  const handleSaved = (codes: Codes) => {
+  const handleSaved = () => {
     if (saveNext()) {
       return
     }
 
     // The next code is on its way in: it stays open for it.
-    if (!isSame(form.getValues(), codes)) {
+    if (isEdited.current) {
       saving.current = null
       return
     }
@@ -141,39 +157,40 @@ export const VariantCodeForm = ({
 
     saving.current = null
     const taken = takenCode(message)
+    const field = fields.find((name) => taken && savedIn(name).includes(taken))
 
-    if (!taken || !fields.includes(taken)) {
+    if (!field) {
       toast.error(notSaved)
       return
     }
 
     // The next code is on its way in: moving the focus or the selection now
     // would cut it in two.
-    if (!isSame(form.getValues(), codes)) {
-      toast.error(
-        t("products.page.variants.codeTaken", { code: codes[taken].trim() })
-      )
+    if (isEdited.current) {
+      toast.error(t("products.page.variants.codeTaken", { code: codes[field] }))
       return
     }
 
-    form.setError(taken, {
+    form.setError(field, {
       type: "taken",
-      message:
-        taken === "sku"
-          ? t("products.page.variants.skuTaken")
-          : t("products.page.variants.barcodeTaken"),
+      message: isSku
+        ? t("products.page.variants.skuTaken")
+        : t("products.page.variants.barcodeTaken"),
     })
-    if (taken !== current.current) {
-      select(taken)
+    if (field !== current.current.field) {
+      select(field)
     }
   }
 
   const handleSubmit = () => {
-    const codes = { ...form.getValues() }
+    const values = form.getValues()
+    const codes = { ...opened }
+    fields.forEach((field) => (codes[field] = values[field].trim()))
 
-    // Selected at once, not with the answer: the next scan replaces it whole,
+    // Selected at once, not with the answer: what is typed next replaces it,
     // whenever the answer comes.
-    select(current.current)
+    select(current.current.field)
+    isEdited.current = false
 
     if (!saving.current) {
       save(codes)
@@ -181,14 +198,42 @@ export const VariantCodeForm = ({
     }
 
     // A scanner can send two Enters: the second asks for the same codes.
-    next.current = isSame(codes, saving.current) ? null : codes
+    const asked = saving.current
+    const isSame = fields.every((field) => codes[field] === asked[field])
+    next.current = isSame ? null : codes
   }
 
-  // Enter saves here, as a scanner sends one after each code.
-  const saveOnEnter = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+  // A scan replaces the field's code, wherever the caret is. Typing edits it,
+  // and its Enter saves.
+  const [burst] = useState(createBurst)
+  const handleKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    const step = burst.push(event.nativeEvent)
+    if (!(event.target instanceof HTMLInputElement)) {
+      return
+    }
+
+    if (step.kind === "character") {
+      isEdited.current = true
+    } else if (step.kind === "code") {
       event.preventDefault()
+      const field = event.target.name as CodeField
+      // On screen at once, for its text to be selected.
+      flushSync(() => form.setValue(field, step.code))
       handleSubmit()
+    } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      if (!event.repeat) {
+        handleSubmit()
+      }
+    }
+  }
+
+  // The first click selects the code, to be replaced; the second one places the
+  // caret, to edit it.
+  const handleClick = (event: MouseEvent<HTMLInputElement>) => {
+    if (!current.current.isClicked) {
+      event.currentTarget.select()
+      current.current.isClicked = true
     }
   }
 
@@ -197,7 +242,7 @@ export const VariantCodeForm = ({
       <KeyboundForm
         ref={formRef}
         onSubmit={handleSubmit}
-        onKeyDown={saveOnEnter}
+        onKeyDown={handleKeyDown}
         className="flex flex-1 flex-col overflow-hidden"
       >
         <RouteDrawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
@@ -217,9 +262,11 @@ export const VariantCodeForm = ({
                       <Input
                         {...field}
                         onFocus={() => {
-                          current.current = name
+                          current.current = { field: name, isClicked: false }
                         }}
+                        onClick={handleClick}
                         onChange={(event) => {
+                          isEdited.current = true
                           form.clearErrors(name)
                           field.onChange(event)
                         }}
