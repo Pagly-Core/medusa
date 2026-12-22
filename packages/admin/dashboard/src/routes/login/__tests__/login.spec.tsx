@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
+import { FetchError } from "@medusajs/js-sdk"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -220,6 +221,45 @@ describe("the panel's sign-in card", () => {
       email: "ana@pagly.test",
       password: "una-clave",
     })
+  })
+})
+
+describe("pressing Ingresar", () => {
+  const saidBy = (label: string) => {
+    const field = screen.getByLabelText(label)
+    const ids = (field.getAttribute("aria-describedby") ?? "").split(" ")
+    return ids.map((id) => document.getElementById(id)?.textContent ?? "").join("")
+  }
+
+  it("says by each empty field what is missing, and sends nothing", async () => {
+    signIn.mockClear()
+    renderLogin("/products")
+
+    fireEvent.click(screen.getByRole("button", { name: "login.submit" }))
+
+    await waitFor(() => expect(saidBy("login.email")).not.toBe(""))
+    expect(saidBy("login.password")).not.toBe("")
+    expect(document.activeElement).toBe(screen.getByLabelText("login.email"))
+    expect(signIn).not.toHaveBeenCalled()
+  })
+
+  it("says a refused email and password under the password, once", async () => {
+    signIn.mockImplementation(async (_body, { onError }) =>
+      onError(new FetchError("Correo o contraseña incorrectos", "Unauthorized", 401))
+    )
+    renderLogin("/products")
+    fireEvent.change(screen.getByLabelText("login.email"), {
+      target: { value: "ana@pagly.test" },
+    })
+    fireEvent.change(screen.getByLabelText("login.password"), {
+      target: { value: "otra-clave" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "login.submit" }))
+
+    await waitFor(() =>
+      expect(saidBy("login.password")).toBe("Correo o contraseña incorrectos")
+    )
+    expect(saidBy("login.email")).toBe("")
   })
 })
 
