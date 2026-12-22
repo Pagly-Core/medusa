@@ -186,7 +186,7 @@ describe("the main sidebar's body", () => {
     const search = screen.getByRole("button", { name: /app\.search\.label/ })
     expect(search.classList).toContain("lg:bg-white/10")
     expect(search.classList).toContain("lg:border-white/20")
-    expect(search.querySelector("kbd")?.classList).toContain("border")
+    expect(search.querySelector("kbd")?.classList).toContain("border-[0.5px]")
   })
 
   it("scrolls the list alone, over Settings and the user's row", () => {

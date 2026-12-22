@@ -13,8 +13,8 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { DotsSix, Eye, EyeSlash } from "@medusajs/icons"
-import { IconButton, Text, clx } from "@medusajs/ui"
+import { ChevronDownMini, DotsSix, Eye, EyeSlash } from "@medusajs/icons"
+import { IconButton, clx } from "@medusajs/ui"
 import { Collapsible as RadixCollapsible } from "radix-ui"
 import {
   ComponentType,
@@ -26,8 +26,15 @@ import {
 import { useTranslation } from "react-i18next"
 import { NavLink, To, useLocation } from "react-router-dom"
 import { useLayoutEdit } from "../../../hooks/use-layout-edit"
-import { SHELL_FRAME_HOVER } from "../shell/frame"
+import type { NavStatus } from "../../../lib/sidebar-status"
+import {
+  SHELL_FRAME_HOVER,
+  SHELL_ROW,
+  SHELL_ROW_ICON,
+  SHELL_ROW_TEXT,
+} from "../shell/frame"
 import { getActivePaths } from "../section-tabs/tab-groups"
+import { NavLiveMark, NavStatusMark } from "./nav-status"
 
 type ItemType = "core" | "extension" | "setting"
 
@@ -46,20 +53,23 @@ export type INavItem = {
   from?: string
   nested?: string
   translationNs?: string
+  /** Pagly: what stands at the row's end (see `useSidebarStatus`). */
+  status?: NavStatus
+  /** Pagly: says the page is live, with a green dot after its name. */
+  live?: string
 }
 
-// Pagly: 32px rows with 8px corners on the sidebar's grey frame. Hover is the
-// frame's row fill (`SHELL_FRAME_HOVER`), and the current page is a white pill
-// with a hairline edge instead of a drop shadow, kept on hover in both themes.
-const BASE_NAV_LINK_CLASSES = `text-ui-fg-subtle transition-fg ${SHELL_FRAME_HOVER} flex h-8 items-center gap-x-2 rounded-lg pl-1.5 pr-2 outline-none [&>svg]:text-ui-fg-subtle focus-visible:shadow-borders-focus`
+// Pagly: rows on the sidebar's navy frame (`SHELL_ROW`). Hover is one step
+// lighter, and the current page is a pill in the brand's blue, kept on hover.
+const BASE_NAV_LINK_CLASSES = `${SHELL_ROW} ${SHELL_FRAME_HOVER}`
 const ACTIVE_NAV_LINK_CLASSES =
-  "bg-ui-bg-base text-ui-fg-base hover:bg-ui-bg-base dark:hover:bg-ui-bg-base shadow-[0_0_0_1px_rgba(24,24,27,0.07)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.06)]"
+  "bg-[#5371E9] text-white hover:bg-[#5371E9] lg:text-white [&_[data-nav-icon]]:text-white"
+// A nested page starts where its parent's name does.
 const NESTED_NAV_LINK_CLASSES =
-  "h-7 pl-[38px] pr-2 py-1 w-full text-ui-fg-muted"
-const SETTING_NAV_LINK_CLASSES = "pl-2 py-1"
+  "h-10 rounded-lg ps-[42px] text-[#8F95AD] lg:h-7 lg:ps-[34px] lg:text-white/60"
 // Pagly: a settings entry has no icon, so its nested pages indent from the
-// entry's 8px start. The setting padding used to win and set them flush.
-const NESTED_SETTING_NAV_LINK_CLASSES = "pl-6"
+// entry's 10px start. The setting padding used to win and set them flush.
+const NESTED_SETTING_NAV_LINK_CLASSES = "ps-7 lg:ps-6"
 
 /**
  * Pagly: the global a plugin sets to the quick actions it shows on a nav item
@@ -135,9 +145,7 @@ const SubItemLink = ({
           )
         }}
       >
-        <Text size="small" weight="plus" leading="compact">
-          {itemLabel}
-        </Text>
+        <span className={SHELL_ROW_TEXT}>{itemLabel}</span>
       </NavLink>
     </div>
   )
@@ -145,7 +153,7 @@ const SubItemLink = ({
 
 const NavItemSubItem = (props: SubItemLinkProps) => {
   return (
-    <li className="flex h-7 items-center">
+    <li className="flex items-center">
       <SubItemLink {...props} />
     </li>
   )
@@ -180,10 +188,7 @@ const SortableSubItem = ({
     <li
       ref={setNodeRef}
       style={style}
-      className={clx(
-        "flex h-7 items-center gap-x-1",
-        isDragging && "opacity-50"
-      )}
+      className={clx("flex items-center gap-x-1", isDragging && "opacity-50")}
     >
       <button
         type="button"
@@ -299,6 +304,8 @@ export const NavItem = ({
   type = "core",
   from,
   translationNs,
+  status,
+  live,
 }: INavItem) => {
   const { t } = useTranslation(translationNs as any)
   const { pathname, search } = useLocation()
@@ -345,7 +352,6 @@ export const NavItem = ({
       return clx(BASE_NAV_LINK_CLASSES, {
         [NESTED_NAV_LINK_CLASSES]: isNested,
         [ACTIVE_NAV_LINK_CLASSES]: isActive && !editMode,
-        [SETTING_NAV_LINK_CLASSES]: isSetting && !isNested,
         [NESTED_SETTING_NAV_LINK_CLASSES]: isSetting && isNested,
       })
     },
@@ -365,6 +371,10 @@ export const NavItem = ({
 
   const isSetting = type === "setting"
   const NavActions = editMode ? undefined : getNavActions(to)
+  // Pagly: the row itself is the current page, not one nested under it.
+  const isCurrent =
+    !isNestedItemActive && !editMode && isEntryActive(pathname, to)
+  const name = <span className={SHELL_ROW_TEXT}>{displayLabel}</span>
 
   return (
     <div>
@@ -386,14 +396,18 @@ export const NavItem = ({
               })
             }}
           >
-            {type !== "setting" && (
-              <div className="flex size-6 items-center justify-center">
-                <Icon icon={icon} type={type} />
-              </div>
-            )}
-            <Text size="small" weight="plus" leading="compact">
-              {displayLabel}
-            </Text>
+            <Icon icon={icon} type={type} />
+            {name}
+            {live && <NavLiveMark label={live} />}
+            {/* Pagly: at the row's end, giving way to the quick actions. */}
+            <span
+              className={clx("ms-auto flex flex-none items-center", {
+                "group-focus-within/nav-item:invisible group-hover/nav-item:invisible":
+                  !!NavActions,
+              })}
+            >
+              <NavStatusMark status={status} isActive={isCurrent} />
+            </span>
           </NavLink>
         </div>
         {/* Pagly: a plugin's quick actions, clickable only while shown. */}
@@ -410,23 +424,24 @@ export const NavItem = ({
       </div>
       {items && items.length > 0 && (
         <RadixCollapsible.Root open={editMode || open} onOpenChange={setOpen}>
-          {/* Pagly: the frame's row height, corners and hover, like the links above. */}
+          {/* Pagly: on a phone the row folds its pages, and its chevron says so. */}
           <RadixCollapsible.Trigger
-            className={clx(
-              `text-ui-fg-subtle hover:text-ui-fg-base transition-fg ${SHELL_FRAME_HOVER} flex h-8 w-full items-center gap-x-2 rounded-lg pl-1.5 pr-2 outline-none lg:hidden`,
-              { "pl-2": isSetting }
-            )}
+            className={clx(BASE_NAV_LINK_CLASSES, "group/fold lg:hidden")}
           >
-            <div className="flex size-6 items-center justify-center">
-              <Icon icon={icon} type={type} />
-            </div>
-            <Text size="small" weight="plus" leading="compact">
-              {displayLabel}
-            </Text>
+            <Icon icon={icon} type={type} />
+            {name}
+            {live && <NavLiveMark label={live} />}
+            <span className="ms-auto flex flex-none items-center gap-x-2">
+              <NavStatusMark status={status} />
+              <ChevronDownMini
+                data-nav-chevron=""
+                className="text-[#8F95AD] transition-transform group-data-[state=open]/fold:rotate-180"
+              />
+            </span>
           </RadixCollapsible.Trigger>
           <RadixCollapsible.Content>
-            <div className="flex flex-col gap-y-0.5 pb-2 pt-0.5">
-              <ul className="flex flex-col gap-y-0.5">
+            <div className="flex flex-col">
+              <ul className="flex flex-col">
                 <li className="flex w-full items-center gap-x-1 lg:hidden">
                   <div className="w-full">
                     <NavLink
@@ -443,9 +458,7 @@ export const NavItem = ({
                         )
                       }}
                     >
-                      <Text size="small" weight="plus" leading="compact">
-                        {displayLabel}
-                      </Text>
+                      {name}
                     </NavLink>
                   </div>
                 </li>
@@ -465,16 +478,10 @@ export const NavItem = ({
   )
 }
 
-const Icon = ({ icon, type }: { icon?: ReactNode; type: ItemType }) => {
-  if (!icon) {
-    return null
-  }
-
-  return type === "extension" ? (
-    <div className="flex h-5 w-5 items-center justify-center">
-      <div className="h-[15px] w-[15px] overflow-hidden">{icon}</div>
-    </div>
-  ) : (
-    icon
-  )
-}
+/** Pagly: a settings row has no icon; the others' are the row's size and colour. */
+const Icon = ({ icon, type }: { icon?: ReactNode; type: ItemType }) =>
+  icon && type !== "setting" ? (
+    <span data-nav-icon="" className={SHELL_ROW_ICON}>
+      {icon}
+    </span>
+  ) : null

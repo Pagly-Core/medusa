@@ -13,7 +13,9 @@ vi.mock("../../../../hooks/api", () => ({
     isError: false,
   }),
 }))
-vi.mock("../../../../hooks/use-sign-out", () => ({ useSignOut: () => () => {} }))
+vi.mock("../../../../hooks/use-sign-out", () => ({
+  useSignOut: () => () => {},
+}))
 vi.mock("../../../../providers/theme-provider", () => ({
   useTheme: () => ({ theme: "light", setTheme: () => {} }),
 }))
@@ -22,7 +24,8 @@ import { SIDEBAR_STATUS_HOOK_KEY } from "../../../../lib/sidebar-status"
 import { UserMenu } from "../user-menu"
 
 const register = (status: unknown) => {
-  ;(globalThis as Record<string, unknown>)[SIDEBAR_STATUS_HOOK_KEY] = () => status
+  ;(globalThis as Record<string, unknown>)[SIDEBAR_STATUS_HOOK_KEY] = () =>
+    status
 }
 
 const row = () => {

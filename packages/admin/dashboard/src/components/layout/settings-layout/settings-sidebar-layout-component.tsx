@@ -1,11 +1,12 @@
 import { MinusMini, PlusMini } from "@medusajs/icons"
-import { clx, IconButton, Text } from "@medusajs/ui"
+import { clx, IconButton } from "@medusajs/ui"
 import { Collapsible as RadixCollapsible } from "radix-ui"
 import { Fragment, ReactNode, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useLocation } from "react-router-dom"
 
 import { LayoutComponentProps } from "../../layout-composer/types"
+import { SHELL_HEADING } from "../shell/frame"
 import { getActivePaths, isUnder } from "../section-tabs/tab-groups"
 import {
   EXTENSIONS_SECTION_ID,
@@ -38,29 +39,25 @@ const CollapsibleGroup = ({
 
   const Icon = open ? MinusMini : PlusMini
 
-  // Pagly: the frame's 8px sidebar padding; with no line between groups, their
-  // spacing and labels set them apart.
+  // Pagly: headed like the main sidebar's groups; with no line between them,
+  // their spacing and labels set them apart.
   return (
-    <RadixCollapsible.Root open={open} onOpenChange={setOpen} className="py-2">
-      <div className="px-2">
-        <div className="text-ui-fg-muted flex h-7 items-center justify-between px-2">
-          <Text size="small" leading="compact">
-            {label}
-          </Text>
-          <RadixCollapsible.Trigger asChild>
-            <IconButton
-              size="2xsmall"
-              variant="transparent"
-              className="static"
-              aria-label={label}
-            >
-              <Icon className="text-ui-fg-muted" />
-            </IconButton>
-          </RadixCollapsible.Trigger>
-        </div>
+    <RadixCollapsible.Root open={open} onOpenChange={setOpen}>
+      <div className="flex items-center justify-between gap-x-2 px-3 pb-[5px] pt-[15px] lg:px-2.5 lg:pb-1 lg:pt-3">
+        <span className={clx("min-w-0 truncate", SHELL_HEADING)}>{label}</span>
+        <RadixCollapsible.Trigger asChild>
+          <IconButton
+            size="2xsmall"
+            variant="transparent"
+            className="-my-0.5 flex-none"
+            aria-label={label}
+          >
+            <Icon className="text-ui-fg-muted" />
+          </IconButton>
+        </RadixCollapsible.Trigger>
       </div>
       <RadixCollapsible.Content>
-        <div className="flex flex-col gap-y-0.5 px-2 pt-0.5">{children}</div>
+        <div className="flex flex-col">{children}</div>
       </RadixCollapsible.Content>
     </RadixCollapsible.Root>
   )

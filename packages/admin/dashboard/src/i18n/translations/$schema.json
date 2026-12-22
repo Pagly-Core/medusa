@@ -1221,6 +1221,9 @@
                 "platformViewHint": {
                   "type": "string"
                 },
+                "published": {
+                  "type": "string"
+                },
                 "unpublished": {
                   "type": "string"
                 },
@@ -1250,8 +1253,29 @@
                 "manageStores",
                 "platformView",
                 "platformViewHint",
+                "published",
                 "unpublished",
                 "roles"
+              ],
+              "additionalProperties": false
+            },
+            "groups": {
+              "type": "object",
+              "properties": {
+                "sales": {
+                  "type": "string"
+                },
+                "store": {
+                  "type": "string"
+                },
+                "business": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sales",
+                "store",
+                "business"
               ],
               "additionalProperties": false
             },
@@ -1348,6 +1372,7 @@
             "sidebar",
             "common",
             "main",
+            "groups",
             "salesChannels",
             "settings",
             "tabs"

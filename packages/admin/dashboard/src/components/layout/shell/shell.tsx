@@ -1,4 +1,4 @@
-import { SidebarLeft, TriangleRightMini, XMark } from "@medusajs/icons"
+import { SidebarLeft, TriangleRightMini } from "@medusajs/icons"
 import { IconButton, clx } from "@medusajs/ui"
 import { AnimatePresence } from "motion/react"
 import { Dialog as RadixDialog } from "radix-ui"
@@ -27,7 +27,7 @@ import {
   LayoutCustomizerSlot,
 } from "../../../providers/customizer-host-provider/customizer-host-provider"
 import { Notifications } from "../notifications"
-import { CustomizerMenu, LayoutComposer } from "../../layout-composer"
+import { LayoutComposer } from "../../layout-composer"
 import {
   CUSTOMIZE_IDS,
   LAYOUT_CONTROLS_LOCATION,
@@ -37,7 +37,7 @@ import {
   SIDEBAR_COLLAPSE_ATTRIBUTE,
   SidebarPlacementProvider,
 } from "../sidebar-collapse-button"
-import { SHELL_FRAME_BG } from "./frame"
+import { SHELL_FRAME_BG, SHELL_FRAME_TOKENS, SHELL_PHONE_BG } from "./frame"
 import { breadcrumbLabel, type CrumbHandle } from "./breadcrumb-label"
 import { StoreChangedNotice } from "./store-changed-notice"
 
@@ -80,7 +80,6 @@ const PluginRoot = ({ children }: PropsWithChildren) => {
 
 export const Shell = ({ children }: PropsWithChildren) => {
   const navigation = useNavigation()
-  const { desktop } = useSidebar()
 
   const loading = navigation.state === "loading"
 
@@ -91,7 +90,7 @@ export const Shell = ({ children }: PropsWithChildren) => {
       <StoreChangedNotice />
       <LayoutCustomizerHostProvider>
         {/* Pagly: isolate, so nothing in the shell with a z-index paints over a portaled drawer or modal overlay. */}
-        {/* Pagly: the sidebar sits on a grey frame and the page on a sheet inset from the window. */}
+        {/* Pagly: the sidebar sits on a navy frame and the page on a sheet inset from the window. */}
         <div
           className={clx(
             "relative isolate flex h-screen flex-col items-start overflow-hidden lg:flex-row",
@@ -106,8 +105,7 @@ export const Shell = ({ children }: PropsWithChildren) => {
           <div
             className={clx(
               "bg-ui-bg-subtle flex h-screen w-full min-w-0 flex-1 flex-col overflow-auto",
-              "lg:border-ui-border-base lg:my-2 lg:me-2 lg:h-[calc(100vh-1rem)] lg:rounded-xl lg:border",
-              { "lg:ms-2": !desktop }
+              "lg:border-ui-border-base lg:my-2 lg:me-2 lg:ms-2 lg:h-[calc(100vh-1rem)] lg:rounded-[10px] lg:border"
             )}
           >
             <Topbar />
@@ -165,7 +163,7 @@ const NavigationBar = ({ loading }: { loading: boolean }) => {
 
 const Gutter = ({ children }: PropsWithChildren) => {
   return (
-    <div className="flex w-full max-w-[1600px] flex-col gap-y-2 p-3">
+    <div className="flex w-full max-w-[1600px] flex-col gap-y-2 p-3 lg:px-5">
       {children}
     </div>
   )
@@ -293,7 +291,7 @@ export const TOPBAR_SLOT_ATTRIBUTE = "data-topbar-slot"
 
 const Topbar = () => {
   return (
-    <div className="grid w-full grid-cols-[1fr_auto_1fr] border-b p-3">
+    <div className="grid w-full flex-none grid-cols-[1fr_auto_1fr] border-b p-3 lg:h-[55px] lg:px-5">
       <div className="flex min-w-0 items-center gap-x-1.5">
         <ToggleSidebar />
         <div
@@ -307,9 +305,7 @@ const Topbar = () => {
         className="flex min-w-0 items-center justify-center"
       />
       <div className="flex items-center justify-end gap-x-3">
-        {/* Single trigger for every host; while editing, the active composer's
-            controls portal into the adjacent slot in its place. */}
-        <CustomizerMenu />
+        {/* Pagly: no button that organises the layout (the user, 2026-12-21). */}
         <LayoutCustomizerSlot location={LAYOUT_CONTROLS_LOCATION} />
         <LayoutComposer
           widgetsZonePrefix="topbar"
@@ -350,10 +346,14 @@ const DesktopSidebarContainer = ({ children }: PropsWithChildren) => {
     <div
       ref={container}
       {...{ [DESKTOP_SIDEBAR_ATTRIBUTE]: "" }}
-      // Pagly: 240px on the frame, with no rule beside it.
-      className={clx("hidden h-screen w-[240px]", {
-        "lg:flex": desktop,
-      })}
+      // Pagly: 200px on the frame, 8px from the window, with no rule beside it.
+      className={clx(
+        "hidden h-screen w-[208px] py-2 ps-2",
+        SHELL_FRAME_TOKENS,
+        {
+          "lg:flex": desktop,
+        }
+      )}
     >
       {children}
     </div>
@@ -375,30 +375,21 @@ const MobileSidebarContainer = ({ children }: PropsWithChildren) => {
         />
         <RadixDialog.Content
           className={clx(
-            // Pagly: the frame's grey, as on desktop, so the sidebar's sticky bands match.
-            SHELL_FRAME_BG,
-            "shadow-elevation-modal fixed inset-y-2 start-2 flex w-full max-w-[304px] flex-col overflow-hidden rounded-lg border-r",
+            // Pagly: flush on the window's left, at full height, with the page
+            // still in sight beside it (Figma 9519-3743).
+            SHELL_PHONE_BG,
+            SHELL_FRAME_TOKENS,
+            "shadow-elevation-modal fixed inset-y-0 start-0 flex w-[81vw] max-w-[316px] flex-col overflow-hidden rounded-e-3xl pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]",
             "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:slide-out-to-start-1/2 data-[state=open]:slide-in-from-start-1/2 duration-200"
           )}
         >
-          <div className="p-3">
-            <RadixDialog.Close asChild>
-              <IconButton
-                size="small"
-                variant="transparent"
-                className="text-ui-fg-subtle"
-              >
-                <XMark />
-              </IconButton>
-            </RadixDialog.Close>
-            <RadixDialog.Title className="sr-only">
-              {t("app.nav.accessibility.title")}
-            </RadixDialog.Title>
-            <RadixDialog.Description className="sr-only">
-              {t("app.nav.accessibility.description")}
-            </RadixDialog.Description>
-          </div>
-          {/* Pagly: the sheet closes with its own button, not the desktop hide button. */}
+          <RadixDialog.Title className="sr-only">
+            {t("app.nav.accessibility.title")}
+          </RadixDialog.Title>
+          <RadixDialog.Description className="sr-only">
+            {t("app.nav.accessibility.description")}
+          </RadixDialog.Description>
+          {/* Pagly: the sidebar's own header button closes the sheet. */}
           <SidebarPlacementProvider value="mobile">
             {children}
           </SidebarPlacementProvider>

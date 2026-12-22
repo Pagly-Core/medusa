@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
 import { cleanup, render, screen, within } from "@testing-library/react"
-import { ReactNode } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 

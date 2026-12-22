@@ -26,7 +26,8 @@ afterEach(() => {
 
 /** Pagly: the bell alone at the top bar's end, a dot on it for what is new. */
 describe("the bell", () => {
-  const bell = () => screen.getByRole("button", { name: "notifications.domain" })
+  const bell = () =>
+    screen.getByRole("button", { name: "notifications.domain" })
 
   it("says what it opens", () => {
     render(<Notifications />)

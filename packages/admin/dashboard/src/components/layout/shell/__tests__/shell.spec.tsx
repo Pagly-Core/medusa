@@ -142,7 +142,8 @@ describe("the frame and the sheet", () => {
     for (const sidebar of sidebars) {
       expect(sidebar.closest(".dark")).toBeTruthy()
     }
-    expect(sheet().closest(".dark")).toBeNull()
+    // The open sheet hides the page from roles, so it is found by its mark.
+    expect(screen.getByTestId("page").closest(".dark")).toBeNull()
   })
 
   it("sets the top bar and the page on a sheet with the page ground, an edge and round corners on desktop", () => {
