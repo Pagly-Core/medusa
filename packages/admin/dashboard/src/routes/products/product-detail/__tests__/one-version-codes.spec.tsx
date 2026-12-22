@@ -8,11 +8,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
-import {
-  Outlet,
-  RouterProvider,
-  createMemoryRouter,
-} from "react-router-dom"
+import { Outlet, RouterProvider, createMemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.hoisted(() => {
@@ -90,7 +86,11 @@ vi.mock("react-i18next", async (importOriginal) => ({
 
 import { queryClient } from "../../../../lib/query-client"
 import * as editVariant from "../../../product-variants/product-variant-edit"
-import { DEFAULT_OPTION, makeProduct, makeVariant } from "../__fixtures__/product"
+import {
+  DEFAULT_OPTION,
+  makeProduct,
+  makeVariant,
+} from "../__fixtures__/product"
 import { ProductVariantSection } from "../components/product-variant-section"
 import { useProductPageFacts } from "../use-product-page-facts"
 

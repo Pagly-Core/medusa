@@ -1089,7 +1089,9 @@ const Codes = ({ codes }: { codes: VariantCode[] }) => {
   const { t } = useTranslation()
 
   if (codes.length <= 1) {
-    return <span className="break-words font-mono">{codes[0]?.code ?? "—"}</span>
+    return (
+      <span className="break-words font-mono">{codes[0]?.code ?? "—"}</span>
+    )
   }
 
   return (
@@ -1098,7 +1100,7 @@ const Codes = ({ codes }: { codes: VariantCode[] }) => {
         // On a phone the code goes under its name: an EAN doesn't fit beside it.
         <li key={field} className="flex flex-col md:flex-row md:gap-x-1.5">
           {field !== "barcode" && (
-            <span className="text-ui-fg-muted">{`${t(`fields.${field}`)} `}</span>
+            <span className="text-ui-fg-muted">{t(`fields.${field}`)} </span>
           )}
           <span className="min-w-0 break-words font-mono">{code}</span>
         </li>
