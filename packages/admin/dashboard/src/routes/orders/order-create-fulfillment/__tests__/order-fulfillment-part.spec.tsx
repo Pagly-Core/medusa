@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import { QueryClientProvider } from "@tanstack/react-query"
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import { FetchError } from "@medusajs/js-sdk"
+import { QueryClientProvider, onlineManager } from "@tanstack/react-query"
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { ComponentType, lazy, useState } from "react"
 import { Outlet, RouterProvider, createMemoryRouter } from "react-router-dom"
@@ -143,6 +144,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
+  onlineManager.setOnline(true)
   queryClient.clear()
   vi.restoreAllMocks()
   mocks.retrieve.mockReset()
@@ -386,15 +389,6 @@ describe("a plugin part in order.fulfillment", () => {
     )
   })
 
-  it("fails when there is no order to prepare", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined)
-    mocks.retrieve.mockRejectedValue(new Error("offline"))
-    fill(() => <p>part</p>)
-    show()
-
-    expect(await screen.findByText("order page is down")).toBeTruthy()
-  })
-
   it("can load on demand, inside the modal", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined)
     fill(
@@ -560,6 +554,21 @@ describe("a plugin part in order.fulfillment", () => {
     expect(router.state.location.pathname).toBe("/orders/order_1/fulfillment")
   })
 
+  it("waits for the order again before core's form takes its place", async () => {
+    fill(({ useCoreForm }) => <button onClick={useCoreForm}>other way</button>)
+    await open()
+    mocks.retrieve.mockRejectedValue(new Error("offline"))
+    await userEvent.click(await screen.findByText("other way"))
+
+    // A parcel may be made already: never the lines of before it.
+    expect(await screen.findByText("actions.retry")).toBeTruthy()
+    expect(screen.queryByText("core form")).toBeNull()
+
+    mocks.retrieve.mockImplementation(async () => ({ order: ORDER }))
+    await userEvent.click(screen.getByText("actions.retry"))
+    expect(await screen.findByText("core form")).toBeTruthy()
+  })
+
   describe("that breaks", () => {
     const Breaking = ({ setUnsaved }: PartProps) => {
       const [broken, setBroken] = useState(false)
@@ -610,5 +619,193 @@ describe("a plugin part in order.fulfillment", () => {
 
       expect(await screen.findByText("core form")).toBeTruthy()
     })
+  })
+})
+
+/**
+ * One rule for a plugin's part and for core's form: the modal is always
+ * there with its X, and nothing is prepared from an order known to be old.
+ */
+describe.each([
+  ["a plugin's part", true],
+  ["core's form", false],
+])("opened again with %s", (_, plugin) => {
+  const Part = ({ order }: PartProps) => {
+    const [start] = useState(
+      (order as unknown as typeof ORDER).items[0].detail.fulfilled_quantity
+    )
+    return <p>starts from {start}</p>
+  }
+  const prepared = async (id: string) => ({
+    order: {
+      id,
+      items: [{ ...ORDER.items[0], detail: { fulfilled_quantity: 1 } }],
+    },
+  })
+  const never = () => new Promise<never>(() => {})
+  const dialog = () => within(screen.getByRole("dialog"))
+  const shown = () => screen.queryByText(plugin ? /starts from/ : "core form")
+
+  /** What was prepared, as the part or the form was given it. */
+  const start = async () => {
+    await waitFor(() => expect(shown()).toBeTruthy())
+    return plugin
+      ? shown()!.textContent
+      : `starts from ${
+          mocks.coreForm.mock.lastCall![0].order.items[0].detail
+            .fulfilled_quantity
+        }`
+  }
+
+  /** Opened, a parcel made, closed: from then on the order is read by `answer`. */
+  const reopen = async (answer: (id: string) => Promise<unknown>) => {
+    if (plugin) {
+      fill(Part)
+    }
+    const router = await open()
+    expect(await start()).toBe("starts from 0")
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    mocks.retrieve.mockImplementation(answer)
+    act(() => {
+      queryClient.invalidateQueries({ queryKey: ordersQueryKeys.all })
+    })
+    mocks.coreForm.mockClear()
+    await act(() => router.navigate("/orders/order_1/fulfillment"))
+    return router
+  }
+
+  it("says so when the order can't be read, and starts once it can", async () => {
+    await reopen(async () => {
+      throw new Error("down")
+    })
+
+    expect(await dialog().findByText("errorBoundary.defaultTitle")).toBeTruthy()
+    expect(shown()).toBeNull()
+
+    mocks.retrieve.mockImplementation(prepared)
+    await userEvent.click(dialog().getByText("actions.retry"))
+    expect(await start()).toBe("starts from 1")
+  })
+
+  it("says so while offline, and starts once back", async () => {
+    const answer = vi.fn(prepared)
+    if (plugin) {
+      fill(Part)
+    }
+    const router = await open()
+    await start()
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    mocks.retrieve.mockImplementation(answer)
+    onlineManager.setOnline(false)
+    act(() => {
+      queryClient.invalidateQueries({ queryKey: ordersQueryKeys.all })
+    })
+    await act(() => router.navigate("/orders/order_1/fulfillment"))
+
+    expect(await dialog().findByText("actions.retry")).toBeTruthy()
+    expect(shown()).toBeNull()
+
+    await act(async () => onlineManager.setOnline(true))
+    expect(await start()).toBe("starts from 1")
+  })
+
+  it("has its X and says it loads, then that it takes too long", async () => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout"],
+      shouldAdvanceTime: true,
+    })
+    const router = await reopen(never)
+
+    expect(dialog().getByText("labels.loading")).toBeTruthy()
+    expect(dialog().getAllByRole("button")).toHaveLength(1)
+    expect(shown()).toBeNull()
+    // A scan meanwhile never presses the X.
+    await userEvent.keyboard("773{Enter}")
+    expect(router.state.location.pathname).toBe("/orders/order_1/fulfillment")
+
+    await act(async () => vi.advanceTimersByTime(10_000))
+    expect(dialog().getByText("errorBoundary.defaultTitle")).toBeTruthy()
+    expect(shown()).toBeNull()
+
+    mocks.retrieve.mockImplementation(prepared)
+    await userEvent.click(dialog().getByText("actions.retry"))
+    expect(await start()).toBe("starts from 1")
+  })
+
+  it("can be closed by its X while the order is read", async () => {
+    const router = await reopen(never)
+    await userEvent.click(dialog().getAllByRole("button")[0])
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/orders/order_1")
+    )
+  })
+
+  it("chooses the lines left to prepare from the order as it is now", async () => {
+    const lines: boolean[] = []
+    const router = await reopen(async (id) => {
+      await new Promise((answer) => setTimeout(answer, 30))
+      return {
+        order: {
+          id,
+          items: [
+            { ...ORDER.items[0], detail: { fulfilled_quantity: 1 } },
+            { ...ORDER.items[0], id: "item_2", requires_shipping: false },
+          ],
+        },
+      }
+    })
+    if (plugin) {
+      fill((props) => {
+        lines.push(props.requiresShipping)
+        return <p>starts from it</p>
+      })
+    }
+    await start()
+
+    expect(router.state.location.search).toBe("")
+    expect(
+      plugin
+        ? lines
+        : mocks.coreForm.mock.calls.map(([props]) => props.requiresShipping)
+    ).not.toContain(true)
+  })
+
+  it("stays as it was when a later read fails", async () => {
+    if (plugin) {
+      fill(Part)
+    }
+    await open()
+    await start()
+    mocks.retrieve.mockRejectedValue(new Error("down"))
+    await readAgain()
+
+    expect(shown()).toBeTruthy()
+    expect(screen.queryByText("actions.retry")).toBeNull()
+  })
+})
+
+describe("the preparation of an order never read", () => {
+  it("says it can't be read inside the modal, and tries again", async () => {
+    mocks.retrieve.mockRejectedValue(new Error("down"))
+    await open()
+    await userEvent.click(await screen.findByText("actions.retry"))
+    expect(await screen.findByText("actions.retry")).toBeTruthy()
+
+    mocks.retrieve.mockImplementation(async () => ({ order: ORDER }))
+    await userEvent.click(screen.getByText("actions.retry"))
+    expect(await screen.findByText("core form")).toBeTruthy()
+  })
+
+  it("leaves an ended session to the page, which asks to sign in", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    mocks.retrieve.mockRejectedValue(
+      new FetchError("Unauthorized", "Unauthorized", 401)
+    )
+    show()
+
+    expect(await screen.findByText("order page is down")).toBeTruthy()
   })
 })
