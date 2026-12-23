@@ -169,7 +169,9 @@ const ActionLabel = ({
   disabled && disabledHint ? (
     <span className="flex flex-col">
       <span>{label}</span>
-      <span className="txt-compact-xsmall">{disabledHint}</span>
+      <span className="txt-compact-xsmall text-ui-fg-subtle">
+        {disabledHint}
+      </span>
     </span>
   ) : (
     <span>{label}</span>

@@ -338,7 +338,10 @@ const Item = ({
       >
         <div className=" flex justify-between gap-x-2 ">
           <div className=" group flex items-start gap-x-4">
-            <Thumbnail src={item.thumbnail} />
+            {/* Pagly: a long state never squeezes the photo. */}
+            <div className="shrink-0">
+              <Thumbnail src={item.thumbnail} />
+            </div>
             <div>
               <Text size="small" leading="compact" className="text-ui-fg-base">
                 {item.title}
@@ -1366,7 +1369,7 @@ const LineExtras = ({
         >
           <span
             aria-hidden
-            className={clx("size-1.5 rounded-[2px]", LINE_STATE_DOT[state.color])}
+            className={clx("size-1.5 shrink-0 rounded-[2px]", LINE_STATE_DOT[state.color])}
           />
           {t(state.key as any, state.values as any) as string}
         </span>
