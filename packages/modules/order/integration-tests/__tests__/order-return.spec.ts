@@ -123,6 +123,16 @@ moduleIntegrationTestRunner<IOrderModuleService>({
           }),
         })
 
+        await service.registerShipment({
+          order_id: createdOrder.id,
+          items: createdOrder.items!.map((item) => {
+            return {
+              id: item.id,
+              quantity: item.quantity,
+            }
+          }),
+        })
+
         let getOrder = await service.retrieveOrder(createdOrder.id, {
           select: [
             "id",
@@ -644,7 +654,7 @@ moduleIntegrationTestRunner<IOrderModuleService>({
                 detail: expect.objectContaining({
                   quantity: 1,
                   fulfilled_quantity: 1,
-                  shipped_quantity: 0,
+                  shipped_quantity: 1,
                   return_requested_quantity: 0,
                   return_received_quantity: 0,
                 }),
@@ -654,7 +664,7 @@ moduleIntegrationTestRunner<IOrderModuleService>({
                 detail: expect.objectContaining({
                   quantity: 2,
                   fulfilled_quantity: 2,
-                  shipped_quantity: 0,
+                  shipped_quantity: 2,
                   return_requested_quantity: 0,
                   return_received_quantity: 1,
                 }),
@@ -664,7 +674,7 @@ moduleIntegrationTestRunner<IOrderModuleService>({
                 detail: expect.objectContaining({
                   quantity: 1,
                   fulfilled_quantity: 1,
-                  shipped_quantity: 0,
+                  shipped_quantity: 1,
                   return_requested_quantity: 0,
                   return_received_quantity: 0,
                 }),

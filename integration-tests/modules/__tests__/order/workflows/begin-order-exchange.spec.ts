@@ -518,7 +518,7 @@ medusaIntegrationTestRunner({
           },
         })
         expect(errors[0].error.message).toEqual(
-          `Cannot request to return more items than what was fulfilled for item ${
+          `Cannot request to return more items than what was sent and hasn't come back for item ${
             order.items![0].id
           }.`
         )
