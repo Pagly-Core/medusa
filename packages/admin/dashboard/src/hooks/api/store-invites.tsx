@@ -19,8 +19,10 @@ export type StoreInvite = {
 
 const PATH = "/admin/tenants/join"
 
-// The token goes in a header, not in the address, which access logs keep.
+// The token goes in a header, not in the address, which access logs keep. They
+// keep the page a request comes from too, and this one's address has the token.
 const INVITE_HEADER = "x-pagly-invite"
+const referrerPolicy: ReferrerPolicy = "no-referrer"
 
 export const useStoreInvite = (token: string) =>
   useQuery<StoreInvite, FetchError>({
@@ -28,6 +30,7 @@ export const useStoreInvite = (token: string) =>
     queryFn: () =>
       sdk.client.fetch<StoreInvite>(PATH, {
         headers: { [INVITE_HEADER]: token },
+        referrerPolicy,
       }),
     retry: false,
   })
@@ -35,7 +38,11 @@ export const useStoreInvite = (token: string) =>
 export const useJoinStore = (token: string) =>
   useMutation<StoreInvite, FetchError, void>({
     mutationFn: () =>
-      sdk.client.fetch<StoreInvite>(PATH, { method: "POST", body: { token } }),
+      sdk.client.fetch<StoreInvite>(PATH, {
+        method: "POST",
+        body: { token },
+        referrerPolicy,
+      }),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: myStoresQueryKey }),
   })
