@@ -1,4 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
+import { useState } from "react"
 
 import { useUpdateProduct } from "../../../hooks/api/products"
 import { sdk } from "../../../lib/client"
@@ -12,7 +13,9 @@ let last: Promise<unknown> = Promise.resolve()
  * delete can each end while another is open. One change at a time.
  */
 export const useChangePhotos = (productId: string) => {
-  const { mutateAsync, isPending } = useUpdateProduct(productId)
+  const { mutateAsync } = useUpdateProduct(productId)
+  // From the moment it is asked for: it may wait, and it reads before it saves.
+  const [pending, setPending] = useState(0)
 
   const changePhotos = (
     change: (now: HttpTypes.AdminProduct) => {
@@ -20,6 +23,7 @@ export const useChangePhotos = (productId: string) => {
       thumbnail: string | null
     }
   ) => {
+    setPending((n) => n + 1)
     const saved = last.then(async () => {
       const { product } = await sdk.admin.product.retrieve(productId, {
         fields: "id,thumbnail,*images",
@@ -27,8 +31,8 @@ export const useChangePhotos = (productId: string) => {
       return mutateAsync(change(product) as HttpTypes.AdminUpdateProduct)
     })
     last = saved.catch(() => {})
-    return saved
+    return saved.finally(() => setPending((n) => n - 1))
   }
 
-  return { changePhotos, isPending }
+  return { changePhotos, isPending: pending > 0 }
 }
