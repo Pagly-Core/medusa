@@ -9,17 +9,19 @@ import { OrderReferences } from "@types"
 
 /**
  * Pagly: how many units of a line can still be asked back: sent (the greater of
- * shipped and delivered; only prepared isn't sent), less those on their way
- * back, back, and written off. Upstream counted fulfilled less requested, so a
- * unit already back could be returned again.
+ * shipped and delivered; only prepared isn't sent, unless the line doesn't
+ * ship), less those on their way back, back, and written off. Upstream counted
+ * fulfilled less requested, so a unit already back could be returned again.
  */
 function getReturnableQuantity(
-  detail: OrderReferences["currentOrder"]["items"][0]["detail"],
+  item: OrderReferences["currentOrder"]["items"][0],
   isClaim: boolean
 ) {
+  const { detail } = item
   const sent = MathBN.max(
     detail.shipped_quantity ?? 0,
-    detail.delivered_quantity ?? 0
+    detail.delivered_quantity ?? 0,
+    item.requires_shipping === false ? detail.fulfilled_quantity ?? 0 : 0
   )
   const damaged = detail.return_dismissed_quantity ?? 0
   const returned = MathBN.add(
@@ -84,7 +86,7 @@ OrderChangeProcessing.registerActionType(ChangeActionType.RETURN_ITEM, {
           other.action === ChangeActionType.WRITE_OFF_ITEM &&
           other.details?.reference_id === refId
       )
-    const quantityAvailable = getReturnableQuantity(existing.detail, isClaim)
+    const quantityAvailable = getReturnableQuantity(existing, isClaim)
 
     const greater = MathBN.gt(action.details?.quantity, quantityAvailable)
     if (greater) {
