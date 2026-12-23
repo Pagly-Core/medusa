@@ -128,10 +128,7 @@ export const cancelOrderExchangeWorkflow = createWorkflow(
   (
     input: WorkflowData<OrderWorkflow.CancelOrderExchangeWorkflowInput>
   ): WorkflowData<void> => {
-    const lockedOrderId = acquireOrderLockOf(
-      "order_exchange",
-      input.exchange_id
-    )
+    const orderLock = acquireOrderLockOf("order_exchange", input.exchange_id)
 
     const orderExchange: OrderExchangeDTO & { fulfillments: FulfillmentDTO[] } =
       useRemoteQueryStep({
@@ -209,6 +206,6 @@ export const cancelOrderExchangeWorkflow = createWorkflow(
       input: { order_id: orderExchange.order_id },
     })
 
-    releaseOrderLock(lockedOrderId)
+    releaseOrderLock(orderLock)
   }
 )

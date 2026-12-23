@@ -128,7 +128,7 @@ export const cancelOrderClaimWorkflow = createWorkflow(
   (
     input: WorkflowData<OrderWorkflow.CancelOrderClaimWorkflowInput>
   ): WorkflowData<void> => {
-    const lockedOrderId = acquireOrderLockOf("order_claim", input.claim_id)
+    const orderLock = acquireOrderLockOf("order_claim", input.claim_id)
 
     const orderClaim: OrderClaimDTO = useRemoteQueryStep({
       entry_point: "order_claim",
@@ -205,6 +205,6 @@ export const cancelOrderClaimWorkflow = createWorkflow(
       input: { order_id: orderClaim.order_id },
     })
 
-    releaseOrderLock(lockedOrderId)
+    releaseOrderLock(orderLock)
   }
 )

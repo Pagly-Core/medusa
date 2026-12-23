@@ -154,7 +154,7 @@ export const closeReturnWorkflow = createWorkflow(
   (
     input: WorkflowData<OrderWorkflow.CloseReturnWorkflowInput>
   ): WorkflowResponse<OrderPreviewDTO> => {
-    const lockedOrderId = acquireOrderLockOf("return", input.return_id)
+    const orderLock = acquireOrderLockOf("return", input.return_id)
 
     const orderReturn: ReturnDTO = useRemoteQueryStep({
       entry_point: "return",
@@ -215,7 +215,7 @@ export const closeReturnWorkflow = createWorkflow(
 
     const preview = previewOrderChangeStep(order.id)
 
-    releaseOrderLock(lockedOrderId)
+    releaseOrderLock(orderLock)
 
     return new WorkflowResponse(preview)
   }
