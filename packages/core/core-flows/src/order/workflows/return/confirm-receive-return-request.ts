@@ -190,12 +190,9 @@ export function prepareInventoryUpdate({ orderReturn, returnedQuantityMap }) {
   deepFlatMap(
     orderReturn.items,
     "item.variant.inventory_items.inventory.location_levels",
-    ({ item, variant, inventory_items, location_levels }) => {
+    ({ variant, inventory_items, location_levels }) => {
       // Pagly: what is damaged, or didn't come, needs no place.
-      if (
-        !variant?.manage_inventory ||
-        !(item?.variant_id in returnedQuantityMap)
-      ) {
+      if (!variant?.manage_inventory || !(variant.id in returnedQuantityMap)) {
         return
       }
       hasManagedInventory = true
@@ -307,6 +304,7 @@ export const confirmReturnReceiveWorkflow = createWorkflow(
         "canceled_at",
         "items.*",
         "items.item.variant_id",
+        "items.item.variant.id",
         "items.item.variant.manage_inventory",
         "items.item.variant.inventory_items.inventory_item_id",
         "items.item.variant.inventory_items.required_quantity",
