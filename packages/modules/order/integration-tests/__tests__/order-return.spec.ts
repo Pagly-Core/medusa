@@ -123,16 +123,6 @@ moduleIntegrationTestRunner<IOrderModuleService>({
           }),
         })
 
-        await service.registerShipment({
-          order_id: createdOrder.id,
-          items: createdOrder.items!.map((item) => {
-            return {
-              id: item.id,
-              quantity: item.quantity,
-            }
-          }),
-        })
-
         let getOrder = await service.retrieveOrder(createdOrder.id, {
           select: [
             "id",
@@ -503,6 +493,16 @@ moduleIntegrationTestRunner<IOrderModuleService>({
         )
 
         await service.registerFulfillment({
+          order_id: createdOrder.id,
+          items: createdOrder.items!.map((item) => {
+            return {
+              id: item.id,
+              quantity: item.quantity,
+            }
+          }),
+        })
+
+        await service.registerShipment({
           order_id: createdOrder.id,
           items: createdOrder.items!.map((item) => {
             return {

@@ -73,10 +73,11 @@ medusaIntegrationTestRunner({
         productOverride: product,
         inventoryItemOverride: inventoryItem,
         shippingProfileOverride: shippingProfile,
-        additionalProducts: [
-          { variant_id: variantId("large"), quantity: 2 },
-          { variant_id: variantId("small"), quantity: 3 },
-        ],
+        // The seeder already puts one of the first variant: three of each.
+        additionalProducts: product.variants.map((v, i) => ({
+          variant_id: v.id,
+          quantity: i ? 3 : 2,
+        })),
       })
 
       order = seeders.order
