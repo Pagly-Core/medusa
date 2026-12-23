@@ -12,11 +12,19 @@ import { useSidebar } from "../../../providers/sidebar-provider"
 import { SidebarPlacementContext } from "../sidebar-collapse-button"
 
 /**
- * Pagly: focus that the pointer brought, such as a closed menu's, given back
- * to its button. The tooltip opens for the keyboard's alone.
+ * Pagly: whether the keyboard was used last, not the pointer. Asked of the
+ * focus itself (`:focus-visible`), Chrome says yes for what a closed menu gives
+ * back to its button, even when the pointer closed it.
  */
+let onKeyboard = false
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", () => (onKeyboard = true), true)
+  document.addEventListener("pointerdown", () => (onKeyboard = false), true)
+}
+
+/** Pagly: the tooltip opens for the keyboard's focus alone, never for one the pointer brought. */
 const leavePointerFocus = (event: FocusEvent) => {
-  if (!event.target.matches(":focus-visible")) {
+  if (!onKeyboard) {
     event.preventDefault()
   }
 }
