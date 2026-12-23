@@ -150,7 +150,7 @@ function prepareFulfillmentData({
     order.items!.map((i) => [i.id, i])
   )
   const fulfillmentItems = items.map((i) => {
-    const orderItem = orderItemsMap.get(i.id) ?? i.item
+    const orderItem = orderItemsMap.get(i.item_id)!
     return {
       line_item_id: i.item_id,
       quantity: i.quantity,
@@ -374,13 +374,17 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
       updateReturnsStep(updateReturnData)
     })
 
-    const { returnShippingMethod, exchangeShippingMethod } = transform(
+    const { returnShippingMethod } = transform(
       { orderPreview, orderExchange, returnId },
       extractShippingOption
     )
 
-    when({ exchangeShippingMethod }, ({ exchangeShippingMethod }) => {
-      return !!exchangeShippingMethod
+    // Pagly: reserved with or without a shipping method: what goes out can also
+    // be handed over.
+    when({ orderChange }, ({ orderChange }) => {
+      return orderChange.actions.some(
+        ({ action }) => action === ChangeActionType.ITEM_ADD
+      )
     }).then(() => {
       const exchange: OrderExchangeDTO = useRemoteQueryStep({
         entry_point: "order_exchange",
@@ -406,24 +410,33 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
         throw_if_key_not_found: true,
       }).config({ name: "exchange-query" })
 
-      const { variants, items } = transform({ exchange }, ({ exchange }) => {
-        const allItems: any[] = []
-        const allVariants: any[] = []
-        exchange.additional_items.forEach((exchangeItem) => {
-          const item = exchangeItem.item
-          allItems.push({
-            id: item.id,
-            variant_id: item.variant_id,
-            quantity: exchangeItem.raw_quantity ?? exchangeItem.quantity,
+      const { variants, items } = transform(
+        { exchange, orderChange },
+        (data) => {
+          const { exchange, orderChange } = data
+          // Pagly: added knowing there is no stock, as in an order edit.
+          const backordered = orderChange.actions
+            .filter(({ details }) => details?.allow_backorder)
+            .map(({ details }) => details?.reference_id)
+          const allItems: any[] = []
+          const allVariants: any[] = []
+          exchange.additional_items.forEach((exchangeItem) => {
+            const item = exchangeItem.item
+            allItems.push({
+              id: item.id,
+              variant_id: item.variant_id,
+              quantity: exchangeItem.raw_quantity ?? exchangeItem.quantity,
+              allow_backorder: backordered.includes(item.id),
+            })
+            allVariants.push(item.variant)
           })
-          allVariants.push(item.variant)
-        })
 
-        return {
-          variants: allVariants,
-          items: allItems,
+          return {
+            variants: allVariants,
+            items: allItems,
+          }
         }
-      })
+      )
 
       const formatedInventoryItems = transform(
         {
@@ -477,7 +490,8 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
       const fulfillmentData = transform(
         {
           order,
-          items: order.items!,
+          // Pagly: only what is returned, not every line of the order.
+          items: createdReturnItems,
           shippingOption: returnShippingOption,
         },
         prepareFulfillmentData

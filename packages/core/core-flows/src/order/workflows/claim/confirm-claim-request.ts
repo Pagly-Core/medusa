@@ -164,7 +164,7 @@ function prepareFulfillmentData({
     order.items!.map((i) => [i.id, i])
   )
   const fulfillmentItems = items.map((i) => {
-    const orderItem = orderItemsMap.get(i.id) ?? i.item
+    const orderItem = orderItemsMap.get(i.item_id)!
 
     return {
       line_item_id: i.item_id,
@@ -388,13 +388,17 @@ export const confirmClaimRequestWorkflow = createWorkflow(
       updateReturnsStep(updateReturnDate)
     })
 
-    const { returnShippingMethod, claimShippingMethod } = transform(
+    const { returnShippingMethod } = transform(
       { orderPreview, orderClaim, returnId },
       extractShippingOption
     )
 
-    when({ claimShippingMethod }, ({ claimShippingMethod }) => {
-      return !!claimShippingMethod
+    // Pagly: reserved with or without a shipping method: what goes out can also
+    // be handed over.
+    when({ orderChange }, ({ orderChange }) => {
+      return orderChange.actions.some(
+        ({ action }) => action === ChangeActionType.ITEM_ADD
+      )
     }).then(() => {
       const claim: OrderClaimDTO = useRemoteQueryStep({
         entry_point: "order_claim",
@@ -491,7 +495,8 @@ export const confirmClaimRequestWorkflow = createWorkflow(
       const fulfillmentData = transform(
         {
           order,
-          items: order.items!,
+          // Pagly: only what is returned, not every line of the order.
+          items: createdReturnItems,
           shippingOption: returnShippingOption,
           isReturn: true,
         },

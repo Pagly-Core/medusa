@@ -198,6 +198,7 @@ export const orderExchangeAddNewItemWorkflow = createWorkflow(
             quantity: item.quantity,
             unit_price: item.unit_price ?? lineItems[index].unit_price,
             metadata: item.metadata,
+            allow_backorder: item.allow_backorder,
           },
         }))
       }
