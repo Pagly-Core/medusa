@@ -180,9 +180,10 @@ describe("accepting an invite with Pagly's password rule", () => {
     fillAndSend("una-clave-larga-2026")
 
     expect(await screen.findByText("invite.invalidInvite")).toBeTruthy()
+    // Pressing it again says it again: a button never refuses by being off.
     const send = screen.getByRole("button", {
       name: "invite.createAccount",
     }) as HTMLButtonElement
-    expect(send.disabled).toBe(true)
+    expect(send.disabled).toBe(false)
   })
 })

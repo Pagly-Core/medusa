@@ -78,7 +78,7 @@ vi.mock("../../../hooks/api/tenants", () => ({
 }))
 
 vi.mock("../../../hooks/use-sign-out", () => ({
-  useSignOut: (from?: unknown) => () => signOut(from),
+  useSignOut: (options?: unknown) => () => signOut(options),
 }))
 
 import { Invite } from "../invite"
@@ -244,12 +244,12 @@ describe("an invite for someone who already has an account", () => {
     expect(askedFor).toEqual([])
 
     fireEvent.click(button("invite.join.changeAccount"))
-    expect(signOut).toHaveBeenCalledWith(
-      expect.objectContaining({
+    expect(signOut).toHaveBeenCalledWith({
+      from: expect.objectContaining({
         pathname: "/invite",
         search: "?token=invite-token&account=1",
-      })
-    )
+      }),
+    })
   })
 
   it.each([
@@ -322,11 +322,34 @@ describe("the form that creates an account", () => {
     expect(form()).toBeTruthy()
   })
 
-  it("is still what someone new sees in a browser another person signed in to", () => {
+  // The new account's request would go out as the person signed in, and the
+  // backend answers for them, not for the invited one.
+  it("waits for a person signed in with another account to sign out, and stays on the invite", () => {
     me = { email: "otra@pagly.test" }
     renderInvite("?token=invite-token")
 
-    expect(form()).toBeTruthy()
+    expect(form()).toBeNull()
+    expect(
+      screen.getByText("invite.join.otherHint ana@pagly.test otra@pagly.test")
+    ).toBeTruthy()
+
+    // Whoever is invited has no account to sign in with: not the sign-in page.
+    fireEvent.click(button("invite.join.changeAccount"))
+    expect(signOut).toHaveBeenCalledWith({ stay: true })
+  })
+
+  it("says an invite that ended since is no use, and lets them press again", async () => {
+    signUp.mockRejectedValue(
+      new FetchError("Solo una persona invitada", "Forbidden", 403, "invite_required")
+    )
+    renderInvite("?token=invite-token")
+
+    fillAndSend()
+
+    expect(await screen.findByText("invite.invalidInvite")).toBeTruthy()
+    expect((button("invite.createAccount") as HTMLButtonElement).disabled).toBe(
+      false
+    )
   })
 
   // The account was made after the email went out: two invites, one accepted.
