@@ -746,6 +746,95 @@ moduleIntegrationTestRunner<IPaymentModuleService>({
             expect(deletePaymentSessionMock).toHaveBeenCalledTimes(1)
             expect(error.message).toEqual("Update session error")
           })
+
+          it("should keep nothing the caller sent on the session until the provider answers", async () => {
+            const createSessionMock = jest
+              .spyOn((service as any).paymentProviderService_, "createSession")
+              .mockImplementationOnce(async (_provider, input: any) => {
+                const [stored] = await service.listPaymentSessions({
+                  id: input.data.session_id,
+                })
+                return { id: "opened", data: { seen: stored.data } }
+              })
+
+            const session = await service.createPaymentSession("pay-col-id-1", {
+              provider_id: "pp_system_default",
+              amount: 200,
+              currency_code: "usd",
+              data: { sent: "by the caller" },
+            })
+
+            expect(createSessionMock).toHaveBeenCalledWith(
+              "pp_system_default",
+              expect.objectContaining({
+                data: { sent: "by the caller", session_id: session.id },
+              })
+            )
+            expect(session.data).toEqual({ sent: "by the caller", seen: {} })
+          })
+
+          it("should name nothing the caller sent when the session is deleted before the provider answers", async () => {
+            const deleteProviderSessionMock = jest.spyOn(
+              (service as any).paymentProviderService_,
+              "deleteSession"
+            )
+            jest
+              .spyOn((service as any).paymentProviderService_, "createSession")
+              .mockImplementationOnce(async (_provider, input: any) => {
+                await service.deletePaymentSession(input.data.session_id)
+                return { id: "opened", data: { id: "opened" } }
+              })
+
+            const error = await service
+              .createPaymentSession("pay-col-id-1", {
+                provider_id: "pp_system_default",
+                amount: 200,
+                currency_code: "usd",
+                data: { id: "sent" },
+              })
+              .catch((e) => e)
+
+            expect(error).toBeInstanceOf(Error)
+            // The one deleted meanwhile, and what the provider opened after it.
+            expect(
+              deleteProviderSessionMock.mock.calls.map(
+                ([, input]: any) => input.data
+              )
+            ).toEqual([{}, { id: "opened" }])
+          })
+
+          it("should delete what the provider opened, not what the caller sent, when the session can't be kept", async () => {
+            jest
+              .spyOn((service as any).paymentProviderService_, "createSession")
+              .mockImplementationOnce(async () => ({
+                id: "opened",
+                data: { id: "opened" },
+              }))
+            jest
+              .spyOn((service as any).paymentSessionService_, "update")
+              .mockImplementationOnce(() => {
+                throw new Error("Update session error")
+              })
+            const deleteProviderSessionMock = jest.spyOn(
+              (service as any).paymentProviderService_,
+              "deleteSession"
+            )
+
+            await expect(
+              service.createPaymentSession("pay-col-id-1", {
+                provider_id: "pp_system_default",
+                amount: 200,
+                currency_code: "usd",
+                data: { id: "sent" },
+              })
+            ).rejects.toThrow("Update session error")
+
+            expect(deleteProviderSessionMock).toHaveBeenCalledTimes(1)
+            expect(deleteProviderSessionMock).toHaveBeenCalledWith(
+              "pp_system_default",
+              { data: { id: "opened" } }
+            )
+          })
         })
 
         describe("update", () => {
