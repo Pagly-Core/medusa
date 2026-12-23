@@ -20,10 +20,11 @@ import {
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
-import { useUpdateProduct } from "../../../../../hooks/api/products"
 import { sdk } from "../../../../../lib/client"
 import { useMediaAlts } from "../../../../../lib/media-alt"
 import { imagesByRank, photosAfterDelete } from "../../../common/images-by-rank"
+import { PHOTO_ACCEPT, asPhoto } from "../../../common/photo-files"
+import { useChangePhotos } from "../../../common/use-change-photos"
 import { HttpTypes } from "@medusajs/types"
 
 type ProductMedisaSectionProps = {
@@ -53,7 +54,7 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
     })
   }
 
-  const { mutateAsync } = useUpdateProduct(product.id)
+  const { changePhotos } = useChangePhotos(product.id)
 
   const handleDelete = async () => {
     const ids = Object.keys(selection)
@@ -80,16 +81,16 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
 
     // Pagly: the main photo is always the first photo; one kept apart from
     // the photos stays in front unless it is deleted.
-    await mutateAsync(
-      photosAfterDelete(product.images, product.thumbnail, ids, {
-        mainDeleted: ids.includes(OUTSIDE_THUMBNAIL_ID),
-      }),
-      {
-        onSuccess: () => {
-          setSelection({})
-        },
-      }
-    )
+    try {
+      await changePhotos((now) =>
+        photosAfterDelete(now.images, now.thumbnail, ids, {
+          mainDeleted: ids.includes(OUTSIDE_THUMBNAIL_ID),
+        })
+      )
+      setSelection({})
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    }
   }
 
   // Pagly: photos dropped anywhere on the card are uploaded and added after
@@ -122,17 +123,12 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
       const { files: uploaded } = await sdk.admin.upload.create({
         files: pictures,
       })
-      // The photos as they are now: they may have changed since the drop.
-      const { product: now } = await sdk.admin.product.retrieve(product.id, {
-        fields: "id,thumbnail,*images",
-      })
-      const images = [
-        ...imagesByRank(now.images).map((i) => ({ id: i.id, url: i.url })),
-        ...uploaded.map((f) => ({ url: f.url })),
-      ]
-      await mutateAsync({
-        images,
-        thumbnail: now.thumbnail || firstPictureUrl(images),
+      await changePhotos((now) => {
+        const images = [
+          ...imagesByRank(now.images).map((i) => ({ id: i.id, url: i.url })),
+          ...uploaded.map((f) => ({ url: f.url })),
+        ]
+        return { images, thumbnail: now.thumbnail || firstPictureUrl(images) }
       })
     } catch {
       toast.error(t("products.media.failedToUpload"))
@@ -141,12 +137,11 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
     }
   }
   const addFiles = (files: File[]) => {
-    const isPhoto = (f: File) => /^(image|video)\//.test(f.type)
-    const pictures = files.filter(isPhoto)
-    const others = files.filter((f) => !isPhoto(f))
+    const pictures = files.flatMap((f) => asPhoto(f) ?? [])
+    const others = files.filter((f) => !asPhoto(f))
     if (others.length) {
       toast.error(
-        t("products.page.photos.notAPhoto", {
+        t("products.page.photos.wrongFormat", {
           count: others.length,
           name: others[0].name,
         })
@@ -274,7 +269,7 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
             <input
               type="file"
               multiple
-              accept="image/*,video/*"
+              accept={PHOTO_ACCEPT}
               className="peer sr-only"
               onChange={(e) => {
                 addFiles(Array.from(e.target.files ?? []))
@@ -302,17 +297,22 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
               {t("products.page.photos.empty.detail")}
             </Text>
           </div>
-          {uploading ? (
-            <Button size="small" variant="secondary" disabled>
-              {t("products.page.photos.uploading")}
-            </Button>
-          ) : (
+          <div className="flex items-center gap-x-2.5">
             <Button size="small" variant="secondary" asChild>
               <Link to="media?view=edit">
                 {t("products.page.photos.empty.action")}
               </Link>
             </Button>
-          )}
+            {uploading && (
+              <Text
+                size="small"
+                leading="compact"
+                className="text-ui-fg-subtle"
+              >
+                {t("products.page.photos.uploading")}
+              </Text>
+            )}
+          </div>
         </div>
       )}
       {missingAlt > 0 && (

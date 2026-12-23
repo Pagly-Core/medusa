@@ -3710,22 +3710,22 @@
                 "uploading": {
                   "type": "string"
                 },
-                "notAPhoto_zero": {
+                "wrongFormat_zero": {
                   "type": "string"
                 },
-                "notAPhoto_one": {
+                "wrongFormat_one": {
                   "type": "string"
                 },
-                "notAPhoto_two": {
+                "wrongFormat_two": {
                   "type": "string"
                 },
-                "notAPhoto_few": {
+                "wrongFormat_few": {
                   "type": "string"
                 },
-                "notAPhoto_many": {
+                "wrongFormat_many": {
                   "type": "string"
                 },
-                "notAPhoto_other": {
+                "wrongFormat_other": {
                   "type": "string"
                 },
                 "altSummary_zero": {

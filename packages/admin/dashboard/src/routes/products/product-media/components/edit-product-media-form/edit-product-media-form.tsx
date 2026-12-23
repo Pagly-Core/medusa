@@ -35,12 +35,12 @@ import {
   useRouteModal,
 } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
-import { useUpdateProduct } from "../../../../../hooks/api/products"
 import { sdk } from "../../../../../lib/client"
 import { saveChangedAlts, useMediaAlts } from "../../../../../lib/media-alt"
 import { MediaAltInput } from "../../../common/components/media-alt-input"
 import { UploadMediaFormItem } from "../../../common/components/upload-media-form-item"
 import { imagesByRank } from "../../../common/images-by-rank"
+import { useChangePhotos } from "../../../common/use-change-photos"
 import {
   EditProductMediaSchema,
   MediaSchema,
@@ -119,7 +119,10 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
     setActiveId(null)
   }
 
-  const { mutateAsync, isPending } = useUpdateProduct(product.id!)
+  const { changePhotos } = useChangePhotos(product.id)
+  const { isSubmitting } = form.formState
+  // Pagly: the photos this editor was opened with.
+  const [opened] = useState(() => product.images?.map((i) => i.id) ?? [])
 
   const handleSubmit = form.handleSubmit(async ({ media }) => {
     const filesToUpload = media
@@ -150,10 +153,17 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
     })
 
     try {
-      // Pagly: the main photo is always the first photo.
-      await mutateAsync({
-        images: withUpdatedUrls.map((file) => ({ url: file.url, id: file.id })),
-        thumbnail: firstPictureUrl(withUpdatedUrls),
+      // Pagly: a photo the product got while the editor was open (an upload
+      // on Fotos that ended) goes after these. The main photo is always the
+      // first photo.
+      await changePhotos((now) => {
+        const images = [
+          ...withUpdatedUrls.map(({ url, id }) => ({ url, id })),
+          ...imagesByRank(now.images)
+            .filter((i) => !opened.includes(i.id))
+            .map(({ url, id }) => ({ url, id })),
+        ]
+        return { images, thumbnail: firstPictureUrl(images) }
       })
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
@@ -220,7 +230,7 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
     <RouteFocusModal.Form blockSearchParams form={form}>
       <KeyboundForm
         className="flex size-full flex-col overflow-hidden"
-        onSubmit={handleSubmit}
+        onSubmit={(e) => (isSubmitting ? e.preventDefault() : handleSubmit(e))}
       >
         <RouteFocusModal.Header>
           <div className="flex items-center justify-end gap-x-2">
@@ -343,7 +353,7 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
                 {t("actions.cancel")}
               </Button>
             </RouteFocusModal.Close>
-            <Button size="small" type="submit" isLoading={isPending}>
+            <Button size="small" type="submit" isLoading={isSubmitting}>
               {t("actions.save")}
             </Button>
           </div>

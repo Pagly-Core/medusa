@@ -1,4 +1,15 @@
-const VIDEO_EXTENSION = /\.(mp4|m4v|mov|webm)$/i
+/** Pagly: the videos a product can have, by their file's extension. */
+export const VIDEO_TYPES = {
+  mp4: "video/mp4",
+  m4v: "video/x-m4v",
+  mov: "video/quicktime",
+  webm: "video/webm",
+}
+
+const VIDEO_EXTENSION = new RegExp(
+  `\\.(${Object.keys(VIDEO_TYPES).join("|")})$`,
+  "i"
+)
 
 /**
  * Pagly: whether a product photo's address is a video's, by its file's
