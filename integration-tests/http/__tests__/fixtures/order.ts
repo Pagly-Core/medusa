@@ -318,3 +318,36 @@ export async function createOrderSeeder({
     paymentCollection,
   }
 }
+
+/** Prepares and ships an order's items: what a customer needs to return them. */
+export async function sendOrderItems({
+  api,
+  orderId,
+  items,
+  shippingOptionId,
+  locationId,
+}: {
+  api: any
+  orderId: string
+  items: { id: string; quantity: number }[]
+  shippingOptionId?: string
+  locationId?: string
+}) {
+  const fulfilled = (
+    await api.post(
+      `/admin/orders/${orderId}/fulfillments?fields=*fulfillments`,
+      { items, shipping_option_id: shippingOptionId, location_id: locationId },
+      adminHeaders
+    )
+  ).data.order
+
+  const fulfillment = fulfilled.fulfillments.find((f) => !f.shipped_at)
+
+  await api.post(
+    `/admin/orders/${orderId}/fulfillments/${fulfillment.id}/shipments`,
+    { items },
+    adminHeaders
+  )
+
+  return fulfillment
+}
