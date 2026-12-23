@@ -412,8 +412,7 @@ const Item = ({
               {/* Pagly: on the same footing as the unit price beside it: IVA
                   included when prices include it (F29-75). */}
               {getLocaleAmount(
-                (item.is_tax_inclusive ? item.original_total : item.subtotal) ||
-                  0,
+                (item.is_tax_inclusive ? item.original_total : item.subtotal) || 0,
                 currencyCode
               )}
             </Text>
@@ -604,11 +603,7 @@ const CostBreakdown = ({
   }, [order, taxIncluded])
 
   const discounts = useMemo(() => {
-    const discounts: {
-      type: "item" | "shipping"
-      total: number
-      codes: string[]
-    }[] = []
+    const discounts: { type: "item" | "shipping"; total: number; codes: string[] }[] = []
 
     if (order.item_discount_total) {
       discounts.push({
@@ -661,9 +656,7 @@ const CostBreakdown = ({
   // it too, as each line's amount does, before discounts (the discount row
   // takes those off with their IVA). Otherwise they leave tax out, and the
   // tax row adds it before the total.
-  const itemsAmount = taxIncluded
-    ? order.original_item_total
-    : order.item_subtotal
+  const itemsAmount = taxIncluded ? order.original_item_total : order.item_subtotal
   const shippingAmount = taxIncluded
     ? order.original_shipping_total
     : order.shipping_subtotal
@@ -679,9 +672,7 @@ const CostBreakdown = ({
           })}
         >
           <span className="txt-small select-none">
-            {t(
-              taxIncluded ? "orders.summary.taxIncluded" : "orders.summary.tax"
-            )}
+            {t(taxIncluded ? "orders.summary.taxIncluded" : "orders.summary.tax")}
           </span>
           {hasTaxes && (
             <TriangleDownMini
@@ -716,7 +707,9 @@ const CostBreakdown = ({
               >
                 <div className="flex gap-1">
                   <span className="txt-small">{code}</span>
-                  <span className="txt-small">({formatPercentage(rate)})</span>
+                  <span className="txt-small">
+                    ({formatPercentage(rate)})
+                  </span>
                 </div>
                 <div className="relative flex-1">
                   <div className="bottom-[calc(50% - 2px)] absolute h-[1px] w-full border-b border-dashed" />
@@ -743,10 +736,7 @@ const CostBreakdown = ({
       {!!order.discount_total && (
         <Cost
           label={t("orders.summary.discount")}
-          value={`−${getLocaleAmount(
-            order.discount_total,
-            order.currency_code
-          )}`}
+          value={`−${getLocaleAmount(order.discount_total, order.currency_code)}`}
         />
       )}
 
@@ -780,10 +770,7 @@ const CostBreakdown = ({
       ) : discounts.length ? (
         <div className="flex flex-col gap-1 pl-5">
           {discounts.map(({ type, total, codes }) => (
-            <div
-              key={type}
-              className="flex items-center justify-between gap-x-2"
-            >
+            <div key={type} className="flex items-center justify-between gap-x-2">
               <div className="flex gap-1">
                 <span className="txt-small">{t(`fields.${type}`)}</span>
                 <span className="txt-small">({codes.join(", ")})</span>
@@ -1363,9 +1350,7 @@ const LineExtras = ({
 }) => {
   const { t } = useTranslation()
   const { getWidgets } = useExtension()
-  const parts = getWidgets(
-    "order.details.line" as any
-  ) as ComponentType<LinePartProps>[]
+  const parts = getWidgets("order.details.line" as any) as ComponentType<LinePartProps>[]
   const states = getLineStates(item, order)
 
   if (!states.length && !parts.length) {
@@ -1381,10 +1366,7 @@ const LineExtras = ({
         >
           <span
             aria-hidden
-            className={clx(
-              "size-1.5 rounded-[2px]",
-              LINE_STATE_DOT[state.color]
-            )}
+            className={clx("size-1.5 rounded-[2px]", LINE_STATE_DOT[state.color])}
           />
           {t(state.key as any, state.values as any) as string}
         </span>
