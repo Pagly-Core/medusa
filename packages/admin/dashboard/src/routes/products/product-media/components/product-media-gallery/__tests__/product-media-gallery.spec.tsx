@@ -104,6 +104,44 @@ describe("ProductMediaGallery delete", () => {
     })
   })
 
+  it("stays on the photo while it deletes it, so it never ends blank", async () => {
+    let read = (_: unknown) => {}
+    retrieve.mockReturnValue(new Promise((resolve) => (read = resolve)))
+    const { container, rerender } = render(
+      <ProductMediaGallery product={product} />
+    )
+    // The big photo comes before the small ones.
+    const shown = () => container.querySelector("img")?.getAttribute("src")
+    remove()
+    await waitFor(() => expect(retrieve).toHaveBeenCalledTimes(1))
+    fireEvent.keyDown(document, { key: "ArrowRight" })
+    expect(shown()).toBe(A)
+
+    read({ product })
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+    rerender(
+      <ProductMediaGallery
+        product={
+          {
+            id: "prod_1",
+            thumbnail: B,
+            images: [
+              { id: "img_b", url: B, rank: 0 },
+              { id: "img_new", url: NEW, rank: 1 },
+            ],
+          } as never
+        }
+      />
+    )
+    expect(shown()).toBe(B)
+
+    // Once it is deleted the arrows move again.
+    await waitFor(() => {
+      fireEvent.keyDown(document, { key: "ArrowRight" })
+      expect(shown()).toBe(NEW)
+    })
+  })
+
   it("says so when it can't delete", async () => {
     retrieve.mockResolvedValue({ product })
     mutateAsync.mockImplementation(() => {
