@@ -5,7 +5,7 @@ import {
   createAdminUser,
 } from "../../../helpers/create-admin-user"
 import { setupTaxStructure } from "../../../modules/__tests__/fixtures"
-import { createOrderSeeder, sendOrderItems } from "../fixtures/order"
+import { createSentOrder } from "../fixtures/order"
 
 jest.setTimeout(300000)
 
@@ -22,76 +22,8 @@ medusaIntegrationTestRunner({
 
       await setupTaxStructure(container.resolve(Modules.TAX))
       await createAdminUser(dbConnection, adminHeaders, container)
-
-      const shippingProfile = (
-        await api.post(
-          `/admin/shipping-profiles`,
-          { name: "Test", type: "default" },
-          adminHeaders
-        )
-      ).data.shipping_profile
-
-      inventoryItem = (
-        await api.post(
-          `/admin/inventory-items`,
-          { sku: "shared" },
-          adminHeaders
-        )
-      ).data.inventory_item
-
-      const variant = (size: string) => ({
-        title: size,
-        sku: `test-${size}`,
-        options: { size },
-        prices: [{ currency_code: "usd", amount: 100 }],
-        inventory_items: [
-          { inventory_item_id: inventoryItem.id, required_quantity: 1 },
-        ],
-      })
-
-      // Two sizes made of the same stock.
-      const product = (
-        await api.post(
-          "/admin/products",
-          {
-            title: "Test product",
-            status: "published",
-            shipping_profile_id: shippingProfile.id,
-            options: [{ title: "size", values: ["large", "small"] }],
-            variants: [variant("large"), variant("small")],
-          },
-          adminHeaders
-        )
-      ).data.product
-
-      const seeders = await createOrderSeeder({
-        api,
-        container,
-        productOverride: product,
-        inventoryItemOverride: inventoryItem,
-        shippingProfileOverride: shippingProfile,
-        additionalProducts: product.variants.map((v) => ({
-          variant_id: v.id,
-          quantity: 3,
-        })),
-      })
-
-      order = seeders.order
-      location = seeders.stockLocation
-      // The seeder adds a line of one unit.
-      const line = (size: string) =>
-        order.items.find((i) => i.variant_title === size && i.quantity === 3)
-      large = line("large")
-      small = line("small")
-
-      await sendOrderItems({
-        api,
-        orderId: order.id,
-        items: [
-          { id: large.id, quantity: 3 },
-          { id: small.id, quantity: 3 },
-        ],
-      })
+      ;({ order, large, small, inventoryItem, location } =
+        await createSentOrder({ api, container }))
 
       await dbUtils.snapshot()
     })

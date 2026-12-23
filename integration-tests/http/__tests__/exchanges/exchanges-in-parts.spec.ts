@@ -1,0 +1,300 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
+import { ClaimReason, ClaimType, Modules } from "@medusajs/utils"
+import {
+  adminHeaders,
+  createAdminUser,
+} from "../../../helpers/create-admin-user"
+import { setupTaxStructure } from "../../../modules/__tests__/fixtures"
+import { createSentOrder, sendOrderItems } from "../fixtures/order"
+
+jest.setTimeout(300000)
+
+medusaIntegrationTestRunner({
+  testSuite: ({ dbConnection, getContainer, api, dbUtils }) => {
+    let order
+    let large
+    let small
+    let inventoryItem
+    let location
+    let shippingOption
+
+    beforeAll(async () => {
+      const container = getContainer()
+
+      await setupTaxStructure(container.resolve(Modules.TAX))
+      await createAdminUser(dbConnection, adminHeaders, container)
+      ;({ order, large, small, inventoryItem, location, shippingOption } =
+        await createSentOrder({ api, container }))
+
+      await dbUtils.snapshot()
+    })
+
+    const post = async (path: string, body = {}) =>
+      (await api.post(`/admin/${path}`, body, adminHeaders)).data
+
+    const attempt = async (path: string, body = {}) =>
+      await api
+        .post(`/admin/${path}`, body, adminHeaders)
+        .catch((e) => e.response)
+
+    /** Reserved for what an exchange or claim sends, or for the order's own. */
+    const getReservations = async ({ ofOrder = false } = {}) => {
+      const own = order.items.map((i) => i.id)
+      const { reservations } = (
+        await api.get(
+          `/admin/reservations?inventory_item_id[]=${inventoryItem.id}`,
+          adminHeaders
+        )
+      ).data
+
+      return reservations
+        .filter((r) => own.includes(r.line_item_id) === ofOrder)
+        .map((r) => r.quantity)
+    }
+
+    const emptyStock = async () =>
+      await post(
+        `inventory-items/${inventoryItem.id}/location-levels/${location.id}`,
+        { stocked_quantity: 0 }
+      )
+
+    const getItem = async (id: string) =>
+      (
+        await api.get(`/admin/orders/${order.id}`, adminHeaders)
+      ).data.order.items.find((i) => i.id === id)
+
+    const getReturn = async (id: string) =>
+      (
+        await api.get(
+          `/admin/returns/${id}?fields=id,status,canceled_at,*items,*fulfillments,*fulfillments.items`,
+          adminHeaders
+        )
+      ).data.return
+
+    const SHIPPING = () => ({ shipping_option_id: shippingOption.id })
+
+    /** Two large come back, and two small go out in their place. */
+    const begin = async (
+      kind: "exchanges" | "claims",
+      { inbound = false, outbound = false, backorder = false } = {}
+    ) => {
+      const isClaim = kind === "claims"
+      const id = (
+        await post(kind, {
+          order_id: order.id,
+          ...(isClaim ? { type: ClaimType.REPLACE } : {}),
+        })
+      )[isClaim ? "claim" : "exchange"].id
+
+      if (isClaim) {
+        await post(`claims/${id}/claim-items`, {
+          items: [
+            {
+              id: large.id,
+              quantity: 2,
+              reason: ClaimReason.PRODUCTION_FAILURE,
+            },
+          ],
+        })
+      }
+      const returned = await post(`${kind}/${id}/inbound/items`, {
+        location_id: location.id,
+        items: [{ id: large.id, quantity: 2 }],
+      })
+      await post(`${kind}/${id}/outbound/items`, {
+        items: [
+          {
+            variant_id: small.variant_id,
+            quantity: 2,
+            ...(backorder ? { allow_backorder: true } : {}),
+          },
+        ],
+      })
+      if (inbound) {
+        await post(`${kind}/${id}/inbound/shipping-method`, SHIPPING())
+      }
+      if (outbound) {
+        await post(`${kind}/${id}/outbound/shipping-method`, SHIPPING())
+      }
+
+      return { id, returnId: returned.return.id }
+    }
+
+    describe.each(["exchanges", "claims"] as const)("%s", (kind) => {
+      it("sends back only the units that are returned", async () => {
+        const { id, returnId } = await begin(kind, { inbound: true })
+        await post(`${kind}/${id}/request`)
+
+        const { fulfillments } = await getReturn(returnId)
+
+        expect(fulfillments).toHaveLength(1)
+        expect(fulfillments[0].items).toEqual([
+          expect.objectContaining({
+            line_item_id: large.id,
+            quantity: 2,
+            title: large.variant_title,
+            sku: large.variant_sku,
+          }),
+        ])
+      })
+
+      it.each([
+        ["without a shipping method", false],
+        ["with a shipping method", true],
+      ])("reserves what goes out once, %s", async (_, outbound) => {
+        const { id } = await begin(kind, { outbound })
+        expect(await getReservations()).toEqual([])
+
+        await post(`${kind}/${id}/request`)
+
+        expect(await getReservations()).toEqual([2])
+      })
+
+      it("is refused without the stock for what goes out, and changes nothing", async () => {
+        const { id, returnId } = await begin(kind)
+        await emptyStock()
+
+        const { status } = await attempt(`${kind}/${id}/request`)
+
+        expect(status).toEqual(400)
+        expect(await getReservations()).toEqual([])
+        expect((await getReturn(returnId)).status).toEqual("open")
+        expect((await getItem(large.id)).detail).toMatchObject({
+          return_requested_quantity: 0,
+          written_off_quantity: 0,
+        })
+      })
+
+      it("canceled, lets go of the stock and of the units that were coming back", async () => {
+        const { id, returnId } = await begin(kind)
+        await post(`${kind}/${id}/request`)
+        expect((await getItem(large.id)).detail.return_requested_quantity).toBe(
+          2
+        )
+
+        await post(`${kind}/${id}/cancel`)
+
+        expect(await getReservations()).toEqual([])
+        expect(await getReturn(returnId)).toMatchObject({
+          status: "canceled",
+          canceled_at: expect.any(String),
+        })
+        expect((await getItem(large.id)).detail).toMatchObject({
+          return_requested_quantity: 0,
+          written_off_quantity: 0,
+        })
+      })
+
+      it("is canceled after its return was", async () => {
+        const { id, returnId } = await begin(kind)
+        await post(`${kind}/${id}/request`)
+        await post(`returns/${returnId}/cancel`)
+
+        await post(`${kind}/${id}/cancel`)
+
+        expect(await getReservations()).toEqual([])
+        expect((await getItem(large.id)).detail).toMatchObject({
+          return_requested_quantity: 0,
+          written_off_quantity: 0,
+        })
+      })
+
+      it("isn't canceled once something came back, and changes nothing", async () => {
+        const { id, returnId } = await begin(kind)
+        await post(`${kind}/${id}/request`)
+        await post(`returns/${returnId}/receive`)
+        await post(`returns/${returnId}/receive-items`, {
+          items: [{ id: large.id, quantity: 1 }],
+        })
+        await post(`returns/${returnId}/receive/confirm`)
+
+        const { status, data } = await attempt(`${kind}/${id}/cancel`)
+
+        expect(status).toEqual(400)
+        expect(data.message).toEqual(
+          "Can't cancel a return which has returned items"
+        )
+        expect(await getReservations()).toEqual([2])
+        expect((await getReturn(returnId)).status).toEqual("partially_received")
+        expect((await getItem(large.id)).detail).toMatchObject({
+          return_requested_quantity: 1,
+          return_received_quantity: 1,
+        })
+        const [entity] =
+          kind === "claims"
+            ? (await api.get(`/admin/claims?id=${id}`, adminHeaders)).data
+                .claims
+            : (await api.get(`/admin/exchanges?id=${id}`, adminHeaders)).data
+                .exchanges
+        expect(entity.canceled_at).toBeNull()
+      })
+
+      it("isn't canceled once what goes out was prepared, and changes nothing", async () => {
+        const { id, returnId } = await begin(kind, { outbound: true })
+        await post(`${kind}/${id}/request`)
+        const added = (
+          await api.get(`/admin/orders/${order.id}`, adminHeaders)
+        ).data.order.items.find(
+          (i) => !order.items.some((own) => own.id === i.id)
+        )
+        await sendOrderItems({
+          api,
+          orderId: order.id,
+          items: [{ id: added.id, quantity: 2 }],
+        })
+
+        const { status, data } = await attempt(`${kind}/${id}/cancel`)
+
+        expect(status).toEqual(400)
+        expect(data.message).toEqual(
+          `Cannot remove fulfilled item: Item ${added.id}.`
+        )
+        expect((await getReturn(returnId)).status).toEqual("requested")
+        expect((await getItem(large.id)).detail.return_requested_quantity).toBe(
+          2
+        )
+      })
+    })
+
+    it("cancels a claim that returns and sends nothing, whatever else the order has", async () => {
+      const other = (
+        await post("returns", { order_id: order.id, location_id: location.id })
+      ).return
+      await post(`returns/${other.id}/request-items`, {
+        items: [{ id: small.id, quantity: 2 }],
+      })
+      await post(`returns/${other.id}/request`)
+      await post(`returns/${other.id}/receive`)
+      await post(`returns/${other.id}/receive-items`, {
+        items: [{ id: small.id, quantity: 1 }],
+      })
+      await post(`returns/${other.id}/receive/confirm`)
+      const reserved = await getReservations({ ofOrder: true })
+      const { id } = (
+        await post("claims", { order_id: order.id, type: ClaimType.REFUND })
+      ).claim
+      await post(`claims/${id}/claim-items`, {
+        items: [
+          { id: large.id, quantity: 1, reason: ClaimReason.PRODUCTION_FAILURE },
+        ],
+      })
+      await post(`claims/${id}/request`)
+
+      await post(`claims/${id}/cancel`)
+
+      expect(reserved.length).toBeGreaterThan(0)
+      expect(await getReservations({ ofOrder: true })).toEqual(reserved)
+      expect((await getReturn(other.id)).status).toEqual("partially_received")
+      expect((await getItem(large.id)).detail.written_off_quantity).toBe(0)
+    })
+
+    it("an exchange reserves what was added knowing there is no stock", async () => {
+      await emptyStock()
+      const { id } = await begin("exchanges", { backorder: true })
+
+      await post(`exchanges/${id}/request`)
+
+      expect(await getReservations()).toEqual([2])
+    })
+  },
+})
