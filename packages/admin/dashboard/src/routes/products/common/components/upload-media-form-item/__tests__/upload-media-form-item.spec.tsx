@@ -116,10 +116,11 @@ describe("UploadMediaFormItem with a media library registered", () => {
     expect(inputClick).not.toHaveBeenCalled()
     expect(screen.getByRole("dialog")).toBeTruthy()
     expect(pickerProps.at(-1)).toMatchObject({ open: true, multiple: true })
-    // The same photos and videos as the Fotos card, and no HEIC.
+    // The library turns a HEIC into a WEBP, or says it can't, so it takes one.
+    // It takes no M4V.
     expect([...pickerProps.at(-1)!.accept!].sort()).toEqual([
-      "image/avif",
       "image/gif",
+      "image/heic",
       "image/jpeg",
       "image/png",
       "image/svg+xml",
@@ -127,7 +128,6 @@ describe("UploadMediaFormItem with a media library registered", () => {
       "video/mp4",
       "video/quicktime",
       "video/webm",
-      "video/x-m4v",
     ])
   })
 
