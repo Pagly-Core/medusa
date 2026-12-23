@@ -17,9 +17,15 @@ const ORDER_PART_ZONES = [
   "order.details.side",
 ]
 
-// Parts that take the place of something core draws: the preparation form,
-// and the links that print a shipment's labels.
-const ORDER_REPLACING_ZONES = ["order.fulfillment", "order.shipment.print"]
+// Parts that take the place of something core draws: the preparation form, the
+// links that print a shipment's labels, the return form, and the return and
+// exchange cards.
+const ORDER_REPLACING_ZONES = [
+  "order.fulfillment",
+  "order.shipment.print",
+  "order.reversal",
+  "order.reversals",
+]
 
 const NEW_KEYS = [
   "orders.headerMeta",
@@ -73,7 +79,7 @@ describe("order page parts", () => {
     }
   })
 
-  it("lets a plugin replace the preparation form and a shipment's print links", () => {
+  it("lets a plugin replace what core draws to prepare, print, return and exchange", () => {
     for (const zone of ORDER_REPLACING_ZONES) {
       expect(INJECTION_ZONES, zone).toContain(zone)
     }
