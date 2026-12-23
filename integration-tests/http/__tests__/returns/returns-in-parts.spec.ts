@@ -64,26 +64,25 @@ medusaIntegrationTestRunner({
         )
       ).data.product
 
-      const variantId = (size: string) =>
-        product.variants.find((v) => v.title === size).id
-
       const seeders = await createOrderSeeder({
         api,
         container,
         productOverride: product,
         inventoryItemOverride: inventoryItem,
         shippingProfileOverride: shippingProfile,
-        // The seeder already puts one of the first variant: three of each.
-        additionalProducts: product.variants.map((v, i) => ({
+        additionalProducts: product.variants.map((v) => ({
           variant_id: v.id,
-          quantity: i ? 3 : 2,
+          quantity: 3,
         })),
       })
 
       order = seeders.order
       location = seeders.stockLocation
-      large = order.items.find((i) => i.variant_id === variantId("large"))
-      small = order.items.find((i) => i.variant_id === variantId("small"))
+      // The seeder adds a line of one unit.
+      const line = (size: string) =>
+        order.items.find((i) => i.variant_title === size && i.quantity === 3)
+      large = line("large")
+      small = line("small")
 
       await sendOrderItems({
         api,
@@ -392,7 +391,10 @@ medusaIntegrationTestRunner({
       })
 
       it("answers 404 for a return that doesn't exist", async () => {
-        expect((await close("return_none")).status).toEqual(404)
+        const { status, data } = await close("return_none")
+
+        expect(status).toEqual(404)
+        expect(data.message).toEqual("Return id not found: return_none")
       })
     })
   },
