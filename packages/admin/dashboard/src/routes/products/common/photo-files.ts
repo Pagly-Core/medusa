@@ -19,9 +19,6 @@ const offered = (types: Record<string, string>) => [
 /** Pagly: what a file input offers for a product's photos: what `asPhoto` takes. */
 export const PHOTO_ACCEPT = offered({ ...PICTURE_TYPES, ...VIDEO_TYPES })
 
-/** Pagly: the same as types alone, the way the store's media library is asked. */
-export const PHOTO_MIME_TYPES = PHOTO_ACCEPT.filter((t) => t.includes("/"))
-
 /** Pagly: the same for a box that takes no videos: what `asPicture` takes. */
 export const PICTURE_ACCEPT = offered(PICTURE_TYPES)
 export const PICTURE_EXTENSIONS = Object.keys(PICTURE_TYPES).map((e) => `.${e}`)
