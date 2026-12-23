@@ -15075,6 +15075,107 @@
         "passwordRule": {
           "type": "string"
         },
+        "join": {
+          "type": "object",
+          "properties": {
+            "signInTitle": {
+              "type": "string"
+            },
+            "signInHint": {
+              "type": "string"
+            },
+            "signIn": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "hint": {
+              "type": "string"
+            },
+            "accept": {
+              "type": "string"
+            },
+            "notNow": {
+              "type": "string"
+            },
+            "otherTitle": {
+              "type": "string"
+            },
+            "otherHint": {
+              "type": "string"
+            },
+            "changeAccount": {
+              "type": "string"
+            },
+            "home": {
+              "type": "string"
+            },
+            "joinedTitle": {
+              "type": "string"
+            },
+            "joinedHint": {
+              "type": "string"
+            },
+            "enter": {
+              "type": "string"
+            },
+            "unusableTitle": {
+              "type": "string"
+            },
+            "retry": {
+              "type": "string"
+            },
+            "errors": {
+              "type": "object",
+              "properties": {
+                "invalid": {
+                  "type": "string"
+                },
+                "otherEmail": {
+                  "type": "string"
+                },
+                "stale": {
+                  "type": "string"
+                },
+                "storeUnavailable": {
+                  "type": "string"
+                },
+                "failed": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "invalid",
+                "otherEmail",
+                "stale",
+                "storeUnavailable",
+                "failed"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "signInTitle",
+            "signInHint",
+            "signIn",
+            "title",
+            "hint",
+            "accept",
+            "notNow",
+            "otherTitle",
+            "otherHint",
+            "changeAccount",
+            "home",
+            "joinedTitle",
+            "joinedHint",
+            "enter",
+            "unusableTitle",
+            "retry",
+            "errors"
+          ],
+          "additionalProperties": false
+        },
         "toast": {
           "type": "object",
           "properties": {
@@ -15101,6 +15202,7 @@
         "invalidTokenHint",
         "passwordMismatch",
         "passwordRule",
+        "join",
         "toast"
       ],
       "additionalProperties": false
