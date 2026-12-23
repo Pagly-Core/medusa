@@ -81,10 +81,13 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
 
     // Pagly: the main photo is always the first photo; one kept apart from
     // the photos stays in front unless it is deleted.
+    const mainDeleted = ids.includes(OUTSIDE_THUMBNAIL_ID)
+      ? media.find((m) => m.id === OUTSIDE_THUMBNAIL_ID)?.url
+      : undefined
     try {
       await changePhotos((now) =>
         photosAfterDelete(now.images, now.thumbnail, ids, {
-          mainDeleted: ids.includes(OUTSIDE_THUMBNAIL_ID),
+          mainDeleted,
         })
       )
       setSelection({})
@@ -269,7 +272,7 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
             <input
               type="file"
               multiple
-              accept={PHOTO_ACCEPT}
+              accept={PHOTO_ACCEPT.join(",")}
               className="peer sr-only"
               onChange={(e) => {
                 addFiles(Array.from(e.target.files ?? []))

@@ -14,17 +14,13 @@ import {
   EditProductMediaSchemaType,
   ProductCreateSchemaType,
 } from "../../../product-create/types"
+import {
+  PICTURE_ACCEPT,
+  PICTURE_EXTENSIONS,
+  asPicture,
+} from "../../photo-files"
 
 type Media = z.infer<typeof MediaSchema>
-
-const SUPPORTED_FORMATS = [
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-  "image/heic",
-  "image/svg+xml",
-]
 
 // Pagly: a plugin can register a media library to choose already stored images
 // from. `@pagly/storefront` registers its media picker here.
@@ -41,10 +37,15 @@ const MEDIA_PICKER_KEY = "__paglyMediaPicker"
 /**
  * Pagly: what the store's media library offers for a product's photos:
  * pictures, and videos, which the library sends straight to storage. Files
- * dropped on the box itself stay pictures (SUPPORTED_FORMATS).
+ * dropped on the box itself stay pictures (`asPicture`).
  */
 const LIBRARY_FORMATS = [
-  ...SUPPORTED_FORMATS,
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/heic",
+  "image/svg+xml",
   "video/mp4",
   "video/webm",
   "video/quicktime",
@@ -54,15 +55,6 @@ const getMediaPicker = () =>
   (globalThis as Record<string, unknown>)[MEDIA_PICKER_KEY] as
     | ComponentType<MediaPickerProps>
     | undefined
-
-const SUPPORTED_FORMATS_FILE_EXTENSIONS = [
-  ".jpeg",
-  ".png",
-  ".gif",
-  ".webp",
-  ".heic",
-  ".svg",
-]
 
 export const UploadMediaFormItem = ({
   form,
@@ -81,9 +73,7 @@ export const UploadMediaFormItem = ({
 
   const hasInvalidFiles = useCallback(
     (fileList: FileType[] = [], rejectedFiles: RejectedFile[] = []) => {
-      const invalidFile = fileList.find(
-        (f) => !SUPPORTED_FORMATS.includes(f?.file?.type)
-      )
+      const invalidFile = fileList.find((f) => !asPicture(f.file))
 
       let hasInvalidFile = false
 
@@ -92,7 +82,7 @@ export const UploadMediaFormItem = ({
           type: "invalid_file",
           message: t("products.media.invalidFileType", {
             name: invalidFile.file.name,
-            types: SUPPORTED_FORMATS_FILE_EXTENSIONS.join(", "),
+            types: PICTURE_EXTENSIONS.join(", "),
           }),
         })
 
@@ -133,7 +123,9 @@ export const UploadMediaFormItem = ({
         return
       }
 
-      files?.forEach((f) => append({ ...f, isThumbnail: false }))
+      files?.forEach((f) =>
+        append({ ...f, file: asPicture(f.file), isThumbnail: false })
+      )
     },
     [form, append, hasInvalidFiles]
   )
@@ -176,7 +168,7 @@ export const UploadMediaFormItem = ({
                   label={t("products.media.uploadImagesLabel")}
                   hint={t("products.media.uploadImagesHint")}
                   hasError={!!form.formState.errors.media}
-                  formats={SUPPORTED_FORMATS}
+                  formats={PICTURE_ACCEPT}
                   onUploaded={onUploaded}
                   onBrowse={
                     MediaPicker ? () => setIsPickerOpen(true) : undefined

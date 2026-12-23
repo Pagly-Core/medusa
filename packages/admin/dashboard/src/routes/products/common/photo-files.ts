@@ -11,13 +11,29 @@ const PICTURE_TYPES = {
   svg: "image/svg+xml",
 }
 
-const TYPES = new Map(Object.entries({ ...PICTURE_TYPES, ...VIDEO_TYPES }))
+const offered = (types: Record<string, string>) => [
+  ...Object.keys(types).map((extension) => `.${extension}`),
+  ...new Set(Object.values(types)),
+]
 
 /** Pagly: what a file input offers for a product's photos: what `asPhoto` takes. */
-export const PHOTO_ACCEPT = [
-  ...[...TYPES.keys()].map((extension) => `.${extension}`),
-  ...new Set(TYPES.values()),
-].join(",")
+export const PHOTO_ACCEPT = offered({ ...PICTURE_TYPES, ...VIDEO_TYPES })
+
+/** Pagly: the same for a box that takes no videos: what `asPicture` takes. */
+export const PICTURE_ACCEPT = offered(PICTURE_TYPES)
+export const PICTURE_EXTENSIONS = Object.keys(PICTURE_TYPES).map((e) => `.${e}`)
+
+const asOneOf = (types: Record<string, string>, file: File): File | null => {
+  const extension = file.name.split(".").pop()!.toLowerCase()
+
+  if (Object.keys(types).includes(extension)) {
+    return file.type
+      ? file
+      : new File([file], file.name, { type: types[extension] })
+  }
+
+  return Object.values(PICTURE_TYPES).includes(file.type) ? file : null
+}
 
 /**
  * Pagly: the file as a photo or video a product can have, or null when it is
@@ -26,13 +42,8 @@ export const PHOTO_ACCEPT = [
  * file no type gets the extension's. A HEIC is not taken: the store keeps it
  * as it is, and most browsers can't show one.
  */
-export const asPhoto = (file: File): File | null => {
-  const extension = file.name.split(".").pop()!.toLowerCase()
-  const type = TYPES.get(extension)
+export const asPhoto = (file: File) =>
+  asOneOf({ ...PICTURE_TYPES, ...VIDEO_TYPES }, file)
 
-  if (type) {
-    return file.type ? file : new File([file], file.name, { type })
-  }
-
-  return Object.values(PICTURE_TYPES).includes(file.type) ? file : null
-}
+/** Pagly: `asPhoto` for a box that takes no videos. */
+export const asPicture = (file: File) => asOneOf(PICTURE_TYPES, file)

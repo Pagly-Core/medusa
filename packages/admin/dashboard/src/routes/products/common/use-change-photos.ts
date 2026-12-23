@@ -12,7 +12,7 @@ let last: Promise<unknown> = Promise.resolve()
  * delete can each end while another is open. One change at a time.
  */
 export const useChangePhotos = (productId: string) => {
-  const { mutateAsync } = useUpdateProduct(productId)
+  const { mutateAsync, isPending } = useUpdateProduct(productId)
 
   const changePhotos = (
     change: (now: HttpTypes.AdminProduct) => {
@@ -30,5 +30,5 @@ export const useChangePhotos = (productId: string) => {
     return saved
   }
 
-  return { changePhotos }
+  return { changePhotos, isPending }
 }

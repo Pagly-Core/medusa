@@ -7,18 +7,26 @@ import {
   TriangleLeftMini,
   TriangleRightMini,
 } from "@medusajs/icons"
-import { Button, IconButton, Text, Tooltip, clx, usePrompt } from "@medusajs/ui"
+import {
+  Button,
+  IconButton,
+  Text,
+  Tooltip,
+  clx,
+  toast,
+  usePrompt,
+} from "@medusajs/ui"
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useLocation } from "react-router-dom"
 
 import { HttpTypes } from "@medusajs/types"
 import { RouteFocusModal } from "../../../../../components/modals"
-import { useUpdateProduct } from "../../../../../hooks/api/products"
 import {
   imagesByRank,
   photosAfterDelete,
 } from "../../../common/images-by-rank"
+import { useChangePhotos } from "../../../common/use-change-photos"
 
 type ProductMediaGalleryProps = {
   product: HttpTypes.AdminProduct
@@ -30,7 +38,7 @@ export const ProductMediaGallery = ({ product }: ProductMediaGalleryProps) => {
 
   const { t } = useTranslation()
   const prompt = usePrompt()
-  const { mutateAsync, isPending } = useUpdateProduct(product.id)
+  const { changePhotos, isPending } = useChangePhotos(product.id)
 
   const media = getMedia(product.images, product.thumbnail)
 
@@ -103,11 +111,16 @@ export const ProductMediaGallery = ({ product }: ProductMediaGalleryProps) => {
 
     // Pagly: the main photo is always the first photo; one kept apart from
     // the photos stays in front unless it is deleted.
-    await mutateAsync(
-      photosAfterDelete(product.images, product.thumbnail, [current.id], {
-        mainDeleted: current.id === OUTSIDE_THUMBNAIL_ID,
-      })
-    )
+    try {
+      await changePhotos((now) =>
+        photosAfterDelete(now.images, now.thumbnail, [current.id], {
+          mainDeleted:
+            current.id === OUTSIDE_THUMBNAIL_ID ? current.url : undefined,
+        })
+      )
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    }
   }
 
   useEffect(() => {

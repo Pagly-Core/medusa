@@ -12,7 +12,8 @@ export const imagesByRank = <T extends { rank?: number | null }>(
  * Pagly: what a product keeps when some of its photos are deleted, with the
  * first one as its main photo. A main photo that is not one of the product's
  * photos (products saved before the main photo became the first photo)
- * stays in front unless it is the one deleted (`mainDeleted`).
+ * stays in front unless it is the one deleted (`mainDeleted`, its address):
+ * then it goes even if it was stored among the photos meanwhile.
  */
 export const photosAfterDelete = (
   images:
@@ -21,15 +22,17 @@ export const photosAfterDelete = (
     | undefined,
   thumbnail: string | null | undefined,
   deletedIds: string[],
-  { mainDeleted = false }: { mainDeleted?: boolean } = {}
+  { mainDeleted }: { mainDeleted?: string } = {}
 ): { images: { id?: string; url: string }[]; thumbnail: string | null } => {
   const ranked = imagesByRank(images)
   const kept: { id?: string; url: string }[] = ranked
-    .filter((image) => !deletedIds.includes(image.id))
+    .filter(
+      (image) => !deletedIds.includes(image.id) && image.url !== mainDeleted
+    )
     .map(({ id, url }) => ({ id, url }))
   const outside =
     !!thumbnail &&
-    !mainDeleted &&
+    thumbnail !== mainDeleted &&
     !ranked.some((image) => image.url === thumbnail)
 
   const next = outside ? [{ url: thumbnail! }, ...kept] : kept

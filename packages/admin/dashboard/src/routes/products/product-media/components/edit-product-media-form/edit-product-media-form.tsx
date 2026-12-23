@@ -122,7 +122,9 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
   const { changePhotos } = useChangePhotos(product.id)
   const { isSubmitting } = form.formState
   // Pagly: the photos this editor was opened with.
-  const [opened] = useState(() => product.images?.map((i) => i.id) ?? [])
+  const [opened] = useState(() =>
+    getDefaultValues(product.images, product.thumbnail).map((m) => m.url)
+  )
 
   const handleSubmit = form.handleSubmit(async ({ media }) => {
     const filesToUpload = media
@@ -157,12 +159,14 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
       // on Fotos that ended) goes after these. The main photo is always the
       // first photo.
       await changePhotos((now) => {
-        const images = [
-          ...withUpdatedUrls.map(({ url, id }) => ({ url, id })),
-          ...imagesByRank(now.images)
-            .filter((i) => !opened.includes(i.id))
-            .map(({ url, id }) => ({ url, id })),
-        ]
+        const known = [...opened, ...withUpdatedUrls.map((m) => m.url)]
+        const added = imagesByRank(now.images).filter(
+          (i) => !known.includes(i.url)
+        )
+        const images = [...withUpdatedUrls, ...added].map(({ url, id }) => ({
+          url,
+          id,
+        }))
         return { images, thumbnail: firstPictureUrl(images) }
       })
     } catch (error) {
