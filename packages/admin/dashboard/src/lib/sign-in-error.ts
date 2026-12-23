@@ -13,6 +13,9 @@ type Said = `login.errors.${keyof (typeof en)["login"]["errors"]}`
  */
 const SAID: Record<string, Said> = {
   "Invalid email or password": "login.errors.invalidCredentials",
+  // What /auth says instead when a sign-in needs a user behind it, so as not
+  // to tell a wrong password from an account without one.
+  "Authentication failed": "login.errors.invalidCredentials",
   "Too many password reset requests; try again later":
     "login.errors.tooManyResets",
   "Invalid token": "login.errors.linkEnded",
