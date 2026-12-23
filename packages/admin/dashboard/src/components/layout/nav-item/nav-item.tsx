@@ -25,7 +25,7 @@ import {
   useState,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { NavLink, To, useLocation } from "react-router-dom"
+import { Link, NavLink, To, useLocation } from "react-router-dom"
 import { useLayoutEdit } from "../../../hooks/use-layout-edit"
 import type { NavStatus } from "../../../lib/sidebar-status"
 import { useSidebar } from "../../../providers/sidebar-provider"
@@ -394,9 +394,9 @@ export const NavItem = ({
     <div>
       <div className="group/nav-item relative">
         <RailTooltip content={displayLabel}>
-          <NavLink
+          <Link
             to={getLinkTarget(to)}
-            end={items?.some((i) => i.to === pathname)}
+            aria-current={isCurrent ? "page" : undefined}
             state={
               from
                 ? {
@@ -404,11 +404,10 @@ export const NavItem = ({
                   }
                 : undefined
             }
-            className={({ isActive }) => {
-              return clx(navLinkClassNames({ isActive, isSetting, to }), {
-                "max-lg:hidden": !!items?.length,
-              })
-            }}
+            className={clx(
+              navLinkClassNames({ isActive: isCurrent, isSetting, to }),
+              { "max-lg:hidden": !!items?.length }
+            )}
           >
             <Icon icon={icon} type={type} />
             {name}
@@ -431,7 +430,7 @@ export const NavItem = ({
               <NavStatusMark status={status} isActive={isCurrent} />
             </span>
             <NavRailMark status={status} live={live} isActive={isCurrent} />
-          </NavLink>
+          </Link>
         </RailTooltip>
         {/* Pagly: a plugin's quick actions, clickable only while shown. */}
         {NavActions && (
@@ -464,44 +463,48 @@ export const NavItem = ({
               />
             </span>
           </RadixCollapsible.Trigger>
-          {/* Pagly: they fold as the sidebar becomes a rail, and unfold with it. */}
-          <RadixCollapsible.Content
-            {...{ [RAIL_LEAVES_ATTRIBUTE]: "" }}
-            className={clx(
-              "grid grid-rows-[1fr] group-data-[desktop-sidebar=rail]/sidebar:grid-rows-[0fr] group-data-[desktop-sidebar=rail]/sidebar:transition-[grid-template-rows,opacity,visibility] lg:transition-[grid-template-rows,opacity] lg:duration-500 lg:ease-in-out",
-              "group-data-[desktop-sidebar=rail]/sidebar:invisible group-data-[desktop-sidebar=rail]/sidebar:opacity-0 motion-reduce:transition-none"
-            )}
-          >
-            <div className="-mx-1 flex min-h-0 flex-col overflow-hidden px-1">
-              <ul className="flex flex-col">
-                <li className="flex w-full items-center gap-x-1 lg:hidden">
-                  <div className="w-full">
-                    <NavLink
-                      to={getLinkTarget(to)}
-                      end
-                      className={({ isActive }) => {
-                        return clx(
-                          navLinkClassNames({
-                            to,
-                            isActive,
-                            isSetting,
-                            isNested: true,
-                          })
-                        )
-                      }}
-                    >
-                      {name}
-                    </NavLink>
-                  </div>
-                </li>
-                <NavSubItems
-                  parentTo={to}
-                  items={items}
-                  isSetting={isSetting}
-                  navLinkClassNames={navLinkClassNames}
-                  getLinkTarget={getLinkTarget}
-                />
-              </ul>
+          <RadixCollapsible.Content>
+            {/* Pagly: they fold as the sidebar becomes a rail, and unfold with
+            it. Not on Radix's own element, which it keeps from any transition
+            when it mounts open. */}
+            <div
+              {...{ [RAIL_LEAVES_ATTRIBUTE]: "" }}
+              className={clx(
+                "grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility] duration-500 ease-in-out motion-reduce:transition-none",
+                "group-data-[desktop-sidebar=rail]/sidebar:invisible group-data-[desktop-sidebar=rail]/sidebar:grid-rows-[0fr] group-data-[desktop-sidebar=rail]/sidebar:opacity-0"
+              )}
+            >
+              <div className="-mx-1 flex min-h-0 flex-col overflow-hidden px-1">
+                <ul className="flex flex-col">
+                  <li className="flex w-full items-center gap-x-1 lg:hidden">
+                    <div className="w-full">
+                      <NavLink
+                        to={getLinkTarget(to)}
+                        end
+                        className={({ isActive }) => {
+                          return clx(
+                            navLinkClassNames({
+                              to,
+                              isActive,
+                              isSetting,
+                              isNested: true,
+                            })
+                          )
+                        }}
+                      >
+                        {name}
+                      </NavLink>
+                    </div>
+                  </li>
+                  <NavSubItems
+                    parentTo={to}
+                    items={items}
+                    isSetting={isSetting}
+                    navLinkClassNames={navLinkClassNames}
+                    getLinkTarget={getLinkTarget}
+                  />
+                </ul>
+              </div>
             </div>
           </RadixCollapsible.Content>
         </RadixCollapsible.Root>

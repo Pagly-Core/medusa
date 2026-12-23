@@ -284,7 +284,10 @@ describe("NavItem on the rail", () => {
 
   it("says its name when it has the keyboard or the pointer", async () => {
     renderRail()
-    act(() => screen.getByRole("link", { name: "Orders" }).focus())
+    const link = screen.getByRole("link", { name: "Orders" })
+    // jsdom says of no focus that it came from the keyboard.
+    link.matches = (selector) => selector === ":focus-visible"
+    act(() => link.focus())
     expect((await screen.findByRole("tooltip")).textContent).toContain("Orders")
   })
 

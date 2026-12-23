@@ -24,8 +24,8 @@ const leave = () => fireEvent.pointerLeave(row().parentElement!)
 const settle = () => act(() => vi.advanceTimersByTime(1000))
 
 /** What the browser says of the focus: seen after the keyboard, not after the pointer. */
+const matches = Element.prototype.matches
 const focusSeen = (seen: boolean) => {
-  const matches = Element.prototype.matches
   vi.spyOn(Element.prototype, "matches").mockImplementation(function (
     this: Element,
     selector: string

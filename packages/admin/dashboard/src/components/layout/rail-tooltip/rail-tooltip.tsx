@@ -1,8 +1,25 @@
 import { Tooltip } from "@medusajs/ui"
-import { PropsWithChildren, ReactNode, useContext, useState } from "react"
+import {
+  FocusEvent,
+  PropsWithChildren,
+  ReactNode,
+  useContext,
+  useEffect,
+  useState,
+} from "react"
 
 import { useSidebar } from "../../../providers/sidebar-provider"
 import { SidebarPlacementContext } from "../sidebar-collapse-button"
+
+/**
+ * Pagly: focus that the pointer brought, such as a closed menu's, given back
+ * to its button. The tooltip opens for the keyboard's alone.
+ */
+const leavePointerFocus = (event: FocusEvent) => {
+  if (!event.target.matches(":focus-visible")) {
+    event.preventDefault()
+  }
+}
 
 /**
  * Pagly: on the rail an icon says its name beside it, to the pointer and the
@@ -17,15 +34,27 @@ export const RailTooltip = ({
   const { rail } = useSidebar()
   const placement = useContext(SidebarPlacementContext)
   const [open, setOpen] = useState(false)
+  const speaks = !!rail && placement === "desktop" && !!content
+
+  // While it is held closed it never hears the pointer leave, so a wish to
+  // open from then is not kept for the rail.
+  useEffect(() => {
+    if (!speaks) {
+      setOpen(false)
+    }
+  }, [speaks])
 
   return (
     <Tooltip
       side="right"
+      className="[overflow-wrap:anywhere]"
       content={content}
-      open={open && !!rail && placement === "desktop"}
-      onOpenChange={setOpen}
+      open={open && speaks}
+      onOpenChange={(next) => setOpen(next && speaks)}
     >
-      <div className="w-full min-w-0">{children}</div>
+      <div className="w-full min-w-0" onFocus={leavePointerFocus}>
+        {children}
+      </div>
     </Tooltip>
   )
 }

@@ -58,7 +58,7 @@ const MainSidebar = () => {
           <Header />
         </PermissionGuard>
         {/* Outside the guard: everyone can collapse the sidebar. */}
-        <div className="flex-none overflow-hidden transition-[width] duration-500 ease-in-out group-data-[desktop-sidebar=rail]/sidebar:w-0 motion-reduce:transition-none lg:w-7">
+        <div className="flex-none transition-[width] duration-500 ease-in-out group-data-[desktop-sidebar=rail]/sidebar:w-0 motion-reduce:transition-none lg:w-7">
           <SidebarCollapseButton />
         </div>
       </div>
