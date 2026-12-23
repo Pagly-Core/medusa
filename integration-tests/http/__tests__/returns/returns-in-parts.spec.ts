@@ -390,6 +390,39 @@ medusaIntegrationTestRunner({
         })
       })
 
+      it("leaves everything as it was when it fails half way", async () => {
+        const id = await requestReturn([
+          { id: large.id, quantity: 2 },
+          { id: small.id, quantity: 1 },
+        ])
+        await receive(id, { items: [{ id: large.id, quantity: 1 }] })
+        const before = await getReturn(id)
+        const failing = jest
+          .spyOn(getContainer().resolve(Modules.ORDER), "updateReturns")
+          .mockRejectedValueOnce(new Error("down"))
+
+        expect((await close(id)).status).toEqual(500)
+        failing.mockRestore()
+
+        const after = await getReturn(id)
+        expect(after.status).toEqual("partially_received")
+        expect(after.items).toHaveLength(2)
+        expect(after.items).toEqual(
+          expect.arrayContaining(
+            before.items.map(({ updated_at, ...item }) =>
+              expect.objectContaining(item)
+            )
+          )
+        )
+        expect((await getItem(large.id)).detail).toMatchObject({
+          return_requested_quantity: 1,
+          return_received_quantity: 1,
+        })
+
+        // It closes the next time.
+        expect((await close(id)).status).toEqual(200)
+      })
+
       it("answers 404 for a return that doesn't exist", async () => {
         const { status, data } = await close("return_none")
 
