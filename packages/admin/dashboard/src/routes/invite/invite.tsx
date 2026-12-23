@@ -47,6 +47,8 @@ const CreateAccountSchema = z
 // Pagly: what the host answers when the email already has an account
 // (pagly-admin-app, lib/merchant-auth/register-guard.ts).
 const ACCOUNT_EXISTS = "account_exists"
+// And when no live invite names the email: it ended, or was deleted.
+const INVITE_REQUIRED = "invite_required"
 
 // TODO: Update to V2 format
 type DecodedInvite = {
@@ -99,12 +101,20 @@ const ValidInvite = ({
     return <JoinStore token={token} email={user.email} />
   }
 
-  if (knownAccount) {
-    return user ? (
-      <OtherAccount invited={invite.email} current={user.email} />
-    ) : (
-      <SignInToJoin email={invite.email} />
+  // Whether or not the invited person has an account: the backend would take
+  // a new one's request as coming from whoever is signed in.
+  if (user) {
+    return (
+      <OtherAccount
+        invited={invite.email}
+        current={user.email}
+        hasAccount={knownAccount}
+      />
     )
+  }
+
+  if (knownAccount) {
+    return <SignInToJoin email={invite.email} />
   }
 
   return (
@@ -254,7 +264,6 @@ const CreateView = ({
   onAccountExists?: () => void
 }) => {
   const { t } = useTranslation()
-  const [invalid, setInvalid] = useState(false)
 
   const [params] = useSearchParams()
   const isFirstRun = params.get("first_run") === "true" // true when the invite page is open during a "create medusa app" run
@@ -353,12 +362,14 @@ const CreateView = ({
         return
       }
 
-      if (isFetchError(error) && error.status === 400) {
+      if (
+        isFetchError(error) &&
+        (error.status === 400 || error.code === INVITE_REQUIRED)
+      ) {
         form.setError("root", {
           type: "manual",
           message: t("invite.invalidInvite"),
         })
-        setInvalid(true)
         return
       }
 
@@ -495,7 +506,6 @@ const CreateView = ({
             className="w-full"
             type="submit"
             isLoading={isCreatingAuthUser || isAcceptingInvite || isLoggingIn}
-            disabled={invalid}
           >
             {t("invite.createAccount")}
           </Button>

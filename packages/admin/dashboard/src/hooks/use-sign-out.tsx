@@ -19,8 +19,13 @@ import { useLogout } from "./api"
  * other failure leaves the session as it was, so the page stays and says why.
  *
  * `from`: the page the next sign-in comes back to; Home when left out.
+ * `stay`: the page works signed out too, so it is kept and asks again who is
+ * signed in (an invite for someone who has no account to sign in with).
  */
-export const useSignOut = (from?: Location) => {
+export const useSignOut = ({
+  from,
+  stay = false,
+}: { from?: Location; stay?: boolean } = {}) => {
   const navigate = useNavigate()
   const { mutateAsync } = useLogout()
 
@@ -33,10 +38,15 @@ export const useSignOut = (from?: Location) => {
         return
       }
     }
-    // Nothing read as the user who left is kept for the next one.
-    queryClient.clear()
-    // Pagly (F-32): nor the store this tab was on; the next sign-in learns its own.
+    // Pagly (F-32): the store this tab was on leaves with them; the next
+    // sign-in learns its own.
     tabStore()?.forget()
+    // Nothing read as the user who left is kept for the next one.
+    if (stay) {
+      await queryClient.resetQueries()
+      return
+    }
+    queryClient.clear()
     navigate("/login", from ? { state: { from } } : undefined)
   }
 }

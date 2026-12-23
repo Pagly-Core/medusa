@@ -19,10 +19,16 @@ export type StoreInvite = {
 
 const PATH = "/admin/tenants/join"
 
+// The token goes in a header, not in the address, which access logs keep.
+const INVITE_HEADER = "x-pagly-invite"
+
 export const useStoreInvite = (token: string) =>
   useQuery<StoreInvite, FetchError>({
     queryKey: ["store-invite", token],
-    queryFn: () => sdk.client.fetch<StoreInvite>(PATH, { query: { token } }),
+    queryFn: () =>
+      sdk.client.fetch<StoreInvite>(PATH, {
+        headers: { [INVITE_HEADER]: token },
+      }),
     retry: false,
   })
 

@@ -85,16 +85,22 @@ const SignInLink = ({
   </Button>
 )
 
-/** Signed in as someone else: nothing of the store is shown to them. */
+/**
+ * Signed in as someone else: nothing of the store is shown to them. Once they
+ * sign out, whoever is invited signs in, or stays here to create an account.
+ */
 export const OtherAccount = ({
   invited,
   current,
+  hasAccount,
 }: {
   invited: string
   current: string
+  hasAccount: boolean
 }) => {
   const { t } = useTranslation()
-  const signOut = useSignOut(useLocation())
+  const location = useLocation()
+  const signOut = useSignOut(hasAccount ? { from: location } : { stay: true })
   const [leaving, setLeaving] = useState(false)
 
   return (
