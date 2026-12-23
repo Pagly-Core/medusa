@@ -52,10 +52,10 @@ medusaIntegrationTestRunner({
         .map((r) => r.quantity)
     }
 
-    const emptyStock = async () =>
+    const setStock = async (stocked_quantity: number) =>
       await post(
         `inventory-items/${inventoryItem.id}/location-levels/${location.id}`,
-        { stocked_quantity: 0 }
+        { stocked_quantity }
       )
 
     const getItem = async (id: string) =>
@@ -150,9 +150,9 @@ medusaIntegrationTestRunner({
         expect(await getReservations()).toEqual([2])
       })
 
-      it("is refused without the stock for what goes out, and changes nothing", async () => {
+      it("is refused without the stock for what goes out, changes nothing, and goes through once there is", async () => {
         const { id, returnId } = await begin(kind)
-        await emptyStock()
+        await setStock(0)
 
         const { status } = await attempt(`${kind}/${id}/request`)
 
@@ -163,6 +163,15 @@ medusaIntegrationTestRunner({
           return_requested_quantity: 0,
           written_off_quantity: 0,
         })
+
+        await setStock(10)
+        await post(`${kind}/${id}/request`)
+
+        expect(await getReservations()).toEqual([2])
+        expect((await getReturn(returnId)).status).toEqual("requested")
+        expect((await getItem(large.id)).detail.return_requested_quantity).toBe(
+          2
+        )
       })
 
       it("canceled, lets go of the stock and of the units that were coming back", async () => {
@@ -289,7 +298,7 @@ medusaIntegrationTestRunner({
     })
 
     it("an exchange reserves what was added knowing there is no stock", async () => {
-      await emptyStock()
+      await setStock(0)
       const { id } = await begin("exchanges", { backorder: true })
 
       await post(`exchanges/${id}/request`)

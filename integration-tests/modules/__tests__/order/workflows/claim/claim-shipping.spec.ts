@@ -1,7 +1,6 @@
 import {
   beginClaimOrderWorkflow,
   createClaimShippingMethodWorkflow,
-  createOrderFulfillmentWorkflow,
   orderClaimAddNewItemWorkflow,
   orderClaimRequestItemReturnWorkflow,
   updateClaimAddItemWorkflow,
@@ -13,7 +12,11 @@ import {
   Modules,
   remoteQueryObjectFromString,
 } from "@medusajs/utils"
-import { createOrderFixture, prepareDataFixtures } from "../__fixtures__"
+import {
+  createOrderFixture,
+  prepareDataFixtures,
+  sendOrderFixture,
+} from "../__fixtures__"
 jest.setTimeout(50000)
 
 medusaIntegrationTestRunner({
@@ -46,16 +49,11 @@ medusaIntegrationTestRunner({
           overrides: { quantity: 2 },
         })
 
-        await createOrderFulfillmentWorkflow(container).run({
-          input: {
-            order_id: order.id,
-            items: [
-              {
-                quantity: 2,
-                id: order.items![0].id,
-              },
-            ],
-          },
+        await sendOrderFixture({
+          container,
+          order,
+          shippingOption: fixtures.shippingOption,
+          quantity: 2,
         })
 
         await beginClaimOrderWorkflow(container).run({

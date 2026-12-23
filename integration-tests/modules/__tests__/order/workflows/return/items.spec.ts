@@ -1,6 +1,5 @@
 import {
   beginReturnOrderWorkflow,
-  createOrderFulfillmentWorkflow,
   requestItemReturnWorkflow,
 } from "@medusajs/core-flows"
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
@@ -10,7 +9,11 @@ import {
   Modules,
   remoteQueryObjectFromString,
 } from "@medusajs/utils"
-import { createOrderFixture, prepareDataFixtures } from "../__fixtures__"
+import {
+  createOrderFixture,
+  prepareDataFixtures,
+  sendOrderFixture,
+} from "../__fixtures__"
 
 jest.setTimeout(50000)
 
@@ -38,16 +41,11 @@ medusaIntegrationTestRunner({
           inventoryItem: fixtures.inventoryItem,
         })
 
-        await createOrderFulfillmentWorkflow(container).run({
-          input: {
-            order_id: order.id,
-            items: [
-              {
-                quantity: 1,
-                id: order.items![0].id,
-              },
-            ],
-          },
+        await sendOrderFixture({
+          container,
+          order,
+          shippingOption: fixtures.shippingOption,
+          quantity: 1,
         })
 
         await beginReturnOrderWorkflow(container).run({

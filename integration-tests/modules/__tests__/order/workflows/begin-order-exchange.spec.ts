@@ -376,7 +376,7 @@ async function createOrderFixture({
       reference_id: "fulfill_123",
       details: {
         reference_id: order.items![0].id,
-        quantity: 1,
+        quantity: 3,
       },
     },
   ])

@@ -1,9 +1,14 @@
-import { createShippingOptionsWorkflow } from "@medusajs/core-flows"
+import {
+  createOrderFulfillmentWorkflow,
+  createOrderShipmentWorkflow,
+  createShippingOptionsWorkflow,
+} from "@medusajs/core-flows"
 import {
   FulfillmentWorkflow,
   IOrderModuleService,
   IRegionModuleService,
   IStockLocationService,
+  OrderDTO,
   StockLocationDTO,
 } from "@medusajs/types"
 import {
@@ -366,4 +371,28 @@ export async function createOrderFixture({
   })
 
   return order
+}
+
+/** Prepares and ships units of the order's first line: only then can they come back. */
+export async function sendOrderFixture({
+  container,
+  order,
+  shippingOption,
+  quantity,
+}: {
+  container
+  order: OrderDTO
+  shippingOption: { id: string }
+  quantity: number
+}) {
+  const items = [{ id: order.items![0].id, quantity }]
+
+  const { result: fulfillment } = await createOrderFulfillmentWorkflow(
+    container
+  ).run({
+    input: { order_id: order.id, items, shipping_option_id: shippingOption.id },
+  })
+  await createOrderShipmentWorkflow(container).run({
+    input: { order_id: order.id, fulfillment_id: fulfillment.id, items },
+  })
 }
