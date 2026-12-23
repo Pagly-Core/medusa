@@ -15,6 +15,14 @@ import { afterEach, describe, expect, it, vi } from "vitest"
  * sidebar and no "Atajos" item in the user menu.
  */
 
+vi.mock("../../../providers/sidebar-provider", () => ({
+  useSidebar: () => ({
+    desktop: true,
+    rail: false,
+    mobile: false,
+    toggle: () => {},
+  }),
+}))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
@@ -88,7 +96,9 @@ describe("admin keyboard shortcuts are gone", () => {
   it("has no shortcuts item in the user menu", async () => {
     render(
       <MemoryRouter>
-        <UserMenu />
+        <TooltipProvider>
+          <UserMenu />
+        </TooltipProvider>
       </MemoryRouter>
     )
 

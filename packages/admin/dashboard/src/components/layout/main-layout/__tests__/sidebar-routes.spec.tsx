@@ -14,6 +14,14 @@ type MenuItem = {
 let menu: MenuItem[] = []
 let stores: Record<string, unknown> = { isError: true }
 
+vi.mock("../../../../providers/sidebar-provider", () => ({
+  useSidebar: () => ({
+    desktop: true,
+    rail: false,
+    mobile: false,
+    toggle: () => {},
+  }),
+}))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))

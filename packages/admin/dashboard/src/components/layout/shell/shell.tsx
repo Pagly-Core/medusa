@@ -7,6 +7,7 @@ import {
   PropsWithChildren,
   ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react"
@@ -35,29 +36,36 @@ import {
 } from "../../layout-composer/constants"
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
 import {
+  RAIL_LEAVES_ATTRIBUTE,
   SIDEBAR_COLLAPSE_ATTRIBUTE,
   SidebarPlacementProvider,
 } from "../sidebar-collapse-button"
-import { SHELL_FRAME_BG, SHELL_FRAME_TOKENS, SHELL_PHONE_BG } from "./frame"
+import { NavCollapse } from "../nav-icons"
+import {
+  SHELL_FRAME_BG,
+  SHELL_FRAME_TOKENS,
+  SHELL_PHONE_BG,
+  SHELL_SIDEBAR_STATES,
+} from "./frame"
 import { breadcrumbLabel, type CrumbHandle } from "./breadcrumb-label"
 import { StoreChangedNotice } from "./store-changed-notice"
 
 /** Pagly: marks the desktop sidebar's container, for the focus handoff below. */
 const DESKTOP_SIDEBAR_ATTRIBUTE = "data-desktop-sidebar"
 
+/** Pagly: what the rail leaves out and can hold focus: its button, the nested pages. */
+const LEFT_OUT = `[${SIDEBAR_COLLAPSE_ATTRIBUTE}], [${RAIL_LEAVES_ATTRIBUTE}]`
+
 /**
  * Pagly: whether focus is on nothing, on something no longer in the page, or
- * inside `hidden` (a container that was just hidden). The buttons that hide
- * and show the sidebar each disappear as they act, so focus moves on from them
- * only then, and never away from anything else the merchant is on.
+ * on something that `isGone` says just went out of sight. The buttons that
+ * collapse and open the sidebar each disappear as they act, so focus moves on
+ * from them only then, and never away from anything else the merchant is on.
  */
-const isFocusLost = (hidden?: Element | null) => {
+const isFocusLost = (isGone: (active: Element) => boolean) => {
   const active = document.activeElement
   return (
-    !active ||
-    active === document.body ||
-    !active.isConnected ||
-    !!hidden?.contains(active)
+    !active || active === document.body || !active.isConnected || isGone(active)
   )
 }
 
@@ -254,43 +262,57 @@ const SidebarWaits = () => {
   )
 }
 
-// Pagly: the desktop sidebar hides itself from its own header, so the top bar
-// offers the desktop button only while it is hidden, and takes the focus the
-// sidebar's button had. The buttons go straight into the top bar's cell: an
-// empty wrapper is still a flex item, and its gap pushed the breadcrumbs over.
+// Pagly: the desktop sidebar collapses from its own header, so the top bar
+// offers the desktop button only while it is not whole, and takes the focus the
+// sidebar's button had. It makes and gives back its room over the same half
+// second, its gap included, so what stands after it moves along instead of
+// jumping. The buttons go straight into the top bar's cell: an empty wrapper is
+// still a flex item, and its gap pushed the breadcrumbs over.
 const ToggleSidebar = () => {
   const { t } = useTranslation()
-  const { desktop, toggle } = useSidebar()
+  const { desktop, rail, toggle } = useSidebar()
   const showButton = useRef<HTMLButtonElement>(null)
   const wasShown = useRef(desktop)
 
   useEffect(() => {
     if (wasShown.current && !desktop) {
       const sidebar = document.querySelector(`[${DESKTOP_SIDEBAR_ATTRIBUTE}]`)
-      if (isFocusLost(sidebar)) {
+      if (
+        isFocusLost((active) =>
+          rail ? !!active.closest(LEFT_OUT) : !!sidebar?.contains(active)
+        )
+      ) {
         showButton.current?.focus()
       }
     }
     wasShown.current = desktop
-  }, [desktop])
+  }, [desktop, rail])
 
   return (
     <>
-      {!desktop && (
-        <IconButton
-          ref={showButton}
-          className="hidden lg:flex"
-          variant="transparent"
-          onClick={() => toggle("desktop")}
-          size="small"
-          aria-label={t("app.nav.sidebar.show")}
-        >
-          <SidebarLeft className="text-ui-fg-muted rtl:rotate-180" />
-        </IconButton>
-      )}
+      <IconButton
+        ref={showButton}
+        className={clx(
+          "hidden overflow-hidden p-0 duration-500 ease-in-out motion-reduce:transition-none lg:flex",
+          // Out of sight it takes its gap back too, and leaves the keyboard's path.
+          desktop
+            ? "invisible -me-1.5 w-0 opacity-0 transition-[width,margin,opacity,visibility]"
+            : "-ms-1.5 me-0.5 w-7 opacity-100 transition-[width,margin,opacity]"
+        )}
+        variant="transparent"
+        onClick={() => toggle("desktop")}
+        size="small"
+        aria-label={t("app.nav.sidebar.show")}
+        aria-hidden={desktop || undefined}
+        tabIndex={desktop ? -1 : undefined}
+      >
+        <span className="text-ui-fg-base size-[15px] flex-none opacity-80 rtl:rotate-180 [&>svg]:size-full">
+          <NavCollapse />
+        </span>
+      </IconButton>
       {/* Pagly: with an edge of its own, 34 points wide (Figma 9519-3743). */}
       <IconButton
-        className="bg-ui-bg-base border-ui-border-base relative hidden size-[34px] overflow-visible flex-none rounded-[10px] border max-lg:flex"
+        className="bg-ui-bg-base border-ui-border-base relative hidden size-[34px] flex-none overflow-visible rounded-[10px] border max-lg:flex"
         variant="transparent"
         onClick={() => toggle("mobile")}
         size="small"
@@ -348,15 +370,35 @@ const Topbar = () => {
   )
 }
 
+type SidebarState = keyof typeof SHELL_SIDEBAR_STATES
+
+/**
+ * Pagly: the state the last shell left on screen. The main pages and the
+ * settings each bring a shell of their own, so the new one starts from there
+ * and moves, instead of jumping to its own width.
+ */
+let lastState: SidebarState | undefined
+
 const DesktopSidebarContainer = ({ children }: PropsWithChildren) => {
-  const { desktop } = useSidebar()
+  const { desktop, rail } = useSidebar()
+  const wanted: SidebarState = desktop ? "open" : rail ? "rail" : "hidden"
+  const [state, setState] = useState<SidebarState>(lastState ?? wanted)
   const container = useRef<HTMLDivElement>(null)
   const wasShown = useRef(desktop)
 
-  // Pagly: shown again from the top bar, whose button then goes away, the
-  // sidebar's own hide button takes the focus.
+  useLayoutEffect(() => {
+    // Reading the width settles where it starts from, so the change moves.
+    void container.current?.offsetWidth
+    lastState = wanted
+    setState(wanted)
+  }, [wanted])
+
+  // Pagly: opened from the top bar, whose button then goes away, the sidebar's
+  // own button takes the focus.
   useEffect(() => {
-    if (!wasShown.current && desktop && isFocusLost()) {
+    const isShowButton = (active: Element) =>
+      active.getAttribute("aria-hidden") === "true"
+    if (!wasShown.current && desktop && isFocusLost(isShowButton)) {
       container.current
         ?.querySelector<HTMLElement>(`[${SIDEBAR_COLLAPSE_ATTRIBUTE}]`)
         ?.focus()
@@ -367,14 +409,17 @@ const DesktopSidebarContainer = ({ children }: PropsWithChildren) => {
   return (
     <div
       ref={container}
-      {...{ [DESKTOP_SIDEBAR_ATTRIBUTE]: "" }}
-      // Pagly: 200px on the frame, 8px from the window, with no rule beside it.
+      {...{ [DESKTOP_SIDEBAR_ATTRIBUTE]: state }}
+      // Pagly: 200px on the frame, 8px from the window, with no rule beside it;
+      // 30px, 12px from it, as a rail.
       className={clx(
-        "hidden h-screen w-[208px] py-2 ps-2",
-        SHELL_FRAME_TOKENS,
-        {
-          "lg:flex": desktop,
-        }
+        "group/sidebar hidden h-screen overflow-hidden py-2 duration-500 ease-in-out motion-reduce:transition-none lg:flex",
+        // What shows again is there at once; what goes, once it has gone.
+        state === "hidden"
+          ? "transition-[width,padding,margin,visibility]"
+          : "transition-[width,padding,margin]",
+        SHELL_SIDEBAR_STATES[state],
+        SHELL_FRAME_TOKENS
       )}
     >
       {children}

@@ -20,6 +20,7 @@ import {
   ComponentType,
   ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useState,
 } from "react"
@@ -27,14 +28,21 @@ import { useTranslation } from "react-i18next"
 import { NavLink, To, useLocation } from "react-router-dom"
 import { useLayoutEdit } from "../../../hooks/use-layout-edit"
 import type { NavStatus } from "../../../lib/sidebar-status"
+import { useSidebar } from "../../../providers/sidebar-provider"
+import { RailTooltip } from "../rail-tooltip"
+import {
+  RAIL_LEAVES_ATTRIBUTE,
+  SidebarPlacementContext,
+} from "../sidebar-collapse-button"
 import {
   SHELL_FRAME_HOVER,
+  SHELL_RAIL_FADES,
   SHELL_ROW,
   SHELL_ROW_ICON,
   SHELL_ROW_TEXT,
 } from "../shell/frame"
 import { getActivePaths } from "../section-tabs/tab-groups"
-import { NavLiveMark, NavStatusMark } from "./nav-status"
+import { NavLiveMark, NavRailMark, NavStatusMark } from "./nav-status"
 
 type ItemType = "core" | "extension" | "setting"
 
@@ -321,10 +329,12 @@ export const NavItem = ({
     setOpen(getIsOpen(to, items, pathname))
   }, [pathname, to, items])
 
-  // Pagly: while one of its nested items is active, the parent is not.
-  const isNestedItemActive = !!items?.some((item) =>
-    isEntryActive(pathname, item.to)
-  )
+  // Pagly: while one of its nested items is active, the parent is not, except
+  // on the rail, which shows the parent alone.
+  const { rail } = useSidebar()
+  const placement = useContext(SidebarPlacementContext)
+  const isRail = !!rail && placement === "desktop"
+  const isNestedOpen = !!items?.some((item) => isEntryActive(pathname, item.to))
 
   const navLinkClassNames = useCallback(
     ({
@@ -345,8 +355,8 @@ export const NavItem = ({
         isActive = isEntryActive(pathname, linkTo)
       }
 
-      if (linkTo === to && isNestedItemActive) {
-        isActive = false
+      if (linkTo === to && isNestedOpen) {
+        isActive = isRail && !isNested
       }
 
       return clx(BASE_NAV_LINK_CLASSES, {
@@ -355,7 +365,7 @@ export const NavItem = ({
         [NESTED_SETTING_NAV_LINK_CLASSES]: isSetting && isNested,
       })
     },
-    [type, pathname, editMode, to, isNestedItemActive]
+    [type, pathname, editMode, to, isNestedOpen, isRail]
   )
 
   const getLinkTarget = useCallback(
@@ -373,13 +383,17 @@ export const NavItem = ({
   const NavActions = editMode ? undefined : getNavActions(to)
   // Pagly: the row itself is the current page, not one nested under it.
   const isCurrent =
-    !isNestedItemActive && !editMode && isEntryActive(pathname, to)
-  const name = <span className={SHELL_ROW_TEXT}>{displayLabel}</span>
+    !editMode && (isNestedOpen ? isRail : isEntryActive(pathname, to))
+  const name = (
+    <span className={clx(SHELL_ROW_TEXT, SHELL_RAIL_FADES)}>
+      {displayLabel}
+    </span>
+  )
 
   return (
     <div>
       <div className="group/nav-item relative">
-        <div className="w-full">
+        <RailTooltip content={displayLabel}>
           <NavLink
             to={getLinkTarget(to)}
             end={items?.some((i) => i.to === pathname)}
@@ -398,24 +412,35 @@ export const NavItem = ({
           >
             <Icon icon={icon} type={type} />
             {name}
-            {live && <NavLiveMark label={live} />}
+            {live && (
+              <span className={clx("flex flex-none", SHELL_RAIL_FADES)}>
+                <NavLiveMark label={live} />
+              </span>
+            )}
             {/* Pagly: at the row's end, giving way to the quick actions. */}
             <span
-              className={clx("ms-auto flex flex-none items-center", {
-                "group-focus-within/nav-item:invisible group-hover/nav-item:invisible":
-                  !!NavActions,
-              })}
+              className={clx(
+                "ms-auto flex flex-none items-center",
+                SHELL_RAIL_FADES,
+                {
+                  "group-focus-within/nav-item:invisible group-hover/nav-item:invisible":
+                    !!NavActions,
+                }
+              )}
             >
               <NavStatusMark status={status} isActive={isCurrent} />
             </span>
+            <NavRailMark status={status} live={live} isActive={isCurrent} />
           </NavLink>
-        </div>
+        </RailTooltip>
         {/* Pagly: a plugin's quick actions, clickable only while shown. */}
         {NavActions && (
           <div
             className={clx(
               "pointer-events-none absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover/nav-item:pointer-events-auto group-hover/nav-item:opacity-100",
-              { "max-lg:hidden": !!items?.length }
+              { "max-lg:hidden": !!items?.length },
+              // The rail has room for the icon alone.
+              "group-data-[desktop-sidebar=rail]/sidebar:hidden"
             )}
           >
             <NavActions />
@@ -439,8 +464,15 @@ export const NavItem = ({
               />
             </span>
           </RadixCollapsible.Trigger>
-          <RadixCollapsible.Content>
-            <div className="flex flex-col">
+          {/* Pagly: they fold as the sidebar becomes a rail, and unfold with it. */}
+          <RadixCollapsible.Content
+            {...{ [RAIL_LEAVES_ATTRIBUTE]: "" }}
+            className={clx(
+              "grid grid-rows-[1fr] group-data-[desktop-sidebar=rail]/sidebar:grid-rows-[0fr] group-data-[desktop-sidebar=rail]/sidebar:transition-[grid-template-rows,opacity,visibility] lg:transition-[grid-template-rows,opacity] lg:duration-500 lg:ease-in-out",
+              "group-data-[desktop-sidebar=rail]/sidebar:invisible group-data-[desktop-sidebar=rail]/sidebar:opacity-0 motion-reduce:transition-none"
+            )}
+          >
+            <div className="-mx-1 flex min-h-0 flex-col overflow-hidden px-1">
               <ul className="flex flex-col">
                 <li className="flex w-full items-center gap-x-1 lg:hidden">
                   <div className="w-full">

@@ -1,8 +1,17 @@
 // @vitest-environment jsdom
+import { TooltipProvider } from "@medusajs/ui"
 import { cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+vi.mock("../../../../providers/sidebar-provider", () => ({
+  useSidebar: () => ({
+    desktop: true,
+    rail: false,
+    mobile: false,
+    toggle: () => {},
+  }),
+}))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
@@ -31,7 +40,9 @@ const register = (status: unknown) => {
 const row = () => {
   render(
     <MemoryRouter>
-      <UserMenu />
+      <TooltipProvider>
+        <UserMenu />
+      </TooltipProvider>
     </MemoryRouter>
   )
   return screen.getByRole("button")

@@ -318,8 +318,9 @@ describe("NavItem on the rail", () => {
   it("lights the page's icon while one of the pages under it is open", () => {
     const items = [{ label: "Drafts", to: "/draft-orders" }]
     renderRail({ items }, "/draft-orders")
-    expect(
-      screen.getByRole("link", { name: "Orders" }).classList
-    ).toContain("bg-[#5371E9]")
+    // The first is the row; the second, the phone's own link inside the fold.
+    const [row, inFold] = screen.getAllByRole("link", { name: "Orders" })
+    expect(row.classList).toContain("bg-[#5371E9]")
+    expect(inFold.closest("[data-rail-leaves]")).toBeTruthy()
   })
 })
