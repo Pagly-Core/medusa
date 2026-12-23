@@ -150,6 +150,14 @@ export interface AdminConfirmReceiveReturn {
   no_notification?: boolean
 }
 
+export interface AdminCloseReturn {
+  /**
+   * Whether to send a notification to the customer
+   * that the return was closed.
+   */
+  no_notification?: boolean
+}
+
 export interface AdminInitiateReceiveReturn {
   /**
    * A note that is viewed by admins only to

@@ -62,6 +62,8 @@ export {
 // Pagly: what the plugin parts on orders receive, and what a plugin adds to the order list.
 export type {
   OrderFulfillmentPartProps,
+  OrderReversalPartProps,
+  OrderReversalsPartProps,
   OrderShipmentPrintPartProps,
 } from "../lib/order-parts"
 export type {

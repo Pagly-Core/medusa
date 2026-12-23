@@ -223,6 +223,20 @@ export const OrderWorkflowEvents = {
    * ```
    */
   RETURN_RECEIVED: "order.return_received",
+  /**
+   * Emitted when a return is closed: some of its items were received, and the
+   * rest is no longer expected.
+   *
+   * @eventPayload
+   * ```ts
+   * {
+   *   order_id, // The ID of the order
+   *   return_id, // The ID of the return
+   *   no_notification, // (boolean) Whether to notify the customer
+   * }
+   * ```
+   */
+  RETURN_CLOSED: "order.return_closed",
 
   /**
    * Emitted when a claim is created for an order.
