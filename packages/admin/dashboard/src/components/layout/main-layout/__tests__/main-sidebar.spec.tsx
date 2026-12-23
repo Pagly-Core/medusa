@@ -172,7 +172,9 @@ describe("the main sidebar's header", () => {
     renderSidebar()
     expect(list().contains(storeTrigger())).toBe(false)
     expect(
-      list().contains(screen.getByRole("button", { name: /app\.search\.label/ }))
+      list().contains(
+        screen.getByRole("button", { name: /app\.search\.label/ })
+      )
     ).toBe(false)
   })
 })

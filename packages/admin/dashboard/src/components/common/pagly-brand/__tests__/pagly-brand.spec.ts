@@ -10,7 +10,11 @@ const read = (...parts: string[]) => readFileSync(join(...parts), "utf8")
 const sourcesUnder = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
-    return statSync(path).isDirectory() ? sourcesUnder(path) : /\.tsx?$/.test(name) ? [path] : []
+    return statSync(path).isDirectory()
+      ? sourcesUnder(path)
+      : /\.tsx?$/.test(name)
+      ? [path]
+      : []
   })
 
 /**
@@ -20,7 +24,9 @@ const sourcesUnder = (dir: string): string[] =>
  */
 describe("the admin's favicon", () => {
   it("is the pear tile in the dashboard's page", () => {
-    expect(read(dashboard, "index.html")).toContain('rel="icon" type="image/svg+xml" href="/pagly.svg"')
+    expect(read(dashboard, "index.html")).toContain(
+      'rel="icon" type="image/svg+xml" href="/pagly.svg"'
+    )
     const svg = read(dashboard, "public", "pagly.svg")
     expect(svg).toContain(`viewBox="${PAGLY_TILE.viewBox}"`)
     expect(svg).toContain(PAGLY_TILE.d)
@@ -29,8 +35,17 @@ describe("the admin's favicon", () => {
   })
 
   it("is the pear tile in the built admin's page", () => {
-    const source = read(dashboard, "..", "admin-bundler", "src", "utils", "write-static-files.ts")
-    const href = source.match(/rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,([^"]+)"/)?.[1]
+    const source = read(
+      dashboard,
+      "..",
+      "admin-bundler",
+      "src",
+      "utils",
+      "write-static-files.ts"
+    )
+    const href = source.match(
+      /rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,([^"]+)"/
+    )?.[1]
     expect(href).toBeTruthy()
     const svg = decodeURIComponent(href!)
     expect(svg).toContain(`viewBox='${PAGLY_TILE.viewBox}'`)
@@ -42,7 +57,9 @@ describe("the admin's favicon", () => {
 
 describe("the sign-in screens", () => {
   it("all draw the one Pagly logo, never the old avatar box", () => {
-    const importers = sourcesUnder(join(dashboard, "src")).filter((file) => /logo-box\/avatar-box/.test(read(file)))
+    const importers = sourcesUnder(join(dashboard, "src")).filter((file) =>
+      /logo-box\/avatar-box/.test(read(file))
+    )
     expect(importers).toEqual([])
   })
 })

@@ -126,15 +126,17 @@ describe("NavItem for a tab group", () => {
       .getAllByRole("link", { name })
       .some((link) => link.classList.contains("bg-[#5371E9]"))
 
-  it.each(["/categories", "/product-options", "/product-types/ptyp_01", "/product-tags"])(
-    "highlights Organization, not Products, on %s",
-    (pathname) => {
-      renderProductsAt(pathname)
-      expect(isHighlighted("Organization")).toBe(true)
-      expect(isHighlighted("Products")).toBe(false)
-      expect(isHighlighted("Collections")).toBe(false)
-    }
-  )
+  it.each([
+    "/categories",
+    "/product-options",
+    "/product-types/ptyp_01",
+    "/product-tags",
+  ])("highlights Organization, not Products, on %s", (pathname) => {
+    renderProductsAt(pathname)
+    expect(isHighlighted("Organization")).toBe(true)
+    expect(isHighlighted("Products")).toBe(false)
+    expect(isHighlighted("Collections")).toBe(false)
+  })
 })
 
 const renderOrdersAt = (pathname: string) =>
@@ -172,7 +174,12 @@ describe("NavItem on the sidebar's frame", () => {
   it("is a 30px row with 6px corners on desktop, 46px with 12px on a phone", () => {
     renderOrdersAt("/products")
     const link = screen.getByRole("link", { name: "Orders" })
-    for (const name of ["h-[46px]", "rounded-xl", "lg:h-[30px]", "lg:rounded-md"]) {
+    for (const name of [
+      "h-[46px]",
+      "rounded-xl",
+      "lg:h-[30px]",
+      "lg:rounded-md",
+    ]) {
       expect(link.classList).toContain(name)
     }
   })

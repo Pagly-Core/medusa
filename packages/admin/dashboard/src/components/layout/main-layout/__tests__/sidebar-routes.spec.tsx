@@ -118,12 +118,24 @@ afterEach(() => {
 describe("the main sidebar's groups", () => {
   it("puts every page under its heading, in the design's order", () => {
     // Plugin order, as the dashboard sorts it by rank.
-    const { container } = renderSidebar([finances, content, onlineStore, agents, reports])
+    const { container } = renderSidebar([
+      finances,
+      content,
+      onlineStore,
+      agents,
+      reports,
+    ])
 
     expect(groups(container)).toEqual([
       { heading: null, pages: ["/", "/agents"] },
-      { heading: "app.nav.groups.sales", pages: ["/orders", "/customers", "/promotions"] },
-      { heading: "app.nav.groups.store", pages: ["/products", "/inventory", "/content"] },
+      {
+        heading: "app.nav.groups.sales",
+        pages: ["/orders", "/customers", "/promotions"],
+      },
+      {
+        heading: "app.nav.groups.store",
+        pages: ["/products", "/inventory", "/content"],
+      },
       { heading: "app.nav.groups.business", pages: ["/finances", "/ui-views"] },
       { heading: "app.nav.salesChannels", pages: ["/online-store"] },
     ])
@@ -152,7 +164,13 @@ describe("the main sidebar's groups", () => {
   })
 
   it("shows a page once", () => {
-    const { container } = renderSidebar([finances, content, onlineStore, agents, reports])
+    const { container } = renderSidebar([
+      finances,
+      content,
+      onlineStore,
+      agents,
+      reports,
+    ])
     const ids = entryIds(container)
     expect(new Set(ids).size).toBe(ids.length)
   })
@@ -176,30 +194,43 @@ describe("the main sidebar's groups", () => {
  */
 describe("what a row says at its end", () => {
   const register = (status: unknown) => {
-    ;(globalThis as Record<string, unknown>)[SIDEBAR_STATUS_HOOK_KEY] = () => status
+    ;(globalThis as Record<string, unknown>)[SIDEBAR_STATUS_HOOK_KEY] = () =>
+      status
   }
 
   it("shows the plugin's count on its row, and says what it counts", () => {
     register({
-      nav: { "/orders": { count: { value: 3, tone: "urgent", label: "3 por preparar" } } },
+      nav: {
+        "/orders": {
+          count: { value: 3, tone: "urgent", label: "3 por preparar" },
+        },
+      },
     })
     const { container } = renderSidebar([])
 
     const orders = within(entry(container, "/orders"))
     expect(orders.getByText("3")).toBeTruthy()
     expect(orders.getByRole("link", { name: /3 por preparar/ })).toBeTruthy()
-    expect(entry(container, "/inventory").querySelector("[data-nav-count]")).toBeNull()
+    expect(
+      entry(container, "/inventory").querySelector("[data-nav-count]")
+    ).toBeNull()
   })
 
   it("shows no badge for a count of nothing", () => {
-    register({ nav: { "/orders": { count: { value: 0, tone: "urgent", label: "" } } } })
+    register({
+      nav: { "/orders": { count: { value: 0, tone: "urgent", label: "" } } },
+    })
     const { container } = renderSidebar([])
     expect(container.querySelector("[data-nav-count]")).toBeNull()
   })
 
   it("keeps a long count short", () => {
     register({
-      nav: { "/orders": { count: { value: 1204, tone: "urgent", label: "1204 por preparar" } } },
+      nav: {
+        "/orders": {
+          count: { value: 1204, tone: "urgent", label: "1204 por preparar" },
+        },
+      },
     })
     const { container } = renderSidebar([])
     expect(within(entry(container, "/orders")).getByText("99+")).toBeTruthy()
@@ -210,7 +241,10 @@ describe("what a row says at its end", () => {
       nav: {
         "/agents": {
           faces: {
-            photos: ["a", "b", "c"].map((id) => ({ src: `${id}.webp`, background: "#fff" })),
+            photos: ["a", "b", "c"].map((id) => ({
+              src: `${id}.webp`,
+              background: "#fff",
+            })),
             more: 6,
           },
         },
@@ -222,12 +256,16 @@ describe("what a row says at its end", () => {
     expect(row.querySelectorAll("a [data-nav-face]")).toHaveLength(3)
     expect(row.querySelector("a [data-nav-more]")?.textContent).toBe("+6")
     // Positioned as the faces are: the last one would paint over its plus.
-    expect(row.querySelector("a [data-nav-more]")?.classList).toContain("relative")
+    expect(row.querySelector("a [data-nav-more]")?.classList).toContain(
+      "relative"
+    )
   })
 
   it("says nothing without the plugin", () => {
     const { container } = renderSidebar([agents])
-    expect(container.querySelector("[data-nav-count], [data-nav-face]")).toBeNull()
+    expect(
+      container.querySelector("[data-nav-count], [data-nav-face]")
+    ).toBeNull()
   })
 })
 
@@ -239,7 +277,12 @@ describe("the online store's dot", () => {
       data: {
         tenants: [
           { id: "t_1", name: "Tits", role: "owner", published_at },
-          { id: "t_2", name: "Otra", role: "owner", published_at: "2026-12-01" },
+          {
+            id: "t_2",
+            name: "Otra",
+            role: "owner",
+            published_at: "2026-12-01",
+          },
         ],
         active_tenant_id: "t_1",
         is_platform_admin: false,
@@ -250,7 +293,9 @@ describe("the online store's dot", () => {
   it("shows while the store is published", () => {
     withStore("2026-12-01T00:00:00.000Z")
     const { container } = renderSidebar([onlineStore])
-    expect(entry(container, "/online-store").querySelector("[data-nav-live]")).toBeTruthy()
+    expect(
+      entry(container, "/online-store").querySelector("[data-nav-live]")
+    ).toBeTruthy()
   })
 
   it("does not show while the store asks for a password, nor before that is known", () => {
@@ -293,8 +338,9 @@ describe("the products entry in the main sidebar", () => {
 
     const products = entry(container, "/products")
     expect(
-      within(products).getAllByRole("link", { name: "app.nav.tabs.organization" })
-        .length
+      within(products).getAllByRole("link", {
+        name: "app.nav.tabs.organization",
+      }).length
     ).toBeGreaterThan(0)
   })
 })
@@ -329,7 +375,9 @@ describe("entries the plugin hides", () => {
     hide(["/bank-promotions"])
     renderSidebar([bankPromotions], "/promotions")
 
-    expect(screen.queryByRole("link", { name: "Promociones bancarias" })).toBeNull()
+    expect(
+      screen.queryByRole("link", { name: "Promociones bancarias" })
+    ).toBeNull()
   })
 
   it("leaves out a hidden page under an entry it shows, as search does", () => {
@@ -376,9 +424,14 @@ describe("entries the plugin hides", () => {
   })
 
   it("shows every entry without the hook", () => {
-    const { container } = renderSidebar([finances, bankPromotions], "/promotions")
+    const { container } = renderSidebar(
+      [finances, bankPromotions],
+      "/promotions"
+    )
 
     expect(entryIds(container)).toContain("/finances")
-    expect(screen.getByRole("link", { name: "Promociones bancarias" })).toBeTruthy()
+    expect(
+      screen.getByRole("link", { name: "Promociones bancarias" })
+    ).toBeTruthy()
   })
 })

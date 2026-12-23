@@ -55,7 +55,10 @@ describe("the sidebar's state", () => {
     expect(result.current.sidebar).toMatchObject({ desktop: true, rail: false })
 
     act(() => result.current.sidebar.toggle("desktop"))
-    expect(result.current.sidebar).toMatchObject({ desktop: false, rail: false })
+    expect(result.current.sidebar).toMatchObject({
+      desktop: false,
+      rail: false,
+    })
 
     act(() => result.current.navigate("/orders"))
     expect(result.current.sidebar.rail).toBe(true)

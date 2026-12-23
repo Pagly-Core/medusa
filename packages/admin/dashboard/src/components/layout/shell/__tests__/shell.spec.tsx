@@ -360,7 +360,9 @@ describe("the top bar's spots for a page", () => {
     renderShell()
     const bar = spot("center")?.parentElement as HTMLElement
     expect(bar.classList).toContain("grid-cols-[1fr_auto_1fr]")
-    expect(Array.from(bar.children).indexOf(spot("center") as HTMLElement)).toBe(1)
+    expect(
+      Array.from(bar.children).indexOf(spot("center") as HTMLElement)
+    ).toBe(1)
   })
 })
 
@@ -414,6 +416,24 @@ describe("focus as the sidebar hides and comes back", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "hide" })
     )
+  })
+
+  // The rail leaves the button out of sight, and a browser gives no focus to
+  // what is not seen: asked while still a rail, focus fell to the page's body.
+  it("moves to the hide button only once the sidebar is whole again", () => {
+    setSidebar({ desktop: false, rail: true })
+    renderWithHideButton()
+    desktopShowButton()!.focus()
+    let stateAtFocus: string | undefined
+    screen
+      .getByRole("button", { name: "hide" })
+      .addEventListener("focus", () => {
+        stateAtFocus = column().dataset.desktopSidebar
+      })
+
+    act(() => setSidebar({ desktop: true, rail: false }))
+
+    expect(stateAtFocus).toBe("open")
   })
 
   it("stays where it is when it is elsewhere on the page", () => {

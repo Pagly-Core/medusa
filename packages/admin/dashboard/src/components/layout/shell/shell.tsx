@@ -394,8 +394,12 @@ const DesktopSidebarContainer = ({ children }: PropsWithChildren) => {
   }, [wanted])
 
   // Pagly: opened from the top bar, whose button then goes away, the sidebar's
-  // own button takes the focus.
+  // own button takes the focus. Only once it is whole on screen too: a browser
+  // gives no focus to what the rail still leaves out of sight.
   useEffect(() => {
+    if (desktop && state !== "open") {
+      return
+    }
     const isShowButton = (active: Element) =>
       active.getAttribute("aria-hidden") === "true"
     if (!wasShown.current && desktop && isFocusLost(isShowButton)) {
@@ -404,7 +408,7 @@ const DesktopSidebarContainer = ({ children }: PropsWithChildren) => {
         ?.focus()
     }
     wasShown.current = desktop
-  }, [desktop])
+  }, [desktop, state])
 
   return (
     <div
