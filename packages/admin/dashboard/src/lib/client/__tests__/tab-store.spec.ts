@@ -216,4 +216,29 @@ describe("createTabStore", () => {
     expect(await (await tab.fetch("/admin/products")).json()).toEqual(body)
     expect(await (await tab.fetch("/admin/products")).text()).toBe("<html>")
   })
+
+  it("names the language of the screen on admin requests, so an error comes back in it", async () => {
+    let language: string | undefined
+    const api = backend(() => "tnt_a")
+    const tab = createTabStore({
+      fetch: api.fetch,
+      origin: ORIGIN,
+      backendUrl: "/",
+      language: () => language,
+    })
+
+    // Before the texts are loaded there is no language to name: the browser's goes, as always.
+    await tab.fetch("/admin/users/me")
+    expect(api.calls[0].headers.has("accept-language")).toBe(false)
+
+    language = "en"
+    await tab.fetch("/admin/orders")
+    expect(api.calls[1].headers.get("accept-language")).toBe("en")
+
+    // One that names its own keeps it, and a request to anything else isn't touched.
+    await tab.fetch("/admin/orders", { headers: { "Accept-Language": "pt" } })
+    await tab.fetch("/store/products")
+    expect(api.calls[2].headers.get("accept-language")).toBe("pt")
+    expect(api.calls[3].headers.has("accept-language")).toBe(false)
+  })
 })
