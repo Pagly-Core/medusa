@@ -157,6 +157,12 @@ export const JoinStore = ({
   const [joined, setJoined] = useState<StoreInvite | null>(null)
   const [joinError, setJoinError] = useState<{ code?: string } | null>(null)
 
+  // Before anything the invite answers: accepting uses it up, so reading it
+  // again finds none.
+  if (joined) {
+    return <Joined store={joined.store} />
+  }
+
   if (isLoading) {
     return <InviteLoading />
   }
@@ -173,8 +179,7 @@ export const JoinStore = ({
     )
   }
 
-  const invite = joined ?? data
-  if (!invite) {
+  if (!data) {
     return (
       <InviteCard
         title={t("invite.join.unusableTitle")}
@@ -187,8 +192,8 @@ export const JoinStore = ({
     )
   }
 
-  if (invite.joined) {
-    return <Joined store={invite.store} />
+  if (data.joined) {
+    return <Joined store={data.store} />
   }
 
   const handleJoin = async () => {
@@ -202,7 +207,7 @@ export const JoinStore = ({
 
   return (
     <InviteCard
-      title={t("invite.join.title", { store: invite.store.name })}
+      title={t("invite.join.title", { store: data.store.name })}
       hint={t("invite.join.hint", { email })}
     >
       {joinError && (
