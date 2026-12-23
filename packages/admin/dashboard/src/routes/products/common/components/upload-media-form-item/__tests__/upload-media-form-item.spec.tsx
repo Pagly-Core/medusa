@@ -115,21 +115,20 @@ describe("UploadMediaFormItem with a media library registered", () => {
 
     expect(inputClick).not.toHaveBeenCalled()
     expect(screen.getByRole("dialog")).toBeTruthy()
-    expect(pickerProps.at(-1)).toMatchObject({
-      open: true,
-      multiple: true,
-      accept: [
-        "image/jpeg",
-        "image/png",
-        "image/gif",
-        "image/webp",
-        "image/heic",
-        "image/svg+xml",
-        "video/mp4",
-        "video/webm",
-        "video/quicktime",
-      ],
-    })
+    expect(pickerProps.at(-1)).toMatchObject({ open: true, multiple: true })
+    // The same photos and videos as the Fotos card, and no HEIC.
+    expect([...pickerProps.at(-1)!.accept!].sort()).toEqual([
+      "image/avif",
+      "image/gif",
+      "image/jpeg",
+      "image/png",
+      "image/svg+xml",
+      "image/webp",
+      "video/mp4",
+      "video/quicktime",
+      "video/webm",
+      "video/x-m4v",
+    ])
   })
 
   it("adds the chosen images as already stored media", async () => {
