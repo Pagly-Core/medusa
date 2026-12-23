@@ -44,6 +44,8 @@ import { OrderActiveEditSection } from "../order-active-edit-section"
 type OrderNextStepProps = {
   order: HttpTypes.AdminOrder
   orderPreview?: HttpTypes.AdminOrderPreview
+  /** Pagly: a plugin's return and exchange cards (`order.reversals`). */
+  reversals?: ReactNode
 }
 
 /** What a plugin part in `order.details.next` receives. */
@@ -59,9 +61,13 @@ const OPEN_CHANGE = new Set(["pending", "requested"])
  * part (a customer's request) claims the slot while it has something to ask;
  * otherwise the order's own step shows, in this order: an open edit, return,
  * exchange or claim; a return to receive; the payment; preparing; marking it
- * delivered. Nothing once there is nothing left to do.
+ * delivered. A plugin's return and exchange cards always show, over it. Nothing once there is nothing left to do.
  */
-export const OrderNextStep = ({ order, orderPreview }: OrderNextStepProps) => {
+export const OrderNextStep = ({
+  order,
+  orderPreview,
+  reversals,
+}: OrderNextStepProps) => {
   const { getWidgets } = useExtension()
   const parts = getWidgets("order.details.next" as any) as ComponentType<NextStepPartProps>[]
   const [claims, setClaims] = useState<Record<number, boolean>>({})
@@ -85,7 +91,13 @@ export const OrderNextStep = ({ order, orderPreview }: OrderNextStepProps) => {
       {parts.map((Part, index) => (
         <Part key={index} data={order} claim={claimers[index]} />
       ))}
-      <OwnStep order={order} orderPreview={orderPreview} claimed={claimed} />
+      {reversals}
+      <OwnStep
+        order={order}
+        orderPreview={orderPreview}
+        reversals={reversals}
+        claimed={claimed}
+      />
     </>
   )
 }
@@ -99,6 +111,7 @@ export const OrderNextStep = ({ order, orderPreview }: OrderNextStepProps) => {
 const OwnStep = ({
   order,
   orderPreview,
+  reversals,
   claimed,
 }: OrderNextStepProps & { claimed: boolean }) => {
   const { returns = [] } = useReturns({
@@ -141,7 +154,10 @@ const OwnStep = ({
     )
   }
 
-  const receivable = returns.filter((r) => !r.canceled_at)
+  // A plugin's cards receive the rest: a claim's return is core's.
+  const receivable = returns.filter(
+    (r) => !r.canceled_at && (!reversals || r.claim_id)
+  )
 
   if (receivable.length || owes) {
     return (

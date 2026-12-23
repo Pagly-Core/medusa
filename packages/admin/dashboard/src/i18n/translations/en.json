@@ -2099,6 +2099,12 @@
     "products": {
       "title": "Products"
     },
+    "reversal": {
+      "create": "Return or exchange",
+      "nothingSent": "Nothing has been sent yet",
+      "nothingLeft": "Nothing left to return",
+      "orderCanceled": "The order is canceled"
+    },
     "lineState": {
       "toPrepare": "To prepare",
       "prepared": "Prepared",
@@ -2107,7 +2113,10 @@
       "shippedIn": "Shipped · shipment {{n}}",
       "delivered": "Delivered",
       "returnRequested": "Return requested",
-      "returned": "Returned"
+      "returned": "Returned",
+      "partlyReturned": "{{done}} of {{total}} returned",
+      "partlyReturning": "{{done}} of {{total}} being returned",
+      "onItsWayBack": "{{n}} on its way back"
     },
     "shipping": {
       "title": "Shipping",

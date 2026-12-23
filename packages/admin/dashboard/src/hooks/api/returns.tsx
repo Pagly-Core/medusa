@@ -11,10 +11,20 @@ import { FetchError } from "@medusajs/js-sdk"
 import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
-import { ordersQueryKeys } from "./orders"
+import { exchangesQueryKeys } from "./exchanges"
+import { ordersQueryKeys, refreshLeftOrder } from "./orders"
 
 const RETURNS_QUERY_KEY = "returns" as const
 export const returnsQueryKeys = queryKeysFactory(RETURNS_QUERY_KEY)
+
+/** Pagly: reads again what a plugin's return screen may have changed. */
+export const refreshReversedOrder = (orderId: string) => {
+  refreshLeftOrder(orderId)
+
+  for (const queryKey of [returnsQueryKeys.all, exchangesQueryKeys.all]) {
+    queryClient.invalidateQueries({ queryKey })
+  }
+}
 
 export const useReturn = (
   id: string,

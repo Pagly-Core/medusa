@@ -2162,6 +2162,12 @@
     "products": {
       "title": "Productos"
     },
+    "reversal": {
+      "create": "Devolver o cambiar",
+      "nothingSent": "Todavía no se envió nada",
+      "nothingLeft": "No queda nada para devolver",
+      "orderCanceled": "El pedido está cancelado"
+    },
     "lineState": {
       "toPrepare": "Por preparar",
       "prepared": "Preparado",
@@ -2170,7 +2176,10 @@
       "shippedIn": "Enviado · envío {{n}}",
       "delivered": "Entregado",
       "returnRequested": "Devolución pedida",
-      "returned": "Devuelto"
+      "returned": "Devuelto",
+      "partlyReturned": "{{done}} de {{total}} devueltas",
+      "partlyReturning": "{{done}} de {{total}} en devolución",
+      "onItsWayBack": "{{n}} en camino"
     },
     "shipping": {
       "title": "Envío",

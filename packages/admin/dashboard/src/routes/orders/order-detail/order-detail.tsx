@@ -1,11 +1,13 @@
 import { HttpTypes } from "@medusajs/types"
-import { ComponentType } from "react"
+import { ComponentType, useState } from "react"
 import { useLoaderData, useParams } from "react-router-dom"
 
 import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
 import { TwoColumnPage } from "../../../components/layout/pages"
+import { PartBoundary } from "../../../components/utilities/part-boundary"
 import { useOrder, useOrderPreview } from "../../../hooks/api/orders"
 import { usePlugins } from "../../../hooks/api/plugins"
+import type { OrderReversalsPartProps } from "../../../lib/order-parts"
 import { useExtension } from "../../../providers/extension-provider"
 import { OrderActivitySection } from "./components/order-activity-section"
 import { OrderCustomerSection } from "./components/order-customer-section"
@@ -29,6 +31,10 @@ export const OrderDetail = () => {
   const sideCards = getWidgets(
     "order.details.side" as any
   ) as ComponentType<SideCardProps>[]
+  const [Reversals] = getWidgets(
+    "order.reversals"
+  ) as ComponentType<OrderReversalsPartProps>[]
+  const [brokenOn, setBrokenOn] = useState<string>()
 
   const { order, isLoading, isError, error } = useOrder(
     id!,
@@ -71,6 +77,15 @@ export const OrderDetail = () => {
     )
   }
 
+  // Pagly: a plugin's return and exchange cards in place of core's, which come
+  // back if they break: a return can always be received.
+  const reversals =
+    Reversals && order.status !== "canceled" && brokenOn !== order.id ? (
+      <PartBoundary key={order.id} onError={() => setBrokenOn(order.id)}>
+        <Reversals order={order as ExtendedOrder} />
+      </PartBoundary>
+    ) : undefined
+
   // Pagly: a fixed page (Companion App Figma). The header and where the
   // order stands, with its next step, span both columns; then what happened,
   // the shipping (its buttons) and the money, and on the side the customer,
@@ -81,7 +96,11 @@ export const OrderDetail = () => {
   return (
     <div className="flex flex-col gap-y-5">
       <OrderGeneralSection order={order as ExtendedOrder} />
-      <OrderProgress order={order} orderPreview={orderPreview} />
+      <OrderProgress
+        order={order}
+        orderPreview={orderPreview}
+        reversals={reversals}
+      />
       <TwoColumnPage
         widgets={NO_PAGE_WIDGETS}
         data={order}
@@ -93,7 +112,11 @@ export const OrderDetail = () => {
           <OrderActivitySection order={order as ExtendedOrder} />
           <OrderFulfillmentSection order={order as ExtendedOrder} />
           <OrderPaymentSection order={order as ExtendedOrder} plugins={plugins} />
-          <OrderSummarySection order={order} plugins={plugins} />
+          <OrderSummarySection
+            order={order}
+            plugins={plugins}
+            reversalsShown={!!reversals}
+          />
         </TwoColumnPage.Main>
         <TwoColumnPage.Sidebar plain>
           <OrderCustomerSection order={order} />

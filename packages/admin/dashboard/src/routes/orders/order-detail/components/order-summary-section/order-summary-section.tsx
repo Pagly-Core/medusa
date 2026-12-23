@@ -37,7 +37,10 @@ import {
 } from "@medusajs/ui"
 
 import { AdminReservation } from "@medusajs/types/src/http"
-import { ActionMenu } from "../../../../../components/common/action-menu"
+import {
+  Action,
+  ActionMenu,
+} from "../../../../../components/common/action-menu"
 import DisplayId from "../../../../../components/common/display-id/display-id"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
 import { useClaims } from "../../../../../hooks/api/claims"
@@ -67,16 +70,19 @@ import {
 } from "./use-order-discount-labels"
 import { formatPercentage } from "../../../../../lib/percentage-helpers.ts"
 import { useExtension } from "../../../../../providers/extension-provider"
-import { getLineState } from "./line-state"
+import { getLineStates } from "./line-state"
 
 type OrderSummarySectionProps = {
   order: AdminOrder
   plugins: AdminPlugin[]
+  /** Pagly: a plugin says how the returns and exchanges stand; claims stay here. */
+  reversalsShown?: boolean
 }
 
 export const OrderSummarySection = ({
   order,
   plugins,
+  reversalsShown,
 }: OrderSummarySectionProps) => {
   const { t } = useTranslation()
 
@@ -129,7 +135,11 @@ export const OrderSummarySection = ({
   return (
     <Container className="divide-y divide-dashed p-0">
       <Header order={order} orderPreview={orderPreview} />
-      <ItemBreakdown order={order} reservations={reservations!} />
+      <ItemBreakdown
+        order={order}
+        reservations={reservations!}
+        reversalsShown={reversalsShown}
+      />
       <CostBreakdown order={order} plugins={plugins} />
       <Total order={order} />
 
@@ -170,9 +180,14 @@ const Header = ({
 }) => {
   const { t } = useTranslation()
 
+  const { getWidgets } = useExtension()
+
   // is ture if there is no shipped items ATM
   const shouldDisableReturn = order.items.every(
     (i) => !(getReturnableQuantity(i) > 0)
+  )
+  const shouldDisableClaim = order.items.every(
+    (i) => !(getReturnableQuantity(i, true) > 0)
   )
 
   const isOrderEditActive = orderPreview?.order_change?.change_type === "edit"
@@ -180,6 +195,26 @@ const Header = ({
   const isOrderEditPending =
     orderPreview?.order_change?.change_type === "edit" &&
     orderPreview?.order_change?.status === "pending"
+
+  // Pagly: a plugin's screen, in place of core's return form. A change left
+  // half made doesn't turn it off: the screen says which, with a way out.
+  const reversalOff =
+    order.status === "canceled"
+      ? t("orders.reversal.orderCanceled")
+      : !order.items.some(
+          ({ detail }) => detail.shipped_quantity || detail.delivered_quantity
+        )
+      ? t("orders.reversal.nothingSent")
+      : shouldDisableReturn
+      ? t("orders.reversal.nothingLeft")
+      : undefined
+  const reversalAction: Action = {
+    label: t("orders.reversal.create"),
+    to: `/orders/${order.id}/reversal`,
+    icon: <ArrowUturnLeft />,
+    disabled: !!reversalOff,
+    disabledHint: reversalOff,
+  }
 
   return (
     <div className="flex items-center justify-between px-6 py-4">
@@ -207,16 +242,18 @@ const Header = ({
           },
           {
             actions: [
-              {
-                label: t("orders.returns.create"),
-                to: `/orders/${order.id}/returns`,
-                icon: <ArrowUturnLeft />,
-                disabled:
-                  shouldDisableReturn ||
-                  isOrderEditActive ||
-                  !!orderPreview?.order_change?.exchange_id ||
-                  !!orderPreview?.order_change?.claim_id,
-              },
+              getWidgets("order.reversal").length
+                ? reversalAction
+                : {
+                    label: t("orders.returns.create"),
+                    to: `/orders/${order.id}/returns`,
+                    icon: <ArrowUturnLeft />,
+                    disabled:
+                      shouldDisableReturn ||
+                      isOrderEditActive ||
+                      !!orderPreview?.order_change?.exchange_id ||
+                      !!orderPreview?.order_change?.claim_id,
+                  },
               {
                 label:
                   orderPreview?.order_change?.id &&
@@ -241,7 +278,7 @@ const Header = ({
                 to: `/orders/${order.id}/claims`,
                 icon: <ExclamationCircle />,
                 disabled:
-                  shouldDisableReturn ||
+                  shouldDisableClaim ||
                   isOrderEditActive ||
                   (!!orderPreview?.order_change?.return_id &&
                     !orderPreview?.order_change?.claim_id) ||
@@ -415,9 +452,11 @@ type ExtendedReturn = Omit<AdminReturn, "items"> & {
 const ItemBreakdown = ({
   order,
   reservations,
+  reversalsShown,
 }: {
   order: AdminOrder
   reservations?: AdminReservation[]
+  reversalsShown?: boolean
 }) => {
   const { claims = [] } = useClaims({
     order_id: order.id,
@@ -453,8 +492,10 @@ const ItemBreakdown = ({
             item={item}
             currencyCode={order.currency_code}
             reservation={reservation}
-            returns={returns}
-            exchanges={exchanges}
+            returns={
+              reversalsShown ? returns.filter((r) => r.claim_id) : returns
+            }
+            exchanges={reversalsShown ? [] : exchanges}
             claims={claims}
             discountLabels={discountLabels}
           />
@@ -1312,23 +1353,26 @@ const LineExtras = ({
   const { t } = useTranslation()
   const { getWidgets } = useExtension()
   const parts = getWidgets("order.details.line" as any) as ComponentType<LinePartProps>[]
-  const state = getLineState(item, order)
+  const states = getLineStates(item, order)
 
-  if (!state && !parts.length) {
+  if (!states.length && !parts.length) {
     return null
   }
 
   return (
     <div className="text-ui-fg-subtle mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1">
-      {state && (
-        <span className="txt-compact-small inline-flex items-center gap-x-1.5">
+      {states.map((state) => (
+        <span
+          key={state.key}
+          className="txt-compact-small inline-flex items-center gap-x-1.5"
+        >
           <span
             aria-hidden
             className={clx("size-1.5 rounded-[2px]", LINE_STATE_DOT[state.color])}
           />
           {t(state.key as any, state.values as any) as string}
         </span>
-      )}
+      ))}
       {parts.map((Part, index) => (
         <Part key={index} data={order} item={item} />
       ))}
