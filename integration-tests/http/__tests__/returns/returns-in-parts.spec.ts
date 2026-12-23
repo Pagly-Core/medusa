@@ -776,6 +776,126 @@ medusaIntegrationTestRunner({
       expect([status, data.message]).toEqual([200, undefined])
     })
 
+    describe("the preparation of units that don't ship, made of several pieces", () => {
+      const add = async (pieces: number[]) => {
+        const inventory_items: any[] = []
+        for (const [i, required_quantity] of pieces.entries()) {
+          const { inventory_item } = (
+            await attempt("inventory-items", {
+              sku: `piece-${i}`,
+              requires_shipping: false,
+            })
+          ).data
+          await attempt(
+            `inventory-items/${inventory_item.id}/location-levels`,
+            {
+              location_id: location.id,
+              stocked_quantity: 100,
+            }
+          )
+          inventory_items.push({
+            inventory_item_id: inventory_item.id,
+            required_quantity,
+          })
+        }
+        // With no shipping profile it doesn't ship.
+        const { product } = (
+          await attempt("products", {
+            title: "Voucher",
+            status: "published",
+            options: [{ title: "kind", values: ["paper"] }],
+            variants: [
+              {
+                title: "paper",
+                options: { kind: "paper" },
+                prices: [{ currency_code: "usd", amount: 10 }],
+                inventory_items,
+              },
+            ],
+          })
+        ).data
+        await attempt("order-edits", { order_id: order.id })
+        await attempt(`order-edits/${order.id}/items`, {
+          items: [{ variant_id: product.variants[0].id, quantity: 3 }],
+        })
+        await attempt(`order-edits/${order.id}/confirm`)
+        const { items } = (
+          await api.get(`/admin/orders/${order.id}`, adminHeaders)
+        ).data.order
+
+        return items.find((i) => i.variant_id === product.variants[0].id)
+      }
+      const prepare = async (id: string, quantity: number) => {
+        const { status, data } = await attempt(
+          `orders/${order.id}/fulfillments?fields=*fulfillments`,
+          { items: [{ id, quantity }], location_id: location.id }
+        )
+        expect(status).toEqual(200)
+
+        return data.order.fulfillments
+          .filter((f) => !f.shipped_at && !f.canceled_at)
+          .sort((a, b) => a.created_at.localeCompare(b.created_at))
+          .pop()
+      }
+      const cancel = async (fulfillment) => {
+        const { status, data } = await attempt(
+          `orders/${order.id}/fulfillments/${fulfillment.id}/cancel`
+        )
+
+        return [status, data.message]
+      }
+      const getReserved = async (id: string) =>
+        (
+          await api.get(
+            `/admin/reservations?line_item_id[]=${id}`,
+            adminHeaders
+          )
+        ).data.reservations
+          .map((r) => r.quantity)
+          .sort()
+
+      it.each([
+        ["two of one", [2]],
+        ["one of each of two", [1, 1]],
+        ["one and three", [1, 3]],
+      ])("is canceled while none came back: %s", async (_, pieces) => {
+        const { id, requires_shipping } = await add(pieces)
+        expect(requires_shipping).toBe(false)
+        const reserved = await getReserved(id)
+        expect(reserved).toEqual(pieces.map((n) => n * 3).sort())
+
+        for (const quantity of [1, 2]) {
+          expect(await cancel(await prepare(id, quantity))).toEqual([
+            200,
+            undefined,
+          ])
+          expect((await getItem(id)).detail.fulfilled_quantity).toEqual(0)
+          expect(await getReserved(id)).toEqual(reserved)
+        }
+      })
+
+      it.each([
+        ["two of one", [2]],
+        ["one of each of two", [1, 1]],
+      ])("isn't once they did, but another is: %s", async (_, pieces) => {
+        const { id } = await add(pieces)
+        const first = await prepare(id, 1)
+        const second = await prepare(id, 2)
+        await requestReturn([{ id, quantity: 1 }])
+
+        // Two prepared units cover the one that comes back; one is still there.
+        expect(await cancel(second)).toEqual([200, undefined])
+        expect(await cancel(first)).toEqual([
+          400,
+          "Cannot cancel a fulfillment whose items were returned",
+        ])
+        expect((await getItem(id)).detail).toMatchObject({
+          fulfilled_quantity: 1,
+          return_requested_quantity: 1,
+        })
+      })
+    })
+
     describe("POST /admin/returns/:id/close", () => {
       const close = async (id: string, body = {}) =>
         await api
