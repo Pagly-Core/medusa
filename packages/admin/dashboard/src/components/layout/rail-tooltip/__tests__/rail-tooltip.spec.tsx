@@ -76,7 +76,7 @@ describe("RailTooltip", () => {
     render(ui("Pedidos"))
     fireEvent.keyDown(document.body, { key: "a" })
     fireEvent.pointerDown(document.body)
-    row().matches = () => true
+    Object.assign(row(), { matches: () => true })
     act(() => row().focus())
     settle()
     expect(tip()).toBeNull()
