@@ -31,6 +31,7 @@ import {
   updateReturnsStep,
 } from "../../steps"
 import { confirmOrderChanges } from "../../steps/confirm-order-changes"
+import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
 import {
   throwIfIsCancelled,
   throwIfOrderChangeIsNotActive,
@@ -189,8 +190,12 @@ export function prepareInventoryUpdate({ orderReturn, returnedQuantityMap }) {
   deepFlatMap(
     orderReturn.items,
     "item.variant.inventory_items.inventory.location_levels",
-    ({ variant, inventory_items, location_levels }) => {
-      if (!variant?.manage_inventory) {
+    ({ item, variant, inventory_items, location_levels }) => {
+      // Pagly: what is damaged, or didn't come, needs no place.
+      if (
+        !variant?.manage_inventory ||
+        !(item?.variant_id in returnedQuantityMap)
+      ) {
         return
       }
       hasManagedInventory = true
@@ -219,8 +224,11 @@ export function prepareInventoryUpdate({ orderReturn, returnedQuantityMap }) {
   )
 
   if (hasManagedInventory && !hasStockLocation) {
-    throw new Error(
-      `Cannot receive the Return at location ${orderReturn.location_id}`
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      orderReturn.location_id
+        ? `Cannot receive the Return at location ${orderReturn.location_id}`
+        : "Set the location the return arrives at before receiving it"
     )
   }
 
@@ -287,6 +295,8 @@ export const confirmReturnReceiveWorkflow = createWorkflow(
   function (
     input: ConfirmReceiveReturnRequestWorkflowInput
   ): WorkflowResponse<OrderPreviewDTO> {
+    const lockedOrderId = acquireOrderLockOf("return", input.return_id)
+
     const orderReturn: ReturnDTO = useRemoteQueryStep({
       entry_point: "return",
       fields: [
@@ -336,6 +346,8 @@ export const confirmReturnReceiveWorkflow = createWorkflow(
       },
       list: false,
     }).config({ name: "order-change-query" })
+
+    confirmReceiveReturnValidationStep({ order, orderReturn, orderChange })
 
     const { updateReturnItem, returnedQuantityMap, updateReturn } = transform(
       { orderChange, orderReturn },
@@ -395,8 +407,6 @@ export const confirmReturnReceiveWorkflow = createWorkflow(
       prepareInventoryUpdate
     )
 
-    confirmReceiveReturnValidationStep({ order, orderReturn, orderChange })
-
     const [, , , adjustedLevels] = parallelize(
       updateReturnsStep([updateReturn]),
       updateReturnItemsStep(updateReturnItem),
@@ -437,6 +447,10 @@ export const confirmReturnReceiveWorkflow = createWorkflow(
       }).config({ name: "emit-inventory-level-updated" })
     )
 
-    return new WorkflowResponse(previewOrderChangeStep(order.id))
+    const preview = previewOrderChangeStep(order.id)
+
+    releaseOrderLock(lockedOrderId)
+
+    return new WorkflowResponse(preview)
   }
 )

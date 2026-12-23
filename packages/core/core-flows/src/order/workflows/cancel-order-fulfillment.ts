@@ -131,6 +131,31 @@ export const cancelOrderFulfillmentValidateOrder = createStep(
       )
     }
 
+    // Pagly: a line that doesn't ship is sent once prepared, so its units may
+    // be back, or on their way.
+    const isReturned = fulfillment.items.some(({ line_item_id, quantity }) => {
+      const item = order.items?.find((i) => i.id === line_item_id)
+      if (!item || item.requires_shipping) {
+        return false
+      }
+      const { detail } = item
+
+      return MathBN.lt(
+        MathBN.sub(detail.fulfilled_quantity, quantity),
+        MathBN.add(
+          detail.return_requested_quantity,
+          detail.return_received_quantity,
+          detail.return_dismissed_quantity
+        )
+      )
+    })
+    if (isReturned) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "Cannot cancel a fulfillment whose items were returned"
+      )
+    }
+
     throwIfItemsDoesNotExistsInOrder({
       order,
       inputItems: fulfillment.items.map((i) => ({
@@ -324,8 +349,7 @@ export const cancelOrderFulfillmentWorkflow = createWorkflow(
       fields: [
         "id",
         "status",
-        "items.id",
-        "items.quantity",
+        "items.*",
         "items.variant.allow_backorder",
         "items.variant.manage_inventory",
         "items.variant.inventory_items.inventory.id",

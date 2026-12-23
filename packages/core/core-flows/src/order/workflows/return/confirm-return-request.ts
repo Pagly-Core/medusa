@@ -31,6 +31,7 @@ import { createReturnFulfillmentWorkflow } from "../../../fulfillment/workflows/
 import { previewOrderChangeStep, updateReturnsStep } from "../../steps"
 import { confirmOrderChanges } from "../../steps/confirm-order-changes"
 import { createReturnItemsFromActionsStep } from "../../steps/return/create-return-items-from-actions"
+import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
 import {
   throwIfIsCancelled,
   throwIfOrderChangeIsNotActive,
@@ -241,6 +242,8 @@ export const confirmReturnRequestWorkflow = createWorkflow(
   function (
     input: ConfirmReturnRequestWorkflowInput
   ): WorkflowResponse<OrderPreviewDTO> {
+    const lockedOrderId = acquireOrderLockOf("return", input.return_id)
+
     const orderReturn: ReturnDTO = useRemoteQueryStep({
       entry_point: "return",
       fields: ["id", "status", "order_id", "location_id", "canceled_at"],
@@ -288,13 +291,13 @@ export const confirmReturnRequestWorkflow = createWorkflow(
       list: false,
     }).config({ name: "order-change-query" })
 
+    confirmReturnRequestValidationStep({ order, orderReturn, orderChange })
+
     const returnItemActions = transform({ orderChange }, (data) => {
       return data.orderChange.actions.filter(
         (act) => act.action === ChangeActionType.RETURN_ITEM
       )
     })
-
-    confirmReturnRequestValidationStep({ order, orderReturn, orderChange })
 
     const orderPreview = previewOrderChangeStep(order.id)
 
@@ -373,6 +376,8 @@ export const confirmReturnRequestWorkflow = createWorkflow(
         order_id: order.id,
       },
     })
+
+    releaseOrderLock(lockedOrderId)
 
     return new WorkflowResponse(orderPreview)
   }

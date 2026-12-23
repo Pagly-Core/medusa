@@ -20,7 +20,9 @@ import {
 import { emitEventStep, useRemoteQueryStep } from "../../../common"
 import { deleteReservationsByLineItemsStep } from "../../../reservation/steps/delete-reservations-by-line-items"
 import { cancelOrderClaimStep } from "../../steps"
+import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
 import { throwIfIsCancelled } from "../../utils/order-validation"
+import { createOrUpdateOrderPaymentCollectionWorkflow } from "../create-or-update-order-payment-collection"
 import { cancelReturnWorkflow } from "../return/cancel-return"
 
 /**
@@ -126,6 +128,8 @@ export const cancelOrderClaimWorkflow = createWorkflow(
   (
     input: WorkflowData<OrderWorkflow.CancelOrderClaimWorkflowInput>
   ): WorkflowData<void> => {
+    const lockedOrderId = acquireOrderLockOf("order_claim", input.claim_id)
+
     const orderClaim: OrderClaimDTO = useRemoteQueryStep({
       entry_point: "order_claim",
       fields: [
@@ -195,5 +199,12 @@ export const cancelOrderClaimWorkflow = createWorkflow(
         },
       })
     })
+
+    // Pagly: the order owes again what it did before.
+    createOrUpdateOrderPaymentCollectionWorkflow.runAsStep({
+      input: { order_id: orderClaim.order_id },
+    })
+
+    releaseOrderLock(lockedOrderId)
   }
 )

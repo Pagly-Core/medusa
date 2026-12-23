@@ -20,12 +20,12 @@ import {
   transform,
 } from "@medusajs/framework/workflows-sdk"
 import { emitEventStep, useRemoteQueryStep } from "../../../common"
-import { acquireLockStep, releaseLockStep } from "../../../locking"
 import { previewOrderChangeStep, updateReturnsStep } from "../../steps"
 import { confirmOrderChanges } from "../../steps/confirm-order-changes"
 import { createOrderChangeStep } from "../../steps/create-order-change"
 import { deleteReturnItemsStep } from "../../steps/return/delete-return-items"
 import { updateReturnItemsStep } from "../../steps/return/update-return-items"
+import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
 import { throwIfIsCancelled } from "../../utils/order-validation"
 import { createOrUpdateOrderPaymentCollectionWorkflow } from "../create-or-update-order-payment-collection"
 
@@ -154,11 +154,7 @@ export const closeReturnWorkflow = createWorkflow(
   (
     input: WorkflowData<OrderWorkflow.CloseReturnWorkflowInput>
   ): WorkflowResponse<OrderPreviewDTO> => {
-    acquireLockStep({
-      key: input.return_id,
-      timeout: 2,
-      ttl: 10,
-    })
+    const lockedOrderId = acquireOrderLockOf("return", input.return_id)
 
     const orderReturn: ReturnDTO = useRemoteQueryStep({
       entry_point: "return",
@@ -219,7 +215,7 @@ export const closeReturnWorkflow = createWorkflow(
 
     const preview = previewOrderChangeStep(order.id)
 
-    releaseLockStep({ key: input.return_id })
+    releaseOrderLock(lockedOrderId)
 
     return new WorkflowResponse(preview)
   }

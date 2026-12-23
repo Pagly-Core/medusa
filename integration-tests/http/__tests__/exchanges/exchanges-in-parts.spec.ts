@@ -94,8 +94,14 @@ medusaIntegrationTestRunner({
       const { stock_location: other } = await post("stock-locations", {
         name: "second",
       })
+      const { sales_channel_id } = (
+        await api.get(
+          `/admin/orders/${order.id}?fields=sales_channel_id`,
+          adminHeaders
+        )
+      ).data.order
       await post(`stock-locations/${other.id}/sales-channels`, {
-        add: [order.sales_channel_id],
+        add: [sales_channel_id],
       })
       await post(`inventory-items/${itemId}/location-levels`, {
         location_id: other.id,

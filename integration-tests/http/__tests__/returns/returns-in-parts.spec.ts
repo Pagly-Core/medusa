@@ -340,9 +340,9 @@ medusaIntegrationTestRunner({
 
         await receive(id, { items: [{ id: large.id, quantity: 2 }] })
         expect(await getLeft()).toEqual(0)
-        // The claim's unit and the two that came back, and no more.
+        // The two that came back. The claim's own money is given by hand.
         const { owed, asked } = await getMoney()
-        expect(before.owed - owed).toBeCloseTo(3 * UNIT)
+        expect(before.owed - owed).toBeCloseTo(2 * UNIT)
         expect(asked).toEqual(owed)
       })
 
@@ -689,7 +689,8 @@ medusaIntegrationTestRunner({
 
       // Another one, with none of its units back, still is.
       const second = await prepare(1)
-      expect((await cancel(second)).status).toEqual(200)
+      const { status, data } = await cancel(second)
+      expect([status, data.message]).toEqual([200, undefined])
     })
 
     describe("POST /admin/returns/:id/close", () => {

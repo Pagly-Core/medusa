@@ -20,7 +20,9 @@ import {
 import { emitEventStep, useRemoteQueryStep } from "../../../common"
 import { deleteReservationsByLineItemsStep } from "../../../reservation/steps/delete-reservations-by-line-items"
 import { cancelOrderExchangeStep } from "../../steps"
+import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
 import { throwIfIsCancelled } from "../../utils/order-validation"
+import { createOrUpdateOrderPaymentCollectionWorkflow } from "../create-or-update-order-payment-collection"
 import { cancelReturnWorkflow } from "../return/cancel-return"
 
 /**
@@ -126,6 +128,11 @@ export const cancelOrderExchangeWorkflow = createWorkflow(
   (
     input: WorkflowData<OrderWorkflow.CancelOrderExchangeWorkflowInput>
   ): WorkflowData<void> => {
+    const lockedOrderId = acquireOrderLockOf(
+      "order_exchange",
+      input.exchange_id
+    )
+
     const orderExchange: OrderExchangeDTO & { fulfillments: FulfillmentDTO[] } =
       useRemoteQueryStep({
         entry_point: "order_exchange",
@@ -196,5 +203,12 @@ export const cancelOrderExchangeWorkflow = createWorkflow(
         },
       })
     })
+
+    // Pagly: the order owes again what it did before.
+    createOrUpdateOrderPaymentCollectionWorkflow.runAsStep({
+      input: { order_id: orderExchange.order_id },
+    })
+
+    releaseOrderLock(lockedOrderId)
   }
 )

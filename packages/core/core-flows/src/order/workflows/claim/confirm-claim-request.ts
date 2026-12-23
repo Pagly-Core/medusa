@@ -37,6 +37,7 @@ import { previewOrderChangeStep, updateReturnsStep } from "../../steps"
 import { createOrderClaimItemsFromActionsStep } from "../../steps/claim/create-claim-items-from-actions"
 import { confirmOrderChanges } from "../../steps/confirm-order-changes"
 import { createReturnItemsFromActionsStep } from "../../steps/return/create-return-items-from-actions"
+import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
 import {
   throwIfIsCancelled,
   throwIfOrderChangeIsNotActive,
@@ -294,6 +295,8 @@ export const confirmClaimRequestWorkflow = createWorkflow(
   function (
     input: ConfirmClaimRequestWorkflowInput
   ): WorkflowResponse<OrderPreviewDTO> {
+    const lockedOrderId = acquireOrderLockOf("order_claim", input.claim_id)
+
     const orderClaim: OrderClaimDTO = useRemoteQueryStep({
       entry_point: "order_claim",
       fields: [
@@ -414,6 +417,11 @@ export const confirmClaimRequestWorkflow = createWorkflow(
           "additional_items.item.variant.allow_backorder",
           "additional_items.item.variant.inventory_items.inventory_item_id",
           "additional_items.item.variant.inventory_items.required_quantity",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.location_id",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.stocked_quantity",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.reserved_quantity",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.raw_stocked_quantity",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.raw_reserved_quantity",
           "additional_items.item.variant.inventory_items.inventory.location_levels.stock_locations.id",
           "additional_items.item.variant.inventory_items.inventory.location_levels.stock_locations.name",
           "additional_items.item.variant.inventory_items.inventory.location_levels.stock_locations.sales_channels.id",
@@ -536,6 +544,8 @@ export const confirmClaimRequestWorkflow = createWorkflow(
         claim_id: orderClaim.id,
       },
     })
+
+    releaseOrderLock(lockedOrderId)
 
     return new WorkflowResponse(orderPreview)
   }
