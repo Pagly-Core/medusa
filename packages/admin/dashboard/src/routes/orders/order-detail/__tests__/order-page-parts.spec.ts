@@ -49,6 +49,13 @@ const NEW_KEYS = [
   "orders.lineState.delivered",
   "orders.lineState.returnRequested",
   "orders.lineState.returned",
+  "orders.lineState.partlyReturned",
+  "orders.lineState.partlyReturning",
+  "orders.lineState.onItsWayBack",
+  "orders.reversal.create",
+  "orders.reversal.nothingSent",
+  "orders.reversal.nothingLeft",
+  "orders.reversal.orderCanceled",
   "orders.summary.subtotal",
   "orders.summary.discount",
   "orders.summary.discountNamed",
@@ -97,5 +104,10 @@ describe("order page parts", () => {
     expect(read(es, "orders.products.title")).toBe("Productos")
     expect(read(es, "orders.shipping.title")).toBe("Envío")
     expect(read(es, "orders.payment.manualProvider")).toBe("Pago manual")
+    expect(read(es, "orders.reversal.create")).toBe("Devolver o cambiar")
+    expect(read(es, "orders.lineState.partlyReturned")).toBe(
+      "{{done}} de {{total}} devueltas"
+    )
+    expect(read(es, "orders.lineState.onItsWayBack")).toBe("{{n}} en camino")
   })
 })

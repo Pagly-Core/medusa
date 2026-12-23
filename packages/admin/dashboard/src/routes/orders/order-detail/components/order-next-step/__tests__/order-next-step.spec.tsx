@@ -101,11 +101,15 @@ afterEach(() => {
   cleanup()
 })
 
-const renderStep = (order: any, orderPreview: any = { id: order.id }) =>
+const renderStep = (
+  order: any,
+  orderPreview: any = { id: order.id },
+  props: Record<string, unknown> = {}
+) =>
   render(
     <MemoryRouter>
       <TooltipProvider>
-        <OrderNextStep order={order} orderPreview={orderPreview} />
+        <OrderNextStep order={order} orderPreview={orderPreview} {...props} />
       </TooltipProvider>
     </MemoryRouter>
   )
@@ -325,6 +329,47 @@ describe("OrderNextStep", () => {
     )
 
     expect(container.textContent).toBe("")
+  })
+
+  describe("with a plugin's return and exchange cards", () => {
+    const cards = { reversals: <div data-testid="reversals" /> }
+
+    it("leaves receiving to them, and keeps the order's other steps", () => {
+      returns.current = [{ id: "return_1", canceled_at: null }]
+      renderStep(makeOrder(), undefined, cards)
+
+      expect(screen.getByTestId("reversals")).toBeTruthy()
+      expect(screen.queryByText("orders.nextStep.receive.title")).toBeNull()
+      expect(screen.getByText("orders.nextStep.prepare.title")).toBeTruthy()
+    })
+
+    it("still receives a claim's return itself", () => {
+      returns.current = [
+        { id: "return_1", canceled_at: null },
+        { id: "return_2", canceled_at: null, claim_id: "claim_1" },
+      ]
+      renderStep(shipped(), undefined, cards)
+
+      expect(
+        screen
+          .getByRole("link", { name: "orders.returns.receive.action" })
+          .getAttribute("href")
+      ).toBe("/orders/order_1/returns/return_2/receive")
+    })
+
+    it("keeps the way out of a change left half made", () => {
+      renderStep(
+        makeOrder(),
+        {
+          id: "order_1",
+          order_change: { id: "ordch_1", change_type: "return_request", status: "pending" },
+        },
+        cards
+      )
+
+      expect(screen.getByTestId("reversals")).toBeTruthy()
+      expect(screen.getByTestId("active-return")).toBeTruthy()
+    })
   })
 
   it("puts an open return, exchange, claim or edit first", () => {
