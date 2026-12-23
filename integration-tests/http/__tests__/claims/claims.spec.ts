@@ -886,29 +886,33 @@ medusaIntegrationTestRunner({
         let orderResult
 
         beforeEach(async () => {
-          await sendOrderItems({
-            api,
-            orderId: order.id,
-            items: [
-              {
-                id: item.id,
-                quantity: 2,
-              },
-            ],
-            shippingOptionId: returnShippingOption.id,
-          })
+          await api.post(
+            `/admin/orders/${order.id}/fulfillments`,
+            {
+              items: [
+                {
+                  id: item.id,
+                  quantity: 2,
+                },
+              ],
+              shipping_option_id: returnShippingOption.id,
+            },
+            adminHeaders
+          )
 
-          await sendOrderItems({
-            api,
-            orderId: order2.id,
-            items: [
-              {
-                id: order2.items[0].id,
-                quantity: 1,
-              },
-            ],
-            shippingOptionId: returnShippingOption.id,
-          })
+          await api.post(
+            `/admin/orders/${order2.id}/fulfillments`,
+            {
+              items: [
+                {
+                  id: order2.items[0].id,
+                  quantity: 1,
+                },
+              ],
+              shipping_option_id: returnShippingOption.id,
+            },
+            adminHeaders
+          )
 
           baseClaim = (
             await api.post(
@@ -1872,7 +1876,7 @@ medusaIntegrationTestRunner({
               expect.objectContaining({
                 order_id: order.id,
                 item_id: item.id,
-                version: 3,
+                version: 4,
                 item: expect.objectContaining({
                   title: "Custom Item 2",
                   unit_price: 25,
@@ -1880,7 +1884,7 @@ medusaIntegrationTestRunner({
                 history: {
                   version: {
                     from: 1,
-                    to: 3,
+                    to: 4,
                   },
                 },
               }),
