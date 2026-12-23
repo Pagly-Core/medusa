@@ -116,6 +116,24 @@ moduleIntegrationTestRunner({
           )
         })
 
+        it("should give back the use of a promotion that was switched off since", async () => {
+          const createdPromotion = await createDefaultPromotion(service, {})
+          const usage = [{ amount: 200, code: createdPromotion.code! }]
+          const context = { customer_id: null, customer_email: null }
+          await service.registerUsage(usage, context)
+          await service.updatePromotions({
+            id: createdPromotion.id,
+            status: "inactive",
+          })
+
+          await service.revertUsage(usage, context)
+
+          const campaign = await service.retrieveCampaign("campaign-id-1", {
+            relations: ["budget"],
+          })
+          expect(campaign.budget!.used).toEqual(0)
+        })
+
         it("should not throw an error when compute action with code does not exist", async () => {
           const response = await service
             .revertUsage([{ amount: 200, code: "DOESNOTEXIST" }])

@@ -870,6 +870,106 @@ moduleIntegrationTestRunner<IPaymentModuleService>({
           })
         })
 
+        describe("confirm", () => {
+          const open = async () => {
+            const collection = await service.createPaymentCollections({
+              amount: 200,
+              currency_code: "usd",
+            })
+            return await service.createPaymentSession(collection.id, {
+              provider_id: "pp_system_default",
+              amount: 200,
+              currency_code: "usd",
+              data: {},
+            })
+          }
+          const providerSays = (status: string | Error) =>
+            jest
+              .spyOn((service as any).paymentProviderService_, "getStatus")
+              .mockImplementation(async () => {
+                if (status instanceof Error) {
+                  throw status
+                }
+                return { status }
+              })
+          const statusOf = async (id: string) =>
+            (await service.retrievePaymentSession(id)).status
+
+          it.each([
+            ["authorized", true],
+            ["captured", true],
+            ["pending", false],
+            ["requires_more", false],
+            ["canceled", false],
+            ["error", false],
+            [new Error("no answer"), false],
+          ])(
+            "with no payment recorded, a session the provider says is %s: %s",
+            async (status, paid) => {
+              const session = await open()
+              providerSays(status)
+
+              expect(await service.confirmPaymentSession(session.id)).toBe(paid)
+              expect(await statusOf(session.id)).toEqual("pending")
+            }
+          )
+
+          it.each([
+            ["authorized", true, "authorized"],
+            ["captured", true, "authorized"],
+            [new Error("no answer"), true, "authorized"],
+            ["pending", false, "authorized"],
+            ["canceled", false, "canceled"],
+            ["error", false, "canceled"],
+          ])(
+            "with its payment recorded, a session the provider says is %s: %s, left %s",
+            async (status, paid, left) => {
+              const session = await open()
+              await service.authorizePaymentSession(session.id, {})
+              providerSays(status)
+
+              expect(await service.confirmPaymentSession(session.id)).toBe(paid)
+              expect(await statusOf(session.id)).toEqual(left)
+            }
+          )
+
+          it("should not count a canceled payment, whatever the provider says", async () => {
+            const session = await open()
+            const payment = await service.authorizePaymentSession(
+              session.id,
+              {}
+            )
+            await service.cancelPayment(payment!.id)
+            providerSays("authorized")
+
+            expect(await service.confirmPaymentSession(session.id)).toBe(false)
+            expect(await statusOf(session.id)).toEqual("canceled")
+          })
+
+          it("should count a payment until it is refunded in full", async () => {
+            const session = await open()
+            const payment = await service.authorizePaymentSession(
+              session.id,
+              {}
+            )
+            await service.capturePayment({
+              payment_id: payment!.id,
+              amount: 200,
+            })
+            providerSays("captured")
+
+            await service.refundPayment({ payment_id: payment!.id, amount: 50 })
+            expect(await service.confirmPaymentSession(session.id)).toBe(true)
+
+            await service.refundPayment({
+              payment_id: payment!.id,
+              amount: 150,
+            })
+            expect(await service.confirmPaymentSession(session.id)).toBe(false)
+            expect(await statusOf(session.id)).toEqual("canceled")
+          })
+        })
+
         describe("authorize", () => {
           it("should authorize a payment session", async () => {
             const collection = await service.createPaymentCollections({
