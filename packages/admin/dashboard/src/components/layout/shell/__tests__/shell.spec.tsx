@@ -5,7 +5,7 @@ import { RouterProvider, createMemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 /** The sidebar's state, held outside React so a spec can change it mid-render. */
-let sidebarState = { desktop: true, mobile: false }
+let sidebarState = { desktop: true, rail: false, mobile: false }
 const listeners = new Set<() => void>()
 const setSidebar = (patch: Partial<typeof sidebarState>) => {
   sidebarState = { ...sidebarState, ...patch }
@@ -99,13 +99,17 @@ const frame = () => screen.getByRole("main").closest(".isolate") as HTMLElement
 const showSidebarButtons = () =>
   screen.queryAllByRole("button", { name: "app.nav.sidebar.show" })
 
-/** The top bar's desktop button, there only while the sidebar is hidden. */
+/** The top bar's desktop button, reachable only while the sidebar is not whole. */
 const desktopShowButton = () =>
   showSidebarButtons().find((button) => button.classList.contains("lg:flex"))
 
+/** The column beside the page that holds the desktop sidebar. */
+const column = () =>
+  document.querySelector("[data-desktop-sidebar]") as HTMLElement
+
 afterEach(() => {
   cleanup()
-  sidebarState = { desktop: true, mobile: false }
+  sidebarState = { desktop: true, rail: false, mobile: false }
   toggle.mockReset()
 })
 
@@ -160,20 +164,62 @@ describe("the frame and the sheet", () => {
 
   it("gives the sidebar 200px and an 8px margin, with no rule beside it", () => {
     renderShell()
-    const container = screen.getByTestId("sidebar").parentElement as HTMLElement
-    expect(container.classList).toContain("w-[208px]")
-    expect(container.classList).toContain("ps-2")
-    expect(container.classList).not.toContain("border-e")
+    // 212px less the 4px it lends the focus rings.
+    expect(column().dataset.desktopSidebar).toBe("open")
+    expect(column().classList).toContain("w-[212px]")
+    expect(column().classList).toContain("-me-1")
+    expect(column().classList).toContain("ps-2")
+    expect(column().classList).not.toContain("border-e")
   })
 
   it.each([true, false])(
     "keeps 8px on the sheet's left with the sidebar shown: %s",
     (desktop) => {
-      setSidebar({ desktop })
+      setSidebar({ desktop, rail: !desktop })
       renderShell()
       expect(sheet().classList).toContain("lg:ms-2")
     }
   )
+})
+
+/**
+ * Pagly: collapsed, the sidebar stays as a rail of icons (Figma 9527-1357),
+ * the same elements narrower, so nothing is drawn twice and it all moves
+ * together. Settings has no icons, so its sidebar goes away whole.
+ */
+describe("the collapsed sidebar", () => {
+  it("keeps the sidebar on the page as a 30px rail, 12px from its sides", () => {
+    setSidebar({ desktop: false, rail: true })
+    renderShell()
+    expect(screen.getByTestId("sidebar")).toBeTruthy()
+    expect(column().dataset.desktopSidebar).toBe("rail")
+    // 12 + 30 + 4, the 4 lent to the focus rings, and the sheet's own 8.
+    expect(column().classList).toContain("w-[50px]")
+    expect(column().classList).toContain("ps-3")
+    expect(column().classList).not.toContain("invisible")
+  })
+
+  it("is the same sidebar before and after, never another one drawn", () => {
+    renderShell()
+    const before = screen.getByTestId("sidebar")
+    act(() => setSidebar({ desktop: false, rail: true }))
+    expect(screen.getByTestId("sidebar")).toBe(before)
+  })
+
+  it("takes the design's half second to move, and none where motion is not wanted", () => {
+    renderShell()
+    expect(column().classList).toContain("duration-500")
+    expect(column().classList).toContain("ease-in-out")
+    expect(column().classList).toContain("motion-reduce:transition-none")
+  })
+
+  it("goes away whole, out of the keyboard's reach, where there is no rail", () => {
+    setSidebar({ desktop: false, rail: false })
+    renderShell()
+    expect(column().dataset.desktopSidebar).toBe("hidden")
+    expect(column().classList).toContain("w-0")
+    expect(column().classList).toContain("invisible")
+  })
 })
 
 /**
@@ -338,9 +384,24 @@ describe("focus as the sidebar hides and comes back", () => {
     renderWithHideButton()
     screen.getByRole("button", { name: "hide" }).focus()
 
-    act(() => setSidebar({ desktop: false }))
+    act(() => setSidebar({ desktop: false, rail: true }))
 
     expect(document.activeElement).toBe(desktopShowButton())
+  })
+
+  it("stays on a page's icon in the rail, which is still there", () => {
+    renderShell(
+      <aside data-testid="sidebar">
+        <a href="/orders">orders</a>
+      </aside>
+    )
+    screen.getByRole("link", { name: "orders" }).focus()
+
+    act(() => setSidebar({ desktop: false, rail: true }))
+
+    expect(document.activeElement).toBe(
+      screen.getByRole("link", { name: "orders" })
+    )
   })
 
   it("moves to the sidebar's hide button when the top bar's button brings it back", () => {

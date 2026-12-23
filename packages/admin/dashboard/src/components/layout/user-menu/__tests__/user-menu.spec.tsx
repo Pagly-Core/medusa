@@ -55,6 +55,17 @@ describe("the user's row", () => {
     expect(trigger.querySelector("img")?.getAttribute("src")).toBe("coin.png")
   })
 
+  it("keeps the credits' place, closed, so their arrival never jumps", () => {
+    const place = (trigger: HTMLElement) =>
+      trigger.querySelector("[data-credits-place]") as HTMLElement
+    const empty = row()
+    expect(place(empty).classList).toContain("grid-rows-[0fr]")
+    cleanup()
+
+    register({ credits: { label: "2.000 créditos", icon: "coin.png" } })
+    expect(place(row()).classList).toContain("grid-rows-[1fr]")
+  })
+
   it("shows no credits where the plugin gives none", () => {
     register({ nav: {} })
     const trigger = row()

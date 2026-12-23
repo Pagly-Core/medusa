@@ -11,8 +11,9 @@ import { PropsWithChildren, ReactNode } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-const sidebar = { desktop: true, mobile: false, toggle: vi.fn() }
+const sidebar = { desktop: true, rail: false, mobile: false, toggle: vi.fn() }
 let canReadStore = true
+let storeLoads = false
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -37,8 +38,8 @@ vi.mock("../../../layout-composer", () => {
 vi.mock("../../../../hooks/api", () => ({ useLogout: () => ({}) }))
 vi.mock("../../../../hooks/api/store", () => ({
   useStore: () => ({
-    store: { name: "Tits" },
-    isPending: false,
+    store: storeLoads ? undefined : { name: "Tits" },
+    isPending: storeLoads,
     isError: false,
     error: null,
   }),
@@ -102,6 +103,7 @@ const list = () => screen.getByRole("navigation")
 afterEach(() => {
   cleanup()
   canReadStore = true
+  storeLoads = false
   sidebar.toggle.mockReset()
 })
 
@@ -172,6 +174,23 @@ describe("the main sidebar's header", () => {
     expect(
       list().contains(screen.getByRole("button", { name: /app\.search\.label/ }))
     ).toBe(false)
+  })
+})
+
+/**
+ * Pagly: while the store's name loads, its placeholder is as wide as the room
+ * there is. A fixed 120px made the header, and every row with it, wider than
+ * the sidebar: the current page's pill and the agents' faces ran under the
+ * page (the user's screenshot, 2026-12-23).
+ */
+describe("the main sidebar while it loads", () => {
+  it("never grows wider than its column", () => {
+    storeLoads = true
+    const { container } = renderSidebar()
+    expect(container.querySelector("aside")?.classList).toContain("min-w-0")
+    const placeholder = container.querySelector(".animate-pulse") as HTMLElement
+    expect(placeholder.classList).toContain("w-full")
+    expect(placeholder.className).not.toMatch(/(^| )w-\[/)
   })
 })
 

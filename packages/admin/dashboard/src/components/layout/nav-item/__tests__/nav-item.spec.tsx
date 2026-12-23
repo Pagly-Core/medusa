@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -10,6 +10,11 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("../../../../providers/keybind-provider/hooks", () => ({
   useGlobalShortcuts: () => [],
+}))
+
+const sidebar = { desktop: true, rail: false, mobile: false, toggle: () => {} }
+vi.mock("../../../../providers/sidebar-provider", () => ({
+  useSidebar: () => sidebar,
 }))
 
 import { LayoutEditContext } from "../../../../providers/layout-edit-provider/layout-edit-context"
@@ -45,6 +50,7 @@ const renderItem = (to: string, { editMode = false } = {}) =>
 afterEach(() => {
   cleanup()
   delete (globalThis as Record<string, unknown>)[NAV_ACTIONS_KEY]
+  sidebar.rail = false
 })
 
 describe("NavItem actions a plugin registers", () => {
@@ -190,7 +196,9 @@ describe("NavItem folding on a phone", () => {
   const renderWithPages = (items: { label: string; to: string }[]) =>
     render(
       <MemoryRouter initialEntries={["/orders"]}>
-        <NavItem label="Content" to="/content" items={items} />
+        <TooltipProvider>
+          <NavItem label="Content" to="/content" items={items} />
+        </TooltipProvider>
       </MemoryRouter>
     )
 
@@ -239,5 +247,79 @@ describe("NavItem nested settings pages", () => {
     const nested = screen.getByRole("link", { name: "Locations" })
     expect(nested.classList).toContain("lg:ps-6")
     expect(nested.classList).not.toContain("lg:ps-2.5")
+  })
+})
+
+/**
+ * Pagly: on the collapsed sidebar a row is its icon alone (Figma 9527-1357).
+ * It keeps its name for whoever cannot see the icon, and says it on hover.
+ */
+describe("NavItem on the rail", () => {
+  const renderRail = (
+    props: Partial<Parameters<typeof NavItem>[0]> = {},
+    pathname = "/products"
+  ) => {
+    sidebar.rail = true
+    return render(
+      <MemoryRouter initialEntries={[pathname]}>
+        <TooltipProvider delayDuration={0}>
+          <NavItem label="Orders" to="/orders" {...props} />
+        </TooltipProvider>
+      </MemoryRouter>
+    )
+  }
+  const dot = () => document.querySelector("[data-rail-dot]") as HTMLElement
+
+  it("is still a link with its page's name", () => {
+    renderRail()
+    expect(screen.getByRole("link", { name: "Orders" })).toBeTruthy()
+  })
+
+  it("says its name when it has the keyboard or the pointer", async () => {
+    renderRail()
+    fireEvent.focus(screen.getByRole("link", { name: "Orders" }))
+    expect((await screen.findByRole("tooltip")).textContent).toContain("Orders")
+  })
+
+  it("says nothing more on the open sidebar, where the name is in sight", () => {
+    renderRail()
+    cleanup()
+    sidebar.rail = false
+    render(
+      <MemoryRouter initialEntries={["/products"]}>
+        <TooltipProvider delayDuration={0}>
+          <NavItem label="Orders" to="/orders" />
+        </TooltipProvider>
+      </MemoryRouter>
+    )
+    fireEvent.focus(screen.getByRole("link", { name: "Orders" }))
+    expect(screen.queryByRole("tooltip")).toBeNull()
+  })
+
+  it("turns the count into a dot: blue for what cannot wait, grey for what can", () => {
+    renderRail({ status: { count: { value: 3, tone: "urgent", label: "3" } } })
+    expect(dot().classList).toContain("bg-[#5371E9]")
+    cleanup()
+    renderRail({ status: { count: { value: 2, tone: "quiet", label: "2" } } })
+    expect(dot().classList).toContain("bg-[#42505F]")
+    cleanup()
+    renderRail({ status: { count: { value: 0, tone: "quiet", label: "0" } } })
+    expect(dot()).toBeNull()
+  })
+
+  it("keeps the dot in sight on the current page's blue pill", () => {
+    renderRail(
+      { status: { count: { value: 3, tone: "urgent", label: "3" } } },
+      "/orders"
+    )
+    expect(dot().classList).toContain("bg-white")
+  })
+
+  it("lights the page's icon while one of the pages under it is open", () => {
+    const items = [{ label: "Drafts", to: "/draft-orders" }]
+    renderRail({ items }, "/draft-orders")
+    expect(
+      screen.getByRole("link", { name: "Orders" }).classList
+    ).toContain("bg-[#5371E9]")
   })
 })
