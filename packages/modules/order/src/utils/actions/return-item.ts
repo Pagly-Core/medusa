@@ -1,3 +1,4 @@
+import { BigNumberInput } from "@medusajs/framework/types"
 import {
   ChangeActionType,
   MathBN,
@@ -10,12 +11,13 @@ import { OrderReferences } from "@types"
 /**
  * Pagly: how many units of a line can still be asked back: sent (the greater of
  * shipped and delivered; only prepared isn't sent, unless the line doesn't
- * ship), less those on their way back, back, and written off. Upstream counted
+ * ship), less those on their way back, back, damaged, and those a claim wrote
+ * off and left with the customer (`units-kept-by-claims.ts`). Upstream counted
  * fulfilled less requested, so a unit already back could be returned again.
  */
 function getReturnableQuantity(
   item: OrderReferences["currentOrder"]["items"][0],
-  isClaim: boolean
+  keptByClaims: BigNumberInput
 ) {
   const { detail } = item
   const sent = MathBN.max(
@@ -23,18 +25,14 @@ function getReturnableQuantity(
     detail.delivered_quantity ?? 0,
     item.requires_shipping === false ? detail.fulfilled_quantity ?? 0 : 0
   )
-  const damaged = detail.return_dismissed_quantity ?? 0
-  const returned = MathBN.add(
+
+  return MathBN.sub(
+    sent,
     detail.return_requested_quantity ?? 0,
-    detail.return_received_quantity ?? 0
+    detail.return_received_quantity ?? 0,
+    detail.return_dismissed_quantity ?? 0,
+    keptByClaims
   )
-
-  // The written off units are the damaged ones and those of claims. A claim may
-  // also ask for its units back: they are then in both counts, and are one unit.
-  const claimed = MathBN.sub(detail.written_off_quantity ?? 0, damaged)
-  const gone = isClaim ? returned : MathBN.max(returned, claimed)
-
-  return MathBN.sub(sent, damaged, gone)
 }
 
 OrderChangeProcessing.registerActionType(ChangeActionType.RETURN_ITEM, {
@@ -54,7 +52,7 @@ OrderChangeProcessing.registerActionType(ChangeActionType.RETURN_ITEM, {
 
     return MathBN.mult(existing.unit_price, action.details.quantity)
   },
-  validate({ action, actions, currentOrder }) {
+  validate({ action, currentOrder, options }) {
     const refId = action.details?.reference_id
     if (refId == null) {
       throw new MedusaError(
@@ -79,14 +77,10 @@ OrderChangeProcessing.registerActionType(ChangeActionType.RETURN_ITEM, {
       )
     }
 
-    const isClaim =
-      !!action.claim_id ||
-      actions.some(
-        (other) =>
-          other.action === ChangeActionType.WRITE_OFF_ITEM &&
-          other.details?.reference_id === refId
-      )
-    const quantityAvailable = getReturnableQuantity(existing, isClaim)
+    const quantityAvailable = getReturnableQuantity(
+      existing,
+      options?.unitsKeptByClaims?.[refId] ?? 0
+    )
 
     const greater = MathBN.gt(action.details?.quantity, quantityAvailable)
     if (greater) {

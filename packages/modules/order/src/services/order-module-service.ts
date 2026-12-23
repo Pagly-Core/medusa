@@ -88,6 +88,7 @@ import {
   ApplyOrderChangeDTO,
   calculateOrderChange,
   formatOrder,
+  getUnitsKeptByClaims,
 } from "../utils"
 import * as BundledActions from "./actions"
 import OrderService from "./order-service"
@@ -2576,7 +2577,13 @@ export default class OrderModuleService
     } = await applyChangesToOrder(
       [order],
       { [order.id]: sortedActions },
-      { addActionReferenceToObject: true }
+      {
+        addActionReferenceToObject: true,
+        unitsKeptByClaims: await this.getUnitsKeptByClaims_(
+          sortedActions,
+          sharedContext
+        ),
+      }
     )
 
     const calculated = calculatedOrders[order.id]
@@ -2600,6 +2607,34 @@ export default class OrderModuleService
     createRawPropertiesFromBigNumber(calcOrder)
 
     return calcOrder
+  }
+
+  /**
+   * Pagly: by line, for `RETURN_ITEM` to validate. Not of the claim these
+   * actions make, whose rows may exist already.
+   */
+  private async getUnitsKeptByClaims_(
+    actions: Pick<
+      OrderTypes.OrderChangeActionDTO,
+      "action" | "order_id" | "claim_id"
+    >[],
+    sharedContext: Context
+  ) {
+    const returned = actions.filter(
+      ({ action }) => action === ChangeActionType.RETURN_ITEM
+    )
+    if (!returned.length) {
+      return {}
+    }
+
+    const claims = await this.orderClaimService_.list(
+      { order_id: deduplicate(returned.map(({ order_id }) => order_id!)) },
+      { relations: ["claim_items", "return", "return.items"] },
+      sharedContext
+    )
+    const making = actions.map(({ claim_id }) => claim_id)
+
+    return getUnitsKeptByClaims(claims.filter(({ id }) => !making.includes(id)))
   }
 
   private async includeTaxLinesAndAdjustmentsToPreview(
@@ -3696,6 +3731,10 @@ export default class OrderModuleService
       shippingMethodAdjustmentsToCreate,
     } = await applyChangesToOrder(orders, actionsMap, {
       addActionReferenceToObject: true,
+      unitsKeptByClaims: await this.getUnitsKeptByClaims_(
+        changeActions,
+        sharedContext
+      ),
       includeTaxLinesAndAdjustmentsToPreview: async (...args) => {
         args.push(sharedContext)
         return await this.includeTaxLinesAndAdjustmentsToPreview.apply(
