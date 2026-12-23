@@ -23,7 +23,39 @@ export const SHELL_FRAME_OPEN = "data-[state=open]:bg-white/[0.08]"
  * `lg`: 46px with 12px corners, and 30px with 6px.
  */
 export const SHELL_ROW =
-  "transition-fg flex h-[46px] w-full items-center gap-x-3 rounded-xl px-3.5 text-[#C3C7D6] outline-none focus-visible:shadow-borders-focus lg:h-[30px] lg:gap-x-2.5 lg:rounded-md lg:px-2.5 lg:text-white/90"
+  "relative flex h-[46px] w-full items-center gap-x-3 overflow-hidden rounded-xl px-3.5 text-[#C3C7D6] outline-none [transition:color_.15s,background-color_.15s,box-shadow_.15s,padding_.5s_ease-in-out] focus-visible:shadow-borders-focus motion-reduce:transition-none lg:h-[30px] lg:gap-x-2.5 lg:rounded-md lg:px-2.5 lg:text-white/90 group-data-[desktop-sidebar=rail]/sidebar:px-2"
+
+/**
+ * Pagly: the desktop sidebar's three states, on the element that holds it.
+ * Collapsed, the main sidebar is a rail of icons (Figma 9527-1357): the same
+ * elements, which read their container's state from here, so all of it moves
+ * together over the prototype's half second. The phone's sheet has no such
+ * container and is always whole.
+ *
+ * Each width is 4px more than what stands in it, lent by the negative margin,
+ * so the clip that hides what no longer fits leaves room for a focus ring.
+ */
+export const SHELL_SIDEBAR_STATES = {
+  open: "w-[212px] -me-1 ps-2 pe-1",
+  rail: "w-[50px] -me-1 ps-3 pe-2",
+  hidden: "invisible w-0 ps-0 pe-0",
+} as const
+
+/** Pagly: a name or a mark that the rail leaves out. It still names its row. */
+export const SHELL_RAIL_FADES =
+  "transition-opacity delay-150 duration-300 ease-in-out motion-reduce:transition-none group-data-[desktop-sidebar=rail]/sidebar:opacity-0 group-data-[desktop-sidebar=rail]/sidebar:delay-0 group-data-[desktop-sidebar=rail]/sidebar:duration-200"
+
+/** Pagly: a control or a part that the rail leaves out, for the keyboard too. */
+export const SHELL_RAIL_LEAVES =
+  "transition-opacity duration-300 ease-in-out motion-reduce:transition-none group-data-[desktop-sidebar=rail]/sidebar:invisible group-data-[desktop-sidebar=rail]/sidebar:opacity-0 group-data-[desktop-sidebar=rail]/sidebar:transition-[opacity,visibility] group-data-[desktop-sidebar=rail]/sidebar:duration-200 group-data-[desktop-sidebar=rail]/sidebar:motion-reduce:transition-none"
+
+/** Pagly: what only the rail shows: the dots and the lines between groups. */
+export const SHELL_RAIL_APPEARS =
+  "opacity-0 transition-opacity duration-300 ease-in-out motion-reduce:transition-none group-data-[desktop-sidebar=rail]/sidebar:opacity-100 group-data-[desktop-sidebar=rail]/sidebar:delay-150"
+
+/** Pagly: what arrives once it is read, in the room that waited for it. */
+export const SHELL_ARRIVES =
+  "animate-in fade-in-0 duration-300 motion-reduce:animate-none"
 
 /** Pagly: a row's name, in the admin's own font. */
 export const SHELL_ROW_TEXT =
