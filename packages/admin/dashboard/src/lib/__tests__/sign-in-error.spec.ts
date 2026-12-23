@@ -24,6 +24,7 @@ const refused = (message: string, status = 401, code?: string) =>
 describe("signInErrorMessage", () => {
   it.each([
     ["Invalid email or password", "El email o la contraseña no coinciden. Probá de nuevo."],
+    ["Authentication failed", "El email o la contraseña no coinciden. Probá de nuevo."],
     ["Too many password reset requests; try again later", "Ya enviamos varios emails para cambiar la contraseña. Probá de nuevo más tarde."],
     ["Invalid token", "Este enlace ya no sirve. Pedí uno nuevo."],
     ["The token was issued before the credentials were updated", "Este enlace ya no sirve. Pedí uno nuevo."],
