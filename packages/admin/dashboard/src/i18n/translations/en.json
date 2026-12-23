@@ -940,6 +940,8 @@
         "addMore": "Add photos",
         "orDrop": "or drop them here",
         "uploading": "Uploading…",
+        "notAPhoto_one": "“{{name}}” isn't a photo or a video, so it wasn't added.",
+        "notAPhoto_other": "{{count}} files aren't photos or videos, so they weren't added.",
         "altSummary_one": "{{count}} photo without alt text. It helps SEO and accessibility.",
         "altSummary_other": "{{count}} photos without alt text. It helps SEO and accessibility."
       },

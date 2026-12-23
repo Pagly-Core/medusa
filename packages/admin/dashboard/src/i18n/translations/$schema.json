@@ -3710,6 +3710,24 @@
                 "uploading": {
                   "type": "string"
                 },
+                "notAPhoto_zero": {
+                  "type": "string"
+                },
+                "notAPhoto_one": {
+                  "type": "string"
+                },
+                "notAPhoto_two": {
+                  "type": "string"
+                },
+                "notAPhoto_few": {
+                  "type": "string"
+                },
+                "notAPhoto_many": {
+                  "type": "string"
+                },
+                "notAPhoto_other": {
+                  "type": "string"
+                },
                 "altSummary_zero": {
                   "type": "string"
                 },

@@ -1003,6 +1003,8 @@
         "addMore": "Agregar fotos",
         "orDrop": "o soltarlas acá",
         "uploading": "Subiendo…",
+        "notAPhoto_one": "“{{name}}” no es una foto ni un video, así que no se agregó.",
+        "notAPhoto_other": "{{count}} archivos no son fotos ni videos, así que no se agregaron.",
         "altSummary_one": "{{count}} foto sin texto alternativo. Mejora el SEO y la accesibilidad.",
         "altSummary_other": "{{count}} fotos sin texto alternativo. Mejora el SEO y la accesibilidad."
       },

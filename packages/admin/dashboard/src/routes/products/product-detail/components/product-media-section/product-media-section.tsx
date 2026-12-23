@@ -1,5 +1,9 @@
 import { ProductMediaPreview } from "../../../common/components/product-media-preview/product-media-preview"
-import { isVideoUrl, markMainPhoto } from "../../../common/is-video-url"
+import {
+  firstPictureUrl,
+  isVideoUrl,
+  markMainPhoto,
+} from "../../../common/is-video-url"
 import { ExclamationCircle, PencilSquare, Plus } from "@medusajs/icons"
 import {
   Button,
@@ -13,7 +17,7 @@ import {
   toast,
   usePrompt,
 } from "@medusajs/ui"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
 import { useUpdateProduct } from "../../../../../hooks/api/products"
@@ -92,35 +96,66 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
   // the rest; the card itself shows it while they are dragged over it.
   const [dragging, setDragging] = useState(false)
   // The browser offers a photo of the page as a file too: one of the card's
-  // own, dropped back on it, would be added twice.
-  const dragged = useRef<Element | null>(null)
+  // own, or the header's, dropped here would be added twice.
+  const dragged = useRef<Node | null>(null)
   const isOwn = () => !!dragged.current?.isConnected
-  const [uploading, setUploading] = useState(false)
-  const addFiles = async (files: File[]) => {
-    const pictures = files.filter((f) => /^(image|video)\//.test(f.type))
-    // One upload at a time: a second would build on photos the first changes.
-    if (!pictures.length || uploading) return
-    setUploading(true)
+  useEffect(() => {
+    const start = (e: DragEvent) => {
+      dragged.current = e.target as Node
+    }
+    const end = () => {
+      dragged.current = null
+    }
+    document.addEventListener("dragstart", start, true)
+    document.addEventListener("dragend", end, true)
+    return () => {
+      document.removeEventListener("dragstart", start, true)
+      document.removeEventListener("dragend", end, true)
+    }
+  }, [])
+
+  const [waiting, setWaiting] = useState(0)
+  const uploading = waiting > 0
+  const uploads = useRef(Promise.resolve())
+  const uploadPhotos = async (pictures: File[]) => {
     try {
       const { files: uploaded } = await sdk.admin.upload.create({
         files: pictures,
       })
+      // The photos as they are now: they may have changed since the drop.
+      const { product: now } = await sdk.admin.product.retrieve(product.id, {
+        fields: "id,thumbnail,*images",
+      })
       const images = [
-        ...imagesByRank(product.images ?? []).map((i) => ({
-          id: i.id,
-          url: i.url,
-        })),
+        ...imagesByRank(now.images).map((i) => ({ id: i.id, url: i.url })),
         ...uploaded.map((f) => ({ url: f.url })),
       ]
       await mutateAsync({
         images,
-        thumbnail: product.thumbnail || images[0]?.url,
+        thumbnail: now.thumbnail || firstPictureUrl(images),
       })
     } catch {
       toast.error(t("products.media.failedToUpload"))
     } finally {
-      setUploading(false)
+      setWaiting((n) => n - 1)
     }
+  }
+  const addFiles = (files: File[]) => {
+    const isPhoto = (f: File) => /^(image|video)\//.test(f.type)
+    const pictures = files.filter(isPhoto)
+    const others = files.filter((f) => !isPhoto(f))
+    if (others.length) {
+      toast.error(
+        t("products.page.photos.notAPhoto", {
+          count: others.length,
+          name: others[0].name,
+        })
+      )
+    }
+    if (!pictures.length) return
+    // One upload at a time: each builds on the photos the one before saved.
+    setWaiting((n) => n + 1)
+    uploads.current = uploads.current.then(() => uploadPhotos(pictures))
   }
   const missingAlt = altEnabled
     ? media.filter((m) => m.url in alts && !alts[m.url]?.trim()).length
@@ -134,16 +169,10 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
           "dark:bg-ui-bg-component bg-[#f5f6fe] outline outline-2 -outline-offset-2 outline-[#acb1f1]"
       )}
       data-dragging={dragging || undefined}
-      onDragStart={(e) => {
-        dragged.current = e.target as Element
-      }}
-      onDragEnd={() => {
-        dragged.current = null
-      }}
       onDragOver={(e) => {
         if (isOwn() || !e.dataTransfer.types.includes("Files")) return
         e.preventDefault()
-        setDragging(!uploading)
+        setDragging(true)
       }}
       onDragLeave={(e) => {
         // Crossing from one part of the card to another is not leaving it.
@@ -155,7 +184,7 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
         setDragging(false)
         if (isOwn()) return
         e.preventDefault()
-        void addFiles(Array.from(e.dataTransfer.files))
+        addFiles(Array.from(e.dataTransfer.files))
       }}
     >
       {/* Pagly: Fotos, the main photo big and the rest beside it, then a row to add more. */}
@@ -241,28 +270,27 @@ export const ProductMediaSection = ({ product }: ProductMedisaSectionProps) => {
               )
             })}
           </div>
-          <div className="px-5 py-3">
-            <label className="txt-compact-small text-ui-fg-subtle focus-within:shadow-borders-focus inline-flex cursor-pointer items-center gap-x-2.5 rounded">
-              <input
-                type="file"
-                multiple
-                accept="image/*,video/*"
-                className="sr-only"
-                disabled={uploading}
-                onChange={(e) => {
-                  void addFiles(Array.from(e.target.files ?? []))
-                  e.target.value = ""
-                }}
-              />
-              <span className="txt-compact-small-plus flex items-center gap-x-1.5 text-[#5371e9]">
-                <Plus />
-                {uploading
-                  ? t("products.page.photos.uploading")
-                  : t("products.page.photos.addMore")}
-              </span>
-              {!uploading && <span>{t("products.page.photos.orDrop")}</span>}
-            </label>
-          </div>
+          <label className="txt-compact-small text-ui-fg-subtle relative flex min-h-11 cursor-pointer items-center gap-x-2.5 px-5 py-3">
+            <input
+              type="file"
+              multiple
+              accept="image/*,video/*"
+              className="peer sr-only"
+              onChange={(e) => {
+                addFiles(Array.from(e.target.files ?? []))
+                e.target.value = ""
+              }}
+            />
+            <span className="txt-compact-small-plus peer-focus-visible:shadow-borders-focus flex items-center gap-x-1.5 rounded text-[#5371e9]">
+              <Plus />
+              {t("products.page.photos.addMore")}
+            </span>
+            <span>
+              {uploading
+                ? t("products.page.photos.uploading")
+                : t("products.page.photos.orDrop")}
+            </span>
+          </label>
         </>
       ) : (
         <div className="flex flex-col items-start gap-3 px-5 py-[15px] sm:flex-row sm:items-center sm:justify-between">
