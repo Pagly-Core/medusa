@@ -71,6 +71,40 @@ medusaIntegrationTestRunner({
         )
       ).data.return
 
+    /** What the order owes, and what its payment collection asks for. */
+    const getMoney = async () => {
+      const { summary, payment_collections } = (
+        await api.get(
+          `/admin/orders/${order.id}?fields=*summary,*payment_collections`,
+          adminHeaders
+        )
+      ).data.order
+
+      return {
+        owed: summary.pending_difference,
+        asked: payment_collections.find((c) => c.status === "not_paid")?.amount,
+      }
+    }
+
+    const getEarlierReservations = async () =>
+      (await getReservations({ ofOrder: true })).reduce((a, b) => a + b, 0)
+
+    /** A second place that sells for the order's channel, with stock of `itemId`. */
+    const stockElsewhere = async (itemId: string, stocked_quantity: number) => {
+      const { stock_location: other } = await post("stock-locations", {
+        name: "second",
+      })
+      await post(`stock-locations/${other.id}/sales-channels`, {
+        add: [order.sales_channel_id],
+      })
+      await post(`inventory-items/${itemId}/location-levels`, {
+        location_id: other.id,
+        stocked_quantity,
+      })
+
+      return other
+    }
+
     const SHIPPING = () => ({ shipping_option_id: shippingOption.id })
 
     /** Two large come back, and two small go out in their place. */
@@ -172,6 +206,139 @@ medusaIntegrationTestRunner({
         expect((await getItem(large.id)).detail.return_requested_quantity).toBe(
           2
         )
+      })
+
+      it.each([
+        ["without a shipping method", false],
+        ["with a shipping method", true],
+      ])(
+        "reserves at the place that has the stock, %s",
+        async (_, outbound) => {
+          const other = await stockElsewhere(inventoryItem.id, 10)
+          // Only what the order itself has reserved is left here.
+          await setStock(await getEarlierReservations())
+          const { id } = await begin(kind, { outbound })
+
+          const { status } = await attempt(`${kind}/${id}/request`)
+
+          expect(status).toEqual(200)
+          const { reservations } = (
+            await api.get(
+              `/admin/reservations?location_id[]=${other.id}`,
+              adminHeaders
+            )
+          ).data
+          expect(reservations.map((r) => r.quantity)).toEqual([2])
+        }
+      )
+
+      it("reserves two products that are kept in two places", async () => {
+        const item = (await post("inventory-items", { sku: "elsewhere" }))
+          .inventory_item
+        const other = await stockElsewhere(item.id, 10)
+        const { shipping_profiles } = (
+          await api.get("/admin/shipping-profiles", adminHeaders)
+        ).data
+        const { product } = await post("products", {
+          title: "Kept elsewhere",
+          status: "published",
+          shipping_profile_id: shipping_profiles[0].id,
+          options: [{ title: "size", values: ["one"] }],
+          variants: [
+            {
+              title: "one",
+              options: { size: "one" },
+              prices: [{ currency_code: "usd", amount: 10 }],
+              inventory_items: [
+                { inventory_item_id: item.id, required_quantity: 1 },
+              ],
+            },
+          ],
+        })
+        const { id } = await begin(kind)
+        await post(`${kind}/${id}/outbound/items`, {
+          items: [{ variant_id: product.variants[0].id, quantity: 1 }],
+        })
+
+        const { status } = await attempt(`${kind}/${id}/request`)
+
+        expect(status).toEqual(200)
+        expect(await getReservations()).toEqual([2])
+        const { reservations } = (
+          await api.get(
+            `/admin/reservations?location_id[]=${other.id}`,
+            adminHeaders
+          )
+        ).data
+        expect(reservations.map((r) => r.quantity)).toEqual([1])
+      })
+
+      it.each([
+        ["without a shipping method", false],
+        ["with a shipping method", true],
+      ])("confirmed twice at once, is made once, %s", async (_, outbound) => {
+        await setStock(100)
+        const { id, returnId } = await begin(kind, { outbound })
+
+        const answers = await Promise.all([
+          attempt(`${kind}/${id}/request`),
+          attempt(`${kind}/${id}/request`),
+        ])
+
+        expect(answers.map((a) => a.status).sort()).toEqual([200, 400])
+        expect(await getReservations()).toEqual([2])
+        expect((await getReturn(returnId)).items).toHaveLength(1)
+        expect((await getItem(large.id)).detail.return_requested_quantity).toBe(
+          2
+        )
+      })
+
+      it.each([0, 50, 150])(
+        "canceled twice, %s ms apart, is canceled once",
+        async (apart) => {
+          await setStock(100)
+          const { id } = await begin(kind)
+          await post(`${kind}/${id}/request`)
+
+          const answers = await Promise.all([
+            attempt(`${kind}/${id}/cancel`),
+            new Promise((resolve) => setTimeout(resolve, apart)).then(() =>
+              attempt(`${kind}/${id}/cancel`)
+            ),
+          ])
+
+          expect(answers.map((a) => a.status).sort()).toEqual([200, 400])
+          expect(await getReservations()).toEqual([])
+          expect((await getItem(large.id)).detail).toMatchObject({
+            return_requested_quantity: 0,
+            written_off_quantity: 0,
+          })
+          const { inventory_levels } = (
+            await api.get(
+              `/admin/inventory-items/${inventoryItem.id}/location-levels?location_id[]=${location.id}`,
+              adminHeaders
+            )
+          ).data
+          expect(inventory_levels[0].reserved_quantity).toEqual(
+            await getEarlierReservations()
+          )
+        }
+      )
+
+      it("canceled, asks to be paid what the order owes again", async () => {
+        const before = await getMoney()
+        const { id } = await begin(kind, { outbound: true })
+        await post(`${kind}/${id}/request`)
+        const made = await getMoney()
+        expect(made.owed).not.toEqual(before.owed)
+        expect(made.asked).toEqual(made.owed)
+
+        await post(`${kind}/${id}/cancel`)
+
+        expect(await getMoney()).toEqual({
+          owed: before.owed,
+          asked: before.owed,
+        })
       })
 
       it("canceled, lets go of the stock and of the units that were coming back", async () => {

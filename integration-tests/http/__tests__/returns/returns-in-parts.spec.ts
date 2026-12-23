@@ -1,5 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
-import { Modules, OrderWorkflowEvents } from "@medusajs/utils"
+import {
+  ClaimReason,
+  ClaimType,
+  Modules,
+  OrderWorkflowEvents,
+} from "@medusajs/utils"
 import {
   adminHeaders,
   createAdminUser,
@@ -16,13 +21,14 @@ medusaIntegrationTestRunner({
     let small
     let inventoryItem
     let location
+    let shippingOption
 
     beforeAll(async () => {
       const container = getContainer()
 
       await setupTaxStructure(container.resolve(Modules.TAX))
       await createAdminUser(dbConnection, adminHeaders, container)
-      ;({ order, large, small, inventoryItem, location } =
+      ;({ order, large, small, inventoryItem, location, shippingOption } =
         await createSentOrder({ api, container }))
 
       await dbUtils.snapshot()
@@ -102,6 +108,29 @@ medusaIntegrationTestRunner({
           adminHeaders
         )
       ).data.inventory_levels[0].stocked_quantity
+
+    const attempt = async (path: string, body = {}) =>
+      await api
+        .post(`/admin/${path}`, body, adminHeaders)
+        .catch((e) => e.response)
+
+    /** What the order owes, and what its payment collection asks for. */
+    const getMoney = async () => {
+      const { summary, payment_collections } = (
+        await api.get(
+          `/admin/orders/${order.id}?fields=*summary,*payment_collections`,
+          adminHeaders
+        )
+      ).data.order
+
+      return {
+        owed: summary.pending_difference,
+        asked: payment_collections.find((c) => c.status === "not_paid")?.amount,
+      }
+    }
+
+    /** A unit costs 100, and 6 of tax. */
+    const UNIT = 106
 
     describe("receiving in parts", () => {
       it("adds each receipt to the earlier ones, and ends when all is back", async () => {
@@ -199,6 +228,468 @@ medusaIntegrationTestRunner({
           items: [{ received_quantity: 0 }],
         })
       })
+    })
+
+    describe("a return with no location", () => {
+      const begin = async () => {
+        const { id } = (
+          await api.post("/admin/returns", { order_id: order.id }, adminHeaders)
+        ).data.return
+        await attempt(`returns/${id}/request-items`, {
+          items: [{ id: large.id, quantity: 2 }],
+        })
+        await attempt(`returns/${id}/request`)
+
+        return id
+      }
+
+      it("asks for one before what arrived is received, and takes it", async () => {
+        const stock = await getStock()
+        const id = await begin()
+
+        const { response } = await receive(id, {
+          items: [{ id: large.id, quantity: 1 }],
+        }).catch((e) => e)
+
+        expect(response.status).toEqual(400)
+        expect(response.data.message).toEqual(
+          "Set the location the return arrives at before receiving it"
+        )
+        expect(await getReturn(id)).toMatchObject({
+          status: "requested",
+          items: [{ received_quantity: 0 }],
+        })
+
+        await api.post(
+          `/admin/returns/${id}`,
+          { location_id: location.id },
+          adminHeaders
+        )
+        expect((await attempt(`returns/${id}/receive/confirm`)).status).toEqual(
+          200
+        )
+        expect(await getStock()).toEqual(stock + 1)
+      })
+
+      it("receives damaged units, which go nowhere", async () => {
+        const id = await begin()
+
+        await receive(id, { damaged: [{ id: large.id, quantity: 1 }] })
+
+        expect((await getReturn(id)).status).toEqual("partially_received")
+      })
+    })
+
+    describe("units a claim wrote off", () => {
+      const claim = async (
+        quantity: number,
+        askedBack = 0
+      ): Promise<{ id: string; returnId?: string }> => {
+        const { id } = (
+          await attempt("claims", {
+            order_id: order.id,
+            type: ClaimType.REFUND,
+          })
+        ).data.claim
+        await attempt(`claims/${id}/claim-items`, {
+          items: [
+            { id: large.id, quantity, reason: ClaimReason.PRODUCTION_FAILURE },
+          ],
+        })
+        const returnId = askedBack
+          ? (
+              await attempt(`claims/${id}/inbound/items`, {
+                location_id: location.id,
+                items: [{ id: large.id, quantity: askedBack }],
+              })
+            ).data.return.id
+          : undefined
+        const { status, data } = await attempt(`claims/${id}/request`)
+        expect([status, data.message]).toEqual([200, undefined])
+
+        return { id, returnId }
+      }
+
+      /** How many large ones a return is still made for. */
+      const getLeft = async () => {
+        for (let quantity = 3; quantity > 0; quantity--) {
+          const { id } = (
+            await attempt("returns", {
+              order_id: order.id,
+              location_id: location.id,
+            })
+          ).data.return
+          const { status } = await attempt(`returns/${id}/request-items`, {
+            items: [{ id: large.id, quantity }],
+          })
+          await api.delete(`/admin/returns/${id}/request`, adminHeaders)
+          if (status === 200) {
+            return quantity
+          }
+        }
+        return 0
+      }
+
+      it("never come back when it didn't ask for them", async () => {
+        const before = await getMoney()
+        await claim(1)
+        expect(await getLeft()).toEqual(2)
+
+        const id = await requestReturn([{ id: large.id, quantity: 2 }])
+        expect(await getLeft()).toEqual(0)
+
+        await receive(id, { items: [{ id: large.id, quantity: 2 }] })
+        expect(await getLeft()).toEqual(0)
+        // The claim's unit and the two that came back, and no more.
+        const { owed, asked } = await getMoney()
+        expect(before.owed - owed).toBeCloseTo(3 * UNIT)
+        expect(asked).toEqual(owed)
+      })
+
+      it("don't block the rest when it got them back", async () => {
+        const { returnId } = await claim(2, 2)
+        expect(await getLeft()).toEqual(1)
+
+        await receive(returnId!, {
+          items: [{ id: large.id, quantity: 1 }],
+          damaged: [{ id: large.id, quantity: 1 }],
+        })
+        expect(await getLeft()).toEqual(1)
+      })
+
+      it("stay with the customer when its return is closed without them", async () => {
+        const { returnId } = await claim(2, 2)
+        await receive(returnId!, { items: [{ id: large.id, quantity: 1 }] })
+        await attempt(`returns/${returnId}/close`)
+
+        expect(await getLeft()).toEqual(1)
+      })
+
+      it("stay with the customer when its return is canceled, and are free when it is", async () => {
+        const { id, returnId } = await claim(2, 2)
+        await attempt(`returns/${returnId}/cancel`)
+        expect(await getLeft()).toEqual(1)
+
+        await attempt(`claims/${id}/cancel`)
+        expect(await getLeft()).toEqual(3)
+      })
+
+      it("can't be asked back by another claim", async () => {
+        await claim(2)
+        const { id } = (
+          await attempt("claims", {
+            order_id: order.id,
+            type: ClaimType.REFUND,
+          })
+        ).data.claim
+        await attempt(`claims/${id}/claim-items`, {
+          items: [
+            {
+              id: large.id,
+              quantity: 1,
+              reason: ClaimReason.PRODUCTION_FAILURE,
+            },
+          ],
+        })
+
+        const { status } = await attempt(`claims/${id}/inbound/items`, {
+          location_id: location.id,
+          items: [{ id: large.id, quantity: 2 }],
+        })
+
+        expect(status).toEqual(400)
+      })
+    })
+
+    describe("two at once", () => {
+      const statuses = (answers: { status: number }[]) =>
+        answers.map(({ status }) => status).sort()
+
+      it("a return confirmed twice is made once", async () => {
+        const { id } = (
+          await attempt("returns", {
+            order_id: order.id,
+            location_id: location.id,
+          })
+        ).data.return
+        await attempt(`returns/${id}/request-items`, {
+          items: [{ id: large.id, quantity: 1 }],
+        })
+
+        const answers = await Promise.all([
+          attempt(`returns/${id}/request`),
+          attempt(`returns/${id}/request`),
+        ])
+
+        expect(statuses(answers)).toEqual([200, 400])
+        expect((await getReturn(id)).items).toHaveLength(1)
+        expect((await getItem(large.id)).detail.return_requested_quantity).toBe(
+          1
+        )
+      })
+
+      it.each([0, 50, 150])(
+        "a receipt confirmed twice, %s ms apart, is counted once",
+        async (apart) => {
+          const stock = await getStock()
+          const before = await getMoney()
+          const id = await requestReturn([{ id: large.id, quantity: 3 }])
+          await attempt(`returns/${id}/receive`)
+          await attempt(`returns/${id}/receive-items`, {
+            items: [{ id: large.id, quantity: 1 }],
+          })
+
+          const answers = await Promise.all([
+            attempt(`returns/${id}/receive/confirm`),
+            new Promise((resolve) => setTimeout(resolve, apart)).then(() =>
+              attempt(`returns/${id}/receive/confirm`)
+            ),
+          ])
+
+          expect(statuses(answers)).toEqual([200, 400])
+          expect(await getStock()).toEqual(stock + 1)
+          // All three are on their way or back.
+          expect(before.owed - (await getMoney()).owed).toBeCloseTo(3 * UNIT)
+          expect((await getItem(large.id)).detail).toMatchObject({
+            return_requested_quantity: 2,
+            return_received_quantity: 1,
+          })
+        }
+      )
+
+      it("a return canceled twice is canceled once", async () => {
+        await requestReturn([{ id: large.id, quantity: 1 }])
+        const id = await requestReturn([{ id: large.id, quantity: 1 }])
+
+        const answers = await Promise.all([
+          attempt(`returns/${id}/cancel`),
+          attempt(`returns/${id}/cancel`),
+        ])
+
+        expect(statuses(answers)).toEqual([200, 400])
+        // The other return's unit is still on its way.
+        expect((await getItem(large.id)).detail.return_requested_quantity).toBe(
+          1
+        )
+      })
+
+      it("a return closed three times is closed once", async () => {
+        const id = await requestReturn([{ id: large.id, quantity: 3 }])
+        await receive(id, { items: [{ id: large.id, quantity: 1 }] })
+
+        const answers = await Promise.all([
+          attempt(`returns/${id}/close`),
+          attempt(`returns/${id}/close`),
+          attempt(`returns/${id}/close`),
+        ])
+
+        expect(statuses(answers)).toEqual([200, 400, 400])
+        expect((await getItem(large.id)).detail).toMatchObject({
+          return_requested_quantity: 0,
+          return_received_quantity: 1,
+        })
+      })
+
+      it.each([0, 40, 100])(
+        "a return closed %s ms into a receipt loses nothing that arrived",
+        async (apart) => {
+          const stock = await getStock()
+          const id = await requestReturn([{ id: large.id, quantity: 3 }])
+          await receive(id, { items: [{ id: large.id, quantity: 1 }] })
+          await attempt(`returns/${id}/receive`)
+          await attempt(`returns/${id}/receive-items`, {
+            items: [{ id: large.id, quantity: 1 }],
+          })
+
+          const [received] = await Promise.all([
+            attempt(`returns/${id}/receive/confirm`),
+            new Promise((resolve) => setTimeout(resolve, apart)).then(() =>
+              attempt(`returns/${id}/close`)
+            ),
+          ])
+
+          expect(received.status).toEqual(200)
+          expect(await getStock()).toEqual(stock + 2)
+          const { items } = await getReturn(id)
+          const { detail } = await getItem(large.id)
+          expect(items[0].received_quantity).toEqual(2)
+          expect(detail.return_received_quantity).toEqual(2)
+          expect(detail.return_requested_quantity).toEqual(
+            items[0].quantity - 2
+          )
+        }
+      )
+
+      it("goes through while a caller holds its own locks on the order", async () => {
+        const id = await requestReturn([{ id: large.id, quantity: 2 }])
+        const locking = getContainer().resolve(Modules.LOCKING)
+
+        await locking.execute(
+          [`order-reversal:${order.id}`, `order-request:${order.id}`],
+          async () => {
+            await receive(id, { items: [{ id: large.id, quantity: 1 }] })
+            expect((await attempt(`returns/${id}/close`)).status).toEqual(200)
+          }
+        )
+
+        expect((await getReturn(id)).status).toEqual("received")
+      })
+
+      it("lets go of the order when it is refused, and when it fails", async () => {
+        const locking = getContainer().resolve(Modules.LOCKING)
+        const isFree = async () => {
+          await locking.acquire(order.id)
+          return await locking.release(order.id)
+        }
+        const id = await requestReturn([{ id: large.id, quantity: 2 }])
+
+        expect((await attempt(`returns/${id}/close`)).status).toEqual(400)
+        expect(await isFree()).toBe(true)
+
+        const failing = jest
+          .spyOn(getContainer().resolve(Modules.ORDER), "confirmOrderChange")
+          .mockRejectedValueOnce(new Error("down"))
+        const { response } = await receive(id, {
+          items: [{ id: large.id, quantity: 1 }],
+        }).catch((e) => e)
+        failing.mockRestore()
+
+        expect(response.status).toEqual(500)
+        expect(await isFree()).toBe(true)
+        expect((await attempt(`returns/${id}/receive/confirm`)).status).toEqual(
+          200
+        )
+        expect(await isFree()).toBe(true)
+      })
+
+      it("says the order is busy when somebody has it for too long", async () => {
+        const id = await requestReturn([{ id: large.id, quantity: 1 }])
+        const locking = getContainer().resolve(Modules.LOCKING)
+        await locking.acquire(order.id)
+
+        const { status } = await attempt(`returns/${id}/cancel`)
+        await locking.release(order.id)
+
+        expect(status).toEqual(409)
+        expect((await getReturn(id)).status).toEqual("requested")
+      })
+    })
+
+    it("the order owes less by what is coming back, and only by what arrived once it is closed", async () => {
+      const { owed } = await getMoney()
+      const id = await requestReturn([
+        { id: large.id, quantity: 3 },
+        { id: small.id, quantity: 1 },
+      ])
+      const requested = await getMoney()
+      expect(owed - requested.owed).toBeCloseTo(4 * UNIT)
+      expect(requested.asked).toEqual(requested.owed)
+
+      await receive(id, { items: [{ id: large.id, quantity: 1 }] })
+      expect(await getMoney()).toEqual(requested)
+
+      await receive(id, { damaged: [{ id: large.id, quantity: 1 }] })
+      expect(await getMoney()).toEqual(requested)
+
+      await attempt(`returns/${id}/close`)
+      const closed = await getMoney()
+      expect(owed - closed.owed).toBeCloseTo(2 * UNIT)
+      expect(closed.asked).toEqual(closed.owed)
+    })
+
+    it("a canceled return asks to be paid without its shipping", async () => {
+      const before = await getMoney()
+      const { id } = (
+        await attempt("returns", {
+          order_id: order.id,
+          location_id: location.id,
+        })
+      ).data.return
+      await attempt(`returns/${id}/request-items`, {
+        items: [{ id: large.id, quantity: 1 }],
+      })
+      await attempt(`returns/${id}/shipping-method`, {
+        shipping_option_id: shippingOption.id,
+      })
+      await attempt(`returns/${id}/request`)
+      const made = await getMoney()
+      expect(made.owed).toBeGreaterThan(before.owed)
+      const { fulfillments } = (
+        await api.get(
+          `/admin/returns/${id}?fields=id,*fulfillments`,
+          adminHeaders
+        )
+      ).data.return
+      await attempt(`fulfillments/${fulfillments[0].id}/cancel`)
+
+      expect((await attempt(`returns/${id}/cancel`)).status).toEqual(200)
+
+      expect(await getMoney()).toEqual({
+        owed: before.owed,
+        asked: before.owed,
+      })
+    })
+
+    it("the preparation of units that don't ship isn't canceled once they came back", async () => {
+      const { product } = (
+        await attempt("products", {
+          title: "Course",
+          status: "published",
+          options: [{ title: "kind", values: ["online"] }],
+          variants: [
+            {
+              title: "online",
+              options: { kind: "online" },
+              manage_inventory: false,
+              prices: [{ currency_code: "usd", amount: 10 }],
+            },
+          ],
+        })
+      ).data
+      await attempt("order-edits", { order_id: order.id })
+      await attempt(`order-edits/${order.id}/items`, {
+        items: [{ variant_id: product.variants[0].id, quantity: 3 }],
+      })
+      await attempt(`order-edits/${order.id}/confirm`)
+      const { items } = (
+        await api.get(`/admin/orders/${order.id}`, adminHeaders)
+      ).data.order
+      const course = items.find((i) => i.variant_id === product.variants[0].id)
+      const prepare = async (quantity: number) =>
+        (
+          await attempt(
+            `orders/${order.id}/fulfillments?fields=*fulfillments`,
+            {
+              items: [{ id: course.id, quantity }],
+              location_id: location.id,
+            }
+          )
+        ).data.order.fulfillments
+          .filter((f) => !f.shipped_at && !f.canceled_at)
+          .sort((a, b) => a.created_at.localeCompare(b.created_at))
+          .pop()
+      const first = await prepare(2)
+      const id = await requestReturn([{ id: course.id, quantity: 1 }])
+      const cancel = async (fulfillment) =>
+        await attempt(
+          `orders/${order.id}/fulfillments/${fulfillment.id}/cancel`
+        )
+
+      const onItsWay = await cancel(first)
+      expect(onItsWay.status).toEqual(400)
+      expect(onItsWay.data.message).toEqual(
+        "Cannot cancel a fulfillment whose items were returned"
+      )
+      await receive(id, { items: [{ id: course.id, quantity: 1 }] })
+      expect((await cancel(first)).status).toEqual(400)
+      expect((await getItem(course.id)).detail).toMatchObject({
+        fulfilled_quantity: 2,
+        return_received_quantity: 1,
+      })
+
+      // Another one, with none of its units back, still is.
+      const second = await prepare(1)
+      expect((await cancel(second)).status).toEqual(200)
     })
 
     describe("POST /admin/returns/:id/close", () => {
