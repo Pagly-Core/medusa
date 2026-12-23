@@ -940,6 +940,8 @@
         "addMore": "Add photos",
         "orDrop": "or drop them here",
         "uploading": "Uploading…",
+        "wrongFormat_one": "“{{name}}” wasn't added: that format isn't supported. Use JPG, PNG, WEBP or GIF for photos, and MP4, MOV or WEBM for videos.",
+        "wrongFormat_other": "{{count}} files weren't added: their format isn't supported. Use JPG, PNG, WEBP or GIF for photos, and MP4, MOV or WEBM for videos.",
         "altSummary_one": "{{count}} photo without alt text. It helps SEO and accessibility.",
         "altSummary_other": "{{count}} photos without alt text. It helps SEO and accessibility."
       },

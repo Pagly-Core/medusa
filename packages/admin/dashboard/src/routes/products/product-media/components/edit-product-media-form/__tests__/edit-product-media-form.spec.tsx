@@ -18,8 +18,9 @@ vi.hoisted(() => {
   }
 })
 
-const { mutateAsync, handleSuccess, toastError } = vi.hoisted(() => ({
+const { mutateAsync, handleSuccess, toastError, retrieve } = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
+  retrieve: vi.fn(),
   handleSuccess: vi.fn(),
   toastError: vi.fn(),
 }))
@@ -65,7 +66,9 @@ vi.mock("../../../../../../hooks/api/products", () => ({
   useUpdateProduct: () => ({ mutateAsync, isPending: false }),
 }))
 
-vi.mock("../../../../../../lib/client", () => ({ sdk: {} }))
+vi.mock("../../../../../../lib/client", () => ({
+  sdk: { admin: { product: { retrieve } } },
+}))
 
 vi.mock("../../../../common/components/upload-media-form-item", () => ({
   UploadMediaFormItem: () => null,
@@ -111,6 +114,8 @@ const save = () =>
   fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
 
 beforeEach(() => {
+  retrieve.mockReset()
+  retrieve.mockResolvedValue({ product })
   mutateAsync.mockReset()
   mutateAsync.mockImplementation(async (_body, options) =>
     options?.onSuccess?.()
@@ -308,5 +313,87 @@ describe("EditProductMediaForm main photo", () => {
         thumbnail: B,
       }
     )
+  })
+})
+
+// Pagly: a big video dropped on Fotos can end while its editor is open.
+describe("EditProductMediaForm, photos added meanwhile", () => {
+  const NEW = "http://localhost:9000/static/new.png"
+
+  it("keeps a photo the product got while the editor was open", async () => {
+    render(<EditProductMediaForm product={product} />)
+    fireEvent.click(screen.getAllByRole("checkbox")[0])
+    fireEvent.click(screen.getByRole("button", { name: /actions\.delete/ }))
+    retrieve.mockResolvedValue({
+      product: {
+        id: "prod_1",
+        thumbnail: A,
+        images: [
+          { id: "img_new", url: NEW, rank: 2 },
+          { id: "img_a", url: A, rank: 0 },
+          { id: "img_b", url: B, rank: 1 },
+        ],
+      },
+    })
+    save()
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+    // The one deleted here stays deleted.
+    expect(mutateAsync.mock.calls[0][0]).toEqual({
+      images: [
+        { id: "img_b", url: B },
+        { id: "img_new", url: NEW },
+      ],
+      thumbnail: B,
+    })
+  })
+
+  it("saves once, however many times it is sent", async () => {
+    let saved = () => {}
+    mutateAsync.mockReturnValue(new Promise<void>((resolve) => (saved = resolve)))
+    render(<EditProductMediaForm product={product} />)
+    const form = screen
+      .getByRole("button", { name: "actions.save" })
+      .closest("form")!
+    fireEvent.submit(form)
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+    fireEvent.submit(form)
+    await new Promise((r) => setTimeout(r, 20))
+    saved()
+
+    await waitFor(() => expect(handleSuccess).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(mutateAsync).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps a main photo once, stored among the others meanwhile", async () => {
+    render(
+      <EditProductMediaForm
+        product={
+          {
+            id: "prod_1",
+            thumbnail: A,
+            images: [{ id: "img_b", url: B, rank: 0 }],
+          } as never
+        }
+      />
+    )
+    retrieve.mockResolvedValue({
+      product: {
+        id: "prod_1",
+        thumbnail: A,
+        images: [
+          { id: "img_main", url: A, rank: 0 },
+          { id: "img_b", url: B, rank: 1 },
+          { id: "img_new", url: NEW, rank: 2 },
+        ],
+      },
+    })
+    save()
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+    expect(
+      mutateAsync.mock.calls[0][0].images.map((i: { url: string }) => i.url)
+    ).toEqual([A, B, NEW])
   })
 })

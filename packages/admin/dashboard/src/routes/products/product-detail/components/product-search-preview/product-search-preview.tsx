@@ -61,16 +61,13 @@ export const useProductSearchResult = (
   }
 }
 
-/** Pagly: a result as Google draws it. */
+/** Pagly: a result as Google draws it, with no box: it sits straight in its card. */
 export const SearchResult = ({
   address,
   title,
   snippet,
 }: SearchResultLines) => (
-  <div
-    className="flex flex-col gap-y-1 rounded-lg border border-[#e4e4e4] p-[15px]"
-    data-part="search-result"
-  >
+  <div className="flex flex-col gap-y-1" data-part="search-result">
     <Text size="xsmall" className="text-ui-fg-subtle">
       {address}
     </Text>

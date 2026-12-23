@@ -36,7 +36,7 @@ describe("photosAfterDelete", () => {
 
   it("drops that main photo when it is the one deleted", () => {
     expect(
-      photosAfterDelete(images, "t.png", [], { mainDeleted: true })
+      photosAfterDelete(images, "t.png", [], { mainDeleted: "t.png" })
     ).toEqual({
       images: [
         { id: "img_a", url: "a.png" },

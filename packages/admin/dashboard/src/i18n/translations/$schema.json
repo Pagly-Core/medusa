@@ -3710,6 +3710,24 @@
                 "uploading": {
                   "type": "string"
                 },
+                "wrongFormat_zero": {
+                  "type": "string"
+                },
+                "wrongFormat_one": {
+                  "type": "string"
+                },
+                "wrongFormat_two": {
+                  "type": "string"
+                },
+                "wrongFormat_few": {
+                  "type": "string"
+                },
+                "wrongFormat_many": {
+                  "type": "string"
+                },
+                "wrongFormat_other": {
+                  "type": "string"
+                },
                 "altSummary_zero": {
                   "type": "string"
                 },

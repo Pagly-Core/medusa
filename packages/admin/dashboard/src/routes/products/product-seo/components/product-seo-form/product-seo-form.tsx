@@ -107,7 +107,9 @@ export const ProductSeoForm = ({
         className="flex flex-1 flex-col overflow-hidden"
       >
         <RouteDrawer.Body className="flex flex-col gap-y-6 overflow-y-auto">
-          <SearchResult {...result} />
+          <div className="rounded-lg border border-[#e4e4e4] p-[15px]">
+            <SearchResult {...result} />
+          </div>
           <Form.Field
             control={form.control}
             name="title"
