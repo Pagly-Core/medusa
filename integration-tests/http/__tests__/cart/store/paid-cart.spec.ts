@@ -361,6 +361,24 @@ medusaIntegrationTestRunner({
           )
         })
 
+        it("records a use past the limits only when they are what refused it", async () => {
+          const promotion = await createCode("OFF", { limit: 5 })
+          const paid = await checkout(["OFF"])
+          jest
+            .spyOn(container.resolve(Modules.PROMOTION), "registerUsage")
+            .mockRejectedValueOnce(new Error("no answer from the database"))
+
+          await pressPay(paid.cartId)
+
+          expect(await ordersOf()).toEqual([])
+          expect(await usesOf(promotion.id)).toEqual(0)
+          expect(paid.held.refunded).toEqual(0)
+
+          expect((await pressPay(paid.cartId)).type).toEqual("order")
+          expect(await usesOf(promotion.id)).toEqual(1)
+          expect(paid.held.refunded).toEqual(0)
+        })
+
         it("two carts take the last use at once: the paid one always gets its order", async () => {
           const promotion = await createCode("OFF", { limit: 1 })
           const paid = await checkout(["OFF"])
