@@ -37,6 +37,10 @@ import { previewOrderChangeStep, updateReturnsStep } from "../../steps"
 import { createOrderClaimItemsFromActionsStep } from "../../steps/claim/create-claim-items-from-actions"
 import { confirmOrderChanges } from "../../steps/confirm-order-changes"
 import { createReturnItemsFromActionsStep } from "../../steps/return/create-return-items-from-actions"
+import {
+  largestFirst,
+  validateOutboundStockStep,
+} from "../../steps/validate-outbound-stock"
 import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
 import {
   throwIfIsCancelled,
@@ -295,7 +299,7 @@ export const confirmClaimRequestWorkflow = createWorkflow(
   function (
     input: ConfirmClaimRequestWorkflowInput
   ): WorkflowResponse<OrderPreviewDTO> {
-    const lockedOrderId = acquireOrderLockOf("order_claim", input.claim_id)
+    const orderLock = acquireOrderLockOf("order_claim", input.claim_id)
 
     const orderClaim: OrderClaimDTO = useRemoteQueryStep({
       entry_point: "order_claim",
@@ -353,6 +357,7 @@ export const confirmClaimRequestWorkflow = createWorkflow(
     }).config({ name: "order-change-query" })
 
     confirmClaimRequestValidationStep({ order, orderClaim, orderChange })
+    validateOutboundStockStep({ order_change_id: orderChange.id })
 
     const { claimItems, returnItems } = transform(
       { orderChange },
@@ -447,7 +452,7 @@ export const confirmClaimRequestWorkflow = createWorkflow(
 
         return {
           variants: allVariants,
-          items: allItems,
+          items: largestFirst(allItems),
         }
       })
 
@@ -545,7 +550,7 @@ export const confirmClaimRequestWorkflow = createWorkflow(
       },
     })
 
-    releaseOrderLock(lockedOrderId)
+    releaseOrderLock(orderLock)
 
     return new WorkflowResponse(orderPreview)
   }

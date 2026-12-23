@@ -194,9 +194,12 @@ medusaIntegrationTestRunner({
         const { id, returnId } = await begin(kind)
         await setStock(0)
 
-        const { status } = await attempt(`${kind}/${id}/request`)
+        const { status, data } = await attempt(`${kind}/${id}/request`)
 
         expect(status).toEqual(400)
+        expect(data.message).toEqual(
+          'Not enough stock of "Test product (small)" in one location: 2 needed, 0 free at test location'
+        )
         expect(await getReservations()).toEqual([])
         expect((await getReturn(returnId)).status).toEqual("open")
         expect((await getItem(large.id)).detail).toMatchObject({
@@ -237,6 +240,102 @@ medusaIntegrationTestRunner({
           expect(reservations.map((r) => r.quantity)).toEqual([2])
         }
       )
+
+      describe("with one free in each of two places", () => {
+        const refused = [
+          400,
+          'Not enough stock of "Test product (small)" in one location: 2 needed, 1 free at test location, 1 free at second',
+        ]
+        const send = async (id: string, quantity: number) => {
+          const { status, data } = await attempt(
+            `${kind}/${id}/outbound/items`,
+            { items: [{ variant_id: small.variant_id, quantity }] }
+          )
+          const actions = data.order_preview?.items
+            .flatMap((i) => i.actions ?? [])
+            .filter((a) => a.action === "ITEM_ADD")
+
+          return { said: [status, data.message], actions }
+        }
+        let id: string
+
+        beforeEach(async () => {
+          await stockElsewhere(inventoryItem.id, 1)
+          await setStock((await getEarlierReservations()) + 1)
+          const started = await post(kind, {
+            order_id: order.id,
+            ...(kind === "claims" ? { type: ClaimType.REPLACE } : {}),
+          })
+          id = (started.claim ?? started.exchange).id
+          if (kind === "claims") {
+            await post(`claims/${id}/claim-items`, {
+              items: [
+                {
+                  id: large.id,
+                  quantity: 2,
+                  reason: ClaimReason.PRODUCTION_FAILURE,
+                },
+              ],
+            })
+          }
+          await post(`${kind}/${id}/inbound/items`, {
+            location_id: location.id,
+            items: [{ id: large.id, quantity: 2 }],
+          })
+        })
+
+        it("refuses two together when they are added, and says what is free where", async () => {
+          expect((await send(id, 2)).said).toEqual(refused)
+        })
+
+        it("refuses one that is made two", async () => {
+          const { said, actions } = await send(id, 1)
+          expect(said).toEqual([200, undefined])
+
+          const { status, data } = await attempt(
+            `${kind}/${id}/outbound/items/${actions[0].id}`,
+            { quantity: 2 }
+          )
+
+          expect([status, data.message]).toEqual(refused)
+        })
+
+        it("takes one and one, reserved each in its place, and not a third", async () => {
+          expect((await send(id, 1)).said).toEqual([200, undefined])
+          expect((await send(id, 1)).said).toEqual([200, undefined])
+          expect((await send(id, 1)).said).toEqual([
+            400,
+            'Not enough stock of "Test product (small)" in one location: 1 needed, 0 free at test location, 0 free at second',
+          ])
+
+          await post(`${kind}/${id}/request`)
+
+          expect(await getReservations()).toEqual([1, 1])
+        })
+
+        it("leaves the place that has two for the two, whatever was added first", async () => {
+          await setStock((await getEarlierReservations()) + 2)
+
+          expect((await send(id, 1)).said).toEqual([200, undefined])
+          expect((await send(id, 2)).said).toEqual([200, undefined])
+          await post(`${kind}/${id}/request`)
+
+          expect((await getReservations()).sort()).toEqual([1, 2])
+        })
+
+        it("lets the quantity go down when the stock is gone", async () => {
+          await setStock((await getEarlierReservations()) + 3)
+          const { actions } = await send(id, 3)
+          await setStock(await getEarlierReservations())
+
+          const { status } = await attempt(
+            `${kind}/${id}/outbound/items/${actions[0].id}`,
+            { quantity: 2 }
+          )
+
+          expect(status).toEqual(200)
+        })
+      })
 
       it("reserves two products that are kept in two places", async () => {
         const item = (await post("inventory-items", { sku: "elsewhere" }))
@@ -495,6 +594,33 @@ medusaIntegrationTestRunner({
       expect(await getReservations({ ofOrder: true })).toEqual(reserved)
       expect((await getReturn(other.id)).status).toEqual("partially_received")
       expect((await getItem(large.id)).detail.written_off_quantity).toBe(0)
+    })
+
+    it("a paid order reads as paid again once a claim that returns nothing is canceled", async () => {
+      const read = async (fields = "") =>
+        (await api.get(`/admin/orders/${order.id}${fields}`, adminHeaders)).data
+          .order
+      const { payment_collections } = await read(
+        "?fields=*payment_collections.payments"
+      )
+      await post(`payments/${payment_collections[0].payments[0].id}/capture`)
+      expect((await read()).payment_status).toEqual("captured")
+      const { id } = (
+        await post("claims", { order_id: order.id, type: ClaimType.REPLACE })
+      ).claim
+      await post(`claims/${id}/claim-items`, {
+        items: [
+          { id: large.id, quantity: 2, reason: ClaimReason.PRODUCTION_FAILURE },
+        ],
+      })
+      await post(`claims/${id}/outbound/items`, {
+        items: [{ variant_id: small.variant_id, quantity: 3 }],
+      })
+      await post(`claims/${id}/request`)
+
+      await post(`claims/${id}/cancel`)
+
+      expect((await read()).payment_status).toEqual("captured")
     })
 
     it("an exchange reserves what was added knowing there is no stock", async () => {

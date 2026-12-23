@@ -37,6 +37,10 @@ import { previewOrderChangeStep, updateReturnsStep } from "../../steps"
 import { confirmOrderChanges } from "../../steps/confirm-order-changes"
 import { createOrderExchangeItemsFromActionsStep } from "../../steps/exchange/create-exchange-items-from-actions"
 import { createReturnItemsFromActionsStep } from "../../steps/return/create-return-items-from-actions"
+import {
+  largestFirst,
+  validateOutboundStockStep,
+} from "../../steps/validate-outbound-stock"
 import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
 import {
   throwIfIsCancelled,
@@ -289,10 +293,7 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
   function (
     input: ConfirmExchangeRequestWorkflowInput
   ): WorkflowResponse<OrderPreviewDTO> {
-    const lockedOrderId = acquireOrderLockOf(
-      "order_exchange",
-      input.exchange_id
-    )
+    const orderLock = acquireOrderLockOf("order_exchange", input.exchange_id)
 
     const orderExchange: OrderExchangeDTO = useRemoteQueryStep({
       entry_point: "order_exchange",
@@ -342,6 +343,7 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
     }).config({ name: "order-change-query" })
 
     confirmExchangeRequestValidationStep({ order, orderExchange, orderChange })
+    validateOutboundStockStep({ order_change_id: orderChange.id })
 
     const { exchangeItems, returnItems } = transform(
       { orderChange },
@@ -444,7 +446,7 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
 
           return {
             variants: allVariants,
-            items: allItems,
+            items: largestFirst(allItems),
           }
         }
       )
@@ -542,7 +544,7 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
       },
     })
 
-    releaseOrderLock(lockedOrderId)
+    releaseOrderLock(orderLock)
 
     return new WorkflowResponse(orderPreview)
   }
