@@ -7,11 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 /**
  * Pagly: what the invite page really asks the backend, with nothing faked but
  * the network. The invite's token is a way into the store for the invited
- * person: it goes in a header or a body, never in an address, which every
- * access log keeps.
+ * person: it goes in a header or a body, never in an address, which access
+ * logs keep, as they keep the page a request comes from.
  */
 
-type Asked = { method: string; path: string; headers: Headers; body: unknown }
+type Asked = {
+  method: string
+  path: string
+  headers: Headers
+  referrerPolicy?: string
+  body: unknown
+}
 
 const network = vi.hoisted(() => {
   const state = {
@@ -39,6 +45,7 @@ const network = vi.hoisted(() => {
     state.asked.push({
       ...request,
       headers: new Headers(init.headers),
+      referrerPolicy: init.referrerPolicy,
       body: init.body ? JSON.parse(String(init.body)) : undefined,
     })
     const [status, body] = state.answer(request)
@@ -141,6 +148,11 @@ describe("what an invite asks the backend", () => {
     const joins = askedFor("POST", "/admin/tenants/join")
     expect(joins.map((one) => one.body)).toEqual([{ token: TOKEN }])
     expect(asked().filter((one) => one.path.includes(TOKEN))).toEqual([])
+    // Nor as the page they come from, whose address has it: logs keep that too.
+    expect([read, ...joins].map((one) => one?.referrerPolicy)).toEqual([
+      "no-referrer",
+      "no-referrer",
+    ])
   })
 
   it("signs another person out and shows the invited one the form, on the same page", async () => {
