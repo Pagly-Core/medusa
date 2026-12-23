@@ -1,6 +1,5 @@
 import {
   BigNumberInput,
-  OrderChangeActionDTO,
   OrderChangeDTO,
   OrderDTO,
   OrderPreviewDTO,
@@ -11,6 +10,7 @@ import {
   ChangeActionType,
   InventoryLevelWorkflowEvents,
   MathBN,
+  MedusaError,
   OrderChangeStatus,
   OrderWorkflowEvents,
   ReturnStatus,
@@ -92,16 +92,93 @@ export const confirmReceiveReturnValidationStep = createStep(
     throwIfIsCancelled(order, "Order")
     throwIfIsCancelled(orderReturn, "Return")
     throwIfOrderChangeIsNotActive({ orderChange })
+
+    // Pagly: the module checks against every return of the line together.
+    const { exceeded } = prepareReceivedItems({ orderReturn, orderChange })
+    if (exceeded.length) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Cannot receive more items than what the return is for: item ${exceeded.join(
+          ", "
+        )}.`
+      )
+    }
   }
 )
 
+/**
+ * Pagly: what each row of the return holds once the change is received: added to
+ * the earlier receipts, and shared out between the rows of a line that is
+ * returned for more than one reason. `received_quantity` includes the damaged.
+ */
+export function prepareReceivedItems({
+  orderReturn,
+  orderChange,
+}: {
+  orderReturn: ReturnDTO
+  orderChange: OrderChangeDTO
+}) {
+  const rows = (orderReturn.items ?? []).map((item) => ({
+    id: item.id,
+    item_id: item.item_id,
+    quantity: item.quantity,
+    received_quantity: MathBN.convert(item.received_quantity ?? 0),
+    damaged_quantity: MathBN.convert(item.damaged_quantity ?? 0),
+  }))
+  const changed = new Set<string>()
+  const exceeded = new Set<string>()
+
+  for (const action of orderChange.actions ?? []) {
+    const isDamaged =
+      action.action === ChangeActionType.RECEIVE_DAMAGED_RETURN_ITEM
+    if (!isDamaged && action.action !== ChangeActionType.RECEIVE_RETURN_ITEM) {
+      continue
+    }
+
+    const itemId = action.details!.reference_id as string
+    let left = MathBN.convert(action.details!.quantity as BigNumberInput)
+
+    for (const row of rows.filter((r) => r.item_id === itemId)) {
+      const units = MathBN.min(
+        left,
+        MathBN.max(MathBN.sub(row.quantity, row.received_quantity), 0)
+      )
+      if (MathBN.lte(units, 0)) {
+        continue
+      }
+
+      row.received_quantity = MathBN.add(row.received_quantity, units)
+      if (isDamaged) {
+        row.damaged_quantity = MathBN.add(row.damaged_quantity, units)
+      }
+      changed.add(row.id)
+      left = MathBN.sub(left, units)
+    }
+
+    if (MathBN.gt(left, 0)) {
+      exceeded.add(itemId)
+    }
+  }
+
+  return {
+    items: rows
+      .filter((row) => changed.has(row.id))
+      .map(({ id, received_quantity, damaged_quantity }) => ({
+        id,
+        received_quantity,
+        damaged_quantity,
+      })),
+    isComplete: rows.every((row) =>
+      MathBN.gte(row.received_quantity, row.quantity)
+    ),
+    exceeded: Array.from(exceeded),
+  }
+}
+
 // Loop through the items in the return and prepare the inventory adjustment of items associated with each variant
 export function prepareInventoryUpdate({ orderReturn, returnedQuantityMap }) {
-  const inventoryAdjustment: {
-    inventory_item_id: string
-    location_id: string
-    adjustment: BigNumberInput
-  }[] = []
+  // Pagly: by inventory item, which two variants may share.
+  const adjustments = new Map<string, BigNumberInput>()
 
   let hasManagedInventory = false
   let hasStockLocation = false
@@ -129,8 +206,10 @@ export function prepareInventoryUpdate({ orderReturn, returnedQuantityMap }) {
 
       const inventoryItemId = inventory_items.inventory_item_id
 
-      if (!productVariantInventoryItems.has(inventoryItemId)) {
-        productVariantInventoryItems.set(inventoryItemId, {
+      const key = `${inventory_items.variant_id}:${inventoryItemId}`
+
+      if (!productVariantInventoryItems.has(key)) {
+        productVariantInventoryItems.set(key, {
           variant_id: inventory_items.variant_id,
           inventory_item_id: inventoryItemId,
           required_quantity: inventory_items.required_quantity,
@@ -152,18 +231,21 @@ export function prepareInventoryUpdate({ orderReturn, returnedQuantityMap }) {
     ).filter((i) => i.variant_id === variantId)
 
     for (const inventoryItem of inventoryItemsByVariant) {
-      inventoryAdjustment.push({
-        inventory_item_id: inventoryItem.inventory_item_id,
-        location_id: orderReturn.location_id,
-        adjustment: MathBN.mult(
-          quantity as number,
-          inventoryItem.required_quantity
-        ),
-      })
+      adjustments.set(
+        inventoryItem.inventory_item_id,
+        MathBN.add(
+          adjustments.get(inventoryItem.inventory_item_id) ?? 0,
+          MathBN.mult(quantity as number, inventoryItem.required_quantity)
+        )
+      )
     }
   }
 
-  return inventoryAdjustment
+  return Array.from(adjustments, ([inventory_item_id, adjustment]) => ({
+    inventory_item_id,
+    location_id: orderReturn.location_id as string,
+    adjustment,
+  }))
 }
 
 /**
@@ -261,7 +343,6 @@ export const confirmReturnReceiveWorkflow = createWorkflow(
         const returnedQuantityMap: Record<string, BigNumberInput> = {}
 
         const retItems: OrderReturnItemDTO[] = data.orderReturn.items ?? []
-        const received: OrderChangeActionDTO[] = []
 
         data.orderChange.actions.forEach((act) => {
           if (
@@ -270,8 +351,6 @@ export const confirmReturnReceiveWorkflow = createWorkflow(
               ChangeActionType.RECEIVE_DAMAGED_RETURN_ITEM,
             ].includes(act.action as ChangeActionType)
           ) {
-            received.push(act)
-
             if (act.action === ChangeActionType.RECEIVE_RETURN_ITEM) {
               const itemId = act.details!.reference_id as string
 
@@ -292,48 +371,9 @@ export const confirmReturnReceiveWorkflow = createWorkflow(
           }
         })
 
-        const itemMap = retItems.reduce((acc, item: any) => {
-          acc[item.item_id] = item.id
-          return acc
-        }, {})
+        const { items, isComplete } = prepareReceivedItems(data)
 
-        const itemUpdates = {}
-        received.forEach((act) => {
-          const itemId = act.details!.reference_id as string
-          if (itemUpdates[itemId]) {
-            itemUpdates[itemId].received_quantity = MathBN.add(
-              itemUpdates[itemId].received_quantity,
-              act.details!.quantity as BigNumberInput
-            )
-
-            if (act.action === ChangeActionType.RECEIVE_DAMAGED_RETURN_ITEM) {
-              itemUpdates[itemId].damaged_quantity = MathBN.add(
-                itemUpdates[itemId].damaged_quantity,
-                act.details!.quantity as BigNumberInput
-              )
-            }
-
-            return
-          }
-
-          itemUpdates[itemId] = {
-            id: itemMap[itemId],
-            received_quantity: act.details!.quantity,
-            damaged_quantity:
-              act.action === ChangeActionType.RECEIVE_DAMAGED_RETURN_ITEM
-                ? act.details!.quantity
-                : 0,
-          }
-        })
-
-        const hasReceivedAllItems = retItems.every((item) => {
-          const received = itemUpdates[item.item_id]
-            ? itemUpdates[item.item_id].received_quantity
-            : item.received_quantity
-
-          return MathBN.eq(received, item.quantity)
-        })
-        const updateReturnData = hasReceivedAllItems
+        const updateReturnData = isComplete
           ? { status: ReturnStatus.RECEIVED, received_at: new Date() }
           : { status: ReturnStatus.PARTIALLY_RECEIVED }
 
@@ -343,7 +383,7 @@ export const confirmReturnReceiveWorkflow = createWorkflow(
         }
 
         return {
-          updateReturnItem: Object.values(itemUpdates) as any,
+          updateReturnItem: items as any,
           returnedQuantityMap,
           updateReturn,
         }
