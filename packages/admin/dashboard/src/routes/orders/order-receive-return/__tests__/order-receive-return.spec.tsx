@@ -18,6 +18,7 @@ const read = vi.hoisted(() => ({
 const begin = vi.hoisted(() => vi.fn())
 const add = vi.hoisted(() => vi.fn())
 const update = vi.hoisted(() => vi.fn())
+const addDamaged = vi.hoisted(() => vi.fn())
 const error = vi.spyOn(toast, "error")
 
 vi.stubGlobal(
@@ -73,7 +74,7 @@ vi.mock("../../../../hooks/api/returns", () => {
     useConfirmReturnReceive: mutation(vi.fn()),
     useCancelReceiveReturn: mutation(vi.fn()),
     useRemoveReceiveItems: mutation(vi.fn()),
-    useAddDismissItems: mutation(vi.fn()),
+    useAddDismissItems: mutation(addDamaged),
     useUpdateDismissItem: mutation(vi.fn()),
     useRemoveDismissItem: mutation(vi.fn()),
   }
@@ -114,6 +115,7 @@ beforeEach(() => {
   begin.mockReset().mockResolvedValue({ return: { items: read.items } })
   add.mockReset().mockResolvedValue({})
   update.mockReset().mockResolvedValue({})
+  addDamaged.mockReset().mockResolvedValue({})
   error.mockReset()
 })
 afterEach(cleanup)
@@ -181,6 +183,35 @@ describe("receiving the rest of a return", () => {
       await waitFor(() => expect(error).toHaveBeenCalled())
       expect(input.value).toBe("1")
       expect(update).not.toHaveBeenCalled()
+    })
+
+    it("counts the good ones in how many can be damaged", async () => {
+      read.preview.items[0].actions[0].details.quantity = 1
+      show()
+      fireEvent.click(document.querySelector("button[aria-haspopup=dialog]")!)
+      const damaged = screen
+        .getAllByRole("spinbutton", { hidden: true })
+        .at(-1)!
+      const type = (value: string) => {
+        fireEvent.change(damaged, { target: { value } })
+        fireEvent.blur(damaged)
+      }
+
+      // Two are still to come, and one of them is good.
+      type("2")
+      await waitFor(() =>
+        expect(error).toHaveBeenCalledWith(
+          "orders.returns.receive.toast.errorLargeDamagedValue"
+        )
+      )
+      expect(addDamaged).not.toHaveBeenCalled()
+
+      type("1")
+      await waitFor(() =>
+        expect(addDamaged).toHaveBeenCalledWith({
+          items: [{ id: "mug", quantity: 1 }],
+        })
+      )
     })
 
     it("takes no more than that, and goes back to what it was", async () => {
