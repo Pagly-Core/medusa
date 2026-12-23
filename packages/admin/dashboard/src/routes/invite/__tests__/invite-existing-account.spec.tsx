@@ -340,7 +340,12 @@ describe("the form that creates an account", () => {
 
   it("says an invite that ended since is no use, and lets them press again", async () => {
     signUp.mockRejectedValue(
-      new FetchError("Solo una persona invitada", "Forbidden", 403, "invite_required")
+      new FetchError(
+        "Solo una persona invitada",
+        "Forbidden",
+        403,
+        "invite_required"
+      )
     )
     renderInvite("?token=invite-token")
 

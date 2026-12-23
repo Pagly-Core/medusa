@@ -15,7 +15,10 @@ type Asked = { method: string; path: string; headers: Headers; body: unknown }
 
 const network = vi.hoisted(() => {
   const state = {
-    answer: (_: { method: string; path: string }): [number, unknown] => [404, {}],
+    answer: (_: { method: string; path: string }): [number, unknown] => [
+      404,
+      {},
+    ],
     asked: [] as unknown[],
   }
   // What the build defines, and the client reads as it loads.
@@ -24,7 +27,10 @@ const network = vi.hoisted(() => {
     __JWT_TOKEN_STORAGE_KEY__: "",
   })
   // Before the client is imported: it wraps the fetch it finds.
-  globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+  globalThis.fetch = (async (
+    input: RequestInfo | URL,
+    init: RequestInit = {}
+  ) => {
     const url = new URL(String(input), "http://admin.test")
     const request = {
       method: (init.method ?? "GET").toUpperCase(),
