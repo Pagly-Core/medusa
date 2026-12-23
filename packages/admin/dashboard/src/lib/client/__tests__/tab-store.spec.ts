@@ -175,4 +175,45 @@ describe("createTabStore", () => {
     expect(tab.store()).toBe("tnt_b")
     expect(tab.changed()).toBe(false)
   })
+
+  /**
+   * A session that ended is answered before any of Pagly's code runs, in
+   * English ("Unauthorized"), and a form's toast shows it as it comes.
+   */
+  it("says that the session ended in the admin's words, and keeps the server's", async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ message: "Unauthorized" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        })
+    )
+    const tab = createTabStore({
+      fetch,
+      origin: ORIGIN,
+      backendUrl: "/",
+      sessionEnded: () => "Tu sesión terminó. Iniciá sesión de nuevo.",
+    })
+
+    const response = await tab.fetch("/admin/products", { method: "POST" })
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({
+      message: "Tu sesión terminó. Iniciá sesión de nuevo.",
+      original_message: "Unauthorized",
+    })
+  })
+
+  it("leaves any other 401 as it came", async () => {
+    const body = { code: "token_expired", message: "The run's token ended" }
+    const answers = [new Response(JSON.stringify(body), { status: 401 }), new Response("<html>", { status: 401 })]
+    const tab = createTabStore({
+      fetch: vi.fn(async () => answers.shift()!),
+      origin: ORIGIN,
+      backendUrl: "/",
+      sessionEnded: () => "Tu sesión terminó. Iniciá sesión de nuevo.",
+    })
+
+    expect(await (await tab.fetch("/admin/products")).json()).toEqual(body)
+    expect(await (await tab.fetch("/admin/products")).text()).toBe("<html>")
+  })
 })
