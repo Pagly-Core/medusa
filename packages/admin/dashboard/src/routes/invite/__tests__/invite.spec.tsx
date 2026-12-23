@@ -47,6 +47,11 @@ vi.mock("../../../hooks/api/invites", () => ({
   useAcceptInvite: () => ({ mutateAsync: acceptInvite, isPending: false }),
 }))
 
+// Nobody is signed in: the person invited is new.
+vi.mock("../../../hooks/api/users", () => ({
+  useMe: () => ({ user: undefined, isLoading: false }),
+}))
+
 import { Invite } from "../invite"
 
 const WEAK =
