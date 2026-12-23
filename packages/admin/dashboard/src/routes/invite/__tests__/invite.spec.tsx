@@ -52,6 +52,19 @@ vi.mock("../../../hooks/api/users", () => ({
   useMe: () => ({ user: undefined, isLoading: false }),
 }))
 
+vi.mock("../../../hooks/api/store-invites", () => ({
+  useStoreInvite: () => ({}),
+  useJoinStore: () => ({}),
+}))
+
+vi.mock("../../../hooks/api/tenants", () => ({
+  useSwitchStore: () => ({}),
+}))
+
+vi.mock("../../../hooks/use-sign-out", () => ({
+  useSignOut: () => vi.fn(),
+}))
+
 import { Invite } from "../invite"
 
 const WEAK =

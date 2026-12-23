@@ -58,6 +58,8 @@ export default class UserModuleService
     jwtSecret: string
     jwtPublicKey?: string
     jwt_verify_options: ProjectConfigOptions["http"]["jwtVerifyOptions"]
+    // Pagly: `invite_existing_users`, off by default.
+    inviteExistingUsers: boolean
     jwtOptions: ProjectConfigOptions["http"]["jwtOptions"] & {
       expiresIn: number
     }
@@ -78,6 +80,7 @@ export default class UserModuleService
       jwtSecret: moduleDeclaration["jwt_secret"],
       jwtPublicKey: moduleDeclaration["jwt_public_key"],
       jwt_verify_options: moduleDeclaration["jwt_verify_options"],
+      inviteExistingUsers: moduleDeclaration["invite_existing_users"] === true,
       jwtOptions: {
         ...moduleDeclaration["jwt_options"],
         expiresIn:
@@ -306,9 +309,13 @@ export default class UserModuleService
     data: UserTypes.CreateInviteDTO[],
     @MedusaContext() sharedContext: Context = {}
   ): Promise<InferEntityType<typeof Invite>[]> {
-    const alreadyExistingUsers = await this.listUsers({
-      email: data.map((d) => d.email),
-    })
+    // Pagly: one account works across stores, so a host that knows how such an
+    // invite is accepted may invite an email that already has one.
+    const alreadyExistingUsers = this.config.inviteExistingUsers
+      ? []
+      : await this.listUsers({
+          email: data.map((d) => d.email),
+        })
 
     if (alreadyExistingUsers.length) {
       throw new MedusaError(

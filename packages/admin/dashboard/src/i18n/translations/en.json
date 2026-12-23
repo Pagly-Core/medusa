@@ -3874,6 +3874,30 @@
     "invalidTokenHint": "Try requesting a new invite link.",
     "passwordMismatch": "Passwords do not match",
     "passwordRule": "Use at least 10 characters, with letters and numbers.",
+    "join": {
+      "signInTitle": "You were invited to a store",
+      "signInHint": "You already have a Pagly account with {{email}}. Log in to accept the invite.",
+      "signIn": "Log in",
+      "title": "You were invited to {{store}}",
+      "hint": "You'll use your account {{email}}.",
+      "accept": "Accept invite",
+      "otherTitle": "You're using another account",
+      "otherHint": "The invite is for {{invited}} and you're using {{current}}.",
+      "changeAccount": "Switch account",
+      "home": "Go to home",
+      "joinedTitle": "You're now part of {{store}}",
+      "joinedHint": "You can switch stores anytime from the menu at the top of the sidebar.",
+      "enter": "Go to {{store}}",
+      "unusableTitle": "This invite can't be used",
+      "retry": "Try again",
+      "errors": {
+        "invalid": "The invite expired, was canceled or was already used. Ask whoever invited you for a new one.",
+        "otherEmail": "This invite is for another email. Log in with the email that was invited.",
+        "stale": "The access this invite gave you has changed. Ask the store's owner for a new one.",
+        "storeUnavailable": "This store is no longer available.",
+        "failed": "Something went wrong. Try again in a moment."
+      }
+    },
     "toast": {
       "accepted": "Invite successfully accepted"
     }

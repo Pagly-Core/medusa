@@ -67,9 +67,9 @@ moduleIntegrationTestRunner<IUserModuleService>({
       it("refuses an email that already has an account, as upstream", async () => {
         await service.createUsers([{ email: EMAIL }])
 
-        await expect(
-          service.createInvites([{ email: EMAIL }])
-        ).rejects.toThrow("already exist")
+        await expect(service.createInvites([{ email: EMAIL }])).rejects.toThrow(
+          "already exist"
+        )
       })
     })
   },

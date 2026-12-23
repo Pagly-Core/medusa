@@ -112,7 +112,15 @@ beforeEach(() => {
     removeListener: () => {},
     dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia
-  for (const mock of [signUp, signIn, acceptInvite, signOut, join, switchStore, refetchMe]) {
+  for (const mock of [
+    signUp,
+    signIn,
+    acceptInvite,
+    signOut,
+    join,
+    switchStore,
+    refetchMe,
+  ]) {
     mock.mockReset()
   }
   askedFor.length = 0
@@ -135,9 +143,11 @@ describe("an invite for someone who already has an account", () => {
     renderInvite()
 
     expect(form()).toBeNull()
-    expect(screen.getByText("invite.join.signInHint ana@pagly.test")).toBeTruthy()
+    expect(
+      screen.getByText("invite.join.signInHint ana@pagly.test")
+    ).toBeTruthy()
 
-    fireEvent.click(button("invite.join.signIn"))
+    fireEvent.click(screen.getByRole("link", { name: "invite.join.signIn" }))
 
     const where = JSON.parse(screen.getByTestId("where").textContent!)
     expect(where.pathname).toBe("/login")
@@ -157,7 +167,10 @@ describe("an invite for someone who already has an account", () => {
 
   it("names the store to the invited person, and joins it only when they accept", async () => {
     me = { email: "ana@pagly.test" }
-    join.mockResolvedValue({ store: { id: "tnt_1", name: "Luna" }, joined: true })
+    join.mockResolvedValue({
+      store: { id: "tnt_1", name: "Luna" },
+      joined: true,
+    })
     renderInvite()
 
     expect(screen.getByText("invite.join.title Luna")).toBeTruthy()
@@ -192,7 +205,9 @@ describe("an invite for someone who already has an account", () => {
     renderInvite()
 
     expect(screen.getByText("invite.join.joinedTitle Luna")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "invite.join.accept" })).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "invite.join.accept" })
+    ).toBeNull()
   })
 
   it("asks someone signed in with another account to change it, and comes back", () => {
@@ -228,7 +243,9 @@ describe("an invite for someone who already has an account", () => {
     renderInvite()
 
     expect(screen.getByText(message)).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "invite.join.accept" })).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "invite.join.accept" })
+    ).toBeNull()
   })
 
   it("offers to try again when the invite could not be read", () => {
@@ -255,7 +272,9 @@ describe("an invite for someone who already has an account", () => {
     fireEvent.click(button("invite.join.accept"))
 
     expect(await screen.findByText("invite.join.errors.failed")).toBeTruthy()
-    expect((button("invite.join.accept") as HTMLButtonElement).disabled).toBe(false)
+    expect((button("invite.join.accept") as HTMLButtonElement).disabled).toBe(
+      false
+    )
   })
 })
 
@@ -267,7 +286,9 @@ describe("the form that creates an account", () => {
       ["fields.password", "una-clave-larga-2026"],
       ["fields.repeatPassword", "una-clave-larga-2026"],
     ]) {
-      fireEvent.change(screen.getByPlaceholderText(field), { target: { value } })
+      fireEvent.change(screen.getByPlaceholderText(field), {
+        target: { value },
+      })
     }
     fireEvent.click(button("invite.createAccount"))
   }
@@ -294,7 +315,9 @@ describe("the form that creates an account", () => {
 
     fillAndSend()
 
-    expect(await screen.findByText("invite.join.signInHint ana@pagly.test")).toBeTruthy()
+    expect(
+      await screen.findByText("invite.join.signInHint ana@pagly.test")
+    ).toBeTruthy()
     expect(signIn).not.toHaveBeenCalled()
     expect(acceptInvite).not.toHaveBeenCalled()
     expect(screen.queryByText("errors.serverError")).toBeNull()
