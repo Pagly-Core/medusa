@@ -23,17 +23,6 @@ const point = () => fireEvent.pointerMove(row(), { pointerType: "mouse" })
 const leave = () => fireEvent.pointerLeave(row().parentElement!)
 const settle = () => act(() => vi.advanceTimersByTime(1000))
 
-/** What the browser says of the focus: seen after the keyboard, not after the pointer. */
-const matches = Element.prototype.matches
-const focusSeen = (seen: boolean) => {
-  vi.spyOn(Element.prototype, "matches").mockImplementation(function (
-    this: Element,
-    selector: string
-  ) {
-    return selector === ":focus-visible" ? seen : matches.call(this, selector)
-  })
-}
-
 beforeEach(() => {
   vi.useFakeTimers()
   sidebar.rail = true
@@ -81,15 +70,19 @@ describe("RailTooltip", () => {
     expect(tip()).toBeNull()
   })
 
-  it("says the name to the keyboard, and not as a menu hands the focus back to the pointer", () => {
+  // Chrome calls the focus a closed menu gives back "visible" though the
+  // pointer closed it, so what was last used says it: the keys or the pointer.
+  it("says the name to the keyboard, and not as a menu closed with the pointer hands the focus back", () => {
     render(ui("Pedidos"))
-    focusSeen(false)
+    fireEvent.keyDown(document.body, { key: "a" })
+    fireEvent.pointerDown(document.body)
+    row().matches = () => true
     act(() => row().focus())
     settle()
     expect(tip()).toBeNull()
 
     act(() => row().blur())
-    focusSeen(true)
+    fireEvent.keyDown(document.body, { key: "Tab" })
     act(() => row().focus())
     settle()
     expect(tip()?.textContent).toBe("Pedidos")

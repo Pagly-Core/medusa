@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import { act, cleanup, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -257,10 +257,6 @@ describe("NavItem nested settings pages", () => {
   })
 })
 
-/**
- * Pagly: on the collapsed sidebar a row is its icon alone (Figma 9527-1357).
- * It keeps its name for whoever cannot see the icon, and says it on hover.
- */
 describe("the row of a plugin's page", () => {
   it("is the current one on its page and on the pages under its address, never on another's", () => {
     const row = (pathname: string) => {
@@ -285,6 +281,10 @@ describe("the row of a plugin's page", () => {
   })
 })
 
+/**
+ * Pagly: on the collapsed sidebar a row is its icon alone (Figma 9527-1357).
+ * It keeps its name for whoever cannot see the icon, and says it on hover.
+ */
 describe("NavItem on the rail", () => {
   const renderRail = (
     props: Partial<Parameters<typeof NavItem>[0]> = {},
@@ -309,8 +309,7 @@ describe("NavItem on the rail", () => {
   it("says its name when it has the keyboard or the pointer", async () => {
     renderRail()
     const link = screen.getByRole("link", { name: "Orders" })
-    // jsdom says of no focus that it came from the keyboard.
-    link.matches = (selector) => selector === ":focus-visible"
+    fireEvent.keyDown(document.body, { key: "Tab" })
     act(() => link.focus())
     expect((await screen.findByRole("tooltip")).textContent).toContain("Orders")
   })
