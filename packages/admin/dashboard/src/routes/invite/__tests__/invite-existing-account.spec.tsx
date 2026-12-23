@@ -219,6 +219,26 @@ describe("an invite for someone who already has an account", () => {
     expect(form()).toBeNull()
   })
 
+  // An account made before emails were stored in lowercase is the same person.
+  it("takes the invited person's account whatever the case of its email", () => {
+    me = { email: "Ana@Pagly.test" }
+    renderInvite()
+
+    expect(screen.getByText("invite.join.title Luna")).toBeTruthy()
+    expect(screen.queryByText("invite.join.otherTitle")).toBeNull()
+  })
+
+  it("lets them leave it for later, and joins nothing", () => {
+    me = { email: "ana@pagly.test" }
+    renderInvite()
+
+    fireEvent.click(screen.getByRole("link", { name: "invite.join.notNow" }))
+
+    const where = JSON.parse(screen.getByTestId("where").textContent!)
+    expect(where.pathname).toBe("/")
+    expect(join).not.toHaveBeenCalled()
+  })
+
   it("says so when they are already in the store", () => {
     me = { email: "ana@pagly.test" }
     storeInvite = {
