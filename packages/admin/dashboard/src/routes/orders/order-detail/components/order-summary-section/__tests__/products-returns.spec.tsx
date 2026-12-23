@@ -89,6 +89,34 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("the products' menu", () => {
+  it("offers no return of units a claim left with the customer", async () => {
+    read.claims = [
+      {
+        id: "claim_1",
+        claim_items: [{ item_id: "item_mug", quantity: 1 }],
+        additional_items: [],
+      },
+    ]
+    await openMenu(line({ shipped_quantity: 2, return_received_quantity: 1 }))
+
+    expect(isOff(/orders\.returns\.create/)).toBe(true)
+    expect(isOff(/orders\.claims\.create/)).toBe(true)
+  })
+
+  it("still offers the rest when the claim got its units back", async () => {
+    read.claims = [
+      {
+        id: "claim_1",
+        claim_items: [{ item_id: "item_mug", quantity: 1 }],
+        return: { items: [{ item_id: "item_mug", quantity: 1 }] },
+        additional_items: [],
+      },
+    ]
+    await openMenu(line({ shipped_quantity: 2, return_received_quantity: 1 }))
+
+    expect(isOff(/orders\.returns\.create/)).toBe(false)
+  })
+
   it("has core's own return, exchange and claim while no plugin fills order.reversal", async () => {
     await openMenu(line({ shipped_quantity: 2, delivered_quantity: 2 }))
 

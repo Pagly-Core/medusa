@@ -1776,6 +1776,12 @@
           "hint": "No outbound shipping options were created for the location. You can create one at <LinkComponent>Location & Shipping</LinkComponent>."
         }
       },
+      "close": {
+        "action": "Close return",
+        "actionOf": "Close return {{id}}",
+        "warning": "What didn't arrive leaves the return and isn't refunded.",
+        "success": "Return closed"
+      },
       "receive": {
         "action": "Receive items",
         "receiveItems": "{{ returnType }} {{ id }}",
@@ -2093,7 +2099,9 @@
       },
       "receive": {
         "title": "Return on its way back",
-        "detail": "Receive the items when they arrive"
+        "detail": "Receive the items when they arrive",
+        "partTitle": "Part of the return arrived",
+        "partDetail": "Receive the rest when it arrives, or close the return if it won't"
       }
     },
     "products": {

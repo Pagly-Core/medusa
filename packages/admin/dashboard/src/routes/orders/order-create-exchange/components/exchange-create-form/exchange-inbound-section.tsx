@@ -352,6 +352,7 @@ export const ExchangeInboundSection = ({
             <StackedFocusModal.Header />
 
             <AddExchangeInboundItemsTable
+              orderId={order.id}
               items={order.items!}
               selectedItems={inboundItems.map((i) => i.item_id)}
               currencyCode={order.currency_code}

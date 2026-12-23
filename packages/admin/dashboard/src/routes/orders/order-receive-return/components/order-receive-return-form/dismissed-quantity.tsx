@@ -31,12 +31,15 @@ type DismissedQuantityProps = {
   orderId: string
   index: number
   item: AdminOrderLinePreview
+  /** Pagly: how many units of the line the return still waits for. */
+  toReceive: number
   form: DismissedQuantityForm
 }
 
 function DismissedQuantity({
   form,
   item,
+  toReceive,
   index,
   returnId,
   orderId,
@@ -86,10 +89,11 @@ function DismissedQuantity({
       return
     }
 
-    if (
-      typeof value === "number" &&
-      value > item.quantity - item.detail.return_received_quantity // total received quantity across multiple returns
-    ) {
+    const undamaged =
+      (item.actions?.find((a) => a.action === "RECEIVE_RETURN_ITEM")?.details
+        ?.quantity as number) ?? 0
+
+    if (typeof value === "number" && value > toReceive - undamaged) {
       form.setValue(`items.${index}.dismissed_quantity`, dismissedQuantity, {
         shouldTouch: true,
         shouldDirty: true,
@@ -146,7 +150,7 @@ function DismissedQuantity({
                   <Form.Control>
                     <Input
                       min={0}
-                      max={item.quantity}
+                      max={toReceive}
                       type="number"
                       value={value}
                       className="bg-ui-bg-field-component text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"

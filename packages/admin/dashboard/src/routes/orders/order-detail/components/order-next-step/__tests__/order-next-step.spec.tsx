@@ -8,6 +8,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { useEffect } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -24,6 +25,7 @@ const returns = vi.hoisted(() => ({ current: [] as any[] }))
 const markCollectionAsPaid = vi.hoisted(() => vi.fn())
 const markOrderAsPaid = vi.hoisted(() => vi.fn())
 const prompt = vi.hoisted(() => vi.fn())
+const closeReturn = vi.hoisted(() => vi.fn())
 const warning = vi.spyOn(toast, "warning")
 const success = vi.spyOn(toast, "success")
 
@@ -59,7 +61,12 @@ vi.mock("../../../../../../hooks/api/orders", () => ({
 }))
 
 vi.mock("../../../../../../hooks/api/returns", () => ({
-  useReturns: () => ({ returns: returns.current }),
+  useReturns: (query: any) => ({
+    returns: returns.current.filter((r) =>
+      [query.status].flat().includes(r.status ?? "requested")
+    ),
+  }),
+  useCloseReturn: () => ({ mutateAsync: closeReturn }),
 }))
 
 vi.mock("../../../../../../hooks/api/payment-collections", () => ({
@@ -93,6 +100,7 @@ beforeEach(() => {
   markCollectionAsPaid.mockReset().mockResolvedValue({})
   markOrderAsPaid.mockReset().mockResolvedValue({})
   prompt.mockReset().mockResolvedValue(true)
+  closeReturn.mockReset().mockResolvedValue({})
   warning.mockReset()
   success.mockReset()
 })
@@ -434,6 +442,103 @@ describe("OrderNextStep", () => {
 
     expect(screen.queryByRole("link", { name: "orders.returns.receive.action" })).toBeNull()
     expect(screen.getByRole("button", { name: "orders.returns.receive.action" })).toBeTruthy()
+  })
+
+  describe("a return that came in part", () => {
+    const part = { id: "ret_1", canceled_at: null, status: "partially_received" }
+    const closeButton = () =>
+      screen.getByRole("button", { name: "orders.returns.close.action" })
+
+    it("offers to receive the rest, or to close it", async () => {
+      returns.current = [part]
+      renderStep(shipped())
+
+      expect(screen.getByText("orders.nextStep.receive.partTitle")).toBeTruthy()
+      expect(
+        screen
+          .getByRole("link", { name: "orders.returns.receive.action" })
+          .getAttribute("href")
+      ).toBe("/orders/order_1/returns/ret_1/receive")
+
+      fireEvent.click(closeButton())
+
+      await waitFor(() =>
+        expect(closeReturn).toHaveBeenCalledWith({ id: "ret_1" })
+      )
+      await waitFor(() =>
+        expect(success).toHaveBeenCalledWith("orders.returns.close.success")
+      )
+    })
+
+    it("closes nothing when the merchant says no, and says why it couldn't", async () => {
+      const error = vi.spyOn(toast, "error")
+      returns.current = [part]
+      renderStep(shipped())
+
+      prompt.mockResolvedValueOnce(false)
+      fireEvent.click(closeButton())
+      await act(async () => {})
+      expect(closeReturn).not.toHaveBeenCalled()
+
+      closeReturn.mockRejectedValueOnce(new Error("already closed"))
+      fireEvent.click(closeButton())
+      await waitFor(() => expect(error).toHaveBeenCalledWith("already closed"))
+      expect(success).not.toHaveBeenCalled()
+    })
+
+    it("closes once when the button is pressed twice", async () => {
+      let answer: (value: unknown) => void = () => {}
+      closeReturn.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      returns.current = [part]
+      renderStep(shipped())
+
+      fireEvent.click(closeButton())
+      fireEvent.click(closeButton())
+      await act(async () => {})
+      answer({})
+
+      await waitFor(() => expect(success).toHaveBeenCalled())
+      expect(closeReturn).toHaveBeenCalledTimes(1)
+    })
+
+    it("can't be closed before something arrives", () => {
+      returns.current = [{ ...part, status: "requested" }]
+      renderStep(shipped())
+
+      expect(
+        screen.queryByRole("button", { name: "orders.returns.close.action" })
+      ).toBeNull()
+    })
+
+    it("is core's to receive and close when it is a claim's, beside a plugin's cards", () => {
+      returns.current = [part, { ...part, id: "ret_2", claim_id: "claim_1" }]
+      renderStep(shipped(), undefined, { reversals: <div /> })
+
+      expect(
+        screen
+          .getByRole("link", { name: "orders.returns.receive.action" })
+          .getAttribute("href")
+      ).toBe("/orders/order_1/returns/ret_2/receive")
+      expect(closeButton()).toBeTruthy()
+    })
+
+    it("is closed from the menu when there are several", async () => {
+      returns.current = [part, { id: "ret_2", canceled_at: null }]
+      renderStep(shipped())
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "orders.returns.receive.action" })
+      )
+      const entries = screen.getAllByRole("menuitem", {
+        name: "orders.returns.close.actionOf",
+      })
+      expect(entries).toHaveLength(1)
+      await userEvent.click(entries[0])
+
+      await waitFor(() =>
+        expect(closeReturn).toHaveBeenCalledWith({ id: "ret_1" })
+      )
+    })
   })
 
   it("offers to prepare items that don't ship when nothing else is left", () => {

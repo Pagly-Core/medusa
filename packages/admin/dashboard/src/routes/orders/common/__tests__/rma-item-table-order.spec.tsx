@@ -13,6 +13,10 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
+vi.mock("../../../../hooks/use-units-kept-by-claims", () => ({
+  useUnitsKeptByClaims: () => ({}),
+}))
+
 // The rows the table is given, in order: the tables search and sort the
 // order's items themselves, before the data table sees them.
 vi.mock("../../../../components/table/data-table", () => ({
@@ -66,6 +70,7 @@ describe.each([
     render(
       <MemoryRouter initialEntries={[`/${search}`]}>
         <Table
+          orderId="order_1"
           items={items as any}
           selectedItems={[]}
           onSelectionChange={() => {}}

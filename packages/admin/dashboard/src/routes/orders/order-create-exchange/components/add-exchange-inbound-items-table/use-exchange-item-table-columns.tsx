@@ -13,7 +13,10 @@ import { getReturnableQuantity } from "../../../../../lib/rma"
 
 const columnHelper = createColumnHelper<any>()
 
-export const useExchangeItemTableColumns = (currencyCode: string) => {
+export const useExchangeItemTableColumns = (
+  currencyCode: string,
+  unitsKept: Record<string, number>
+) => {
   const { t } = useTranslation()
 
   return useMemo(
@@ -80,7 +83,7 @@ export const useExchangeItemTableColumns = (currencyCode: string) => {
           </div>
         ),
         cell: ({ row }) => {
-          return getReturnableQuantity(row.original)
+          return getReturnableQuantity(row.original, unitsKept[row.original.id])
         },
       }),
       columnHelper.accessor("refundable_total", {
@@ -102,6 +105,6 @@ export const useExchangeItemTableColumns = (currencyCode: string) => {
         },
       }),
     ],
-    [t, currencyCode]
+    [t, currencyCode, unitsKept]
   )
 }

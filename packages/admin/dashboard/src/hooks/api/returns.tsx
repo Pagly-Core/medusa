@@ -11,6 +11,7 @@ import { FetchError } from "@medusajs/js-sdk"
 import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import { claimsQueryKeys } from "./claims"
 import { exchangesQueryKeys } from "./exchanges"
 import { ordersQueryKeys, refreshLeftOrder } from "./orders"
 
@@ -21,7 +22,11 @@ export const returnsQueryKeys = queryKeysFactory(RETURNS_QUERY_KEY)
 export const refreshReversedOrder = (orderId: string) => {
   refreshLeftOrder(orderId)
 
-  for (const queryKey of [returnsQueryKeys.all, exchangesQueryKeys.all]) {
+  for (const queryKey of [
+    returnsQueryKeys.all,
+    exchangesQueryKeys.all,
+    claimsQueryKeys.all,
+  ]) {
     queryClient.invalidateQueries({ queryKey })
   }
 }
@@ -116,6 +121,8 @@ export const useCancelReturn = (
       queryClient.invalidateQueries({
         queryKey: returnsQueryKeys.lists(),
       })
+      // Pagly: its units stay with the customer when it was a claim's.
+      queryClient.invalidateQueries({ queryKey: claimsQueryKeys.lists() })
       options?.onSuccess?.(data, variables, context)
     },
     ...options,
@@ -657,5 +664,24 @@ export const useCancelReceiveReturn = (
       options?.onSuccess?.(data, variables, context)
     },
     ...options,
+  })
+}
+
+/** Pagly: ends a return that came in part: what didn't arrive leaves it. */
+export const useCloseReturn = (
+  orderId: string,
+  options?: UseMutationOptions<
+    HttpTypes.AdminReturnPreviewResponse,
+    FetchError,
+    HttpTypes.AdminCloseReturn & { id: string }
+  >
+) => {
+  return useMutation({
+    mutationFn: ({ id, ...payload }) => sdk.admin.return.close(id, payload),
+    ...options,
+    onSuccess: (data: any, variables: any, context: any) => {
+      refreshReversedOrder(orderId)
+      options?.onSuccess?.(data, variables, context)
+    },
   })
 }

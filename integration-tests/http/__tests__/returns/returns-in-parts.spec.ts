@@ -374,6 +374,50 @@ medusaIntegrationTestRunner({
         expect(await getLeft()).toEqual(3)
       })
 
+      it("add up over two claims of the same line, whatever each asked back", async () => {
+        const first = await claim(1)
+        // This one asks back a unit more than it wrote off.
+        const second = await claim(1, 2)
+
+        // One stays with the customer, two are on their way.
+        expect(await getLeft()).toEqual(0)
+
+        await attempt(`claims/${first.id}/cancel`)
+        expect(await getLeft()).toEqual(1)
+
+        await claim(1)
+        expect(await getLeft()).toEqual(0)
+        await attempt(`claims/${second.id}/cancel`)
+        expect(await getLeft()).toEqual(2)
+      })
+
+      it("are told apart by what the dashboard reads of the claims", async () => {
+        await claim(1)
+        const { returnId } = await claim(2, 2)
+        await attempt(`returns/${returnId}/cancel`)
+
+        const { claims } = (
+          await api.get(
+            `/admin/claims?order_id=${order.id}&fields=id,canceled_at,*claim_items,return.canceled_at,*return.items`,
+            adminHeaders
+          )
+        ).data
+
+        expect(claims).toHaveLength(2)
+        expect(claims.find((c) => !c.return)).toMatchObject({
+          canceled_at: null,
+          claim_items: [{ item_id: large.id, quantity: 1 }],
+        })
+        expect(claims.find((c) => c.return)).toMatchObject({
+          canceled_at: null,
+          claim_items: [{ item_id: large.id, quantity: 2 }],
+          return: {
+            canceled_at: expect.any(String),
+            items: [{ item_id: large.id, quantity: 2 }],
+          },
+        })
+      })
+
       it("can't be asked back by another claim", async () => {
         await claim(2)
         const { id } = (

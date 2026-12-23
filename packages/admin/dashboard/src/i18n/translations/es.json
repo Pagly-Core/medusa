@@ -1844,6 +1844,12 @@
           "hint": "No se crearon opciones de envío para salida para la ubicación. Podés crear una en <LinkComponent>Ubicaciones y envío</LinkComponent>."
         }
       },
+      "close": {
+        "action": "Cerrar devolución",
+        "actionOf": "Cerrar devolución {{id}}",
+        "warning": "Lo que no llegó sale de la devolución y no se reintegra.",
+        "success": "Devolución cerrada"
+      },
       "receive": {
         "action": "Recibir artículos",
         "receiveItems": "{{ returnType }} {{ id }}",
@@ -2156,7 +2162,9 @@
       },
       "receive": {
         "title": "Devolución en camino",
-        "detail": "Recibí los productos cuando lleguen"
+        "detail": "Recibí los productos cuando lleguen",
+        "partTitle": "Llegó una parte de la devolución",
+        "partDetail": "Recibí el resto cuando llegue, o cerrá la devolución si no va a llegar"
       }
     },
     "products": {

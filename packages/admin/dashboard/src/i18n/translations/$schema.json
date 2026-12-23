@@ -7056,6 +7056,25 @@
               ],
               "additionalProperties": false
             },
+            "close": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "actionOf": {
+                  "type": "string"
+                },
+                "warning": {
+                  "type": "string"
+                },
+                "success": {
+                  "type": "string"
+                }
+              },
+              "required": ["action", "actionOf", "warning", "success"],
+              "additionalProperties": false
+            },
             "receive": {
               "type": "object",
               "properties": {
@@ -7181,6 +7200,7 @@
             "activeChangeError",
             "cancel",
             "placeholders",
+            "close",
             "receive",
             "toast",
             "panel"
@@ -8338,9 +8358,15 @@
                 },
                 "detail": {
                   "type": "string"
+                },
+                "partTitle": {
+                  "type": "string"
+                },
+                "partDetail": {
+                  "type": "string"
                 }
               },
-              "required": ["title", "detail"],
+              "required": ["title", "detail", "partTitle", "partDetail"],
               "additionalProperties": false
             }
           },

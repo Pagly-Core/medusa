@@ -27,6 +27,7 @@ describe("getUnitsKeptByClaims", function () {
   it("add up over the claims, and never below what one of them kept", function () {
     expect(kept(claim(1), claim(1))).toBe(2)
     // One asked back a unit more than it wrote off.
+    expect(kept(claim(1, made(2)))).toBe(0)
     expect(kept(claim(1), claim(1, made(2)))).toBe(1)
   })
 

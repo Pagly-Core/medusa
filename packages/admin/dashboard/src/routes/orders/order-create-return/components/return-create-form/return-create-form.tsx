@@ -443,6 +443,7 @@ export const ReturnCreateForm = ({
                   <StackedFocusModal.Header />
 
                   <AddReturnItemsTable
+                    orderId={order.id}
                     items={order.items!}
                     selectedItems={items.map((i) => i.item_id)}
                     currencyCode={order.currency_code}

@@ -59,6 +59,7 @@ import {
 } from "../../../../../lib/money-amount-helpers"
 import { getTotalCaptured, getTotalPending } from "../../../../../lib/payment"
 import { getLoyaltyPlugin } from "../../../../../lib/plugins"
+import { useUnitsKeptByClaims } from "../../../../../hooks/use-units-kept-by-claims"
 import { getReturnableQuantity, getSentQuantity } from "../../../../../lib/rma"
 import { getCreditKind } from "./credit-kinds"
 import ReturnInfoPopover from "./return-info-popover"
@@ -182,12 +183,11 @@ const Header = ({
 
   const { getWidgets } = useExtension()
 
+  const unitsKept = useUnitsKeptByClaims(order.id)
+
   // is ture if there is no shipped items ATM
   const shouldDisableReturn = order.items.every(
-    (i) => !(getReturnableQuantity(i) > 0)
-  )
-  const shouldDisableClaim = order.items.every(
-    (i) => !(getReturnableQuantity(i, true) > 0)
+    (i) => !(getReturnableQuantity(i, unitsKept[i.id]) > 0)
   )
 
   const isOrderEditActive = orderPreview?.order_change?.change_type === "edit"
@@ -276,7 +276,7 @@ const Header = ({
                 to: `/orders/${order.id}/claims`,
                 icon: <ExclamationCircle />,
                 disabled:
-                  shouldDisableClaim ||
+                  shouldDisableReturn ||
                   isOrderEditActive ||
                   (!!orderPreview?.order_change?.return_id &&
                     !orderPreview?.order_change?.claim_id) ||
