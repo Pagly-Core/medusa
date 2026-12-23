@@ -5,6 +5,7 @@ import {
   ReturnDTO,
 } from "@medusajs/framework/types"
 import {
+  MathBN,
   MedusaError,
   ReservationItemWorkflowEvents,
 } from "@medusajs/framework/utils"
@@ -65,9 +66,10 @@ export type CancelClaimValidateOrderStepInput = {
 export const cancelClaimValidateOrderStep = createStep(
   "validate-claim",
   ({ orderClaim, orderReturn }: CancelClaimValidateOrderStepInput) => {
-    const orderReturn_ = orderReturn as ReturnDTO & {
-      fulfillments: FulfillmentDTO[]
-    }
+    // Pagly: without a return of its own, the query answers with any other.
+    const orderReturn_ = (orderClaim.return_id ? orderReturn : undefined) as
+      | (ReturnDTO & { fulfillments: FulfillmentDTO[] })
+      | undefined
 
     throwIfIsCancelled(orderClaim, "Claim")
 
@@ -84,9 +86,17 @@ export const cancelClaimValidateOrderStep = createStep(
     const notCanceled = (o) => !o.canceled_at
 
     throwErrorIf(
-      orderReturn_.fulfillments,
+      orderReturn_?.fulfillments ?? [],
       notCanceled,
       "All fulfillments must be canceled before canceling a claim"
+    )
+
+    // Pagly: refused before anything is undone. The return's own refusal came
+    // after, and left it canceled.
+    throwErrorIf(
+      orderReturn_?.items ?? [],
+      (item) => MathBN.gt(item.received_quantity, 0),
+      "Can't cancel a return which has returned items"
     )
   }
 )
@@ -133,7 +143,13 @@ export const cancelOrderClaimWorkflow = createWorkflow(
     const orderReturn: ReturnDTO & { fulfillments: FulfillmentDTO[] } =
       useRemoteQueryStep({
         entry_point: "return",
-        fields: ["id", "fulfillments.canceled_at"],
+        fields: [
+          "id",
+          "canceled_at",
+          "items.id",
+          "items.received_quantity",
+          "fulfillments.canceled_at",
+        ],
         variables: { id: orderClaim.return_id },
         list: false,
       }).config({ name: "return-query" })
@@ -168,8 +184,9 @@ export const cancelOrderClaimWorkflow = createWorkflow(
       data: reservationDeletedEvents,
     })
 
-    when({ orderClaim }, ({ orderClaim }) => {
-      return !!orderClaim.return_id
+    // Pagly: its return may have been canceled on its own.
+    when({ orderClaim, orderReturn }, ({ orderClaim, orderReturn }) => {
+      return !!orderClaim.return_id && !orderReturn.canceled_at
     }).then(() => {
       cancelReturnWorkflow.runAsStep({
         input: {

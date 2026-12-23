@@ -5,6 +5,7 @@ import {
   ReturnDTO,
 } from "@medusajs/framework/types"
 import {
+  MathBN,
   MedusaError,
   ReservationItemWorkflowEvents,
 } from "@medusajs/framework/utils"
@@ -65,9 +66,10 @@ export type CancelExchangeValidateOrderStepInput = {
 export const cancelExchangeValidateOrder = createStep(
   "validate-exchange",
   ({ orderExchange, orderReturn }: CancelExchangeValidateOrderStepInput) => {
-    const orderReturn_ = orderReturn as ReturnDTO & {
-      fulfillments: FulfillmentDTO[]
-    }
+    // Pagly: without a return of its own, the query answers with any other.
+    const orderReturn_ = (orderExchange.return_id ? orderReturn : undefined) as
+      | (ReturnDTO & { fulfillments: FulfillmentDTO[] })
+      | undefined
 
     throwIfIsCancelled(orderExchange, "Exchange")
 
@@ -84,9 +86,17 @@ export const cancelExchangeValidateOrder = createStep(
     const notCanceled = (o) => !o.canceled_at
 
     throwErrorIf(
-      orderReturn_.fulfillments,
+      orderReturn_?.fulfillments ?? [],
       notCanceled,
       "All fulfillments must be canceled before canceling am exchange"
+    )
+
+    // Pagly: refused before anything is undone. The return's own refusal came
+    // after, and left it canceled.
+    throwErrorIf(
+      orderReturn_?.items ?? [],
+      (item) => MathBN.gt(item.received_quantity, 0),
+      "Can't cancel a return which has returned items"
     )
   }
 )
@@ -134,7 +144,13 @@ export const cancelOrderExchangeWorkflow = createWorkflow(
     const orderReturn: ReturnDTO & { fulfillments: FulfillmentDTO[] } =
       useRemoteQueryStep({
         entry_point: "return",
-        fields: ["id", "fulfillments.canceled_at"],
+        fields: [
+          "id",
+          "canceled_at",
+          "items.id",
+          "items.received_quantity",
+          "fulfillments.canceled_at",
+        ],
         variables: { id: orderExchange.return_id },
         list: false,
       }).config({ name: "return-query" })
@@ -169,8 +185,9 @@ export const cancelOrderExchangeWorkflow = createWorkflow(
       data: reservationDeletedEvents,
     })
 
-    when({ orderExchange }, ({ orderExchange }) => {
-      return !!orderExchange.return_id
+    // Pagly: its return may have been canceled on its own.
+    when({ orderExchange, orderReturn }, ({ orderExchange, orderReturn }) => {
+      return !!orderExchange.return_id && !orderReturn.canceled_at
     }).then(() => {
       cancelReturnWorkflow.runAsStep({
         input: {
