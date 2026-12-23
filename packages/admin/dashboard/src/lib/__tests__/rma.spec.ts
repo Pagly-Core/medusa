@@ -16,6 +16,17 @@ describe("getReturnableQuantity", () => {
     expect(left({ shipped_quantity: 2, delivered_quantity: 3 })).toBe(3)
   })
 
+  it("takes a line that doesn't ship as sent once it is prepared", () => {
+    const detail = { fulfilled_quantity: 2, shipped_quantity: 0 }
+
+    expect(
+      getReturnableQuantity({ detail, requires_shipping: false } as any)
+    ).toBe(2)
+    expect(
+      getReturnableQuantity({ detail, requires_shipping: true } as any)
+    ).toBe(0)
+  })
+
   it("takes off what is on its way back, back, and damaged", () => {
     expect(
       left({

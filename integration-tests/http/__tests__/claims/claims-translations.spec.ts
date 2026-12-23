@@ -13,6 +13,7 @@ import {
   createAdminUser,
 } from "../../../helpers/create-admin-user"
 import { setupTaxStructure } from "../../../modules/__tests__/fixtures"
+import { sendOrderItems } from "../fixtures/order"
 
 jest.setTimeout(60000)
 
@@ -473,18 +474,17 @@ medusaIntegrationTestRunner({
       ])
 
       // Fulfill the order
-      await api.post(
-        `/admin/orders/${createdOrder.id}/fulfillments`,
-        {
-          items: [
-            {
-              id: createdOrder.items![0].id,
-              quantity: 2,
-            },
-          ],
-        },
-        adminHeaders
-      )
+      await sendOrderItems({
+        api,
+        orderId: createdOrder.id,
+        items: [
+          {
+            id: createdOrder.items![0].id,
+            quantity: 2,
+          },
+        ],
+        shippingOptionId: shippingOption.id,
+      })
 
       return createdOrder
     }

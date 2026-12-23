@@ -4,7 +4,8 @@ import { calculateOrderChange } from "../../../../utils"
 
 describe("Action: Return Item", function () {
   const buildOrder = (
-    detail: Partial<VirtualOrder["items"][0]["detail"]>
+    detail: Partial<VirtualOrder["items"][0]["detail"]>,
+    line: Partial<VirtualOrder["items"][0]> = {}
   ): VirtualOrder => ({
     id: "order_1",
     items: [
@@ -26,6 +27,7 @@ describe("Action: Return Item", function () {
           written_off_quantity: 0,
           ...detail,
         },
+        ...line,
       },
     ],
     shipping_methods: [],
@@ -94,6 +96,20 @@ describe("Action: Return Item", function () {
     expect(most({ shipped_quantity: 0, delivered_quantity: 3 })).toBe(3)
     // Prepared only: it hasn't left.
     expect(most({ shipped_quantity: 0 })).toBe(0)
+  })
+
+  it("takes a line that doesn't ship as sent once it is prepared", function () {
+    const order = buildOrder(
+      { shipped_quantity: 0, fulfilled_quantity: 2 },
+      { requires_shipping: false }
+    )
+
+    expect(() =>
+      calculateOrderChange({ order, actions: [returnItem(2)] })
+    ).not.toThrow()
+    expect(() =>
+      calculateOrderChange({ order, actions: [returnItem(3)] })
+    ).toThrow("Cannot request to return more items")
   })
 
   it("counts the units a claim wrote off and the customer kept", function () {
