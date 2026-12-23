@@ -88,15 +88,16 @@ const Where = () => {
   return <div data-testid="where">{JSON.stringify({ pathname, state })}</div>
 }
 
-const renderInvite = (search = "?token=invite-token&account=1") =>
-  render(
-    <MemoryRouter initialEntries={[`/invite${search}`]}>
-      <Routes>
-        <Route path="/invite" element={<Invite />} />
-        <Route path="*" element={<Where />} />
-      </Routes>
-    </MemoryRouter>
-  )
+const invitePage = (search = "?token=invite-token&account=1") => (
+  <MemoryRouter initialEntries={[`/invite${search}`]}>
+    <Routes>
+      <Route path="/invite" element={<Invite />} />
+      <Route path="*" element={<Where />} />
+    </Routes>
+  </MemoryRouter>
+)
+
+const renderInvite = (search?: string) => render(invitePage(search))
 
 const button = (name: string) => screen.getByRole("button", { name })
 const form = () => screen.queryByPlaceholderText("fields.repeatPassword")
@@ -186,6 +187,28 @@ describe("an invite for someone who already has an account", () => {
 
     fireEvent.click(button("invite.join.enter Luna"))
     expect(switchStore).toHaveBeenCalledWith("tnt_1")
+  })
+
+  // Accepting uses the invite up, so reading it again (the browser's focus
+  // coming back does) finds none.
+  it("still says they joined when the used invite is read again", async () => {
+    me = { email: "ana@pagly.test" }
+    join.mockResolvedValue({
+      store: { id: "tnt_1", name: "Luna" },
+      joined: true,
+    })
+    const { rerender } = renderInvite()
+    fireEvent.click(button("invite.join.accept"))
+    await screen.findByText("invite.join.joinedTitle Luna")
+
+    storeInvite = {
+      ...storeInvite,
+      error: new FetchError("no", "Not Found", 404, "invite_invalid"),
+    }
+    rerender(invitePage())
+
+    expect(screen.getByText("invite.join.joinedTitle Luna")).toBeTruthy()
+    expect(screen.queryByText("invite.join.errors.invalid")).toBeNull()
   })
 
   it("lets the invited person in without the link's hint too", () => {
