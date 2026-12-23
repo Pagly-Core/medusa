@@ -210,6 +210,45 @@ medusaIntegrationTestRunner({
         }
       })
 
+      it("says what is still to come in all the dashboard reads", async () => {
+        const id = await requestReturn([{ id: large.id, quantity: 3 }])
+        await receive(id, {
+          items: [{ id: large.id, quantity: 1 }],
+          damaged: [{ id: large.id, quantity: 1 }],
+        })
+        const items = [
+          expect.objectContaining({
+            item_id: large.id,
+            quantity: 3,
+            received_quantity: 2,
+          }),
+        ]
+
+        // The order's next step.
+        const { returns } = (
+          await api.get(
+            `/admin/returns?order_id=${order.id}&status[]=requested&status[]=partially_received&fields=%2Breceived_at`,
+            adminHeaders
+          )
+        ).data
+        expect(returns).toEqual([
+          expect.objectContaining({ id, status: "partially_received" }),
+        ])
+
+        // The receive form, and what it begins with.
+        const read = await api.get(
+          `/admin/returns/${id}?fields=*items.item,*items.item.variant,*items.item.variant.product`,
+          adminHeaders
+        )
+        expect(read.data.return.items).toEqual(items)
+        const begun = await api.post(
+          `/admin/returns/${id}/receive`,
+          {},
+          adminHeaders
+        )
+        expect(begun.data.return.items).toEqual(items)
+      })
+
       it("receives no more than what the return is for", async () => {
         const id = await requestReturn([{ id: large.id, quantity: 1 }])
         // The line has two units on their way, one of them in another return.

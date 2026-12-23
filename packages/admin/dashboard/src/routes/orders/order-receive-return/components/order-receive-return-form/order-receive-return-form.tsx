@@ -161,6 +161,11 @@ export function OrderReceiveReturnForm({
       (a) => a.action === "RECEIVE_RETURN_ITEM"
     )
 
+    const damaged =
+      (item?.actions?.find((a) => a.action === "RECEIVE_DAMAGED_RETURN_ITEM")
+        ?.details?.quantity as number) ?? 0
+    const most = toReceive[itemId] - damaged
+
     if (typeof value === "number" && value < 0) {
       form.setValue(
         `items.${index}.quantity`,
@@ -173,7 +178,7 @@ export function OrderReceiveReturnForm({
       return
     }
 
-    if (typeof value === "number" && item && value > toReceive[item.id]) {
+    if (typeof value === "number" && item && value > most) {
       // reset value in the form and notify the user to be aware that we didn't chang anything
 
       form.setValue(
@@ -197,12 +202,7 @@ export function OrderReceiveReturnForm({
 
         await updateReceiveItem({ actionId: action.id, quantity: value })
       } else {
-        if (
-          typeof value === "number" &&
-          value > 0 &&
-          item &&
-          value <= toReceive[item.id]
-        ) {
+        if (typeof value === "number" && value > 0 && item && value <= most) {
           await addReceiveItems({ items: [{ id: item.id, quantity: value }] })
         }
       }

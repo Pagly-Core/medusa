@@ -159,6 +159,30 @@ describe("receiving the rest of a return", () => {
       )
     })
 
+    it("counts the damaged ones in what it takes", async () => {
+      read.preview.items[0].actions = [
+        {
+          id: "act_1",
+          action: "RECEIVE_RETURN_ITEM",
+          details: { quantity: 1 },
+        },
+        {
+          id: "act_2",
+          action: "RECEIVE_DAMAGED_RETURN_ITEM",
+          details: { quantity: 1 },
+        },
+      ]
+      show()
+      const input = screen.getByRole("spinbutton") as HTMLInputElement
+
+      fireEvent.change(input, { target: { value: "2" } })
+      fireEvent.blur(input)
+
+      await waitFor(() => expect(error).toHaveBeenCalled())
+      expect(input.value).toBe("1")
+      expect(update).not.toHaveBeenCalled()
+    })
+
     it("takes no more than that, and goes back to what it was", async () => {
       show()
       const input = screen.getByRole("spinbutton") as HTMLInputElement
