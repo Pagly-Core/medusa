@@ -316,6 +316,56 @@ export default class PromotionModuleService
     registrationContext: PromotionTypes.CampaignBudgetUsageContext,
     @MedusaContext() sharedContext: Context = {}
   ): Promise<void> {
+    await this.registerUsage_(
+      computedActions,
+      registrationContext,
+      false,
+      sharedContext
+    )
+  }
+
+  // Pagly: the usage of a cart that is already paid. It is recorded even over a
+  // limit or a budget, and for a promotion that is no longer active; a deleted
+  // one is skipped.
+  @InjectTransactionManager()
+  @EmitEvents()
+  async registerPaidUsage(
+    computedActions: PromotionTypes.UsageComputedActions[],
+    registrationContext: PromotionTypes.CampaignBudgetUsageContext,
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<void> {
+    await this.registerUsage_(
+      computedActions,
+      registrationContext,
+      true,
+      sharedContext
+    )
+  }
+
+  @InjectTransactionManager()
+  protected async registerUsage_(
+    computedActions: PromotionTypes.UsageComputedActions[],
+    registrationContext: PromotionTypes.CampaignBudgetUsageContext,
+    isPaid: boolean,
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<void> {
+    const listPromotions = (config: FindConfig<PromotionDTO>) =>
+      isPaid
+        ? this.promotionService_.list(
+            { code: promotionCodes },
+            config,
+            sharedContext
+          )
+        : this.listActivePromotions_(
+            { code: promotionCodes },
+            config,
+            sharedContext
+          )
+    const isOver = (
+      used: BigNumberInput,
+      limit: BigNumberInput | null | undefined
+    ) => !isPaid && !!limit && MathBN.gt(used, limit)
+
     const promotionCodes = computedActions
       .map((computedAction) => computedAction.code)
       .filter(Boolean)
@@ -324,11 +374,9 @@ export default class PromotionModuleService
     const promotionCodeUsageMap = new Map<string, boolean>()
     const promotionUsageMap = new Map<string, { id: string; used: number }>()
 
-    let existingPromotions = await this.listActivePromotions_(
-      { code: promotionCodes },
-      { relations: ["campaign", "campaign.budget", "campaign.budget.usages"] },
-      sharedContext
-    )
+    let existingPromotions = await listPromotions({
+      relations: ["campaign", "campaign.budget", "campaign.budget.usages"],
+    })
 
     // Serialize concurrent usage registration against the same promotions and
     // budgets. Two concurrent registrations that read the same used value would
@@ -381,14 +429,10 @@ export default class PromotionModuleService
         .select("id")
     }
 
-    existingPromotions = await this.listActivePromotions_(
-      { code: promotionCodes },
-      {
-        relations: ["campaign", "campaign.budget", "campaign.budget.usages"],
-        options: { refresh: true },
-      },
-      sharedContext
-    )
+    existingPromotions = await listPromotions({
+      relations: ["campaign", "campaign.budget", "campaign.budget.usages"],
+      options: { refresh: true },
+    })
 
     for (const promotion of existingPromotions) {
       if (promotion.campaign?.budget) {
@@ -408,7 +452,7 @@ export default class PromotionModuleService
       (code) => !existingPromotionsMap.has(code)
     )
 
-    if (unresolvedCodes.length) {
+    if (!isPaid && unresolvedCodes.length) {
       const [inactivePromotion] = await this.promotionService_.list(
         { code: unresolvedCodes },
         { select: ["code"], take: 1, withDeleted: true },
@@ -433,7 +477,7 @@ export default class PromotionModuleService
       if (typeof promotion.limit === "number") {
         const newUsedValue = (promotion.used ?? 0) + 1
 
-        if (newUsedValue > promotion.limit) {
+        if (!isPaid && newUsedValue > promotion.limit) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
             "Promotion usage exceeds the limit."
@@ -465,10 +509,7 @@ export default class PromotionModuleService
           computedAction.amount
         )
 
-        if (
-          campaignBudget.limit &&
-          MathBN.gt(newUsedValue, campaignBudget.limit)
-        ) {
+        if (isOver(newUsedValue, campaignBudget.limit)) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
             "Promotion usage exceeds the budget limit."
@@ -490,10 +531,7 @@ export default class PromotionModuleService
 
         const newUsedValue = MathBN.add(campaignBudget.used ?? 0, 1)
 
-        if (
-          campaignBudget.limit &&
-          MathBN.gt(newUsedValue, campaignBudget.limit)
-        ) {
+        if (isOver(newUsedValue, campaignBudget.limit)) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
             "Promotion usage exceeds the budget limit."
@@ -524,7 +562,10 @@ export default class PromotionModuleService
         }
 
         await this.registerCampaignBudgetUsageByAttribute_(
-          campaignBudget,
+          {
+            id: campaignBudget.id,
+            limit: isPaid ? null : campaignBudget.limit,
+          },
           attributeValue,
           1,
           sharedContext
@@ -551,7 +592,10 @@ export default class PromotionModuleService
         }
 
         await this.registerCampaignBudgetUsageByAttribute_(
-          campaignBudget,
+          {
+            id: campaignBudget.id,
+            limit: isPaid ? null : campaignBudget.limit,
+          },
           attributeValue,
           computedAction.amount,
           sharedContext
@@ -607,7 +651,8 @@ export default class PromotionModuleService
     const campaignBudgetMap = new Map<string, UpdateCampaignBudgetDTO>()
     const promotionUsageMap = new Map<string, { id: string; used: number }>()
 
-    const existingPromotions = await this.listActivePromotions_(
+    // Pagly: also the ones that stopped being active since they were used.
+    const existingPromotions = await this.promotionService_.list(
       {
         code: computedActions
           .map((computedAction) => computedAction.code)
@@ -1569,7 +1614,12 @@ export default class PromotionModuleService
       // Validate promotion limit cannot be less than current usage
       if (isDefined(promotionData.limit) && promotionData.limit !== null) {
         const currentUsed = existingPromotion.used ?? 0
-        if (promotionData.limit < currentUsed) {
+        // Pagly: the limit it already has can be sent again, though a paid cart
+        // went over it (registerPaidUsage).
+        if (
+          promotionData.limit < currentUsed &&
+          promotionData.limit !== existingPromotion.limit
+        ) {
           throw new MedusaError(
             MedusaError.Types.INVALID_DATA,
             `Promotion limit (${promotionData.limit}) cannot be less than current usage (${currentUsed})`
