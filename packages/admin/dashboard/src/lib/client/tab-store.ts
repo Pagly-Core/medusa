@@ -54,14 +54,49 @@ const urlOf = (input: RequestInfo | URL): string =>
       ? input.href
       : input.url
 
+/**
+ * The server's answer to a request whose session ended, before any of Pagly's
+ * code runs: it can't be put in the admin's language there, and every screen
+ * shows an error's message as it comes.
+ */
+const SESSION_ENDED = "Unauthorized"
+
+const sayEnded = async (
+  response: Response,
+  words: () => string
+): Promise<Response> => {
+  try {
+    const body = await response.clone().json()
+    if (body?.message !== SESSION_ENDED) {
+      return response
+    }
+    const headers = new Headers(response.headers)
+    headers.delete("content-length")
+    headers.delete("content-encoding")
+    return new Response(
+      JSON.stringify({
+        ...body,
+        message: words(),
+        original_message: body.message,
+      }),
+      { status: response.status, statusText: response.statusText, headers }
+    )
+  } catch {
+    return response
+  }
+}
+
 export const createTabStore = ({
   fetch,
   origin,
   backendUrl,
+  sessionEnded,
 }: {
   fetch: Fetch
   origin: string
   backendUrl: string
+  /** What to say when the session ended, in the admin's language. */
+  sessionEnded?: () => string
 }): TabStore => {
   const backend = new URL(backendUrl || "/", origin)
   const adminPath = `${backend.pathname.replace(/\/+$/, "")}/admin`
@@ -114,7 +149,9 @@ export const createTabStore = ({
     }
     const response = await fetch(input, { ...init, headers })
     observe(response)
-    return response
+    return response.status === 401 && sessionEnded
+      ? sayEnded(response, sessionEnded)
+      : response
   }
 
   return {
@@ -142,7 +179,10 @@ let installed: TabStore | null = null
  * Wraps the window's fetch once, for the life of the page. Called when the
  * SDK is made, before any request goes out.
  */
-export const installTabStore = (backendUrl: string): TabStore | null => {
+export const installTabStore = (
+  backendUrl: string,
+  sessionEnded?: () => string
+): TabStore | null => {
   if (
     installed ||
     typeof window === "undefined" ||
@@ -154,6 +194,7 @@ export const installTabStore = (backendUrl: string): TabStore | null => {
     fetch: window.fetch.bind(window),
     origin: window.location.origin,
     backendUrl,
+    sessionEnded,
   })
   window.fetch = installed.fetch
   return installed

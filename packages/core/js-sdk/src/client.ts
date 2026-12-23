@@ -98,13 +98,18 @@ const normalizeResponse = async (resp: Response, reqHeaders: Headers) => {
     const jsonError = (await resp.json().catch(() => ({}))) as {
       message?: string
       code?: string
+      original_message?: string
     }
     throw new FetchError(
       jsonError.message ?? resp.statusText,
       resp.statusText,
       resp.status,
       // Pagly: keep the body's code, so a client can tell one 400 from another (password_too_weak)
-      typeof jsonError.code === "string" ? jsonError.code : undefined
+      typeof jsonError.code === "string" ? jsonError.code : undefined,
+      // Pagly: the server's own words, when `message` is said in the admin's language
+      typeof jsonError.original_message === "string"
+        ? jsonError.original_message
+        : undefined
     )
   }
 
@@ -121,17 +126,21 @@ export class FetchError extends Error {
   statusText: string | undefined
   // Pagly: the error body's `code`, when it has one (e.g. "password_too_weak")
   code: string | undefined
+  // Pagly: what the server said before its message was put in the admin's language, to be read by code and never shown
+  original_message: string | undefined
 
   constructor(
     message: string,
     statusText?: string,
     status?: number,
-    code?: string
+    code?: string,
+    originalMessage?: string
   ) {
     super(message)
     this.statusText = statusText
     this.status = status
     this.code = code
+    this.original_message = originalMessage
   }
 }
 

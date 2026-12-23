@@ -1,0 +1,55 @@
+import { isFetchError } from "./is-fetch-error"
+
+type Translate = (key: string) => string
+
+/**
+ * Pagly: what /auth answers a person who signs in, resets their password or
+ * types a two-step code, and how the screen says it. The backend puts its
+ * /admin errors in the admin's language, but a request to /auth names no
+ * store's tab, so it answers these in English whatever the language.
+ */
+const SAID: Record<string, string> = {
+  "Invalid email or password": "login.errors.invalidCredentials",
+  "Too many password reset requests; try again later":
+    "login.errors.tooManyResets",
+  "Invalid token": "login.errors.linkEnded",
+  "The token was issued before the credentials were updated":
+    "login.errors.linkEnded",
+  "Invalid MFA challenge code": "login.errors.wrongCode",
+  "Invalid MFA verification code": "login.errors.wrongCode",
+  "Invalid TOTP code": "login.errors.wrongCode",
+  "Recovery code is invalid or already used": "login.errors.usedRecoveryCode",
+  "MFA challenge has expired": "login.errors.challengeEnded",
+  "MFA challenge has already been completed": "login.errors.challengeEnded",
+  "MFA challenge has too many failed attempts": "login.errors.challengeEnded",
+  "Too many failed MFA attempts. Try again later.":
+    "login.errors.tooManyAttempts",
+}
+
+/**
+ * A refusal of /auth in the admin's words. One the backend sends with a
+ * `code` of its own is already worded for people and is shown as it comes;
+ * anything else unknown is said in general, never in the server's words.
+ */
+export const signInErrorMessage = (t: Translate, error: unknown): string => {
+  if (!isFetchError(error)) {
+    return t(
+      error instanceof TypeError ? "login.errors.offline" : "login.errors.failed"
+    )
+  }
+
+  const known = Object.prototype.hasOwnProperty.call(SAID, error.message)
+    ? SAID[error.message]
+    : undefined
+  if (known) {
+    return t(known)
+  }
+  if (error.code === "too_many_requests") {
+    return t("login.errors.tooManyAttempts")
+  }
+
+  const status = error.status ?? 0
+  return error.code && error.message && status >= 400 && status < 500
+    ? error.message
+    : t("login.errors.failed")
+}

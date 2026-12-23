@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useDisableAuthMfa } from "../../../../../hooks/api"
 import { focusCode } from "../../../../../lib/focus-code"
+import { signInErrorMessage } from "../../../../../lib/sign-in-error"
 
 type MfaDisableModalProps = {
   factor: AuthTypes.AuthMfaDTO
@@ -39,7 +40,7 @@ export const MfaDisableModal = ({
       })
       onSuccess()
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("profile.mfa.disableError"))
+      setError(signInErrorMessage(t, e))
       setCode("")
     }
   }
