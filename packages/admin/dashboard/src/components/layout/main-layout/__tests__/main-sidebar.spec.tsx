@@ -148,6 +148,11 @@ describe("the main sidebar's header", () => {
     expect(sidebar.toggle).toHaveBeenCalledWith("desktop")
   })
 
+  it("leaves the hide button's focus ring whole", () => {
+    renderSidebar()
+    expect(hideButton().parentElement!.className).not.toContain("overflow-hidden")
+  })
+
   it("keeps the hide button for someone who cannot read the store", () => {
     canReadStore = false
     renderSidebar()

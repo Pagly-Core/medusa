@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -284,7 +284,7 @@ describe("NavItem on the rail", () => {
 
   it("says its name when it has the keyboard or the pointer", async () => {
     renderRail()
-    fireEvent.focus(screen.getByRole("link", { name: "Orders" }))
+    act(() => screen.getByRole("link", { name: "Orders" }).focus())
     expect((await screen.findByRole("tooltip")).textContent).toContain("Orders")
   })
 
@@ -299,7 +299,7 @@ describe("NavItem on the rail", () => {
         </TooltipProvider>
       </MemoryRouter>
     )
-    fireEvent.focus(screen.getByRole("link", { name: "Orders" }))
+    act(() => screen.getByRole("link", { name: "Orders" }).focus())
     expect(screen.queryByRole("tooltip")).toBeNull()
   })
 
@@ -329,5 +329,21 @@ describe("NavItem on the rail", () => {
     const [row, inFold] = screen.getAllByRole("link", { name: "Orders" })
     expect(row.classList).toContain("bg-[#5371E9]")
     expect(inFold.closest("[data-rail-leaves]")).toBeTruthy()
+    // The link that says so on the open sidebar is folded away with the rest.
+    expect(row.getAttribute("aria-current")).toBe("page")
+  })
+
+  // Radix leaves `transition-duration: 0s` on what mounts open, so the pages
+  // of an entry opened by its address jumped while the sidebar eased.
+  it("folds the pages under a row on an element of its own, at the sidebar's pace", () => {
+    const items = [{ label: "Drafts", to: "/draft-orders" }]
+    renderRail({ items }, "/draft-orders")
+    const fold = document.querySelector("[data-rail-leaves]") as HTMLElement
+    expect(fold.hasAttribute("data-state")).toBe(false)
+    expect(fold.parentElement!.getAttribute("data-state")).toBe("open")
+    expect(fold.classList).toContain("duration-500")
+    expect(fold.classList).toContain("motion-reduce:transition-none")
+    // A transition of a variant's own would win over the two above.
+    expect(fold.className).not.toMatch(/:transition-\[/)
   })
 })
