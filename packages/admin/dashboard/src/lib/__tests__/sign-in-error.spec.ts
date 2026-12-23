@@ -1,4 +1,5 @@
 import { FetchError } from "@medusajs/js-sdk"
+import type { TFunction } from "i18next"
 import { describe, expect, it } from "vitest"
 
 import en from "../../i18n/translations/en.json"
@@ -11,10 +12,11 @@ import { signInErrorMessage } from "../sign-in-error"
  * can meet is said here.
  */
 
-const words = (language: typeof es | typeof en) => (key: string) =>
-  key
-    .split(".")
-    .reduce<any>((level, name) => level?.[name], language) as string
+const words = (language: typeof es | typeof en) =>
+  ((key: string) =>
+    key
+      .split(".")
+      .reduce<any>((level, name) => level?.[name], language)) as unknown as TFunction<"translation">
 
 const refused = (message: string, status = 401, code?: string) =>
   new FetchError(message, "", status, code)

@@ -1,6 +1,9 @@
+import type { TFunction } from "i18next"
+
+import type en from "../i18n/translations/en.json"
 import { isFetchError } from "./is-fetch-error"
 
-type Translate = (key: string) => string
+type Said = `login.errors.${keyof (typeof en)["login"]["errors"]}`
 
 /**
  * Pagly: what /auth answers a person who signs in, resets their password or
@@ -8,7 +11,7 @@ type Translate = (key: string) => string
  * /admin errors in the admin's language, but a request to /auth names no
  * store's tab, so it answers these in English whatever the language.
  */
-const SAID: Record<string, string> = {
+const SAID: Record<string, Said> = {
   "Invalid email or password": "login.errors.invalidCredentials",
   "Too many password reset requests; try again later":
     "login.errors.tooManyResets",
@@ -31,7 +34,10 @@ const SAID: Record<string, string> = {
  * `code` of its own is already worded for people and is shown as it comes;
  * anything else unknown is said in general, never in the server's words.
  */
-export const signInErrorMessage = (t: Translate, error: unknown): string => {
+export const signInErrorMessage = (
+  t: TFunction<"translation">,
+  error: unknown
+): string => {
   if (!isFetchError(error)) {
     return t(
       error instanceof TypeError ? "login.errors.offline" : "login.errors.failed"
