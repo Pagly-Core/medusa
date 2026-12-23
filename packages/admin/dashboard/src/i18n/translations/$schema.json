@@ -15096,6 +15096,9 @@
             "accept": {
               "type": "string"
             },
+            "notNow": {
+              "type": "string"
+            },
             "otherTitle": {
               "type": "string"
             },
@@ -15159,6 +15162,7 @@
             "title",
             "hint",
             "accept",
+            "notNow",
             "otherTitle",
             "otherHint",
             "changeAccount",

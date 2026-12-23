@@ -47,7 +47,8 @@ const CreateAccountSchema = z
 // Pagly: what the host answers when the email already has an account
 // (pagly-admin-app, lib/merchant-auth/register-guard.ts).
 const ACCOUNT_EXISTS = "account_exists"
-// And when no live invite names the email: it ended, or was deleted.
+// And when the token is no live invite's for the email: it ended, was deleted
+// or sent again, or the email was changed in the form.
 const INVITE_REQUIRED = "invite_required"
 
 // TODO: Update to V2 format
@@ -97,7 +98,8 @@ const ValidInvite = ({
     return <InviteLoading />
   }
 
-  if (user && user.email === invite.email) {
+  // Without case: accounts made before emails were lowercased keep theirs.
+  if (user && user.email.toLowerCase() === invite.email?.toLowerCase()) {
     return <JoinStore token={token} email={user.email} />
   }
 
@@ -280,7 +282,7 @@ const CreateView = ({
   })
 
   const { mutateAsync: signUpEmailPass, isPending: isCreatingAuthUser } =
-    useSignUpWithEmailPass()
+    useSignUpWithEmailPass(token)
 
   const { mutateAsync: logInWithEmailPass, isPending: isLoggingIn } =
     useSignInWithEmailPass()

@@ -224,6 +224,10 @@ export const JoinStore = ({
       <Button className="h-9 w-full" isLoading={isPending} onClick={handleJoin}>
         {t("invite.join.accept")}
       </Button>
+      {/* The invite stays as it is: its link still works. */}
+      <Button variant="transparent" className="h-9 w-full" asChild>
+        <Link to="/">{t("invite.join.notNow")}</Link>
+      </Button>
     </InviteCard>
   )
 }

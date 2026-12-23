@@ -4008,6 +4008,7 @@
       "title": "Te invitaron a {{store}}",
       "hint": "Vas a entrar con tu cuenta {{email}}.",
       "accept": "Aceptar invitación",
+      "notNow": "Ahora no",
       "otherTitle": "Estás usando otra cuenta",
       "otherHint": "La invitación es para {{invited}} y estás usando {{current}}.",
       "changeAccount": "Cambiar de cuenta",
