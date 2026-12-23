@@ -128,7 +128,7 @@ export const AddClaimItemsTable = ({
     getRowId: (row) => row.id,
     pageSize: PAGE_SIZE,
     enableRowSelection: (row) => {
-      return getReturnableQuantity(row.original) > 0
+      return getReturnableQuantity(row.original, true) > 0
     },
     rowSelection: {
       state: rowSelection,

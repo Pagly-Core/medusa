@@ -80,7 +80,7 @@ export const useClaimItemTableColumns = (currencyCode: string) => {
           </div>
         ),
         cell: ({ row }) => {
-          return getReturnableQuantity(row.original)
+          return getReturnableQuantity(row.original, true)
         },
       }),
       columnHelper.accessor("refundable_total", {
