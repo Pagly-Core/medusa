@@ -95,6 +95,15 @@ describe("RailTooltip", () => {
     expect(tip()?.textContent).toBe("Pedidos")
   })
 
+  it("breaks a name or an email with no spaces, which would run over the page", () => {
+    render(ui("a".repeat(68)))
+    point()
+    settle()
+    expect(document.querySelector("[data-side]")!.className).toContain(
+      "[overflow-wrap:anywhere]"
+    )
+  })
+
   it("shows nothing while the name is not read yet", () => {
     render(ui(undefined))
     point()

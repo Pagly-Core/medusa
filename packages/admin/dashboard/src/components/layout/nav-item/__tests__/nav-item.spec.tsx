@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -261,6 +261,30 @@ describe("NavItem nested settings pages", () => {
  * Pagly: on the collapsed sidebar a row is its icon alone (Figma 9527-1357).
  * It keeps its name for whoever cannot see the icon, and says it on hover.
  */
+describe("the row of a plugin's page", () => {
+  it("is the current one on its page and on the pages under its address, never on another's", () => {
+    const row = (pathname: string) => {
+      cleanup()
+      render(
+        <MemoryRouter initialEntries={[pathname]}>
+          <TooltipProvider>
+            <NavItem label="Envíos" to="/envios" type="extension" />
+          </TooltipProvider>
+        </MemoryRouter>
+      )
+      const link = screen.getByRole("link", { name: "Envíos" })
+      return [
+        link.getAttribute("aria-current"),
+        link.classList.contains("bg-[#5371E9]"),
+      ]
+    }
+    expect(row("/envios")).toEqual(["page", true])
+    expect(row("/envios/retiros/1")).toEqual(["page", true])
+    expect(row("/envios-viejos")).toEqual([null, false])
+    expect(row("/orders")).toEqual([null, false])
+  })
+})
+
 describe("NavItem on the rail", () => {
   const renderRail = (
     props: Partial<Parameters<typeof NavItem>[0]> = {},
