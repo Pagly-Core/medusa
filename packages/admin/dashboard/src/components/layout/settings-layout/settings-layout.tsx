@@ -176,7 +176,8 @@ export const SettingsSidebar = () => {
   return (
     // Pagly: on the shell's navy frame like the main sidebar: the way back, the
     // search and the user's row stay put, and the pages scroll between them.
-    <aside className="flex min-h-0 flex-1 flex-col">
+    // As wide as it is when whole, so it slides out of sight instead of wrapping.
+    <aside className="flex min-h-0 min-w-0 flex-1 flex-col lg:w-[200px] lg:flex-none">
       <div className="flex-none px-3 pb-2 lg:px-0">
         <Header />
         <div className="pt-2">
