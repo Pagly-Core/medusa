@@ -19,11 +19,12 @@ vi.hoisted(() => {
   }
 })
 
-const { mutateAsync, upload, retrieve, toastError } = vi.hoisted(() => ({
+const { mutateAsync, upload, retrieve, toastError, confirm } = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
   upload: vi.fn(),
   retrieve: vi.fn(),
   toastError: vi.fn(),
+  confirm: vi.fn(),
 }))
 
 vi.mock("../../../../../../lib/client", () => ({
@@ -57,7 +58,7 @@ vi.mock("@medusajs/ui", async (importOriginal) => {
   return {
     ...actual,
     Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    usePrompt: () => async () => true,
+    usePrompt: () => confirm,
     toast: { ...actual.toast, error: toastError },
   }
 })
@@ -98,6 +99,8 @@ beforeEach(() => {
   retrieve.mockReset()
   retrieve.mockImplementation(async () => ({ product: stored }))
   toastError.mockReset()
+  confirm.mockReset()
+  confirm.mockResolvedValue(true)
 })
 
 const register = (alts: Record<string, string | null>) => {
@@ -156,21 +159,16 @@ describe("ProductMediaSection main photo", () => {
 
   it("deletes from the photos as ranked, keeping the next one main", async () => {
     mutateAsync.mockReset()
-    render(
-      <ProductMediaSection
-        product={
-          {
-            id: "prod_1",
-            title: "Taza",
-            thumbnail: B,
-            images: [
-              { id: "img_b", url: B, rank: 1 },
-              { id: "img_a", url: A, rank: 0 },
-            ],
-          } as never
-        }
-      />
-    )
+    stored = {
+      id: "prod_1",
+      title: "Taza",
+      thumbnail: B,
+      images: [
+        { id: "img_b", url: B, rank: 1 },
+        { id: "img_a", url: A, rank: 0 },
+      ],
+    }
+    render(<ProductMediaSection product={stored as never} />)
 
     fireEvent.click(screen.getAllByRole("checkbox")[0])
     fireEvent.click(screen.getByRole("button", { name: /actions\.delete/ }))
@@ -482,13 +480,13 @@ describe("ProductMediaSection, straight in its card", () => {
     expect(marked(container)).toBe(true)
   })
 
-  it("says which files aren't photos or videos, and adds the rest", async () => {
+  it("says which files it can't take, and adds the rest", async () => {
     upload.mockReset()
     upload.mockResolvedValue({ files: [] })
     const { container } = render(<ProductMediaSection product={product} />)
     const card = cardOf(container)
     const pdf = new File(["x"], "ficha.pdf", { type: "application/pdf" })
-    const said = "products.page.photos.notAPhoto ficha.pdf"
+    const said = "products.page.photos.wrongFormat ficha.pdf"
 
     // Taken all the same: the browser would open it over the page.
     expect(fireEvent.drop(card, files([pdf]))).toBe(false)
@@ -572,5 +570,152 @@ describe("ProductMediaSection, straight in its card", () => {
     expect(row.parentElement).toBe(cardOf(container))
     expect(row.className).toMatch(/(^| )flex /)
     expect(row.className).toContain("min-h-11")
+  })
+
+  // Second review of #183. A video is known by its file's extension: one with
+  // another would have become the main photo.
+  it("takes only the videos it knows as videos, dropped or picked", async () => {
+    upload.mockReset()
+    stored = bare
+    const { container, rerender } = render(
+      <ProductMediaSection product={bare} />
+    )
+    fireEvent.drop(
+      cardOf(container),
+      files([new File(["x"], "clip.avi", { type: "video/x-msvideo" })])
+    )
+    await new Promise((r) => setTimeout(r, 0))
+    expect(upload).not.toHaveBeenCalled()
+    expect(toastError.mock.calls).toEqual([
+      ["products.page.photos.wrongFormat clip.avi"],
+    ])
+
+    rerender(<ProductMediaSection product={product} />)
+    const offered = container
+      .querySelector("input[type=file]")!
+      .getAttribute("accept")!
+      .split(",")
+    expect(offered).toContain(".mp4")
+    expect(offered).toContain("image/jpeg")
+    expect(offered.filter((type) => type.endsWith("/*"))).toEqual([])
+  })
+
+  it("goes by the extension of a file the browser gives no type", async () => {
+    upload.mockReset()
+    upload.mockResolvedValue({ files: [] })
+    const { container } = render(<ProductMediaSection product={product} />)
+
+    fireEvent.drop(
+      cardOf(container),
+      files([new File(["x"], "Taza.WEBP"), new File(["x"], "no-name")])
+    )
+
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1))
+    const sent = upload.mock.calls[0][0].files as File[]
+    expect(sent.map((f) => [f.name, f.type])).toEqual([
+      ["Taza.WEBP", "image/webp"],
+    ])
+    expect(toastError.mock.calls).toEqual([
+      ["products.page.photos.wrongFormat no-name"],
+    ])
+  })
+
+  // The store keeps a HEIC as it is, and most browsers can't show one.
+  it.each(["", "image/heic"])(
+    "doesn't take a HEIC photo, with type '%s'",
+    async (type) => {
+      upload.mockReset()
+      const { container } = render(<ProductMediaSection product={product} />)
+      fireEvent.drop(
+        cardOf(container),
+        files([new File(["x"], "IMG_0042.HEIC", { type })])
+      )
+      await new Promise((r) => setTimeout(r, 0))
+      expect(upload).not.toHaveBeenCalled()
+      expect(toastError.mock.calls).toEqual([
+        ["products.page.photos.wrongFormat IMG_0042.HEIC"],
+      ])
+    }
+  )
+
+  it("deletes only what was marked, not a photo added while it asked", async () => {
+    mutateAsync.mockReset()
+    let answer = (_: boolean) => {}
+    confirm.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    render(<ProductMediaSection product={product} />)
+    fireEvent.click(screen.getAllByRole("checkbox")[0])
+    fireEvent.click(screen.getByRole("button", { name: /actions\.delete/ }))
+
+    stored = {
+      id: "prod_1",
+      thumbnail: A,
+      images: [
+        { id: "img_a", url: A, rank: 0 },
+        { id: "img_b", url: B, rank: 1 },
+        { id: "img_new", url: NEW, rank: 2 },
+      ],
+    }
+    answer(true)
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+    expect(mutateAsync.mock.calls[0][0]).toEqual({
+      images: [
+        { id: "img_b", url: B },
+        { id: "img_new", url: NEW },
+      ],
+      thumbnail: B,
+    })
+  })
+
+  it("lets one change be saved before it reads the photos for the next", async () => {
+    upload.mockReset()
+    upload.mockResolvedValue({ files: [{ url: NEW }] })
+    mutateAsync.mockReset()
+    let saved = () => {}
+    mutateAsync.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          saved = () => {
+            stored = {
+              id: "prod_1",
+              thumbnail: A,
+              images: [
+                { id: "img_a", url: A, rank: 0 },
+                { id: "img_b", url: B, rank: 1 },
+                { id: "img_new", url: NEW, rank: 2 },
+              ],
+            }
+            resolve()
+          }
+        })
+    )
+    const { container } = render(<ProductMediaSection product={product} />)
+    fireEvent.drop(cardOf(container), files())
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getAllByRole("checkbox")[0])
+    fireEvent.click(screen.getByRole("button", { name: /actions\.delete/ }))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(mutateAsync).toHaveBeenCalledTimes(1)
+    saved()
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2))
+    expect(
+      mutateAsync.mock.calls[1][0].images.map((i: { id?: string }) => i.id)
+    ).toEqual(["img_b", "img_new"])
+  })
+
+  it("keeps Agregar fotos usable on the empty card while it uploads", async () => {
+    upload.mockReset()
+    upload.mockReturnValue(new Promise(() => {}))
+    const { container } = render(<ProductMediaSection product={bare} />)
+    fireEvent.drop(cardOf(container), files())
+
+    expect(
+      await screen.findByText("products.page.photos.uploading")
+    ).toBeTruthy()
+    expect(
+      screen.getByText("products.page.photos.empty.action").tagName
+    ).toBe("A")
   })
 })
