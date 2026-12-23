@@ -443,8 +443,9 @@ export default class PaymentModuleService
       )
     } catch (error) {
       if (providerPaymentSession) {
+        // Pagly: what the provider opened, not the request's data.
         await this.paymentProviderService_.deleteSession(input.provider_id, {
-          data: input.data,
+          data: providerPaymentSession.data,
         })
       }
 
@@ -474,7 +475,8 @@ export default class PaymentModuleService
         amount: data.amount,
         currency_code: normalizeCurrencyCode(data.currency_code),
         context: data.context,
-        data: data.data,
+        // Pagly: the request's data is stored only with the provider's answer.
+        data: {},
         metadata: data.metadata,
       },
       sharedContext
