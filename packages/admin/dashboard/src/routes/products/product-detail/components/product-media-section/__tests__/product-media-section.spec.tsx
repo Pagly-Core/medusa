@@ -718,4 +718,36 @@ describe("ProductMediaSection, straight in its card", () => {
       screen.getByText("products.page.photos.empty.action").tagName
     ).toBe("A")
   })
+
+  // An older product's main photo can be kept apart from its photos. An
+  // upload stores it among them, under an id of its own.
+  it("deletes a main photo that an upload stored among the others meanwhile", async () => {
+    mutateAsync.mockReset()
+    const apart = {
+      id: "prod_1",
+      title: "Taza",
+      thumbnail: A,
+      images: [{ id: "img_b", url: B, rank: 0 }],
+    }
+    stored = {
+      ...apart,
+      images: [
+        { id: "img_main", url: A, rank: 0 },
+        { id: "img_b", url: B, rank: 1 },
+        { id: "img_new", url: NEW, rank: 2 },
+      ],
+    }
+    render(<ProductMediaSection product={apart as never} />)
+    fireEvent.click(screen.getAllByRole("checkbox")[0])
+    fireEvent.click(screen.getByRole("button", { name: /actions\.delete/ }))
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+    expect(mutateAsync.mock.calls[0][0]).toEqual({
+      images: [
+        { id: "img_b", url: B },
+        { id: "img_new", url: NEW },
+      ],
+      thumbnail: B,
+    })
+  })
 })

@@ -365,4 +365,35 @@ describe("EditProductMediaForm, photos added meanwhile", () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(mutateAsync).toHaveBeenCalledTimes(1)
   })
+
+  it("keeps a main photo once, stored among the others meanwhile", async () => {
+    render(
+      <EditProductMediaForm
+        product={
+          {
+            id: "prod_1",
+            thumbnail: A,
+            images: [{ id: "img_b", url: B, rank: 0 }],
+          } as never
+        }
+      />
+    )
+    retrieve.mockResolvedValue({
+      product: {
+        id: "prod_1",
+        thumbnail: A,
+        images: [
+          { id: "img_main", url: A, rank: 0 },
+          { id: "img_b", url: B, rank: 1 },
+          { id: "img_new", url: NEW, rank: 2 },
+        ],
+      },
+    })
+    save()
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+    expect(
+      mutateAsync.mock.calls[0][0].images.map((i: { url: string }) => i.url)
+    ).toEqual([A, B, NEW])
+  })
 })
