@@ -15,6 +15,7 @@ import {
   ProductCreateSchemaType,
 } from "../../../product-create/types"
 import {
+  PHOTO_MIME_TYPES,
   PICTURE_ACCEPT,
   PICTURE_EXTENSIONS,
   asPicture,
@@ -32,24 +33,9 @@ type MediaPickerProps = {
   onSelect: (files: { url: string }[]) => void
 }
 
+// It is asked for pictures and videos, which it sends straight to storage. Files
+// dropped on the box itself stay pictures (`asPicture`).
 const MEDIA_PICKER_KEY = "__paglyMediaPicker"
-
-/**
- * Pagly: what the store's media library offers for a product's photos:
- * pictures, and videos, which the library sends straight to storage. Files
- * dropped on the box itself stay pictures (`asPicture`).
- */
-const LIBRARY_FORMATS = [
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-  "image/heic",
-  "image/svg+xml",
-  "video/mp4",
-  "video/webm",
-  "video/quicktime",
-]
 
 const getMediaPicker = () =>
   (globalThis as Record<string, unknown>)[MEDIA_PICKER_KEY] as
@@ -181,7 +167,7 @@ export const UploadMediaFormItem = ({
                   open={isPickerOpen}
                   onOpenChange={setIsPickerOpen}
                   multiple
-                  accept={LIBRARY_FORMATS}
+                  accept={PHOTO_MIME_TYPES}
                   onSelect={onPicked}
                 />
               )}
