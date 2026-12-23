@@ -9,6 +9,7 @@ export const useUnitsKeptByClaims = (
 ): Record<string, number> => {
   const { claims } = useClaims({
     order_id: orderId,
+    limit: 999,
     fields: "id,canceled_at,*claim_items,return.canceled_at,*return.items",
   })
 

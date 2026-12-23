@@ -438,6 +438,33 @@ medusaIntegrationTestRunner({
       })
     })
 
+    it("an exchange whose return is closed with part of it owes the units that never came", async () => {
+      const { id, returnId } = await begin("exchanges")
+      await post(`exchanges/${id}/request`)
+      const { owed } = await getMoney()
+
+      await post(`returns/${returnId}/receive`)
+      await post(`returns/${returnId}/receive-items`, {
+        items: [{ id: large.id, quantity: 1 }],
+      })
+      await post(`returns/${returnId}/receive/confirm`)
+      expect((await getMoney()).owed).toEqual(owed)
+
+      await post(`returns/${returnId}/close`)
+
+      // The two new ones still go out, and the one kept is paid: 100, and 6 of tax.
+      expect(await getMoney()).toEqual({ owed: owed + 106, asked: owed + 106 })
+      expect(await getReservations()).toEqual([2])
+      expect(await getReturn(returnId)).toMatchObject({
+        status: "received",
+        items: [{ quantity: 1, received_quantity: 1 }],
+      })
+      expect((await getItem(large.id)).detail).toMatchObject({
+        return_requested_quantity: 0,
+        return_received_quantity: 1,
+      })
+    })
+
     it("cancels a claim that returns and sends nothing, whatever else the order has", async () => {
       const other = (
         await post("returns", { order_id: order.id, location_id: location.id })
