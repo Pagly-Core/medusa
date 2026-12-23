@@ -9,7 +9,10 @@ const jwtTokenStorageKey = __JWT_TOKEN_STORAGE_KEY__ || undefined
 
 // Pagly (F-32): every admin request names the store this tab was opened on,
 // before the first one goes out (lib/client/tab-store.ts).
-installTabStore(backendUrl, () => i18n.t("login.errors.sessionEnded"))
+installTabStore(backendUrl, {
+  sessionEnded: () => i18n.t("login.errors.sessionEnded"),
+  language: () => i18n.resolvedLanguage,
+})
 
 export const sdk = new Medusa({
   baseUrl: backendUrl,

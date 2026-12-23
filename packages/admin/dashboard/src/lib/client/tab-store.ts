@@ -86,18 +86,28 @@ const sayEnded = async (
   }
 }
 
+export type AdminWords = {
+  /** What to say when the session ended, in the admin's language. */
+  sessionEnded?: () => string
+  /**
+   * The language the screens are in, once known. The backend says its errors
+   * in it. The cookie that keeps the merchant's choice ends with the browser,
+   * and the choice itself doesn't (localStorage), so each request says it.
+   */
+  language?: () => string | undefined
+}
+
 export const createTabStore = ({
   fetch,
   origin,
   backendUrl,
   sessionEnded,
+  language,
 }: {
   fetch: Fetch
   origin: string
   backendUrl: string
-  /** What to say when the session ended, in the admin's language. */
-  sessionEnded?: () => string
-}): TabStore => {
+} & AdminWords): TabStore => {
   const backend = new URL(backendUrl || "/", origin)
   const adminPath = `${backend.pathname.replace(/\/+$/, "")}/admin`
 
@@ -147,6 +157,10 @@ export const createTabStore = ({
     if (!headers.has(TAB_STORE_HEADER)) {
       headers.set(TAB_STORE_HEADER, store ?? NEW_TAB)
     }
+    const spoken = language?.()
+    if (spoken && !headers.has("accept-language")) {
+      headers.set("accept-language", spoken)
+    }
     const response = await fetch(input, { ...init, headers })
     observe(response)
     return response.status === 401 && sessionEnded
@@ -181,7 +195,7 @@ let installed: TabStore | null = null
  */
 export const installTabStore = (
   backendUrl: string,
-  sessionEnded?: () => string
+  words: AdminWords = {}
 ): TabStore | null => {
   if (
     installed ||
@@ -194,7 +208,7 @@ export const installTabStore = (
     fetch: window.fetch.bind(window),
     origin: window.location.origin,
     backendUrl,
-    sessionEnded,
+    ...words,
   })
   window.fetch = installed.fetch
   return installed
