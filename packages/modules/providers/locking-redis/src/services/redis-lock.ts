@@ -18,10 +18,10 @@ const DEFAULT_LOCK_EXPIRATION = 60
  * no owner everybody's look the same.
  */
 const CALL = "|call:"
-const ownerOf = (value: string) => value.replace(/\|call:[^|]*$/, "")
+const ownerOf = (value: string) => value.replace(/\|call:[\da-f-]{36}$/, "")
 const LUA_OWNER_OF = `
         local function ownerOf(value)
-          return (string.gsub(value, '|call:[^|]*$', ''))
+          return (string.gsub(value, '|call:' .. string.rep('[%x-]', 36) .. '$', ''))
         end
 `
 
@@ -385,6 +385,8 @@ export class RedisLockingProvider implements ILockingProvider {
         `Failed to acquire lock for key "${key}"`
       )
     const handBack = () => this.release(allKeys, { ownerId })
+    /** Not waited for: with redis out of reach, it takes as long as failing did. */
+    const handBackLater = () => void handBack().catch(() => {})
 
     if (!awaitQueue) {
       const result = await this.redisClient
@@ -394,8 +396,8 @@ export class RedisLockingProvider implements ILockingProvider {
           ownerId,
           ttl
         )
-        .catch(async (error) => {
-          await handBack().catch(() => {})
+        .catch((error) => {
+          handBackLater()
           throw error
         })
 
@@ -486,7 +488,7 @@ export class RedisLockingProvider implements ILockingProvider {
         await handBack()
       }
     } catch (error) {
-      await handBack().catch(() => {})
+      handBackLater()
       throw error
     }
   }
