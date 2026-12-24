@@ -9,11 +9,7 @@ import {
 } from "../../../../../components/common/file-upload"
 import { Form } from "../../../../../components/common/form"
 import { formatFileSize } from "../../../../../lib/format-file-size"
-import { MediaSchema } from "../../../product-create/constants"
-import {
-  EditProductMediaSchemaType,
-  ProductCreateSchemaType,
-} from "../../../product-create/types"
+import { EditProductMediaSchemaType, MediaSchema } from "../../media-schema"
 import {
   PICTURE_ACCEPT,
   PICTURE_EXTENSIONS,
@@ -62,9 +58,7 @@ export const UploadMediaFormItem = ({
   append,
   showHint = true,
 }: {
-  form:
-    | UseFormReturn<ProductCreateSchemaType>
-    | UseFormReturn<EditProductMediaSchemaType>
+  form: UseFormReturn<EditProductMediaSchemaType>
   append: (value: Media) => void
   showHint?: boolean
 }) => {
@@ -150,9 +144,7 @@ export const UploadMediaFormItem = ({
 
   return (
     <Form.Field
-      control={
-        form.control as UseFormReturn<EditProductMediaSchemaType>["control"]
-      }
+      control={form.control}
       name="media"
       render={() => {
         return (
