@@ -250,6 +250,35 @@ medusaIntegrationTestRunner({
       expect(after).toEqual(expect.arrayContaining(before))
     })
 
+    it("only its price changes, with one of its reservations lowered by hand: whole again", async () => {
+      const { id } = lines.kit
+      const { id: three } = (await readReservations(id)).find(
+        (r) => r.inventory_item_id === inventoryItems.three
+      )
+      await post(`reservations/${three}`, { quantity: 6 })
+      expect(await getReserved(id)).toEqual({ one: 3, three: 6 })
+
+      expect(await edit(id, { quantity: 3, unit_price: 20 })).toEqual(DONE)
+
+      expect(await getReserved(id)).toEqual({ one: 3, three: 9 })
+    })
+
+    it("only its price changes, with a piece taken out of the kit: its units are free", async () => {
+      const { id, product_id, variant_id } = lines.kit
+      await api.delete(
+        `/admin/products/${product_id}/variants/${variant_id}/inventory-items/${inventoryItems.three}`,
+        adminHeaders
+      )
+      expect(await getReserved(id)).toEqual({ one: 3, three: 9 })
+
+      expect(await edit(id, { quantity: 3, unit_price: 20 })).toEqual(DONE)
+
+      expect(await getReserved(id)).toEqual({ one: 3 })
+      expect(await getLevels("three")).toEqual([
+        expect.objectContaining({ reserved: 0 }),
+      ])
+    })
+
     it("a line taken out frees all it had", async () => {
       await beginEdit()
       await set(lines.kit.id, { quantity: 0 })
@@ -406,6 +435,37 @@ medusaIntegrationTestRunner({
         expect(await edit(id, { quantity: 4 })).toEqual(DONE)
 
         expect(await getPlaces(id)).toEqual([["second", 3]])
+      })
+
+      it("raised, its own units make room for it there, with room elsewhere too", async () => {
+        const id = await addFromSecond()
+        await setStock("plain", 100)
+
+        expect(await edit(id, { quantity: 4 })).toEqual(DONE)
+
+        expect(await getPlaces(id)).toEqual([["second", 4]])
+      })
+
+      it("raised past what is there, its own units make no room elsewhere", async () => {
+        const id = await addFromSecond()
+        // One short: four free, besides the three of the order's own line.
+        await setStock("plain", 7)
+        const { stock_location: third } = await post("stock-locations", {
+          name: "third",
+        })
+        await post(`stock-locations/${third.id}/sales-channels`, {
+          add: [salesChannel.id],
+        })
+        await post(`inventory-items/${inventoryItems.plain}/location-levels`, {
+          location_id: third.id,
+          stocked_quantity: 5,
+        })
+
+        expect(await edit(id, { quantity: 5 })).toEqual(DONE)
+
+        expect(
+          (await readReservations(id)).map((r) => [r.location_id, r.quantity])
+        ).toEqual([[third.id, 5]])
       })
 
       it("lowered to what was prepared, nothing stays reserved", async () => {
