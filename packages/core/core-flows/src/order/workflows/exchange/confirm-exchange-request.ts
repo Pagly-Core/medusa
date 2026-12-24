@@ -446,7 +446,14 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
 
           return {
             variants: allVariants,
-            items: inReservationOrder(allItems, orderChange.actions),
+            items: inReservationOrder(
+              {
+                sales_channel_id: (exchange as any).order.sales_channel_id,
+                variants: allVariants,
+                items: allItems,
+              },
+              orderChange.actions
+            ),
           }
         }
       )

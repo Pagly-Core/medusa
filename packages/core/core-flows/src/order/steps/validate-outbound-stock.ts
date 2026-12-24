@@ -36,51 +36,65 @@ const hasOutboundShipping = (
       action === ChangeActionType.SHIPPING_ADD && !return_id
   )
 
-/**
- * Pagly: the order lines are given a location in: a large one finds fewer that
- * hold it, so it chooses first. With a shipping method they stay as they come.
- */
-export function inReservationOrder<T extends OutboundItem>(
-  items: T[],
-  actions: Pick<OrderChangeActionDTO, "action" | "return_id">[]
-): T[] {
-  return hasOutboundShipping(actions) ? items : largestFirst(items)
+type OutboundLines = {
+  sales_channel_id: string
+  variants: any[]
+  items: OutboundItem[]
 }
 
-function largestFirst<T extends OutboundItem>(items: T[]): T[] {
-  return [...items].sort((a, b) => {
-    const larger = MathBN.sub(b.quantity, a.quantity).toNumber()
-    return larger || (a.id ?? "~").localeCompare(b.id ?? "~")
-  })
+/**
+ * Pagly: the order lines are given a location in. A large one finds fewer that
+ * hold it, so it chooses first; when they don't all fit that way, the small ones
+ * do. What can be backordered goes last, and leaves the stock to the rest. With
+ * a shipping method they stay as they come.
+ */
+export function inReservationOrder(
+  { items, ...lines }: OutboundLines,
+  actions: Pick<OrderChangeActionDTO, "action" | "return_id">[]
+): OutboundItem[] {
+  if (hasOutboundShipping(actions)) {
+    return items
+  }
+
+  const isBackordered = ({ allow_backorder, variant_id }: OutboundItem) =>
+    allow_backorder ||
+    lines.variants.some((v) => v?.id === variant_id && v.allow_backorder)
+  const sorted = (bySize: 1 | -1) =>
+    [...items].sort(
+      (a, b) =>
+        Number(isBackordered(a)) - Number(isBackordered(b)) ||
+        bySize * MathBN.sub(a.quantity, b.quantity).toNumber() ||
+        (a.id ?? "~").localeCompare(b.id ?? "~")
+    )
+  const largestFirst = sorted(-1)
+
+  return (
+    [largestFirst, sorted(1)].find(
+      (items) => !findShort({ ...lines, items }).length
+    ) ?? largestFirst
+  )
 }
 
 /**
  * Pagly: a line is reserved whole in one location, since its preparation leaves
- * from one, so an exchange or claim takes only what one location has free. Says
- * which product is short, and what is free where.
+ * from one, so an exchange or claim takes only what one location has free. Finds
+ * the lines that none has, in the order given, and says what is free where.
  */
-export function throwIfNotFreeInOneLocation({
-  sales_channel_id,
-  variants,
-  items,
-}: {
-  sales_channel_id: string
-  variants: any[]
-  items: OutboundItem[]
-}) {
+function findShort({ sales_channel_id, variants, items }: OutboundLines) {
   // As the confirmation reserves them: each at the first of its locations.
-  const lines = largestFirst(items).map((item, i) => ({ ...item, id: `${i}` }))
+  const lines = items.map((item, i) => ({ ...item, id: `${i}` }))
   const { items: planned } = prepareConfirmInventoryInput({
     input: { sales_channel_id, variants, items: lines } as any,
   })
 
+  const short: { item: OutboundItem; key: string; message: string }[] = []
   const locations = new Map<string, string>()
   const free = new Map<string, BigNumberInput>()
   const keyOf = (locationId: string, inventoryItemId: string) =>
     `${locationId}:${inventoryItemId}`
 
   for (const variant of variants) {
-    for (const { inventory_item_id, inventory } of variant.inventory_items ??
+    for (const { inventory_item_id, inventory } of variant?.inventory_items ??
       []) {
       for (const level of inventory?.location_levels ?? []) {
         const location = level.stock_locations?.[0]
@@ -109,8 +123,8 @@ export function throwIfNotFreeInOneLocation({
     )
 
     if (MathBN.lt(left, 0) && !line.allow_backorder) {
-      const { variant_id } = lines.find(({ id }) => id === line.id)!
-      const variant = variants.find(({ id }) => id === variant_id)
+      const item = items[Number(line.id)]
+      const variant = variants.find((v) => v?.id === item.variant_id)
       const freeByLocation = Array.from(locations)
         .filter(([id]) => free.has(keyOf(id, inventory_item_id)))
         .map(([id, name]) => {
@@ -121,26 +135,29 @@ export function throwIfNotFreeInOneLocation({
           return `${Math.floor(units.toNumber())} free at ${name}`
         })
 
-      throw new MedusaError(
-        MedusaError.Types.NOT_ALLOWED,
-        `Not enough stock of "${variant?.product?.title} (${
+      short.push({
+        item,
+        key: `${item.id}:${inventory_item_id}`,
+        message: `Not enough stock of "${variant?.product?.title} (${
           variant?.title
         })" in one location: ${MathBN.convert(line.quantity)} needed, ${
           freeByLocation.join(", ") || "none free"
         }`,
-        MedusaError.Codes.INSUFFICIENT_INVENTORY
-      )
+      })
     }
 
     free.set(key, left)
   }
+
+  return short
 }
 
 export const validateOutboundStockStepId = "validate-outbound-stock"
 /**
  * Pagly: refuses what an exchange or claim sends when no location has it, as
  * soon as it is added and not only once it is confirmed. With a shipping method
- * only the confirmation's own reservation refuses.
+ * only the confirmation's own reservation refuses. A line that ran short before
+ * refuses the confirmation, not what is added after it.
  */
 export const validateOutboundStockStep = createStep(
   validateOutboundStockStepId,
@@ -190,17 +207,22 @@ export const validateOutboundStockStep = createStep(
       filters: { id: actions.map(({ details }) => details!.reference_id) },
     })
 
-    const items: OutboundItem[] = [
-      ...actions.map(({ id, details }) => ({
+    const earlier: OutboundItem[] = actions
+      .map(({ details }) => ({
         id: details!.reference_id as string,
         variant_id: lineItems.find(({ id }) => id === details!.reference_id)
           ?.variant_id,
-        quantity: ((updated?.action_id === id && updated.quantity) ||
-          details!.quantity) as BigNumberInput,
+        quantity: details!.quantity as BigNumberInput,
         allow_backorder: !!details!.allow_backorder,
-      })),
-      ...added,
-    ].filter(({ variant_id }) => !!variant_id)
+      }))
+      .filter(({ variant_id }) => !!variant_id)
+    const updatedId = current?.details?.reference_id
+    const items: OutboundItem[] = [
+      ...earlier.map((item) =>
+        item.id === updatedId ? { ...item, quantity: updated!.quantity! } : item
+      ),
+      ...added.filter(({ variant_id }) => !!variant_id),
+    ]
 
     // Without a channel no location is the order's to sell from.
     if (!items.length || !order.sales_channel_id) {
@@ -219,11 +241,28 @@ export const validateOutboundStockStep = createStep(
       filters: { id: items.map(({ variant_id }) => variant_id as string) },
     })
 
-    throwIfNotFreeInOneLocation({
-      sales_channel_id: order.sales_channel_id,
-      variants,
-      items,
-    })
+    const getShort = (items: OutboundItem[]) => {
+      const lines = { sales_channel_id: order.sales_channel_id, variants }
+      return findShort({
+        ...lines,
+        items: inReservationOrder({ ...lines, items }, change.actions),
+      })
+    }
+    const isConfirming = !added.length && !updated
+    const shortBefore = isConfirming
+      ? []
+      : getShort(earlier).map(({ key }) => key)
+    const short = getShort(items).find(
+      ({ item, key }) =>
+        !item.id || item.id === updatedId || !shortBefore.includes(key)
+    )
+    if (short) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        short.message,
+        MedusaError.Codes.INSUFFICIENT_INVENTORY
+      )
+    }
 
     return new StepResponse(void 0)
   }

@@ -257,10 +257,35 @@ medusaIntegrationTestRunner({
 
           return { said: [status, data.message], actions }
         }
+        const getPlaces = async () => {
+          const own = order.items.map((i) => i.id)
+          const { reservations } = (
+            await api.get(
+              `/admin/reservations?inventory_item_id[]=${inventoryItem.id}`,
+              adminHeaders
+            )
+          ).data
+          const quantitiesAt = (isFirst: boolean) =>
+            reservations
+              .filter((r) => !own.includes(r.line_item_id))
+              .filter((r) => (r.location_id === location.id) === isFirst)
+              .map((r) => r.quantity)
+              .sort()
+
+          return { first: quantitiesAt(true), second: quantitiesAt(false) }
+        }
+        const setFree = async (first: number, inSecond: number) => {
+          await setStock((await getEarlierReservations()) + first)
+          await post(
+            `inventory-items/${inventoryItem.id}/location-levels/${second.id}`,
+            { stocked_quantity: inSecond }
+          )
+        }
+        let second
         let id: string
 
         beforeEach(async () => {
-          await stockElsewhere(inventoryItem.id, 1)
+          second = await stockElsewhere(inventoryItem.id, 1)
           await setStock((await getEarlierReservations()) + 1)
           const started = await post(kind, {
             order_id: order.id,
@@ -311,28 +336,104 @@ medusaIntegrationTestRunner({
 
           await post(`${kind}/${id}/request`)
 
-          expect(await getReservations()).toEqual([1, 1])
+          expect(await getPlaces()).toEqual({ first: [1], second: [1] })
         })
 
         it("leaves the place that has two for the two, whatever was added first", async () => {
-          await setStock((await getEarlierReservations()) + 2)
+          await setFree(2, 1)
 
           expect((await send(id, 1)).said).toEqual([200, undefined])
           expect((await send(id, 2)).said).toEqual([200, undefined])
           await post(`${kind}/${id}/request`)
 
-          expect((await getReservations()).sort()).toEqual([1, 2])
+          expect(await getPlaces()).toEqual({ first: [2], second: [1] })
+        })
+
+        it.each([
+          [4, 3, { first: [2, 2], second: [3] }],
+          [3, 4, { first: [3], second: [2, 2] }],
+        ])(
+          "fits three, two and two where %s and %s are free",
+          async (first, inSecond, places) => {
+            await setFree(first, inSecond)
+
+            for (const quantity of [3, 2, 2]) {
+              expect((await send(id, quantity)).said).toEqual([200, undefined])
+            }
+            await post(`${kind}/${id}/request`)
+
+            expect(await getPlaces()).toEqual(places)
+          }
+        )
+
+        it("keeps the stock for the ones that can't be backordered", async () => {
+          await post(
+            `products/${large.product_id}/variants/${large.variant_id}`,
+            { allow_backorder: true }
+          )
+          await post(`${kind}/${id}/outbound/items`, {
+            items: [{ variant_id: large.variant_id, quantity: 3 }],
+          })
+
+          expect((await send(id, 1)).said).toEqual([200, undefined])
+          expect((await send(id, 1)).said).toEqual([200, undefined])
+          await post(`${kind}/${id}/request`)
+
+          expect(await getPlaces()).toEqual({ first: [1, 3], second: [1] })
+        })
+
+        it("doesn't refuse a product because another one ran short, until it is confirmed", async () => {
+          const { inventory_item } = await post("inventory-items", {
+            sku: "other",
+          })
+          await post(`inventory-items/${inventory_item.id}/location-levels`, {
+            location_id: location.id,
+            stocked_quantity: 10,
+          })
+          const { product } = await post("products", {
+            title: "Other",
+            status: "published",
+            options: [{ title: "size", values: ["one"] }],
+            variants: [
+              {
+                title: "one",
+                options: { size: "one" },
+                prices: [{ currency_code: "usd", amount: 10 }],
+                inventory_items: [
+                  {
+                    inventory_item_id: inventory_item.id,
+                    required_quantity: 1,
+                  },
+                ],
+              },
+            ],
+          })
+          expect((await send(id, 1)).said).toEqual([200, undefined])
+          await setFree(0, 0)
+
+          const added = await attempt(`${kind}/${id}/outbound/items`, {
+            items: [{ variant_id: product.variants[0].id, quantity: 1 }],
+          })
+          expect(added.status).toEqual(200)
+          const action = added.data.order_preview.items
+            .filter((i) => i.variant_id === product.variants[0].id)
+            .flatMap((i) => i.actions)
+            .find((a) => a.action === "ITEM_ADD")
+          const raised = await attempt(
+            `${kind}/${id}/outbound/items/${action.id}`,
+            { quantity: 2 }
+          )
+          expect(raised.status).toEqual(200)
+
+          const { status, data } = await attempt(`${kind}/${id}/request`)
+          expect([status, data.message]).toEqual([
+            400,
+            'Not enough stock of "Test product (small)" in one location: 1 needed, 0 free at test location, 0 free at second',
+          ])
         })
 
         it("gives each its place in the order they were added when it has a shipping method", async () => {
-          const { stock_locations } = (
-            await api.get("/admin/stock-locations?name=second", adminHeaders)
-          ).data
-          await post(
-            `inventory-items/${inventoryItem.id}/location-levels/${stock_locations[0].id}`,
-            { stocked_quantity: 3 }
-          )
-          await setStock((await getEarlierReservations()) + 2)
+          await setFree(2, 3)
           await send(id, 1)
           await send(id, 2)
           await post(`${kind}/${id}/outbound/shipping-method`, SHIPPING())
@@ -340,14 +441,7 @@ medusaIntegrationTestRunner({
           await post(`${kind}/${id}/request`)
 
           // The first has room for the two only when it goes before the one.
-          const { reservations } = (
-            await api.get(
-              `/admin/reservations?location_id[]=${stock_locations[0].id}`,
-              adminHeaders
-            )
-          ).data
-          expect(reservations.map((r) => r.quantity)).toEqual([2])
-          expect((await getReservations()).sort()).toEqual([1, 2])
+          expect(await getPlaces()).toEqual({ first: [1], second: [2] })
         })
 
         it.each([
