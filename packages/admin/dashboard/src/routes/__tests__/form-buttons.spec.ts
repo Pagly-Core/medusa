@@ -40,8 +40,6 @@ describe("the dashboard's form buttons", () => {
         ["name={`options.${option.title}`}"],
       "routes/products/product-create-variant/components/create-product-variant-form/inventory-kit-tab.tsx":
         ["name={`inventory.${inventoryIndex}.inventory_item_id`}"],
-      "routes/products/product-create/components/product-create-inventory-kit-form/components/product-create-inventory-kit-section/product-create-inventory-kit-section.tsx":
-        ["name={`variants.${variantIndex}.inventory.${inventoryIndex}.inventory_item_id`}"],
       "routes/promotions/promotion-create/components/create-promotion-form/create-promotion-form.tsx":
         ['name="application_method.max_quantity"'],
       "routes/promotions/promotion-edit-details/components/edit-promotion-form/edit-promotion-details-form.tsx":

@@ -14,7 +14,6 @@ const SHOWS_PRODUCT_PHOTOS = [
   "routes/products/product-detail/components/product-media-section/product-media-section.tsx",
   "routes/products/product-media/components/edit-product-media-form/edit-product-media-form.tsx",
   "routes/products/product-media/components/product-media-gallery/product-media-gallery.tsx",
-  "routes/products/product-create/components/product-create-details-form/components/product-create-details-media-section/product-create-details-media-section.tsx",
   "routes/product-variants/product-variant-detail/components/variant-media-section/variant-media-section.tsx",
   "routes/product-variants/product-variant-media/components/edit-product-variant-media-form/edit-product-variant-media-form.tsx",
   "routes/inventory/inventory-detail/components/inventory-item-header.tsx",

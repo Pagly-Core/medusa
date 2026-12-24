@@ -15,10 +15,13 @@ import { useRouteModal } from "../../../components/modals/index"
 import { usePricePreferences } from "../../../hooks/api/price-preferences"
 import { useRegions } from "../../../hooks/api/regions.tsx"
 import { useStore } from "../../../hooks/api/store"
-import { ProductCreateSchemaType } from "../product-create/types"
+/** Variants and their prices, by currency or region. */
+type VariantPrices = {
+  variants: { prices?: Record<string, string | number | undefined> }[]
+}
 
 type VariantPricingFormProps = {
-  form: UseFormReturn<ProductCreateSchemaType>
+  form: UseFormReturn<VariantPrices>
 }
 
 export const VariantPricingForm = ({ form }: VariantPricingFormProps) => {
@@ -64,7 +67,7 @@ export const VariantPricingForm = ({ form }: VariantPricingFormProps) => {
 
 const columnHelper = createDataGridHelper<
   HttpTypes.AdminProductVariant,
-  ProductCreateSchemaType
+  VariantPrices
 >()
 
 const useVariantPriceGridColumns = ({
@@ -107,7 +110,7 @@ const useVariantPriceGridColumns = ({
       }),
       ...createDataGridPriceColumns<
         HttpTypes.AdminProductVariant,
-        ProductCreateSchemaType
+        VariantPrices
       >({
         currencies: currencies.map((c) => c.currency_code),
         regions,

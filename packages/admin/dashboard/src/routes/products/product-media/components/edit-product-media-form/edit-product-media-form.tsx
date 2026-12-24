@@ -43,9 +43,9 @@ import { imagesByRank } from "../../../common/images-by-rank"
 import { useChangePhotos } from "../../../common/use-change-photos"
 import {
   EditProductMediaSchema,
+  EditProductMediaSchemaType,
   MediaSchema,
-} from "../../../product-create/constants"
-import { EditProductMediaSchemaType } from "../../../product-create/types"
+} from "../../../common/media-schema"
 
 type ProductMediaViewProps = {
   product: HttpTypes.AdminProduct
