@@ -37,6 +37,7 @@ import {
 } from "../../common"
 import { createFulfillmentWorkflow } from "../../fulfillment"
 import { adjustInventoryLevelsStep } from "../../inventory"
+import { acquireLockStep, releaseLockStep } from "../../locking"
 import {
   deleteReservationsStep,
   updateReservationsStep,
@@ -705,10 +706,35 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
       }
     )
 
+    // Pagly: what is prepared of an order, or undone, is written one request at
+    // a time. Not while the provider answers, which can take long: what another
+    // request left meanwhile is read here, and the order checks its own.
+    acquireLockStep({
+      key: input.order_id,
+      timeout: 10,
+      ttl: 60,
+    })
+
+    const reservationsLeft = useRemoteQueryStep({
+      entry_point: "reservations",
+      fields: [
+        "id",
+        "line_item_id",
+        "quantity",
+        "inventory_item_id",
+        "location_id",
+      ],
+      variables: {
+        filters: {
+          line_item_id: lineItemIds,
+        },
+      },
+    }).config({ name: "get-reservations-left" })
+
     const { toDelete, toUpdate, inventoryAdjustment } = transform(
       {
         order,
-        reservations,
+        reservations: reservationsLeft,
         input: fulfillmentInput,
         inputItemsMap,
         itemsList: input.items_list,
@@ -716,6 +742,8 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
       prepareInventoryUpdate
     )
 
+    // Pagly: the stock goes down before what is reserved of it, and undone the
+    // reservations go first, so the units are never free for somebody else.
     const adjustedLevels = adjustInventoryLevelsStep(inventoryAdjustment)
 
     const {
@@ -776,6 +804,10 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
     const fulfillmentCreated = createHook("fulfillmentCreated", {
       fulfillment,
       additional_data: input.additional_data,
+    })
+
+    releaseLockStep({
+      key: input.order_id,
     })
 
     // trigger event OrderModuleService.Events.FULFILLMENT_CREATED

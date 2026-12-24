@@ -33,15 +33,13 @@ import {
 } from "../../common"
 import { cancelFulfillmentWorkflow } from "../../fulfillment"
 import { adjustInventoryLevelsStep } from "../../inventory"
+import { acquireLockStep, releaseLockStep } from "../../locking"
 import { cancelOrderFulfillmentStep } from "../steps/cancel-fulfillment"
 import {
   throwIfItemsDoesNotExistsInOrder,
   throwIfOrderIsCancelled,
 } from "../utils/order-validation"
-import {
-  createReservationsStep,
-  updateReservationsStep,
-} from "../../reservation"
+import { returnToReservationsStep } from "../../reservation"
 
 type OrderItemWithVariantDTO = OrderLineItemDTO & {
   variant?: ProductVariantDTO & {
@@ -318,6 +316,14 @@ export const cancelOrderFulfillmentWorkflowId = "cancel-order-fulfillment"
 export const cancelOrderFulfillmentWorkflow = createWorkflow(
   cancelOrderFulfillmentWorkflowId,
   (input: WorkflowData<CancelOrderFulfillmentWorkflowInput>) => {
+    // Pagly: what is prepared of an order, or undone, is written one request at
+    // a time. The next one waits, and reads what the first left.
+    acquireLockStep({
+      key: input.order_id,
+      timeout: 10,
+      ttl: 60,
+    })
+
     const { data: order } = useQueryGraphStep({
       entity: "order",
       filters: { id: input.order_id },
@@ -378,8 +384,6 @@ export const cancelOrderFulfillmentWorkflow = createWorkflow(
       prepareInventoryUpdate
     )
 
-    const adjustedLevels = adjustInventoryLevelsStep(inventoryAdjustment)
-
     const eventData = transform({ order, fulfillment, input }, (data) => {
       return {
         order_id: data.order.id,
@@ -390,13 +394,15 @@ export const cancelOrderFulfillmentWorkflow = createWorkflow(
 
     const [, createdReservations] = parallelize(
       cancelOrderFulfillmentStep(cancelOrderFulfillmentData),
-      createReservationsStep(toCreate),
-      updateReservationsStep(toUpdate),
+      returnToReservationsStep({ create: toCreate, update: toUpdate }),
       emitEventStep({
         eventName: OrderWorkflowEvents.FULFILLMENT_CANCELED,
         data: eventData,
       })
     )
+
+    // Pagly: stocked once they are reserved again, so nobody else takes them.
+    const adjustedLevels = adjustInventoryLevelsStep(inventoryAdjustment)
 
     const {
       levelUpdatedEvents,
@@ -447,6 +453,10 @@ export const cancelOrderFulfillmentWorkflow = createWorkflow(
     const orderFulfillmentCanceled = createHook("orderFulfillmentCanceled", {
       fulfillment,
       additional_data: input.additional_data,
+    })
+
+    releaseLockStep({
+      key: input.order_id,
     })
 
     return new WorkflowResponse(void 0, {
