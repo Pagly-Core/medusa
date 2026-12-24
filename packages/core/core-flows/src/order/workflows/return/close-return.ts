@@ -174,7 +174,8 @@ export const closeReturnWorkflowId = "close-return"
  *
  * It also closes a return with nothing received whose shipment was sent and never arrived. That
  * one ends as canceled: its items stay in it, its shipment stays as sent, and what it was charged
- * for shipping stays in the order. If the items arrive later, they are received with a new return.
+ * for shipping stays in the order. If the items arrive later, they are received with a new return,
+ * except a claim's: the claim still counts them as kept, so a new return of them is refused.
  *
  * You can use this workflow within your customizations or your own custom workflows, allowing you
  * to close a return in your custom flow.
