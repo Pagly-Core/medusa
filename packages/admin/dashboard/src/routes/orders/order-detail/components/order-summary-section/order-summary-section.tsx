@@ -133,6 +133,12 @@ export const OrderSummarySection = ({
 
   const showRefund = pendingDifference < 0 && isAmountSignificant
 
+  // Pagly: core owes the shopper from the moment a return is asked for, not
+  // when it arrives. The refund can be made before, but says it is.
+  const awaitsReturn =
+    showRefund &&
+    order.items.some((item) => item.detail.return_requested_quantity > 0)
+
   return (
     <Container className="divide-y divide-dashed p-0">
       <Header order={order} orderPreview={orderPreview} />
@@ -145,7 +151,17 @@ export const OrderSummarySection = ({
       <Total order={order} />
 
       {(showAllocateButton || showRefund) && (
-        <div className="bg-ui-bg-subtle flex items-center justify-end gap-x-2 rounded-b-xl px-4 py-4">
+        <div className="bg-ui-bg-subtle flex flex-wrap items-center justify-end gap-x-2 gap-y-3 rounded-b-xl px-4 py-4">
+          {awaitsReturn && (
+            <Text
+              size="small"
+              leading="compact"
+              className="text-ui-fg-subtle me-auto ps-2"
+            >
+              {t("orders.payment.returnNotArrived")}
+            </Text>
+          )}
+
           {showAllocateButton && (
             <Button asChild variant="secondary" size="small">
               <Link to="allocate-items">
@@ -157,12 +173,17 @@ export const OrderSummarySection = ({
           {showRefund && (
             <Button size="small" variant="secondary" asChild>
               <Link to={`/orders/${order.id}/refund`}>
-                {t("orders.payment.refundAmount", {
-                  amount: getStylizedAmount(
-                    pendingDifference * -1,
-                    order?.currency_code
-                  ),
-                })}
+                {t(
+                  awaitsReturn
+                    ? "orders.payment.refundAnyway"
+                    : "orders.payment.refundAmount",
+                  {
+                    amount: getStylizedAmount(
+                      pendingDifference * -1,
+                      order?.currency_code
+                    ),
+                  }
+                )}
               </Link>
             </Button>
           )}

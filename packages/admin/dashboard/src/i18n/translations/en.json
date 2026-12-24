@@ -1679,6 +1679,8 @@
       "refundPaymentSuccess": "Refund of amount {{amount}} successful",
       "createRefundWrongQuantity": "Quantity should be a number between 1 and {{number}}",
       "refundAmount": "Refund {{ amount }}",
+      "refundAnyway": "Refund {{ amount }} anyway",
+      "returnNotArrived": "Not everything being returned has arrived yet.",
       "paymentLink": "Copy payment link for {{ amount }}",
       "selectPaymentToRefund": "Select payment to refund",
       "selectPaymentRequired": "Choose the payment to refund.",

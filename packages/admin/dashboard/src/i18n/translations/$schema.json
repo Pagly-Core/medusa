@@ -6694,6 +6694,12 @@
             "refundAmount": {
               "type": "string"
             },
+            "refundAnyway": {
+              "type": "string"
+            },
+            "returnNotArrived": {
+              "type": "string"
+            },
             "paymentLink": {
               "type": "string"
             },
@@ -6737,6 +6743,8 @@
             "refundPaymentSuccess",
             "createRefundWrongQuantity",
             "refundAmount",
+            "refundAnyway",
+            "returnNotArrived",
             "paymentLink",
             "selectPaymentToRefund",
             "selectPaymentRequired",

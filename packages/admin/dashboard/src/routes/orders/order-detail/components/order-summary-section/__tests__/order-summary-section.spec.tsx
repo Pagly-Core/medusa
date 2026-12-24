@@ -150,14 +150,14 @@ const discounts = [
   { label: "Santander 25%", kind: "bank", amount: 26.88, code: "SANTANDER25" },
 ]
 
-const renderSummary = () =>
+const renderSummary = (over: Record<string, unknown> = {}) =>
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <MemoryRouter>
         <TooltipProvider>
-          <OrderSummarySection order={order as any} plugins={[]} />
+          <OrderSummarySection order={{ ...order, ...over } as any} plugins={[]} />
         </TooltipProvider>
       </MemoryRouter>
     </QueryClientProvider>
@@ -277,5 +277,53 @@ describe("the order's discounts", () => {
         .getAllByTestId("order-item-discounts")
         .map((icon) => icon.getAttribute("aria-label"))
     ).toEqual([`${BUNDLE}, SANTANDER25`, `${TIER}, ${BUNDLE}, SANTANDER25`])
+  })
+})
+
+describe("OrderSummarySection's refund", () => {
+  const owed = (detail: Record<string, number>) => {
+    const [shoe, laces] = order.items
+    return {
+      items: [shoe, { ...laces, detail: { ...laces.detail, ...detail } }],
+      summary: { pending_difference: -20 },
+    }
+  }
+  const refund = () =>
+    screen.queryByRole("link", { name: /^orders\.payment\.refund/ })
+  const notArrived = () => screen.queryByText("orders.payment.returnNotArrived")
+
+  it("is the plain one once everything asked back is in", () => {
+    renderSummary(owed({ return_received_quantity: 2 }))
+
+    expect(refund()?.textContent).toBe("orders.payment.refundAmount")
+    expect(refund()?.getAttribute("href")).toBe("/orders/order_1/refund")
+    expect(notArrived()).toBeNull()
+  })
+
+  it("says the products aren't back while they are on their way, and can still be made", () => {
+    renderSummary(owed({ return_requested_quantity: 2 }))
+
+    expect(notArrived()).not.toBeNull()
+    expect(refund()?.textContent).toBe("orders.payment.refundAnyway")
+    expect(refund()?.getAttribute("href")).toBe("/orders/order_1/refund")
+  })
+
+  it("still says it when only some of them arrived", () => {
+    renderSummary(
+      owed({ return_requested_quantity: 1, return_received_quantity: 1 })
+    )
+
+    expect(notArrived()).not.toBeNull()
+    expect(refund()?.textContent).toBe("orders.payment.refundAnyway")
+  })
+
+  it("says nothing of a return when there is nothing to give back", () => {
+    renderSummary({
+      ...owed({ return_requested_quantity: 2 }),
+      summary: { pending_difference: 0 },
+    })
+
+    expect(refund()).toBeNull()
+    expect(notArrived()).toBeNull()
   })
 })

@@ -1760,6 +1760,8 @@
       "refundPaymentSuccess": "Reembolso de {{amount}} exitoso",
       "createRefundWrongQuantity": "La cantidad debe ser un número entre 1 y {{number}}",
       "refundAmount": "Reembolso {{ amount }}",
+      "refundAnyway": "Reembolsar igual {{ amount }}",
+      "returnNotArrived": "Todavía no llegó todo lo que devuelve.",
       "paymentLink": "Copiar enlace de pago para {{ amount }}",
       "selectPaymentToRefund": "Seleccioná el pago a reembolsar",
       "selectPaymentRequired": "Elegí el pago a reembolsar.",
