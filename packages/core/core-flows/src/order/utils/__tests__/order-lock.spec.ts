@@ -1,6 +1,10 @@
 import { MedusaContainer } from "@medusajs/framework"
 import { asValue, createContainer } from "@medusajs/framework/awilix"
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+  Modules,
+} from "@medusajs/framework/utils"
 import {
   createStep,
   createWorkflow,
@@ -28,7 +32,7 @@ const fakeLocking = () => {
           lock.until > Date.now() &&
           (ownerId === "*" || lock.ownerId !== ownerId)
         if (isTaken) {
-          throw new Error("busy")
+          throw new MedusaError(MedusaError.Types.CONFLICT, "busy")
         }
         locks.set(key, { ownerId, until: Date.now() + expire * 1000 })
       }
@@ -140,6 +144,69 @@ describe("the order's lock", () => {
     await locking.acquire("order_1", { ownerId: "next", expire: 600 })
 
     await end()
+
+    expect(await isFree()).toBe(false)
+  })
+
+  it("isn't taken back once it ran out and another request finished with it", async () => {
+    const { locking, isFree, start } = setUp()
+    await start()
+    const real = locking.acquire.getMockImplementation()!
+    locking.acquire.mockImplementation(async () => {
+      throw new Error("the provider can't be reached")
+    })
+    await jest.advanceTimersByTimeAsync(MINUTE + 1000)
+    locking.acquire.mockImplementation(real)
+    // Taken and let go.
+    expect(await isFree()).toBe(true)
+
+    await jest.advanceTimersByTimeAsync(MINUTE)
+
+    expect(await isFree()).toBe(true)
+  })
+
+  it("isn't taken back once another request was seen with it", async () => {
+    const { locking, isFree, start } = setUp()
+    await start()
+    await locking.release("order_1", {
+      ownerId: locking.acquire.mock.calls[0][1].ownerId,
+    })
+    await locking.acquire("order_1", { ownerId: "next", expire: 600 })
+    await jest.advanceTimersByTimeAsync(MINUTE / 2)
+    await locking.release("order_1", { ownerId: "next" })
+
+    await jest.advanceTimersByTimeAsync(MINUTE / 2)
+
+    expect(await isFree()).toBe(true)
+  })
+
+  it("isn't taken back by a renewal that was still on its way at the end", async () => {
+    const { locking, isFree, start } = setUp()
+    const { end } = await start()
+    const real = locking.acquire.getMockImplementation()!
+    let arrive: () => void = () => {}
+    const arrived = new Promise<void>((resolve) => (arrive = resolve))
+    locking.acquire.mockImplementation(async (...args) => {
+      await arrived
+      await real(...args)
+    })
+    await jest.advanceTimersByTimeAsync(2 * MINUTE)
+    locking.acquire.mockImplementation(real)
+
+    const ended = end()
+    await jest.advanceTimersByTimeAsync(1000)
+    arrive()
+    await ended
+
+    expect(await isFree()).toBe(true)
+  })
+
+  it("is kept through a renewal that fails", async () => {
+    const { locking, isFree, start } = setUp()
+    await start()
+    locking.acquire.mockRejectedValueOnce(new Error("the connection was reset"))
+
+    await jest.advanceTimersByTimeAsync(2 * MINUTE)
 
     expect(await isFree()).toBe(false)
   })

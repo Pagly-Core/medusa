@@ -1,5 +1,5 @@
 import { ILockingModule } from "@medusajs/framework/types"
-import { Modules } from "@medusajs/framework/utils"
+import { MedusaError, Modules } from "@medusajs/framework/utils"
 import {
   createStep,
   StepResponse,
@@ -22,18 +22,35 @@ type OrderLock = { key: string; ownerId: string }
 /** The locks this process holds, by owner: each stops renewing its own. */
 const renewals = new Map<string, () => Promise<unknown>>()
 
-const keepRenewed = (locking: ILockingModule, { key, ownerId }: OrderLock) => {
-  const until = Date.now() + LONGEST_RUN * 1000
+/** `takenAt` is from before it was asked for: the term is counted after that. */
+const keepRenewed = (
+  locking: ILockingModule,
+  { key, ownerId }: OrderLock,
+  takenAt: number
+) => {
+  const until = takenAt + LONGEST_RUN * 1000
+  let oursUntil = takenAt + TERM * 1000
   let renewing: Promise<unknown> = Promise.resolve()
 
   const timer = setInterval(() => {
-    if (Date.now() >= until) {
+    const now = Date.now()
+    // Once the term ran out another request may have come and gone, and asking
+    // for the lock again would take it back.
+    if (now >= Math.min(until, oursUntil)) {
       clearInterval(timer)
-      renewals.delete(ownerId)
       return
     }
-    // One that fails leaves two more before the term is over.
-    renewing = locking.acquire(key, { ownerId, expire: TERM }).catch(() => {})
+    renewing = locking.acquire(key, { ownerId, expire: TERM }).then(
+      () => {
+        oursUntil = Math.max(oursUntil, now + TERM * 1000)
+      },
+      (error) => {
+        // Somebody else has it. Any other failure leaves two more tries.
+        if (error?.type === MedusaError.Types.CONFLICT) {
+          clearInterval(timer)
+        }
+      }
+    )
   }, (TERM * 1000) / 3)
   timer.unref()
 
@@ -62,7 +79,9 @@ const acquireOrderLockStep = createStep(
     const lock: OrderLock = { key, ownerId: `order-lock:${randomUUID()}` }
     const tryUntil = Date.now() + WAIT * 1000
 
+    let takenAt: number
     while (true) {
+      takenAt = Date.now()
       try {
         await locking.acquire(key, { ownerId: lock.ownerId, expire: TERM })
         break
@@ -73,7 +92,7 @@ const acquireOrderLockStep = createStep(
       }
       await wait(RETRY * 1000)
     }
-    keepRenewed(locking, lock)
+    keepRenewed(locking, lock, takenAt)
 
     return new StepResponse(lock, lock)
   },
