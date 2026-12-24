@@ -24,17 +24,23 @@ import {
   prepareConfirmInventoryInput,
   requiredOrderFieldsForInventoryConfirmation,
 } from "../../../cart/utils/prepare-confirm-inventory-input"
-import { emitEventStep, useQueryGraphStep } from "../../../common"
+import {
+  emitEventStep,
+  useQueryGraphStep,
+  useRemoteQueryStep,
+} from "../../../common"
 import { acquireLockStep, releaseLockStep } from "../../../locking"
 import { deleteReservationsByLineItemsStep } from "../../../reservation"
 import { previewOrderChangeStep } from "../../steps"
 import { confirmOrderChanges } from "../../steps/confirm-order-changes"
+import { buildReservationsMap } from "../../utils/build-reservations-map"
 import {
   throwIfIsCancelled,
   throwIfOrderChangeIsNotActive,
 } from "../../utils/order-validation"
 import { createOrUpdateOrderPaymentCollectionWorkflow } from "../create-or-update-order-payment-collection"
 import { fieldsToRefreshOrderEdit } from "./utils/fields"
+import { freeReservedStock, holdsReservations } from "./utils/reservations"
 
 /**
  * The data to validate that a requested order edit can be confirmed.
@@ -198,14 +204,44 @@ export const confirmOrderEditRequestWorkflow = createWorkflow(
       },
     }).config({ name: "order-items-query" })
 
-    const { variants, items, toRemoveReservationLineItemIds } = transform(
+    // Pagly: what each line has reserved, and where.
+    const previousItemIds = transform({ order }, ({ order }) =>
+      (order.items ?? []).map(({ id }) => id)
+    )
+    const reservations = useRemoteQueryStep({
+      entry_point: "reservations",
+      fields: [
+        "id",
+        "line_item_id",
+        "inventory_item_id",
+        "location_id",
+        "quantity",
+        "raw_quantity",
+        "allow_backorder",
+      ],
+      variables: { filters: { line_item_id: previousItemIds } },
+    }).config({ name: "get-reservations" })
+
+    const {
+      variants,
+      items,
+      toRemoveReservationLineItemIds,
+      reservedLocationIds,
+    } = transform(
       {
         refreshedOrder,
-        previousOrderItems: order.items,
+        previousItemIds,
         orderPreview,
         orderChange,
+        reservations,
       },
-      ({ refreshedOrder, previousOrderItems, orderPreview, orderChange }) => {
+      ({
+        refreshedOrder,
+        previousItemIds,
+        orderPreview,
+        orderChange,
+        reservations,
+      }) => {
         const allItems: any[] = []
         const allVariants: any[] = []
 
@@ -219,7 +255,9 @@ export const confirmOrderEditRequestWorkflow = createWorkflow(
             .map((a) => a.details?.reference_id)
         )
 
-        const previousItemIds = (previousOrderItems || []).map(({ id }) => id)
+        const reservationMap = buildReservationsMap(reservations)
+        const reservedLocationIds: Record<string, string> = {}
+
         const currentItemIds = refreshedOrder.items.map(({ id }) => id)
 
         const removedItemIds = previousItemIds.filter(
@@ -247,34 +285,67 @@ export const confirmOrderEditRequestWorkflow = createWorkflow(
             (a) => a.action === ChangeActionType.ITEM_UPDATE
           )
 
-          if (updateAction) {
-            updatedItemIds.push(ordItem.id)
-          }
-
           const newQuantity: BigNumberInput =
             itemAction.raw_quantity ?? itemAction.quantity
 
           const reservationQuantity = MathBN.sub(
             newQuantity,
-            ordItem.raw_fulfilled_quantity
+            // Pagly: the units that left are counted in the line's detail.
+            ordItem.detail.raw_fulfilled_quantity
           )
+
+          // Pagly: a price change asks nothing of the stock.
+          const held = reservationMap.get(ordItem.id) ?? []
+          const holds = holdsReservations(
+            held,
+            ordItem.variant,
+            reservationQuantity
+          )
+          if (holds === "exactly") {
+            return
+          }
+
+          if (updateAction) {
+            updatedItemIds.push(ordItem.id)
+          }
+
+          // Pagly: nothing is left to prepare, so nothing to reserve.
+          if (MathBN.lte(reservationQuantity, 0)) {
+            return
+          }
+
+          if (held.length) {
+            reservedLocationIds[ordItem.id] = held[0].location_id
+          }
 
           allItems.push({
             id: ordItem.id,
             variant_id: ordItem.variant_id,
             quantity: reservationQuantity,
-            allow_backorder: backorderItemIds.has(ordItem.id),
+            // Pagly: a line reserved without stock can still be lowered.
+            allow_backorder:
+              backorderItemIds.has(ordItem.id) ||
+              (holds === "enough" && held.some((r) => r.allow_backorder)),
           })
           allVariants.push(ordItem.variant)
         })
 
+        const toRemoveReservationLineItemIds = [
+          ...removedItemIds,
+          ...updatedItemIds,
+        ]
+
         return {
-          variants: allVariants,
+          // Pagly: those are deleted first, so their stock is free again.
+          variants: freeReservedStock(
+            allVariants,
+            toRemoveReservationLineItemIds.flatMap(
+              (id) => reservationMap.get(id) ?? []
+            )
+          ),
           items: allItems,
-          toRemoveReservationLineItemIds: [
-            ...removedItemIds,
-            ...updatedItemIds,
-          ],
+          toRemoveReservationLineItemIds,
+          reservedLocationIds,
         }
       }
     )
@@ -286,6 +357,8 @@ export const confirmOrderEditRequestWorkflow = createWorkflow(
           variants,
           items,
         },
+        // Pagly: a line stays reserved where it was, when it still fits.
+        fulfillment_location_ids: reservedLocationIds,
       },
       prepareConfirmInventoryInput
     )
