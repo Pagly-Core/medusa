@@ -339,6 +339,24 @@ describe("OrderNextStep", () => {
     expect(container.textContent).toBe("")
   })
 
+  it("asks nothing of a return closed as canceled, whose parcel was sent and lost", () => {
+    returns.current = [
+      {
+        id: "ret_1",
+        status: "canceled",
+        canceled_at: "2026-12-24T10:00:00.000Z",
+        items: [{ item_id: "item_mug", quantity: 1, received_quantity: 0 }],
+        fulfillments: [
+          { shipped_at: "2026-12-20T10:00:00.000Z", canceled_at: null },
+        ],
+      },
+    ]
+    renderStep(makeOrder())
+
+    expect(screen.queryByText("orders.nextStep.receive.title")).toBeNull()
+    expect(screen.getByText("orders.nextStep.prepare.title")).toBeTruthy()
+  })
+
   describe("with a plugin's return and exchange cards", () => {
     const cards = { reversals: <div data-testid="reversals" /> }
 

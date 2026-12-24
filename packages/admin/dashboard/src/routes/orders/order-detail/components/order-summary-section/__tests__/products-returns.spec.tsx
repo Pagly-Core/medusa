@@ -117,6 +117,23 @@ describe("the products' menu", () => {
     expect(isOff(/orders\.returns\.create/)).toBe(false)
   })
 
+  it("offers the units of a return closed as canceled again, and says nothing of it by the product", async () => {
+    read.returns = [
+      {
+        id: "ret_1",
+        status: "canceled",
+        canceled_at: "2026-12-24T10:00:00.000Z",
+        items: [{ item_id: "item_mug", quantity: 2, received_quantity: 0 }],
+      },
+    ]
+    await openMenu(line({ shipped_quantity: 2, delivered_quantity: 2 }))
+
+    expect(isOff(/orders\.returns\.create/)).toBe(false)
+    expect(
+      screen.queryByText(/returnRequestedInfo|returnReceivedInfo/)
+    ).toBeNull()
+  })
+
   it("has core's own return, exchange and claim while no plugin fills order.reversal", async () => {
     await openMenu(line({ shipped_quantity: 2, delivered_quantity: 2 }))
 

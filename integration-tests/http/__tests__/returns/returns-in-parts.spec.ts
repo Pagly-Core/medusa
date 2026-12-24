@@ -2,6 +2,7 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
 import {
   ClaimReason,
   ClaimType,
+  ContainerRegistrationKeys,
   Modules,
   OrderWorkflowEvents,
 } from "@medusajs/utils"
@@ -1048,6 +1049,254 @@ medusaIntegrationTestRunner({
 
         // It closes the next time.
         expect((await close(id)).status).toEqual(200)
+      })
+
+      describe("whose parcel was sent back and never arrived", () => {
+        const readReturn = async (id: string) =>
+          (
+            await api.get(
+              `/admin/returns/${id}?fields=id,status,canceled_at,received_at,*items,*fulfillments`,
+              adminHeaders
+            )
+          ).data.return
+
+        /** Two large on their way back, with a shipment. */
+        const requestShipped = async (quantity = 2) => {
+          const { id } = (
+            await api.post(
+              "/admin/returns",
+              { order_id: order.id, location_id: location.id },
+              adminHeaders
+            )
+          ).data.return
+          for (const [path, body] of [
+            ["request-items", { items: [{ id: large.id, quantity }] }],
+            ["shipping-method", { shipping_option_id: shippingOption.id }],
+            ["request", {}],
+          ] as const) {
+            expect((await attempt(`returns/${id}/${path}`, body)).status).toBe(
+              200
+            )
+          }
+          const [{ id: fulfillmentId }] = (await readReturn(id)).fulfillments
+
+          return { id, fulfillmentId }
+        }
+
+        const send = async (fulfillmentId: string) =>
+          expect(
+            (
+              await attempt(`fulfillments/${fulfillmentId}/shipment`, {
+                labels: [],
+              })
+            ).status
+          ).toEqual(200)
+
+        const requestLost = async () => {
+          const { id, fulfillmentId } = await requestShipped()
+          await send(fulfillmentId)
+
+          return id
+        }
+
+        it("ends canceled, and its units can be asked back again", async () => {
+          const emitted = jest.spyOn(
+            getContainer().resolve(Modules.EVENT_BUS),
+            "emit"
+          )
+          const id = await requestLost()
+          // It has no other way out.
+          expect((await attempt(`returns/${id}/cancel`)).status).toEqual(400)
+          const before = await readReturn(id)
+          const stock = await getStock()
+          const { owed } = await getMoney()
+
+          const response = await close(id, { no_notification: true })
+
+          expect([response.status, response.data.message]).toEqual([
+            200,
+            undefined,
+          ])
+          expect(response.data.return).toMatchObject({ id, status: "canceled" })
+          expect(response.data.order_preview.id).toEqual(order.id)
+
+          const closed = await readReturn(id)
+          expect(closed).toMatchObject({
+            status: "canceled",
+            canceled_at: expect.any(String),
+            received_at: null,
+          })
+          // The same rows. Each reads its order line, which did change.
+          const rows = ({ items }) => items.map(({ detail, ...row }) => row)
+          expect(rows(closed)).toEqual(rows(before))
+          expect(closed.fulfillments).toEqual(before.fulfillments)
+          expect(closed.fulfillments[0]).toMatchObject({
+            shipped_at: expect.any(String),
+            canceled_at: null,
+          })
+
+          expect((await getItem(large.id)).detail).toMatchObject({
+            return_requested_quantity: 0,
+            return_received_quantity: 0,
+            return_dismissed_quantity: 0,
+          })
+          expect(await getStock()).toEqual(stock)
+          // The two kept are owed again. The shipping back was used.
+          const money = await getMoney()
+          expect(money.owed - owed).toBeCloseTo(2 * UNIT)
+          expect(money.asked).toEqual(money.owed)
+
+          expect(
+            emitted.mock.calls
+              .flat(2)
+              .filter((e: any) => e?.name === OrderWorkflowEvents.RETURN_CLOSED)
+              .map((e: any) => e.data)
+          ).toEqual([
+            { order_id: order.id, return_id: id, no_notification: true },
+          ])
+          emitted.mockRestore()
+
+          await requestReturn([{ id: large.id, quantity: 3 }])
+          const tooMany = await requestReturn([
+            { id: large.id, quantity: 1 },
+          ]).catch((e) => e.response)
+          expect(tooMany.status).toEqual(400)
+        })
+
+        it("is closed once by two people at the same time", async () => {
+          // Another one's unit stays on its way.
+          await requestReturn([{ id: large.id, quantity: 1 }])
+          const id = await requestLost()
+
+          const answers = await Promise.all([close(id), close(id)])
+
+          expect(answers.map(({ status }) => status).sort()).toEqual([200, 400])
+          expect(
+            (await getItem(large.id)).detail.return_requested_quantity
+          ).toBe(1)
+          expect((await close(id)).data.message).toEqual(
+            `Return with id ${id} has been canceled.`
+          )
+        })
+
+        it("that arrives late is received with a new return", async () => {
+          const stock = await getStock()
+          const { owed } = await getMoney()
+          const id = await requestLost()
+          await close(id)
+
+          const late = await attempt(`returns/${id}/receive`)
+
+          expect(late.status).toEqual(400)
+          expect(late.data.message).toEqual(
+            `Return with id ${id} has been canceled.`
+          )
+
+          const again = await requestReturn([{ id: large.id, quantity: 2 }])
+          await receive(again, { items: [{ id: large.id, quantity: 2 }] })
+
+          expect((await getReturn(again)).status).toEqual("received")
+          expect((await getReturn(id)).status).toEqual("canceled")
+          expect(await getStock()).toEqual(stock + 2)
+          // Two came back, and the first one's shipping is paid.
+          const shipping = (
+            await api.get(
+              `/admin/orders/${order.id}?fields=shipping_total,*shipping_methods`,
+              adminHeaders
+            )
+          ).data.order.shipping_methods.find((m) => m.detail?.return_id === id)
+          expect(shipping).toBeDefined()
+          expect((await getMoney()).owed - owed).toBeCloseTo(
+            shipping.total - 2 * UNIT
+          )
+        })
+
+        it("leaves everything as it was when it fails at the end", async () => {
+          const id = await requestLost()
+          const before = await readReturn(id)
+          const money = await getMoney()
+          const { detail } = await getItem(large.id)
+          const orders = getContainer().resolve(Modules.ORDER) as any
+          const updates = jest.spyOn(orders, "updateReturns")
+          const failing = jest
+            .spyOn(orders, "previewOrderChange")
+            .mockRejectedValue(new Error("down"))
+
+          const { status } = await close(id)
+          const updated = updates.mock.calls.length
+          updates.mockRestore()
+          failing.mockRestore()
+
+          expect(status).toEqual(500)
+          // Done, and undone.
+          expect(updated).toEqual(2)
+          const { updated_at: _, ...rest } = await readReturn(id)
+          const { updated_at: __, ...expected } = before
+          expect(rest).toEqual(expected)
+          expect(await getMoney()).toEqual(money)
+          expect((await getItem(large.id)).detail).toMatchObject({
+            return_requested_quantity: detail.return_requested_quantity,
+            return_received_quantity: detail.return_received_quantity,
+          })
+
+          expect((await close(id)).status).toEqual(200)
+        })
+
+        it.each([
+          ["wasn't sent", async () => {}],
+          [
+            "was canceled",
+            async (fulfillmentId: string) => {
+              await attempt(`fulfillments/${fulfillmentId}/cancel`)
+            },
+          ],
+        ])(
+          "is refused while its shipment %s: it can be canceled",
+          async (_, act) => {
+            const { id, fulfillmentId } = await requestShipped()
+            await act(fulfillmentId)
+
+            const { status, data } = await close(id)
+
+            expect(status).toEqual(400)
+            expect(data).toMatchObject({
+              type: "not_allowed",
+              message: "Can't close a return with nothing received: cancel it",
+            })
+            expect((await getReturn(id)).status).toEqual("requested")
+
+            await attempt(`fulfillments/${fulfillmentId}/cancel`)
+            expect((await attempt(`returns/${id}/cancel`)).status).toEqual(200)
+          }
+        )
+
+        it("is refused while another of its shipments is to be sent, and goes through once that one is canceled", async () => {
+          const id = await requestLost()
+          // Another return's, for want of a route that makes a second one.
+          const { id: other, fulfillmentId } = await requestShipped(1)
+          const links = getContainer().resolve(ContainerRegistrationKeys.LINK)
+          const linkTo = (return_id: string) => ({
+            [Modules.ORDER]: { return_id },
+            [Modules.FULFILLMENT]: { fulfillment_id: fulfillmentId },
+          })
+          await links.dismiss(linkTo(other))
+          await links.create(linkTo(id))
+          expect((await readReturn(id)).fulfillments).toHaveLength(2)
+
+          const { status, data } = await close(id)
+
+          expect(status).toEqual(400)
+          expect(data).toMatchObject({
+            type: "not_allowed",
+            message:
+              "Can't close a return with a shipment still to be sent: cancel that shipment",
+          })
+          expect((await getReturn(id)).status).toEqual("requested")
+
+          await attempt(`fulfillments/${fulfillmentId}/cancel`)
+          expect((await close(id)).status).toEqual(200)
+          expect((await getReturn(id)).status).toEqual("canceled")
+        })
       })
 
       it("answers 404 for a return that doesn't exist", async () => {

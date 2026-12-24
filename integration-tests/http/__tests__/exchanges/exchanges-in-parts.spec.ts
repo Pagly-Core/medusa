@@ -733,6 +733,83 @@ medusaIntegrationTestRunner({
       })
     })
 
+    it.each(["exchanges", "claims"] as const)(
+      "%s: with the new product sent and the return lost, the return is closed and the rest stays",
+      async (kind) => {
+        const { id, returnId } = await begin(kind, {
+          inbound: true,
+          outbound: true,
+        })
+        await post(`${kind}/${id}/request`)
+        const getAdded = async () =>
+          (
+            await api.get(`/admin/orders/${order.id}`, adminHeaders)
+          ).data.order.items.find(
+            (i) => !order.items.some((own) => own.id === i.id)
+          )
+        await sendOrderItems({
+          api,
+          orderId: order.id,
+          items: [{ id: (await getAdded()).id, quantity: 2 }],
+        })
+        const [{ id: fulfillmentId }] = (await getReturn(returnId)).fulfillments
+        await post(`fulfillments/${fulfillmentId}/shipment`, { labels: [] })
+        const { owed } = await getMoney()
+        const sent = await getAdded()
+        expect((await attempt(`${kind}/${id}/cancel`)).status).toEqual(400)
+        expect((await attempt(`returns/${returnId}/cancel`)).status).toEqual(
+          400
+        )
+
+        await post(`returns/${returnId}/close`)
+
+        expect(await getReturn(returnId)).toMatchObject({
+          status: "canceled",
+          canceled_at: expect.any(String),
+          items: [{ item_id: large.id, quantity: 2, received_quantity: 0 }],
+          fulfillments: [{ shipped_at: expect.any(String), canceled_at: null }],
+        })
+        const after = await getAdded()
+        expect(after.quantity).toEqual(2)
+        expect(after.detail.shipped_quantity).toEqual(
+          sent.detail.shipped_quantity
+        )
+        const isClaim = kind === "claims"
+        expect((await getItem(large.id)).detail).toMatchObject({
+          return_requested_quantity: 0,
+          return_received_quantity: 0,
+          written_off_quantity: isClaim ? 2 : 0,
+        })
+        const money = await getMoney()
+        expect(money.asked).toEqual(money.owed)
+        // Coming back credited the two: they are owed again, 100 each and 6 of tax.
+        // For a claim too, as when its return is canceled.
+        expect(money.owed - owed).toBeCloseTo(212)
+        const entity = (await api.get(`/admin/${kind}?id=${id}`, adminHeaders))
+          .data[kind][0]
+        expect(entity.canceled_at).toBeNull()
+
+        // An exchange's units can be asked back again; a claim's stay with the customer.
+        const { id: again } = (
+          await post("returns", {
+            order_id: order.id,
+            location_id: location.id,
+          })
+        ).return
+        const answers = [] as number[]
+        for (const quantity of [isClaim ? 2 : 4, isClaim ? 1 : 3]) {
+          answers.push(
+            (
+              await attempt(`returns/${again}/request-items`, {
+                items: [{ id: large.id, quantity }],
+              })
+            ).status
+          )
+        }
+        expect(answers).toEqual([400, 200])
+      }
+    )
+
     it("cancels a claim that returns and sends nothing, whatever else the order has", async () => {
       const other = (
         await post("returns", { order_id: order.id, location_id: location.id })
