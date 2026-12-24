@@ -455,8 +455,9 @@ export default class PaymentModuleService
       )
     } catch (error) {
       if (providerPaymentSession) {
+        // Pagly: what the provider opened, not the request's data.
         await this.paymentProviderService_.deleteSession(input.provider_id, {
-          data: input.data,
+          data: providerPaymentSession.data,
         })
       }
 
@@ -486,7 +487,8 @@ export default class PaymentModuleService
         amount: data.amount,
         currency_code: normalizeCurrencyCode(data.currency_code),
         context: data.context,
-        data: data.data,
+        // Pagly: the request's data is stored only with the provider's answer.
+        data: {},
         metadata: data.metadata,
       },
       sharedContext
@@ -550,6 +552,68 @@ export default class PaymentModuleService
     })
 
     await this.paymentSessionService_.delete(id, sharedContext)
+  }
+
+  // Pagly: whether the session's payment stands, from what core recorded and
+  // what the provider says.
+  @InjectManager()
+  @EmitEvents()
+  async confirmPaymentSession(
+    id: string,
+    @MedusaContext() sharedContext?: Context
+  ): Promise<boolean> {
+    const session = await this.paymentSessionService_.retrieve(
+      id,
+      {
+        select: ["id", "data", "provider_id"],
+        relations: ["payment", "payment.refunds"],
+      },
+      sharedContext
+    )
+    const payment = session.payment
+
+    const refunded = (payment?.refunds ?? []).reduce(
+      (total, refund) =>
+        MathBN.add(total, refund.raw_amount as BigNumberInput),
+      MathBN.convert(0)
+    )
+    let givenBack =
+      !!payment &&
+      (!!payment.canceled_at ||
+        (MathBN.gt(refunded, 0) &&
+          MathBN.gte(refunded, payment.raw_amount as BigNumberInput)))
+    let paid = !givenBack
+
+    if (!givenBack) {
+      try {
+        const { status } = await this.paymentProviderService_.getStatus(
+          session.provider_id,
+          { data: payment?.data ?? session.data }
+        )
+        paid =
+          status === PaymentSessionStatus.AUTHORIZED ||
+          status === PaymentSessionStatus.CAPTURED
+        // Pagly's provider answers error for a payment refunded in full: nothing is
+        // held, and the shopper may pay again.
+        givenBack =
+          !!payment &&
+          (status === PaymentSessionStatus.CANCELED ||
+            status === PaymentSessionStatus.ERROR)
+      } catch {
+        // No answer: what core recorded stands.
+        paid = !!payment
+      }
+    }
+
+    // A session whose payment was given back can be replaced by a new one.
+    if (givenBack) {
+      await this.paymentSessionService_.update(
+        { id: session.id, status: PaymentSessionStatus.CANCELED },
+        sharedContext
+      )
+    }
+
+    return paid
   }
 
   @InjectManager()

@@ -42,6 +42,7 @@ import {
 } from "../steps"
 import { compensatePaymentIfNeededStep } from "../steps/compensate-payment-if-needed"
 import { reserveInventoryStep } from "../steps/reserve-inventory"
+import { validateRecordedPaymentStep } from "../steps/validate-recorded-payment"
 import { completeCartFields } from "../utils/fields"
 import { getFulfillmentLocationIdsByVariant } from "../utils/fulfillment-locations"
 import { prepareConfirmInventoryInput } from "../utils/prepare-confirm-inventory-input"
@@ -397,6 +398,13 @@ export const completeCartWorkflow = createWorkflow(
 
     // this needs to be before the validation step
     const paymentSessions = validateCartPaymentsStep({ cart: cartData.data })
+
+    // Pagly: before the compensation below, which would refund it again.
+    validateRecordedPaymentStep({
+      payment_session_id: paymentSessions[0].id,
+      order_id: orderId,
+    })
+
     // purpose of this step is to run compensation if cart completion fails
     // and tries to refund the payment if captured
     compensatePaymentIfNeededStep({
@@ -619,8 +627,14 @@ export const completeCartWorkflow = createWorkflow(
       )
 
       const promotionUsage = transform(
-        { cart: cartData.data },
-        ({ cart }: { cart: CartWorkflowDTO }) => {
+        { cart: cartData.data, paymentSessions },
+        ({
+          cart,
+          paymentSessions,
+        }: {
+          cart: CartWorkflowDTO
+          paymentSessions: { id: string }[]
+        }) => {
           const promotionUsage: UsageComputedActions[] = []
 
           const itemAdjustments = (cart.items ?? [])
@@ -651,6 +665,7 @@ export const completeCartWorkflow = createWorkflow(
               customer_id: cart.customer?.id || null,
               customer_email: cart.email || null,
             },
+            payment_session_id: paymentSessions[0]?.id,
           }
         }
       )
