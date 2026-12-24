@@ -1,5 +1,6 @@
 import { Redis } from "ioredis"
 import { randomUUID } from "node:crypto"
+import { AddressInfo, connect as dial, createServer, Socket } from "node:net"
 import { setTimeout } from "node:timers/promises"
 import { RedisLockingProvider } from "../../src/services/redis-lock"
 
@@ -31,7 +32,7 @@ describe("Redis locking - several keys", () => {
       names.map((name, index) => [
         name.slice(prefix.length),
         // Without what says which call of the owner took it.
-        owners[index]?.replace(/\|call:[\da-f-]+$/, ""),
+        owners[index]?.replace(/\|call:[\da-f-]{36}$/, ""),
       ])
     )
   }
@@ -251,6 +252,7 @@ describe("Redis locking - several keys", () => {
         .spyOn(client as any, "acquireLock")
         .mockRejectedValueOnce(new Error("Connection is closed."))
       expect(await waiting).toEqual({ error: "Connection is closed." })
+      await setTimeout(100)
       expect(await held()).toEqual({ a: "me", b: "other" })
     })
   })
@@ -313,7 +315,8 @@ describe("Redis locking - several keys", () => {
             cutting(lost).acquire(["a", "b"], { ownerId, awaitQueue })
           )
         ).toEqual({ error: "Connection is closed." })
-        expect(await held()).toEqual({})
+        // It doesn't wait for that before it says so.
+        await until(async () => !Object.keys(await held()).length)
       }
     )
 
@@ -321,6 +324,7 @@ describe("Redis locking - several keys", () => {
       await caller().acquire("a", { ownerId: "me" })
 
       await outcome(cutting(lost).acquire(["a", "b"], { ownerId: "me" }))
+      await setTimeout(100)
       expect(await held()).toEqual({ a: "me" })
     })
 
@@ -343,6 +347,145 @@ describe("Redis locking - several keys", () => {
         expect(await caller().release(["a", "b"])).toBe(true)
       }
     )
+  })
+
+  describe("with redis out of reach", () => {
+    /** A way to redis that can be cut, and a client that gives a command up after some 600 ms. */
+    const cuttable = async () => {
+      const { hostname, port } = new URL(url)
+      const sockets = new Set<Socket>()
+      let answers = true
+      const server = createServer((near) => {
+        const far = dial(Number(port || 6379), hostname)
+        for (const [from, to] of [
+          [near, far],
+          [far, near],
+        ]) {
+          sockets.add(from)
+          from.on(
+            "data",
+            (data) => (from === near || answers) && to.write(data)
+          )
+          from.on("close", () => to.destroy())
+          from.on("error", () => {})
+        }
+      })
+      const open = (port = 0) =>
+        new Promise<void>((resolve) =>
+          server.listen(port, "127.0.0.1", resolve)
+        )
+      await open()
+      const at = (server.address() as AddressInfo).port
+      const client = new Redis(at, "127.0.0.1", {
+        retryStrategy: () => 100,
+        maxRetriesPerRequest: 5,
+      })
+      client.on("error", () => {})
+      await client.ping()
+
+      return {
+        client,
+        cut: () => {
+          server.close()
+          sockets.forEach((socket) => socket.destroy())
+          sockets.clear()
+        },
+        restore: () => {
+          answers = true
+          return open(at)
+        },
+        /** Redis still hears it, and it doesn't hear redis. */
+        silence: () => (answers = false),
+        end: async () => {
+          client.disconnect()
+          sockets.forEach((socket) => socket.destroy())
+          server.close()
+        },
+      }
+    }
+    const unhandled = jest.fn()
+    beforeEach(() => {
+      unhandled.mockClear()
+      process.on("unhandledRejection", unhandled)
+    })
+    afterEach(() => {
+      process.off("unhandledRejection", unhandled)
+    })
+
+    it.each([false, true])(
+      "fails as soon as one command does (awaitQueue: %s)",
+      async (awaitQueue) => {
+        const way = await cuttable()
+        const provider = caller(way.client)
+        way.cut()
+
+        const startedAt = Date.now()
+        const took = async (running: Promise<unknown>) => {
+          expect(await outcome(running)).toHaveProperty("error")
+          return Date.now() - startedAt
+        }
+        const [one, whole] = await Promise.all([
+          took(way.client.ping()),
+          took(provider.acquire(["a", "b"], { awaitQueue })),
+        ])
+        expect(whole).toBeLessThan(one + 200)
+
+        // What it couldn't hand back is nobody's unhandled error.
+        await setTimeout(1500)
+        expect(unhandled).not.toHaveBeenCalled()
+        await way.end()
+      }
+    )
+
+    it.each([
+      [false, undefined],
+      [true, undefined],
+      [false, "me"],
+      [true, "me"],
+    ])(
+      "leaves nothing behind when it comes back (awaitQueue: %s, owner: %s)",
+      async (awaitQueue, ownerId) => {
+        const way = await cuttable()
+        const provider = caller(way.client)
+        way.silence()
+        const running = outcome(
+          provider.acquire(["a", "b"], { ownerId, awaitQueue })
+        )
+        // With no lease: nothing else would let it go.
+        await until(async () => "a" in (await held()))
+        way.cut()
+        expect(await running).toHaveProperty("error")
+        expect(await held()).toHaveProperty("a")
+
+        await way.restore()
+        await until(async () => !Object.keys(await held()).length)
+        // And the next try gets in.
+        expect(
+          await outcome(provider.acquire(["a", "b"], { ownerId, awaitQueue }))
+        ).toEqual({ value: undefined })
+        await way.end()
+      }
+    )
+  })
+
+  it("takes an owner for what it is, whatever its name has in it", async () => {
+    const provider = caller()
+    const ownerId = "me|call:x"
+    for (let ask = 0; ask < 4; ask++) {
+      expect(
+        await outcome(provider.acquire(["a", "b"], { ownerId, expire: 60 }))
+      ).toEqual({ value: undefined })
+    }
+    expect(await outcome(provider.acquire("a", { ownerId: "me" }))).toEqual({
+      error: `Failed to acquire lock for key "a"`,
+    })
+    expect(await provider.release("a", { ownerId: "me" })).toBe(false)
+    expect(await provider.release("a", { ownerId })).toBe(true)
+
+    await provider.releaseAll({ ownerId: "me" })
+    expect(await held()).toEqual({ b: ownerId })
+    await provider.releaseAll({ ownerId })
+    expect(await held()).toEqual({})
   })
 
   describe("while it waits for the next key", () => {
