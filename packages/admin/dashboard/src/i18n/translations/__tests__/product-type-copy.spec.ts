@@ -25,7 +25,6 @@ const PRODUCT_TYPE_SCREENS = [
   "routes/products/product-detail/components/product-organization-section/product-organization-section.tsx",
   "routes/products/product-list/components/product-list-table/use-product-table-filters.tsx",
   "hooks/table/filters/use-product-table-filters.tsx",
-  "routes/products/product-create/components/product-create-organize-form/components/product-create-organize-section/product-create-details-organize-section.tsx",
   "routes/products/product-organization/components/product-organization-form/product-organization-form.tsx",
 ]
 

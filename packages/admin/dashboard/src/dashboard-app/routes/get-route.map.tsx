@@ -45,11 +45,7 @@ export function getRouteMap({
                   path: "",
                   lazy: () => import("../../routes/products/product-list"),
                   children: [
-                    {
-                      path: "create",
-                      lazy: () =>
-                        import("../../routes/products/product-create"),
-                    },
+                    // Pagly: "create" is the plugin's page, `/products/create`.
                     {
                       path: "import",
                       lazy: () =>
