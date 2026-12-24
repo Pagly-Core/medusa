@@ -11,6 +11,7 @@ import {
   MathBN,
   MedusaError,
   OrderChangeStatus,
+  OrderStatus,
   PaymentEvents,
 } from "@medusajs/framework/utils"
 import {
@@ -27,10 +28,7 @@ import {
   useRemoteQueryStep,
 } from "../../common"
 import { addOrderTransactionStep } from "../../order/steps/add-order-transaction"
-import {
-  throwIfOrderHasOpenChange,
-  throwIfOrderIsCancelled,
-} from "../../order/utils/order-validation"
+import { throwIfOrderHasOpenChange } from "../../order/utils/order-validation"
 import { createOrderRefundCreditLinesWorkflow } from "../../order/workflows/payments/create-order-refund-credit-lines"
 import { refundPaymentStep } from "../steps/refund-payment"
 
@@ -142,7 +140,13 @@ export const validateRefundCreditLineStep = createStep(
     openChanges: Pick<OrderChangeDTO, "change_type">[]
   }) => {
     if (needsCreditLine) {
-      throwIfOrderIsCancelled({ order })
+      if (order.status === OrderStatus.CANCELED) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `Cannot refund more than a canceled order owes. Refund it from the payment provider's own dashboard instead.`
+        )
+      }
+
       throwIfOrderHasOpenChange({
         openChanges,
         action: "refund more than the order owes",

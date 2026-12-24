@@ -422,7 +422,8 @@ medusaIntegrationTestRunner({
       expect(asked()).toEqual([])
       const refused = {
         status: 400,
-        message: `Order with id ${order.id} has been canceled.`,
+        message:
+          "Cannot refund more than a canceled order owes. Refund it from the payment provider's own dashboard instead.",
       }
       expect(answers).toEqual([refused, refused])
       expect(await readAll()).toEqual(before)
