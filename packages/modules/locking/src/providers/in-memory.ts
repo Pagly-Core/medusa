@@ -13,6 +13,13 @@ type ResolvablePromise = {
   resolve: () => void
 }
 
+/**
+ * Pagly: once each and by code units, as the Redis provider takes them, so two
+ * calls that share keys can't each have one the other waits for.
+ */
+const inOrder = (keys: string | string[]): string[] =>
+  Array.isArray(keys) ? [...new Set(keys)].sort() : [keys]
+
 export class InMemoryLockingProvider implements ILockingProvider {
   static identifier = "in-memory"
 
@@ -108,8 +115,21 @@ export class InMemoryLockingProvider implements ILockingProvider {
     },
     cancellationToken?: { cancelled: boolean }
   ): Promise<void> {
-    keys = Array.isArray(keys) ? keys : [keys]
+    keys = inOrder(keys)
     const { ownerId, expire } = args ?? {}
+
+    if (!args?.awaitQueue) {
+      // Every key or none, as the Redis provider: with one busy, it only asks
+      // for that one, and is refused with nothing taken.
+      const busy = keys.find((key) => {
+        const lock = this.locks.get(key)
+        const isOwn =
+          !!lock && lock.ownerId !== null && lock.ownerId === ownerId
+        const isOver = !!lock?.expiration && lock.expiration <= Date.now()
+        return !!lock && !isOwn && !isOver
+      })
+      keys = isDefined(busy) ? [busy] : keys
+    }
 
     for (const key of keys) {
       const lock = this.locks.get(key)
@@ -165,7 +185,7 @@ export class InMemoryLockingProvider implements ILockingProvider {
     }
   ): Promise<boolean> {
     const { ownerId } = args ?? {}
-    keys = Array.isArray(keys) ? keys : [keys]
+    keys = inOrder(keys)
 
     let success = true
 
