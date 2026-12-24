@@ -1861,9 +1861,14 @@ const hashPrice = (
 
   // Add price rules in a deterministic way if present
   if ("price_rules" in price && price.price_rules) {
-    const sortedRules = price.price_rules.map(
-      (pr) => `${pr.attribute}=${pr.value}`
-    )
+    // Pagly: a rule is also its operator ("lte 4000" and "gte 4000" are two
+    // prices; none means eq), and the order rules come in doesn't count
+    const sortedRules = price.price_rules
+      .map(
+        (pr) =>
+          `${pr.attribute} ${pr.operator ?? PricingRuleOperator.EQ} ${pr.value}`
+      )
+      .sort()
     if (sortedRules.length) {
       parts.push(`rules:${sortedRules.join(",")}`)
     }
