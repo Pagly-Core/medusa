@@ -968,26 +968,7 @@ export default class PaymentModuleService
       try {
         await this.refundPaymentFromProvider_(payment, refund, sharedContext)
       } catch (error) {
-        // Pagly: said while the refund is still pending, so nobody has started
-        // to retry it and the reason can't land on that attempt.
-        try {
-          await this.refundService_.update(
-            { id: refund.id, metadata: { refund_error: toRefundError(error) } },
-            sharedContext
-          )
-        } catch {
-          // The refund's own error is the one to throw.
-        }
-
-        // Soft-deleted rather than deleted: the row is the only record that a
-        // request reached the provider, and its id backs the idempotency key a
-        // retry has to reuse. Soft-deleting keeps it out of every refund total
-        // without each caller having to filter it out.
-        await this.refundService_.update(
-          { id: refund.id, status: RefundStatus.FAILED },
-          sharedContext
-        )
-        await this.refundService_.softDelete({ id: refund.id }, sharedContext)
+        await this.failRefund_(refund.id, error, sharedContext)
         // A concurrent refund may have totaled the collection while this row
         // was still live, so recompute now that it's excluded.
         await this.maybeUpdatePaymentCollection_(
@@ -1219,6 +1200,41 @@ export default class PaymentModuleService
     )
 
     return { refund, alreadyRefunded: false }
+  }
+
+  // Pagly: in one transaction, so a retry finds the refund still pending or
+  // already failed, never halfway.
+  @InjectTransactionManager()
+  private async failRefund_(
+    id: string,
+    error: unknown,
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<void> {
+    const manager = sharedContext.transactionManager as SqlEntityManager
+    await manager.flush()
+    try {
+      await manager.transactional(
+        (transactionManager) =>
+          this.refundService_.update(
+            { id, metadata: { refund_error: toRefundError(error) } },
+            { ...sharedContext, transactionManager }
+          ),
+        { clear: true }
+      )
+    } catch {
+      // In a savepoint, so the rest is still written: the refund's own error is
+      // the one to throw.
+    }
+
+    await this.refundService_.update(
+      { id, status: RefundStatus.FAILED },
+      sharedContext
+    )
+    // Soft-deleted rather than deleted: the row is the only record that a
+    // request reached the provider, and its id backs the idempotency key a
+    // retry has to reuse. Soft-deleting keeps it out of every refund total
+    // without each caller having to filter it out.
+    await this.refundService_.softDelete({ id }, sharedContext)
   }
 
   @InjectManager()
