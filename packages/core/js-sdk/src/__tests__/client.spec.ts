@@ -36,6 +36,17 @@ const server = setupServer(
       { status: 400, statusText: "Bad Request" }
     )
   }),
+  // Pagly: an error said in the admin's language, with the words it replaced
+  http.get(`${baseUrl}/throw-translated`, () => {
+    return HttpResponse.json(
+      {
+        type: "invalid_data",
+        message: "Otra variante ya usa el SKU A-1. Elegí otro.",
+        original_message: "Product variant with sku: A-1, already exists.",
+      },
+      { status: 400, statusText: "Bad Request" }
+    )
+  }),
   http.get(`${baseUrl}/header`, ({ request }) => {
     if (
       request.headers.get("X-custom-header") === "test" &&
@@ -265,6 +276,24 @@ describe("Client", () => {
     it("should leave the code undefined when the error body has none", async () => {
       const err: FetchError = await client.fetch<any>("throw").catch((e) => e)
       expect(err.code).toBeUndefined()
+    })
+
+    // Pagly: the backend says an error in the admin's language and keeps its own words beside it
+    it("should keep the error body's original message on the exception", async () => {
+      const err: FetchError = await client
+        .fetch<any>("throw-translated")
+        .catch((e) => e)
+      expect(err.message).toEqual("Otra variante ya usa el SKU A-1. Elegí otro.")
+      expect(err.original_message).toEqual(
+        "Product variant with sku: A-1, already exists."
+      )
+    })
+
+    it("should leave the original message undefined when the error body has none", async () => {
+      const err: FetchError = await client
+        .fetch<any>("throw-with-code")
+        .catch((e) => e)
+      expect(err.original_message).toBeUndefined()
     })
   })
 

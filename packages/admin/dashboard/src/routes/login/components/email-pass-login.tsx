@@ -11,6 +11,7 @@ import * as z from "zod"
 import { Form } from "../../../components/common/form"
 import { useSignInWithEmailPass } from "../../../hooks/api"
 import { isFetchError } from "../../../lib/is-fetch-error"
+import { signInErrorMessage } from "../../../lib/sign-in-error"
 import { signInLanding } from "../sign-in-landing"
 
 const EmailPassSchema = z.object({
@@ -62,7 +63,7 @@ export const EmailPassLogin = ({
               // Pagly: said once, under both fields.
               form.setError("password", {
                 type: "manual",
-                message: error.message,
+                message: signInErrorMessage(t, error),
               })
 
               return
@@ -71,7 +72,7 @@ export const EmailPassLogin = ({
 
           form.setError("root.serverError", {
             type: "manual",
-            message: error.message,
+            message: signInErrorMessage(t, error),
           })
         },
         onSuccess: (result) => {

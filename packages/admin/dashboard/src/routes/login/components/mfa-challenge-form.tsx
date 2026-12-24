@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 import { useVerifyAuthMfaChallenge } from "../../../hooks/api"
 import { focusCode } from "../../../lib/focus-code"
+import { signInErrorMessage } from "../../../lib/sign-in-error"
 
 const getDefaultMethod = (
   methods: AuthTypes.AuthMfaChallengeMethod[]
@@ -71,7 +72,7 @@ export const MfaChallengeForm = ({
         })
         setVerifiedToken(token)
       } catch (e) {
-        setError(e instanceof Error ? e.message : t("login.mfa.verifyError"))
+        setError(signInErrorMessage(t, e))
         setCode("")
         return
       }

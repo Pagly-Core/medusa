@@ -12,6 +12,7 @@ import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useVerifyAuthMfa } from "../../../../../hooks/api"
 import { focusCode } from "../../../../../lib/focus-code"
+import { signInErrorMessage } from "../../../../../lib/sign-in-error"
 import { MfaQrCode } from "./mfa-qr-code"
 
 type MfaSetupModalProps = {
@@ -52,7 +53,7 @@ export const MfaSetupModal = ({ setup, onClose }: MfaSetupModalProps) => {
       setRecoveryCodes(recovery_codes)
       setStep("recovery-codes")
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("profile.mfa.verifyError"))
+      setError(signInErrorMessage(t, e))
       setCode("")
     }
   }

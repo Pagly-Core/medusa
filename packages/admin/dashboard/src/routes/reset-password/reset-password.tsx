@@ -20,6 +20,7 @@ import {
   useUpdateProviderForEmailPass,
 } from "../../hooks/api/auth"
 import { passwordTooWeakMessage } from "../../lib/password-too-weak"
+import { signInErrorMessage } from "../../lib/sign-in-error"
 
 const ResetPasswordInstructionsSchema = z.object({
   email: z.string().email(),
@@ -145,7 +146,7 @@ const ChooseNewPassword = ({ token }: { token: string }) => {
             return
           }
 
-          toast.error(error.message)
+          toast.error(signInErrorMessage(t, error))
         },
       }
     )
@@ -277,7 +278,7 @@ export const ResetPassword = () => {
           setShowAlert(true)
         },
         onError: (error) => {
-          toast.error(error.message)
+          toast.error(signInErrorMessage(t, error))
         },
       }
     )
