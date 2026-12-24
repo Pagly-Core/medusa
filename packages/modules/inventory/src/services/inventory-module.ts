@@ -670,12 +670,21 @@ export default class InventoryModuleService
         adjustment = 0
       }
 
+      const location_id = data.location_id ?? reservation.location_id
+      // Pagly: it asks its location for nothing more, so how much is left there
+      // doesn't matter, also when it is less than what is reserved.
+      const asksForNoMore =
+        location_id === reservation.location_id && MathBN.eq(adjustment, 0)
+
       return {
         inventory_item_id: reservation.inventory_item_id,
-        location_id: data.location_id ?? reservation.location_id,
+        location_id,
         quantity: adjustment,
         allow_backorder:
-          data.allow_backorder || reservation.allow_backorder || false,
+          asksForNoMore ||
+          data.allow_backorder ||
+          reservation.allow_backorder ||
+          false,
       }
     })
 
