@@ -266,6 +266,15 @@ function prepareFulfillmentData({
         ] as FulfillmentWorkflow.CreateFulfillmentItemWorkflowDTO[]
       }
 
+      // Pagly: what is reserved leaves once a line, so a line sent twice would
+      // say more than what leaves.
+      if (fulfillableItems.filter(({ id }) => id === i.id).length > 1) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `Item ${orderItem.id} - ${orderItem.title} (${orderItem.variant_title}) is repeated. Send it once, with its whole quantity.`
+        )
+      }
+
       // if line item is from a managed variant, create a fulfillment item for each reservation item
       return reservations.map((r) => {
         const iItem = orderItem?.variant?.inventory_items.find(

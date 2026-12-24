@@ -93,7 +93,7 @@ export const returnToReservationsStep = createStep(
           throw error?.type === MedusaError.Types.NOT_ALLOWED
             ? new MedusaError(
                 MedusaError.Types.NOT_ALLOWED,
-                "The fulfillment can't be canceled: what is left to fulfill of its items is reserved at another location, without enough stock there for the units that come back. Fulfill what is left first, move its reservation to the fulfillment's location, or add stock where it is reserved."
+                "The fulfillment can't be canceled: what is left to fulfill of its items is reserved at another location, without enough stock there for the units that come back. Fulfill what is left first, move everything reserved for it to the fulfillment's location, or add stock where it is reserved."
               )
             : error
         })
