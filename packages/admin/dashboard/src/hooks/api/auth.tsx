@@ -11,6 +11,7 @@ import {
   useQuery,
 } from "@tanstack/react-query"
 import { sdk } from "../../lib/client"
+import { INVITE_HEADER } from "./store-invites"
 
 /**
  * Public information about an auth provider registered for the `user` actor,
@@ -70,7 +71,14 @@ export const useSignInWithEmailPass = (
   })
 }
 
+/**
+ * Pagly: makes a login for the email an invite names, with the invite's token
+ * (pagly-admin-app, lib/merchant-auth/register-guard.ts): the backend answers
+ * anyone without it the same, whoever the email belongs to. It is
+ * `sdk.auth.register`, which takes no headers.
+ */
 export const useSignUpWithEmailPass = (
+  inviteToken: string,
   options?: UseMutationOptions<
     AuthRegisterResponse,
     FetchError,
@@ -78,7 +86,21 @@ export const useSignUpWithEmailPass = (
   >
 ) => {
   return useMutation({
-    mutationFn: (payload) => sdk.auth.register("user", "emailpass", payload),
+    mutationFn: async (payload) => {
+      const { token } = await sdk.client.fetch<{ token?: string }>(
+        "/auth/user/emailpass/register",
+        {
+          method: "POST",
+          body: payload,
+          headers: { [INVITE_HEADER]: inviteToken },
+        }
+      )
+      if (!token) {
+        throw new Error("Unexpected registration response")
+      }
+      sdk.client.setToken(token)
+      return token
+    },
     onSuccess: async (data, variables, context) => {
       options?.onSuccess?.(data, variables, context)
     },

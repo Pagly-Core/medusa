@@ -130,8 +130,10 @@ export const EmailPassLogin = ({
                 <Form.Item>
                   <div className="flex items-center justify-between gap-x-2">
                     <Form.Label>{t("login.password")}</Form.Label>
+                    {/* Pagly: with the page to come back to (an invite). */}
                     <Link
                       to="/reset-password"
+                      state={location.state}
                       className="txt-compact-small text-ui-fg-interactive transition-fg hover:text-ui-fg-interactive-hover focus-visible:text-ui-fg-interactive-hover outline-none"
                     >
                       {t("login.forgot")}
