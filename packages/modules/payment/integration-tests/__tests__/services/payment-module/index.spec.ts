@@ -1,4 +1,4 @@
-import { IPaymentModuleService } from "@medusajs/framework/types"
+import { Context, IPaymentModuleService } from "@medusajs/framework/types"
 import {
   MedusaError,
   Module,
@@ -1948,16 +1948,83 @@ moduleIntegrationTestRunner<IPaymentModuleService>({
             })
 
             /** Pagly: a failed refund says which error it was, and nothing else of it. */
-            describe("the reason of a failed refund", () => {
-              const failWith = (error: unknown) =>
-                spyOnProviderRefund().mockRejectedValueOnce(error)
-              const refund = (input = {}) =>
+            it("refuses a retry that lands while the failure is being written", async () => {
+              await capture()
+              const provider = spyOnProviderRefund()
+              const calls = provider.mock.calls.length
+              provider.mockRejectedValueOnce(new Error("provider timed out"))
+              const refund = () =>
                 service.refundPayment({
                   amount: 50,
                   payment_id: "pay-id-2",
                   idempotency_key: "rma_42_refund",
-                  ...input,
                 })
+              const refunds = (service as any).refundService_
+              const softDelete = refunds.softDelete.bind(refunds)
+              let retry
+              const softDeleteMock = jest
+                .spyOn(refunds, "softDelete")
+                .mockImplementationOnce(async (...args) => {
+                  retry = await refund().then(
+                    () => "it went",
+                    () => "refused"
+                  )
+
+                  return await softDelete(...args)
+                })
+
+              try {
+                await expect(refund()).rejects.toThrow("provider timed out")
+              } finally {
+                softDeleteMock.mockRestore()
+              }
+
+              expect(retry).toEqual("refused")
+              expect(provider.mock.calls.length - calls).toEqual(1)
+              expect(await listAllRefunds()).toEqual([
+                expect.objectContaining({
+                  status: "failed",
+                  deleted_at: expect.any(Date),
+                }),
+              ])
+
+              await refund()
+
+              expect(await listAllRefunds()).toEqual([
+                expect.objectContaining({
+                  status: "succeeded",
+                  deleted_at: null,
+                }),
+              ])
+            })
+
+            describe("the reason of a failed refund", () => {
+              const failWith = (error: unknown) =>
+                spyOnProviderRefund().mockRejectedValueOnce(error)
+              const refund = (input = {}, sharedContext: Context = {}) =>
+                service.refundPayment(
+                  {
+                    amount: 50,
+                    payment_id: "pay-id-2",
+                    idempotency_key: "rma_42_refund",
+                    ...input,
+                  },
+                  sharedContext
+                )
+              // In the caller's transaction, committed also when the refund fails.
+              const refundInOne = async (input = {}) => {
+                const outcome = await (
+                  service as any
+                ).baseRepository_.transaction((transactionManager) =>
+                  refund(input, { transactionManager }).then(
+                    () => ({}),
+                    (error) => ({ error })
+                  )
+                )
+                if ("error" in outcome) {
+                  throw outcome.error
+                }
+              }
               const refused = () =>
                 new MedusaError(
                   MedusaError.Types.CONFLICT,
@@ -2099,35 +2166,80 @@ moduleIntegrationTestRunner<IPaymentModuleService>({
                 expect(metadata.refund_error.code).toEqual("invalid_state")
               })
 
-              it("doesn't hide the refund's own error when it can't be written", async () => {
-                const db = MikroOrmWrapper.forkManager()
-                await db.execute(`
-                  create function refuse_reason() returns trigger as $$
-                  begin
-                    if jsonb_exists(new.metadata, 'refund_error') then
-                      raise exception 'the reason could not be written';
-                    end if;
-                    return new;
-                  end $$ language plpgsql;
-                  create trigger refuse_reason before update on "refund"
-                    for each row execute function refuse_reason();
-                `)
+              describe("when it can't be written", () => {
+                beforeEach(async () => {
+                  await MikroOrmWrapper.forkManager().execute(`
+                    create function refuse_reason() returns trigger as $$
+                    begin
+                      if jsonb_exists(new.metadata, 'refund_error') then
+                        raise exception 'the reason could not be written';
+                      end if;
+                      return new;
+                    end $$ language plpgsql;
+                    create trigger refuse_reason before update on "refund"
+                      for each row execute function refuse_reason();
+                  `)
+                })
+
+                afterEach(async () => {
+                  await MikroOrmWrapper.forkManager().execute(
+                    `drop function refuse_reason cascade;`
+                  )
+                })
+
+                it.each([
+                  ["on its own", (input) => refund(input)],
+                  [
+                    "in the caller's transaction",
+                    (input) => refundInOne(input),
+                  ],
+                ])(
+                  "the refund's own error comes out and the row is failed, %s",
+                  async (_, refundThere) => {
+                    const error = refused()
+                    failWith(error)
+
+                    const thrown = await refundThere({
+                      metadata: { rma: 42 },
+                    }).catch((e) => e)
+
+                    expect(thrown).toBe(error)
+                    expect(await readRefund()).toEqual(
+                      expect.objectContaining({
+                        status: "failed",
+                        deleted_at: expect.any(Date),
+                        metadata: { rma: 42 },
+                      })
+                    )
+                  }
+                )
+              })
+
+              it("is kept in the caller's transaction, and gone once it goes", async () => {
                 const error = refused()
                 failWith(error)
 
-                try {
-                  expect(await refund().catch((e) => e)).toBe(error)
+                expect(await refundInOne().catch((e) => e)).toBe(error)
 
-                  expect(await readRefund()).toEqual(
-                    expect.objectContaining({
-                      status: "failed",
-                      deleted_at: expect.any(Date),
-                      metadata: null,
-                    })
-                  )
-                } finally {
-                  await db.execute(`drop function refuse_reason cascade;`)
-                }
+                expect(await readRefund()).toEqual(
+                  expect.objectContaining({
+                    status: "failed",
+                    deleted_at: expect.any(Date),
+                    metadata: {
+                      refund_error: { type: "conflict", code: "invalid_state" },
+                    },
+                  })
+                )
+
+                await refund()
+
+                expect(await readRefund()).toEqual(
+                  expect.objectContaining({
+                    status: "succeeded",
+                    deleted_at: null,
+                    metadata: {},
+                  })
+                )
               })
             })
           })
