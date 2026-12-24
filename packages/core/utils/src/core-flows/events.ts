@@ -225,7 +225,7 @@ export const OrderWorkflowEvents = {
   RETURN_RECEIVED: "order.return_received",
   /**
    * Emitted when a return is closed: some of its items were received, and the
-   * rest is no longer expected.
+   * rest is no longer expected. Its status is `canceled` when none was received.
    *
    * @eventPayload
    * ```ts

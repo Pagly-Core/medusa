@@ -183,8 +183,9 @@ export class Return {
   /**
    * This method closes a return that was received in part: what didn't arrive is
    * no longer expected, and the return ends as received. It sends a request to the
-   * `POST /admin/returns/:id/close` API route, which refuses a return with nothing
-   * received yet: that one is canceled instead.
+   * `POST /admin/returns/:id/close` API route. A return with nothing received is only
+   * closed when its shipment was sent, and ends as canceled: any other is refused, as
+   * it can be canceled.
    * 
    * @param id - The ID of the return to close.
    * @param body - The closing details.
