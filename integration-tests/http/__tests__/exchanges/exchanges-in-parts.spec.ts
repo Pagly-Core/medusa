@@ -314,24 +314,41 @@ medusaIntegrationTestRunner({
           expect(await getReservations()).toEqual([1, 1])
         })
 
-        it.each([
-          ["without a shipping method", false],
-          ["with a shipping method", true],
-        ])(
-          "leaves the place that has two for the two, whatever was added first, %s",
-          async (_, outbound) => {
-            await setStock((await getEarlierReservations()) + 2)
+        it("leaves the place that has two for the two, whatever was added first", async () => {
+          await setStock((await getEarlierReservations()) + 2)
 
-            expect((await send(id, 1)).said).toEqual([200, undefined])
-            expect((await send(id, 2)).said).toEqual([200, undefined])
-            if (outbound) {
-              await post(`${kind}/${id}/outbound/shipping-method`, SHIPPING())
-            }
-            await post(`${kind}/${id}/request`)
+          expect((await send(id, 1)).said).toEqual([200, undefined])
+          expect((await send(id, 2)).said).toEqual([200, undefined])
+          await post(`${kind}/${id}/request`)
 
-            expect((await getReservations()).sort()).toEqual([1, 2])
-          }
-        )
+          expect((await getReservations()).sort()).toEqual([1, 2])
+        })
+
+        it("gives each its place in the order they were added when it has a shipping method", async () => {
+          const { stock_locations } = (
+            await api.get("/admin/stock-locations?name=second", adminHeaders)
+          ).data
+          await post(
+            `inventory-items/${inventoryItem.id}/location-levels/${stock_locations[0].id}`,
+            { stocked_quantity: 3 }
+          )
+          await setStock((await getEarlierReservations()) + 2)
+          await send(id, 1)
+          await send(id, 2)
+          await post(`${kind}/${id}/outbound/shipping-method`, SHIPPING())
+
+          await post(`${kind}/${id}/request`)
+
+          // The first has room for the two only when it goes before the one.
+          const { reservations } = (
+            await api.get(
+              `/admin/reservations?location_id[]=${stock_locations[0].id}`,
+              adminHeaders
+            )
+          ).data
+          expect(reservations.map((r) => r.quantity)).toEqual([2])
+          expect((await getReservations()).sort()).toEqual([1, 2])
+        })
 
         it.each([
           ["allows backorders", { allow_backorder: true }, [3]],

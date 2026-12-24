@@ -38,7 +38,7 @@ import { confirmOrderChanges } from "../../steps/confirm-order-changes"
 import { createOrderExchangeItemsFromActionsStep } from "../../steps/exchange/create-exchange-items-from-actions"
 import { createReturnItemsFromActionsStep } from "../../steps/return/create-return-items-from-actions"
 import {
-  largestFirst,
+  inReservationOrder,
   validateOutboundStockStep,
 } from "../../steps/validate-outbound-stock"
 import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
@@ -446,7 +446,7 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
 
           return {
             variants: allVariants,
-            items: largestFirst(allItems),
+            items: inReservationOrder(allItems, orderChange.actions),
           }
         }
       )

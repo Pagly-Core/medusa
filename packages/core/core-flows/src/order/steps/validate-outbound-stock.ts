@@ -38,9 +38,16 @@ const hasOutboundShipping = (
 
 /**
  * Pagly: the order lines are given a location in: a large one finds fewer that
- * hold it, so it chooses first.
+ * hold it, so it chooses first. With a shipping method they stay as they come.
  */
-export function largestFirst<T extends OutboundItem>(items: T[]): T[] {
+export function inReservationOrder<T extends OutboundItem>(
+  items: T[],
+  actions: Pick<OrderChangeActionDTO, "action" | "return_id">[]
+): T[] {
+  return hasOutboundShipping(actions) ? items : largestFirst(items)
+}
+
+function largestFirst<T extends OutboundItem>(items: T[]): T[] {
   return [...items].sort((a, b) => {
     const larger = MathBN.sub(b.quantity, a.quantity).toNumber()
     return larger || (a.id ?? "~").localeCompare(b.id ?? "~")
@@ -133,7 +140,7 @@ export const validateOutboundStockStepId = "validate-outbound-stock"
 /**
  * Pagly: refuses what an exchange or claim sends when no location has it, as
  * soon as it is added and not only once it is confirmed. With a shipping method
- * only the confirmation's own reservation refuses, as upstream.
+ * only the confirmation's own reservation refuses.
  */
 export const validateOutboundStockStep = createStep(
   validateOutboundStockStepId,

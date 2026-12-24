@@ -38,7 +38,7 @@ import { createOrderClaimItemsFromActionsStep } from "../../steps/claim/create-c
 import { confirmOrderChanges } from "../../steps/confirm-order-changes"
 import { createReturnItemsFromActionsStep } from "../../steps/return/create-return-items-from-actions"
 import {
-  largestFirst,
+  inReservationOrder,
   validateOutboundStockStep,
 } from "../../steps/validate-outbound-stock"
 import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
@@ -437,24 +437,27 @@ export const confirmClaimRequestWorkflow = createWorkflow(
         throw_if_key_not_found: true,
       }).config({ name: "claim-query" })
 
-      const { variants, items } = transform({ claim }, ({ claim }) => {
-        const allItems: any[] = []
-        const allVariants: any[] = []
-        claim.additional_items.forEach((claimItem) => {
-          const item = claimItem.item
-          allItems.push({
-            id: item.id,
-            variant_id: item.variant_id,
-            quantity: claimItem.raw_quantity ?? claimItem.quantity,
+      const { variants, items } = transform(
+        { claim, orderChange },
+        ({ claim, orderChange }) => {
+          const allItems: any[] = []
+          const allVariants: any[] = []
+          claim.additional_items.forEach((claimItem) => {
+            const item = claimItem.item
+            allItems.push({
+              id: item.id,
+              variant_id: item.variant_id,
+              quantity: claimItem.raw_quantity ?? claimItem.quantity,
+            })
+            allVariants.push(item.variant)
           })
-          allVariants.push(item.variant)
-        })
 
-        return {
-          variants: allVariants,
-          items: largestFirst(allItems),
+          return {
+            variants: allVariants,
+            items: inReservationOrder(allItems, orderChange.actions),
+          }
         }
-      })
+      )
 
       const formatedInventoryItems = transform(
         {
