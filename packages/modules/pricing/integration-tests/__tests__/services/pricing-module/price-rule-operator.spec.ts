@@ -216,6 +216,118 @@ moduleIntegrationTestRunner<IPricingModuleService>({
 
         expect(prices.map(said)).toEqual(["200 when item_total eq 4000"])
       })
+
+      describe("against the prices already stored", () => {
+        // A stored price has every key, so only an input that has them too is matched to it.
+        const price = (amount: number, price_set_id?: string) => ({
+          amount,
+          currency_code: "uyu",
+          min_quantity: null,
+          max_quantity: null,
+          rules: { region_id: "reg_1" },
+          ...(price_set_id ? { price_set_id } : {}),
+        })
+
+        it("addPrices updates the stored price when the rule comes with no operator", async () => {
+          const set = await createSet(price(100))
+          const [stored] = await pricesOf({ price_set_id: set.id })
+
+          await service.addPrices({ priceSetId: set.id, prices: [price(200)] })
+
+          const prices = await pricesOf({ price_set_id: set.id })
+          expect(prices.map(said)).toEqual(["200 when region_id eq reg_1"])
+          expect(prices[0].id).toEqual(stored.id)
+        })
+
+        it("addPrices updates the stored price when its rules come in another order", async () => {
+          const rules = [
+            { operator: "gte", value: 2000 },
+            { operator: "lte", value: 4000 },
+          ]
+          const set = await createSet({
+            ...price(100),
+            rules: { item_total: rules },
+          } as unknown as CreatePricesDTO)
+          const [stored] = await pricesOf({ price_set_id: set.id })
+
+          await service.addPrices({
+            priceSetId: set.id,
+            prices: [
+              { ...price(200), rules: { item_total: [...rules].reverse() } },
+            ] as any,
+          })
+
+          const prices = await pricesOf({ price_set_id: set.id })
+          expect(prices.map(said)).toEqual([
+            "200 when item_total gte 2000 and item_total lte 4000",
+          ])
+          expect(prices[0].id).toEqual(stored.id)
+        })
+
+        it("addPriceListPrices and updatePriceListPrices update the stored price when the rule comes with no operator", async () => {
+          const set = await service.createPriceSets({})
+          const [list] = await service.createPriceLists([
+            {
+              title: "Wholesale",
+              description: "Wholesale",
+              prices: [price(100, set.id)] as any,
+            },
+          ])
+          const [stored] = await pricesOf({ price_list_id: [list.id] })
+
+          await service.addPriceListPrices([
+            { price_list_id: list.id, prices: [price(200, set.id)] as any },
+          ])
+          const added = await pricesOf({ price_list_id: [list.id] })
+
+          await service.updatePriceListPrices([
+            { price_list_id: list.id, prices: [price(300, set.id)] as any },
+          ])
+          const updated = await pricesOf({ price_list_id: [list.id] })
+
+          expect(added.map(said)).toEqual(["200 when region_id eq reg_1"])
+          expect(updated.map(said)).toEqual(["300 when region_id eq reg_1"])
+          expect([added[0].id, updated[0].id]).toEqual([stored.id, stored.id])
+        })
+
+        it("adds a price beside a stored one with the same value and another operator", async () => {
+          const bounds = { min_quantity: null, max_quantity: null }
+          const set = await createSet({ ...upTo4000, ...bounds })
+
+          await service.addPrices({
+            priceSetId: set.id,
+            prices: copy([{ ...freeFrom4000, ...bounds }]),
+          })
+
+          const prices = await pricesOf({ price_set_id: set.id })
+
+          expect(prices.map(said)).toEqual([ALL_THREE[0], ALL_THREE[2]])
+        })
+
+        it("a price list keeps a price up to an amount and another from the same amount", async () => {
+          const set = await service.createPriceSets({})
+          const inList = (one: CreatePricesDTO) => ({
+            ...copy(one),
+            price_set_id: set.id,
+            min_quantity: null,
+            max_quantity: null,
+          })
+          const [list] = await service.createPriceLists([
+            {
+              title: "Wholesale",
+              description: "Wholesale",
+              prices: [inList(upTo4000)] as any,
+            },
+          ])
+
+          await service.addPriceListPrices([
+            { price_list_id: list.id, prices: [inList(freeFrom4000)] as any },
+          ])
+
+          const prices = await pricesOf({ price_list_id: [list.id] })
+          expect(prices.map(said)).toEqual([ALL_THREE[0], ALL_THREE[2]])
+        })
+      })
     })
   },
 })
