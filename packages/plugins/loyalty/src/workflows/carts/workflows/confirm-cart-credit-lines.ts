@@ -116,10 +116,40 @@ export const validateGiftCardsNotExpiredStep = createStep(
 type WantedDebit = {
   account_id: string;
   amount: BigNumberInput;
+  /** The cart's: the ledger refuses it on an account in another. */
+  currency_code: string;
   reference: string;
   reference_id: string;
   note: string;
 };
+
+type CreditedCart = {
+  id: string;
+  currency_code: string;
+  credit_lines?:
+    | { reference: string; reference_id: string; amount: BigNumberInput }[]
+    | null;
+};
+
+/** The debits a cart's credit lines call for, a gift card's on its account. */
+export const wantedDebitsOf = (
+  cart: CreditedCart,
+  accountsByCard: Record<string, string>
+): WantedDebit[] =>
+  (cart.credit_lines ?? [])
+    .filter(
+      ({ reference }) =>
+        reference === "store-credit" || reference === "gift-card"
+    )
+    .map((line) => ({
+      account_id: accountsByCard[line.reference_id] || line.reference_id,
+      amount: line.amount,
+      currency_code: cart.currency_code,
+      reference: "cart",
+      reference_id: cart.id,
+      note:
+        line.reference === "gift-card" ? "Gift card usage" : "Store credit usage",
+    }));
 
 type CartDebitRow = {
   id: string;
@@ -289,27 +319,8 @@ export const confirmCartCreditLinesWorkflow = createWorkflow(
 
     const debitAccountsInput = transform(
       { cart, storeCreditAccountsMap },
-      ({ cart, storeCreditAccountsMap }) => {
-        return (cart.credit_lines || [])
-          .filter(
-            (cl) =>
-              cl.reference === "store-credit" || cl.reference === "gift-card"
-          )
-          .map((cl) => {
-            const storeCreditAccount = storeCreditAccountsMap[cl.reference_id];
-
-            return {
-              account_id: storeCreditAccount || cl.reference_id,
-              amount: cl.amount,
-              reference: "cart",
-              reference_id: cart.id,
-              note:
-                cl.reference === "gift-card"
-                  ? "Gift card usage"
-                  : "Store credit usage",
-            };
-          });
-      }
+      ({ cart, storeCreditAccountsMap }) =>
+        wantedDebitsOf(cart as unknown as CreditedCart, storeCreditAccountsMap)
     );
 
     const settled = reuseCartDebitsStep({

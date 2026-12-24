@@ -557,7 +557,14 @@ class StoreCreditService
     );
 
     for (const data of debitAccountsData) {
-      const { account_id, amount, reference, reference_id, note } = data;
+      const {
+        account_id,
+        amount,
+        currency_code,
+        reference,
+        reference_id,
+        note,
+      } = data;
 
       const amountBN = MathBN.convert(amount);
 
@@ -580,6 +587,25 @@ class StoreCreditService
           MedusaError.Types.INVALID_DATA,
           "Amount must be greater than 0"
         );
+      }
+
+      // Pagly: the ledger holds numbers alone, so an amount in another
+      // currency would be taken as if it were in the account's.
+      if (currency_code) {
+        const account = await this.retrieveStoreCreditAccount(
+          account_id,
+          {},
+          sharedContext
+        );
+
+        if (
+          account.currency_code.toLowerCase() !== currency_code.toLowerCase()
+        ) {
+          throw new MedusaError(
+            MedusaError.Types.NOT_ALLOWED,
+            `Store credit in ${account.currency_code} can't pay an amount in ${currency_code}`
+          );
+        }
       }
 
       const accountStats = await this.retrieveAccountStats(
