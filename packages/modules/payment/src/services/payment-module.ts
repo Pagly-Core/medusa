@@ -93,6 +93,18 @@ type InjectedDependencies = {
  */
 const PENDING_REFUND_RECOVERY_MS = 15 * 60 * 1000
 
+/**
+ * Pagly: why a refund failed, in its metadata. Only what reads as a name is
+ * kept of the error: its words can carry the customer's data.
+ */
+const toRefundError = (error: unknown) => {
+  const { type, code } = Object(error)
+  const nameOf = (value: unknown) =>
+    typeof value === "string" && /^[\w.:-]{1,64}$/.test(value) ? value : null
+
+  return { type: nameOf(type), code: nameOf(code) }
+}
+
 const generateMethodForModels = {
   PaymentCollection,
   PaymentSession,
@@ -956,6 +968,17 @@ export default class PaymentModuleService
       try {
         await this.refundPaymentFromProvider_(payment, refund, sharedContext)
       } catch (error) {
+        // Pagly: said while the refund is still pending, so nobody has started
+        // to retry it and the reason can't land on that attempt.
+        try {
+          await this.refundService_.update(
+            { id: refund.id, metadata: { refund_error: toRefundError(error) } },
+            sharedContext
+          )
+        } catch {
+          // The refund's own error is the one to throw.
+        }
+
         // Soft-deleted rather than deleted: the row is the only record that a
         // request reached the provider, and its id backs the idempotency key a
         // retry has to reuse. Soft-deleting keeps it out of every refund total
@@ -1164,12 +1187,22 @@ export default class PaymentModuleService
       }
 
       const restored = await this.refundService_.update(
-        { id: resume.id, status: RefundStatus.PENDING },
+        {
+          id: resume.id,
+          status: RefundStatus.PENDING,
+          // Pagly: an empty value takes the last attempt's reason out.
+          ...(resume.metadata?.refund_error
+            ? { metadata: { refund_error: "" } }
+            : {}),
+        },
         sharedContext
       )
 
       return { refund: restored, alreadyRefunded: false }
     }
+
+    // Pagly: only a failure says it, never who asks for the refund.
+    const { refund_error: _, ...metadata } = data.metadata ?? {}
 
     const refund = await this.refundService_.create(
       {
@@ -1178,7 +1211,7 @@ export default class PaymentModuleService
         created_by: data.created_by,
         note: data.note,
         refund_reason_id: data.refund_reason_id,
-        metadata: data.metadata,
+        metadata: data.metadata && metadata,
         idempotency_key: data.idempotency_key,
         status: RefundStatus.PENDING,
       },
