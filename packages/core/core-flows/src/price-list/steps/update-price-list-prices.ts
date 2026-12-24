@@ -1,16 +1,17 @@
 import {
   IPricingModuleService,
-  PriceDTO,
   UpdatePriceListPriceDTO,
   UpdatePriceListPricesDTO,
   UpdatePriceListPriceWorkflowDTO,
   UpdatePriceListPriceWorkflowStepDTO,
 } from "@medusajs/framework/types"
-import {
-  buildPriceSetPricesForModule,
-  Modules,
-} from "@medusajs/framework/utils"
+import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk"
+import {
+  getPriceListPricesUndo,
+  listPricesBeforeSave,
+  undoPriceListPrices,
+} from "../utils/undo-price-list-prices"
 
 export const updatePriceListPricesStepId = "update-price-list-prices"
 /**
@@ -39,7 +40,6 @@ export const updatePriceListPricesStep = createStep(
   async (stepInput: UpdatePriceListPriceWorkflowStepDTO, { container }) => {
     const { data = [], variant_price_map: variantPriceSetMap } = stepInput
     const priceListPricesToUpdate: UpdatePriceListPricesDTO[] = []
-    const priceIds: string[] = []
     const pricingModule = container.resolve<IPricingModuleService>(
       Modules.PRICING
     )
@@ -56,10 +56,6 @@ export const updatePriceListPricesStep = createStep(
         delete (toPush as Partial<UpdatePriceListPriceWorkflowDTO>).variant_id
 
         pricesToUpdate.push(toPush)
-
-        if (price.id) {
-          priceIds.push(price.id)
-        }
       }
 
       priceListPricesToUpdate.push({
@@ -69,41 +65,33 @@ export const updatePriceListPricesStep = createStep(
     }
 
     if (!priceListPricesToUpdate.length) {
-      return new StepResponse([])
+      return new StepResponse([], null)
     }
 
-    const existingPrices = priceIds.length
-      ? await pricingModule.listPrices(
-          { id: priceIds },
-          { relations: ["price_list"] }
-        )
-      : []
+    const pricesBefore = await listPricesBeforeSave(
+      pricingModule,
+      priceListPricesToUpdate
+    )
+    const ordinaryPrice = pricesBefore.find((price) => !price.price_list_id)
 
-    const priceListPricesMap = new Map<string, PriceDTO[]>()
-    const dataBeforePriceUpdate: UpdatePriceListPricesDTO[] = []
-
-    for (const price of existingPrices) {
-      const priceListId = price.price_list!.id
-      const prices = priceListPricesMap.get(priceListId) || []
-
-      priceListPricesMap.set(priceListId, prices)
-    }
-
-    for (const [priceListId, prices] of Object.entries(priceListPricesMap)) {
-      dataBeforePriceUpdate.push({
-        price_list_id: priceListId,
-        prices: buildPriceSetPricesForModule(prices),
-      })
+    if (ordinaryPrice) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Price with id: ${ordinaryPrice.id} is not in a price list`
+      )
     }
 
     const updatedPrices = await pricingModule.updatePriceListPrices(
       priceListPricesToUpdate
     )
 
-    return new StepResponse(updatedPrices, dataBeforePriceUpdate)
+    return new StepResponse(
+      updatedPrices,
+      getPriceListPricesUndo(pricesBefore, updatedPrices)
+    )
   },
-  async (dataBeforePriceUpdate, { container }) => {
-    if (!dataBeforePriceUpdate?.length) {
+  async (undo, { container }) => {
+    if (!undo) {
       return
     }
 
@@ -111,8 +99,6 @@ export const updatePriceListPricesStep = createStep(
       Modules.PRICING
     )
 
-    if (dataBeforePriceUpdate.length) {
-      await pricingModule.updatePriceListPrices(dataBeforePriceUpdate)
-    }
+    await undoPriceListPrices(pricingModule, undo)
   }
 )
