@@ -512,6 +512,30 @@ medusaIntegrationTestRunner({
           ])
         })
 
+        it("refused, a kit can be once all its pieces are moved to the first", async () => {
+          const REFUSED_WITH_WHAT_TO_DO = {
+            status: 400,
+            message: expect.stringContaining(
+              "move everything reserved for it to the fulfillment's location"
+            ),
+          }
+          await stockSecond(2, "kit")
+          await prepareOneFromEach("kit")
+
+          for (const { id } of await readReservations(lines.kit)) {
+            expect(await cancelPrepared()).toEqual(REFUSED_WITH_WHAT_TO_DO)
+            await post(`reservations/${id}`, { location_id: location.id })
+          }
+
+          expect(await cancelPrepared()).toEqual(DONE)
+          for (const [sku, n] of Object.entries(PIECES.kit)) {
+            expect(await levelsOf(sku)).toEqual([
+              [3 * n, 2 * n],
+              [n, 0],
+            ])
+          }
+        })
+
         it("refused, it can be once what is left is prepared", async () => {
           await stockSecond(2)
           await prepareOneFromEach("plain")
@@ -667,6 +691,47 @@ medusaIntegrationTestRunner({
 
         expect(await levelsOf("plain")).toEqual([[4, 4]])
         expect(await readActive()).toEqual(0)
+      })
+    })
+
+    describe("the same line twice in one request", () => {
+      const askTwice = async (line: { id: string }) => {
+        const provider = jest.spyOn(
+          getContainer().resolve(Modules.FULFILLMENT) as any,
+          "createFulfillment"
+        )
+        const answer = await prepare([line, line], 1)
+
+        return { answer, asked: provider.mock.calls.length }
+      }
+      const expectRefused = async (kind: Kind) => {
+        const before = await readAll(kind)
+
+        expect(await askTwice(lines[kind])).toEqual({
+          asked: 0,
+          answer: {
+            status: 400,
+            message: expect.stringContaining("is repeated"),
+          },
+        })
+
+        expect(await readAll(kind)).toEqual(before)
+        expect(await readActive()).toEqual(0)
+      }
+
+      it.each(KINDS)("%s: refused before the provider is asked", expectRefused)
+
+      it("reserved, and not tracked since then: refused too", async () => {
+        await post(
+          `products/${product.id}/variants/${lines.plain.variant_id}`,
+          { manage_inventory: false }
+        )
+
+        await expectRefused("plain")
+      })
+
+      it("not tracked: prepared", async () => {
+        expect(await askTwice(untracked)).toEqual({ asked: 1, answer: DONE })
       })
     })
 
