@@ -924,9 +924,10 @@ medusaIntegrationTestRunner({
         })
 
       const done: string[] = []
+      let left: any[] = []
       for (let round = 0; round < 90; round++) {
         const kind = kinds[upTo(2)]
-        const active = (await listActive()).filter((f) =>
+        const active = left.filter((f) =>
           f.items.some((i) => i.line_item_id === lines[kind].id)
         )
         const act = async () => {
@@ -947,7 +948,17 @@ medusaIntegrationTestRunner({
         const answers = await Promise.all([act(), act()])
         done.push(`${kind}: ${answers.map((a) => a.join(" ")).join(", ")}`)
 
-        const left = await listActive()
+        const levels: Record<string, number[][]> = {}
+        const [now, reserved] = await Promise.all([
+          get(
+            `orders/${order.id}?fields=*items.detail,*fulfillments,*fulfillments.items`
+          ),
+          get(`reservations?limit=100`),
+          ...kinds
+            .flatMap((kind) => Object.keys(PIECES[kind]))
+            .map(async (sku) => (levels[sku] = await levelsOf(sku))),
+        ])
+        left = now.order.fulfillments.filter((f) => !f.canceled_at)
         const expected: Record<string, unknown> = {}
         const found: Record<string, unknown> = {}
         for (const kind of kinds) {
@@ -956,8 +967,11 @@ medusaIntegrationTestRunner({
               .filter((i) => i.line_item_id === lines[kind].id)
               .map((i) => ({ ...i, location_id: f.location_id }))
           )
-          const prepared = await readPrepared(lines[kind])
-          const reservations = await readReservations(lines[kind])
+          const prepared = now.order.items.find((i) => i.id === lines[kind].id)
+            .detail.fulfilled_quantity
+          const reservations = reserved.reservations.filter(
+            (r) => r.line_item_id === lines[kind].id
+          )
           for (const [sku, n] of Object.entries(PIECES[kind])) {
             const inventory_item_id = inventoryItems[sku]
             const sum = (rows, location_id?: string) =>
@@ -980,7 +994,7 @@ medusaIntegrationTestRunner({
             found[sku] = {
               shipped: sum(items),
               reserved: sum(reservations),
-              levels: await levelsOf(sku),
+              levels: levels[sku],
             }
           }
         }
