@@ -30,7 +30,10 @@ import { updatePaymentCollectionStep } from "../../payment-collection"
 import { cancelPaymentStep } from "../../payment/steps"
 import { deleteReservationsByLineItemsStep } from "../../reservation/steps"
 import { cancelOrdersStep } from "../steps/cancel-orders"
-import { throwIfOrderIsCancelled } from "../utils/order-validation"
+import {
+  throwIfOrderHasOpenChange,
+  throwIfOrderIsCancelled,
+} from "../utils/order-validation"
 import { createOrderRefundCreditLinesWorkflow } from "./payments/create-order-refund-credit-lines"
 import { refundCapturedPaymentsWorkflow } from "./payments/refund-captured-payments"
 
@@ -50,16 +53,6 @@ export type CancelValidateOrderStepInput = {
    * The order's changes that aren't confirmed, declined, or canceled.
    */
   openChanges?: Pick<OrderChangeDTO, "change_type">[]
-}
-
-/** Pagly: how each type of change is called when it is still open. */
-const OPEN_CHANGE_NAMES: Record<string, string> = {
-  edit: "edit",
-  return_request: "return",
-  return_receive: "return",
-  exchange: "exchange",
-  claim: "claim",
-  transfer: "transfer",
 }
 
 /**
@@ -119,17 +112,7 @@ export const cancelValidateOrder = createStep(
 
     throwErrorIf(order_.fulfillments, notCanceled, "fulfillments")
 
-    // Pagly: the credit line below is a change too, and an order has one open
-    // at a time. It would be refused with the money already given back.
-    if (openChanges?.length) {
-      const name =
-        OPEN_CHANGE_NAMES[openChanges[0].change_type as string] ?? "change"
-
-      throw new MedusaError(
-        MedusaError.Types.NOT_ALLOWED,
-        `Cannot cancel an order with an open ${name}. Please confirm or cancel the ${name} first.`
-      )
-    }
+    throwIfOrderHasOpenChange({ openChanges, action: "cancel an order" })
   }
 )
 

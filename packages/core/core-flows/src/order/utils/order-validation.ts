@@ -22,6 +22,41 @@ export function throwIfOrderIsCancelled({ order }: { order: OrderDTO }) {
   }
 }
 
+/** Pagly: how each type of change is called when it is still open. */
+const OPEN_CHANGE_NAMES: Record<string, string> = {
+  edit: "edit",
+  return_request: "return",
+  return_receive: "return",
+  exchange: "exchange",
+  claim: "claim",
+  transfer: "transfer",
+}
+
+/**
+ * Pagly: a credit line is a change too, and an order has one open at a time.
+ * What gives money back and then writes one asks this first, or it would be
+ * refused with the money gone. `action` follows "Cannot".
+ */
+export function throwIfOrderHasOpenChange({
+  openChanges,
+  action,
+}: {
+  openChanges?: Pick<OrderChangeDTO, "change_type">[]
+  action: string
+}) {
+  if (!openChanges?.length) {
+    return
+  }
+
+  const name =
+    OPEN_CHANGE_NAMES[openChanges[0].change_type as string] ?? "change"
+
+  throw new MedusaError(
+    MedusaError.Types.NOT_ALLOWED,
+    `Cannot ${action} with an open ${name}. Please confirm or cancel the ${name} first.`
+  )
+}
+
 export function throwIfManagedItemsNotStockedAtReturnLocation({
   order,
   orderReturn,
