@@ -3859,6 +3859,18 @@
     "createStore": "Create your store for free",
     "media": "A capybara drinking mate",
     "language": "Language",
+    "errors": {
+      "invalidCredentials": "The email and password don't match. Try again.",
+      "tooManyAttempts": "Too many tries. Wait a few minutes and try again.",
+      "tooManyResets": "We already sent several emails to change the password. Try again later.",
+      "linkEnded": "This link no longer works. Ask for a new one.",
+      "wrongCode": "The code isn't right. Try again.",
+      "usedRecoveryCode": "That recovery code isn't right, or you already used it. Try another one.",
+      "challengeEnded": "The time to type the code ran out. Sign in again.",
+      "sessionEnded": "Your session ended. Sign in again.",
+      "offline": "We couldn't connect. Check your connection and try again.",
+      "failed": "Something went wrong. Try again in a moment."
+    },
     "mfa": {
       "title": "Two-factor authentication",
       "description": "Enter the 6-digit code from your authenticator app.",

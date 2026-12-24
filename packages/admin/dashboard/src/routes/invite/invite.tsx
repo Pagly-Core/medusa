@@ -18,6 +18,7 @@ import { useAcceptInvite } from "../../hooks/api/invites"
 import { useMe } from "../../hooks/api/users"
 import { isFetchError } from "../../lib/is-fetch-error"
 import { passwordTooWeakMessage } from "../../lib/password-too-weak"
+import { signInErrorMessage } from "../../lib/sign-in-error"
 import { AuthLoginResponse } from "@medusajs/js-sdk"
 import {
   InviteLoading,
@@ -375,9 +376,10 @@ const CreateView = ({
         return
       }
 
+      // Pagly: most of this form's requests go to /auth, as the sign-in's do.
       form.setError("root", {
         type: "manual",
-        message: t("errors.serverError"),
+        message: signInErrorMessage(t, error),
       })
     }
   })

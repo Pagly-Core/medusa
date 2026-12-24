@@ -245,7 +245,7 @@ describe("pressing Ingresar", () => {
 
   it("says a refused email and password under the password, once", async () => {
     signIn.mockImplementation(async (_body, { onError }) =>
-      onError(new FetchError("Correo o contraseña incorrectos", "Unauthorized", 401))
+      onError(new FetchError("Invalid email or password", "Unauthorized", 401))
     )
     renderLogin("/products")
     fireEvent.change(screen.getByLabelText("login.email"), {
@@ -257,7 +257,7 @@ describe("pressing Ingresar", () => {
     fireEvent.click(screen.getByRole("button", { name: "login.submit" }))
 
     await waitFor(() =>
-      expect(saidBy("login.password")).toBe("Correo o contraseña incorrectos")
+      expect(saidBy("login.password")).toBe("login.errors.invalidCredentials")
     )
     expect(saidBy("login.email")).toBe("")
   })

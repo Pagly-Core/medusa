@@ -42,11 +42,19 @@ vi.mock("@medusajs/ui", async (importOriginal) => {
 })
 
 let updateError: Error | null = null
+let requestError: Error | null = null
 
 vi.mock("../../../hooks/api/auth", () => ({
   useResetPasswordForEmailPass: () => ({
-    mutateAsync: vi.fn(),
     isPending: false,
+    mutateAsync: async (
+      _payload: { email: string },
+      options: { onError?: (error: Error) => void }
+    ) => {
+      if (requestError) {
+        options.onError?.(requestError)
+      }
+    },
   }),
   useUpdateProviderForEmailPass: () => ({
     isPending: false,
@@ -125,7 +133,33 @@ describe("choosing a new password with Pagly's password rule", () => {
     fillAndSend("una-clave-larga-2026")
 
     await vi.waitFor(() =>
-      expect(toastError).toHaveBeenCalledWith("Invalid token")
+      expect(toastError).toHaveBeenCalledWith("login.errors.linkEnded")
+    )
+  })
+})
+
+/** /auth answers in English, so the screen says it in the admin's language. */
+describe("ResetPassword, asking for the email", () => {
+  it("says too many emails were asked for in the admin's words", async () => {
+    requestError = new FetchError(
+      "Too many password reset requests; try again later",
+      "Too Many Requests",
+      429,
+      "too_many_requests"
+    )
+    render(
+      <MemoryRouter initialEntries={["/reset-password"]}>
+        <ResetPassword />
+      </MemoryRouter>
+    )
+
+    fireEvent.change(document.querySelector("input")!, {
+      target: { value: "ana@pagly.test" },
+    })
+    fireEvent.submit(document.querySelector("form")!)
+
+    await vi.waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith("login.errors.tooManyResets")
     )
   })
 })

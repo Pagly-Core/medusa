@@ -15005,6 +15005,54 @@
         "language": {
           "type": "string"
         },
+        "errors": {
+          "type": "object",
+          "properties": {
+            "invalidCredentials": {
+              "type": "string"
+            },
+            "tooManyAttempts": {
+              "type": "string"
+            },
+            "tooManyResets": {
+              "type": "string"
+            },
+            "linkEnded": {
+              "type": "string"
+            },
+            "wrongCode": {
+              "type": "string"
+            },
+            "usedRecoveryCode": {
+              "type": "string"
+            },
+            "challengeEnded": {
+              "type": "string"
+            },
+            "sessionEnded": {
+              "type": "string"
+            },
+            "offline": {
+              "type": "string"
+            },
+            "failed": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "invalidCredentials",
+            "tooManyAttempts",
+            "tooManyResets",
+            "linkEnded",
+            "wrongCode",
+            "usedRecoveryCode",
+            "challengeEnded",
+            "sessionEnded",
+            "offline",
+            "failed"
+          ],
+          "additionalProperties": false
+        },
         "mfa": {
           "type": "object",
           "properties": {
@@ -15084,6 +15132,7 @@
         "createStore",
         "media",
         "language",
+        "errors",
         "mfa"
       ],
       "additionalProperties": false

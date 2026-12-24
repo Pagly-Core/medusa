@@ -3986,6 +3986,18 @@
     "createStore": "Creá tu tienda gratis",
     "media": "Un carpincho tomando mate",
     "language": "Idioma",
+    "errors": {
+      "invalidCredentials": "El email o la contraseña no coinciden. Probá de nuevo.",
+      "tooManyAttempts": "Hubo demasiados intentos. Probá de nuevo en unos minutos.",
+      "tooManyResets": "Ya enviamos varios emails para cambiar la contraseña. Probá de nuevo más tarde.",
+      "linkEnded": "Este enlace ya no sirve. Pedí uno nuevo.",
+      "wrongCode": "El código no es correcto. Probá de nuevo.",
+      "usedRecoveryCode": "Ese código de recuperación no es correcto o ya lo usaste. Probá con otro.",
+      "challengeEnded": "Se venció el tiempo para ingresar el código. Iniciá sesión de nuevo.",
+      "sessionEnded": "Tu sesión terminó. Iniciá sesión de nuevo.",
+      "offline": "No pudimos conectarnos. Revisá tu conexión y probá de nuevo.",
+      "failed": "Algo salió mal. Probá de nuevo en un momento."
+    },
     "mfa": {
       "title": "Autenticación de dos factores",
       "description": "Ingresá el código de 6 dígitos de tu aplicación autenticadora.",

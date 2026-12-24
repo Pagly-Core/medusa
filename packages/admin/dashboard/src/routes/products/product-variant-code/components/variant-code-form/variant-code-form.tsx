@@ -183,7 +183,7 @@ export const VariantCodeForm = ({
         handleSaved()
       },
       onError: (error) => {
-        const taken = takenCode(error.message)
+        const taken = takenCode(error)
         handleRefused(placed.find(({ to }) => taken && to.includes(taken)))
       },
     })

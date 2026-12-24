@@ -29,6 +29,11 @@ export interface PriceRuleDTO {
    */
   value: string
   /**
+   * The operator the attribute is compared to the value with.
+   */
+  // Pagly: upstream's type leaves out the operator the row has
+  operator: PricingRuleOperatorValues
+  /**
    * The priority of the price rule in comparison to other applicable price rules.
    */
   priority: number
@@ -73,6 +78,11 @@ export interface CreatePriceRuleDTO {
    * The value of the price rule.
    */
   value: string
+  /**
+   * The operator the attribute is compared to the value with. `eq` by default.
+   */
+  // Pagly: upstream's type leaves out the operator the module takes
+  operator?: PricingRuleOperatorValues
   /**
    * The priority of the price rule in comparison to other applicable price rules.
    */

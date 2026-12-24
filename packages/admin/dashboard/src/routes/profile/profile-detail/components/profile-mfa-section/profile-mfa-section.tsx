@@ -17,6 +17,7 @@ import {
   useDisableAuthMfa,
   useStartAuthMfa,
 } from "../../../../../hooks/api"
+import { signInErrorMessage } from "../../../../../lib/sign-in-error"
 import { MfaDisableModal } from "./mfa-disable-modal"
 import { MfaSetupModal } from "./mfa-setup-modal"
 
@@ -60,7 +61,7 @@ export const ProfileMfaSection = () => {
 
       setSetupResponse(response)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t("profile.mfa.setupError"))
+      toast.error(signInErrorMessage(t, e))
     }
   }
 
@@ -93,9 +94,7 @@ export const ProfileMfaSection = () => {
         return
       }
 
-      toast.error(
-        e instanceof Error ? e.message : t("profile.mfa.disableError")
-      )
+      toast.error(signInErrorMessage(t, e))
     }
   }
 
