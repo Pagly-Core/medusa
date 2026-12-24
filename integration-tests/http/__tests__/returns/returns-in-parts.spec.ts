@@ -1179,6 +1179,28 @@ medusaIntegrationTestRunner({
           )
         })
 
+        it.each([0, 20, 40, 60, 80, 100])(
+          "and a receipt begun %s ms into the closing: only one goes through",
+          async (apart) => {
+            const id = await requestLost()
+
+            const [closed, begun] = await Promise.all([
+              close(id),
+              new Promise((resolve) => setTimeout(resolve, apart)).then(() =>
+                attempt(`returns/${id}/receive`)
+              ),
+            ])
+
+            expect([closed.status, begun.status].sort()).toEqual([200, 400])
+            expect((await getReturn(id)).status).toEqual(
+              closed.status === 200 ? "canceled" : "requested"
+            )
+            // Only a receipt that goes on keeps the order from being edited.
+            const edit = await attempt("order-edits", { order_id: order.id })
+            expect(edit.status).toEqual(closed.status)
+          }
+        )
+
         it("that arrives late is received with a new return", async () => {
           const stock = await getStock()
           const { owed } = await getMoney()
