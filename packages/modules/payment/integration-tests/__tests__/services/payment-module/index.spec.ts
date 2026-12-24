@@ -1,5 +1,6 @@
 import { IPaymentModuleService } from "@medusajs/framework/types"
 import {
+  MedusaError,
   Module,
   Modules,
   PaymentActions,
@@ -1944,6 +1945,190 @@ moduleIntegrationTestRunner<IPaymentModuleService>({
               })
 
               expect(payment.refunds).toHaveLength(2)
+            })
+
+            /** Pagly: a failed refund says which error it was, and nothing else of it. */
+            describe("the reason of a failed refund", () => {
+              const failWith = (error: unknown) =>
+                spyOnProviderRefund().mockRejectedValueOnce(error)
+              const refund = (input = {}) =>
+                service.refundPayment({
+                  amount: 50,
+                  payment_id: "pay-id-2",
+                  idempotency_key: "rma_42_refund",
+                  ...input,
+                })
+              const refused = () =>
+                new MedusaError(
+                  MedusaError.Types.CONFLICT,
+                  "the card of ana@example.com has a chargeback",
+                  "invalid_state"
+                )
+              const readRefund = async (): Promise<any> => {
+                const [refund, ...others] = await listAllRefunds()
+                expect(others).toEqual([])
+
+                return refund
+              }
+
+              beforeEach(async () => {
+                await capture()
+              })
+
+              it.each([
+                [
+                  "a refusal",
+                  refused(),
+                  { type: "conflict", code: "invalid_state" },
+                ],
+                [
+                  "no answer, from the network",
+                  Object.assign(new Error("no answer for ana@example.com"), {
+                    code: "ETIMEDOUT",
+                    config: { data: "ana@example.com" },
+                  }),
+                  { type: null, code: "ETIMEDOUT" },
+                ],
+                [
+                  "an error with only its words",
+                  new Error("no answer for ana@example.com"),
+                  { type: null, code: null },
+                ],
+                [
+                  "words where a name should be",
+                  Object.assign(new Error("no"), {
+                    type: "ana@example.com",
+                    code: "The card of Ana was refused",
+                  }),
+                  { type: null, code: null },
+                ],
+                [
+                  "something else where a name should be",
+                  Object.assign(new Error("no"), {
+                    type: { email: "ana@example.com" },
+                    code: 409,
+                  }),
+                  { type: null, code: null },
+                ],
+                [
+                  "a name too long",
+                  { type: "a".repeat(65) },
+                  { type: null, code: null },
+                ],
+                ["not an error", "ana@example.com", { type: null, code: null }],
+                ["nothing", undefined, { type: null, code: null }],
+              ])("keeps it: %s", async (_, error, refund_error) => {
+                failWith(error)
+
+                const thrown = await refund().then(
+                  () => "it went",
+                  (e) => e
+                )
+
+                expect(thrown).toBe(error)
+                const failed = await readRefund()
+                expect(failed).toEqual(
+                  expect.objectContaining({
+                    status: "failed",
+                    deleted_at: expect.any(Date),
+                    metadata: { refund_error },
+                  })
+                )
+                expect(JSON.stringify(failed)).not.toMatch(/ana/i)
+              })
+
+              it("keeps the metadata the refund had", async () => {
+                failWith(refused())
+
+                await refund({ metadata: { rma: 42 } }).catch(() => {})
+
+                expect((await readRefund()).metadata).toEqual({
+                  rma: 42,
+                  refund_error: { type: "conflict", code: "invalid_state" },
+                })
+              })
+
+              it("is gone once the refund is tried again and goes", async () => {
+                failWith(refused())
+                await refund({ metadata: { rma: 42 } }).catch(() => {})
+                let meanwhile
+                spyOnProviderRefund().mockImplementationOnce(async () => {
+                  meanwhile = (await readRefund()).metadata
+                  return { data: {} }
+                })
+
+                await refund()
+
+                expect(meanwhile).toEqual({ rma: 42 })
+                expect(await readRefund()).toEqual(
+                  expect.objectContaining({
+                    status: "succeeded",
+                    deleted_at: null,
+                    metadata: { rma: 42 },
+                  })
+                )
+              })
+
+              it("is the last one when it is tried again and fails", async () => {
+                failWith(refused())
+                await refund().catch(() => {})
+                failWith(new Error("provider timed out"))
+
+                await refund().catch(() => {})
+
+                expect((await readRefund()).metadata).toEqual({
+                  refund_error: { type: null, code: null },
+                })
+              })
+
+              it("can't be said by whoever asks for the refund", async () => {
+                const metadata = {
+                  rma: 42,
+                  refund_error: { type: "conflict", code: "invalid_state" },
+                }
+                let meanwhile
+                spyOnProviderRefund().mockImplementationOnce(async () => {
+                  meanwhile = (await readRefund()).metadata
+                  return { data: {} }
+                })
+
+                await refund({ metadata })
+
+                expect(meanwhile).toEqual({ rma: 42 })
+                expect((await readRefund()).metadata).toEqual({ rma: 42 })
+                expect(metadata.refund_error.code).toEqual("invalid_state")
+              })
+
+              it("doesn't hide the refund's own error when it can't be written", async () => {
+                const db = MikroOrmWrapper.forkManager()
+                await db.execute(`
+                  create function refuse_reason() returns trigger as $$
+                  begin
+                    if jsonb_exists(new.metadata, 'refund_error') then
+                      raise exception 'the reason could not be written';
+                    end if;
+                    return new;
+                  end $$ language plpgsql;
+                  create trigger refuse_reason before update on "refund"
+                    for each row execute function refuse_reason();
+                `)
+                const error = refused()
+                failWith(error)
+
+                try {
+                  expect(await refund().catch((e) => e)).toBe(error)
+
+                  expect(await readRefund()).toEqual(
+                    expect.objectContaining({
+                      status: "failed",
+                      deleted_at: expect.any(Date),
+                      metadata: null,
+                    })
+                  )
+                } finally {
+                  await db.execute(`drop function refuse_reason cascade;`)
+                }
+              })
             })
           })
         })
