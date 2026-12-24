@@ -4013,6 +4013,31 @@
     "invalidTokenHint": "Probá solicitar un nuevo enlace de invitación.",
     "passwordMismatch": "Las contraseñas no coinciden",
     "passwordRule": "Usá al menos 10 caracteres, con letras y números.",
+    "join": {
+      "signInTitle": "Te invitaron a una tienda",
+      "signInHint": "Ya tenés una cuenta de Pagly con {{email}}. Ingresá para aceptar la invitación.",
+      "signIn": "Ingresar",
+      "title": "Te invitaron a {{store}}",
+      "hint": "Vas a entrar con tu cuenta {{email}}.",
+      "accept": "Aceptar invitación",
+      "notNow": "Ahora no",
+      "otherTitle": "Estás usando otra cuenta",
+      "otherHint": "La invitación es para {{invited}} y estás usando {{current}}.",
+      "changeAccount": "Cambiar de cuenta",
+      "home": "Ir al inicio",
+      "joinedTitle": "Ya sos parte de {{store}}",
+      "joinedHint": "Podés cambiar de tienda cuando quieras desde el menú de arriba de la barra lateral.",
+      "enter": "Entrar a {{store}}",
+      "unusableTitle": "No se puede usar esta invitación",
+      "retry": "Probar de nuevo",
+      "errors": {
+        "invalid": "La invitación venció, se canceló o ya se usó. Pedile una nueva a la persona que te invitó.",
+        "otherEmail": "Esta invitación es para otro email. Ingresá con el email al que te invitaron.",
+        "stale": "Cambió el acceso que te daba esta invitación. Pedile una nueva a la persona dueña de la tienda.",
+        "storeUnavailable": "Esta tienda ya no está disponible.",
+        "failed": "Algo salió mal. Probá de nuevo en un momento."
+      }
+    },
     "toast": {
       "accepted": "Invitación aceptada exitosamente"
     }
