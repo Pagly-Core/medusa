@@ -31,6 +31,7 @@ import {
   TransactionType,
   HELD_FOR_KEY,
 } from "../../types";
+import { assertAccountCurrency } from "../../utils/account-currency";
 import AccountTransaction from "./models/account-transaction";
 import StoreCreditAccount from "./models/store-credit-account";
 
@@ -589,8 +590,6 @@ class StoreCreditService
         );
       }
 
-      // Pagly: the ledger holds numbers alone, so an amount in another
-      // currency would be taken as if it were in the account's.
       if (currency_code) {
         const account = await this.retrieveStoreCreditAccount(
           account_id,
@@ -598,14 +597,7 @@ class StoreCreditService
           sharedContext
         );
 
-        if (
-          account.currency_code.toLowerCase() !== currency_code.toLowerCase()
-        ) {
-          throw new MedusaError(
-            MedusaError.Types.NOT_ALLOWED,
-            `Store credit in ${account.currency_code} can't pay an amount in ${currency_code}`
-          );
-        }
+        assertAccountCurrency(account, currency_code);
       }
 
       const accountStats = await this.retrieveAccountStats(

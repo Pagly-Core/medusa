@@ -11,6 +11,7 @@ import {
 import { HELD_FOR_KEY, PluginModule, TransactionType } from "../../../types";
 import { ModuleGiftCard } from "../../../types/loyalty";
 import { ModuleAccountStats } from "../../../types/store-credit";
+import { assertAccountCurrency } from "../../../utils/account-currency";
 import { isGiftCardExpired } from "../../../utils/gift-card";
 import {
   DebitAccountsWorkflowInput,
@@ -168,6 +169,8 @@ type CartDebitRow = {
  * except one still held for a charge: only that charge's answer (a success,
  * releaseHeldCartDebitsWorkflow or the sweep) lets it go, so a retry that
  * asks for another amount never frees credit a pending charge still owns.
+ * A line in another currency than its account's is refused first: the debit
+ * an earlier attempt left may be the same number in the old one.
  * Answers the debits reused and those still to take. The undo puts the
  * released ones and the holds back.
  */
@@ -178,6 +181,18 @@ export const reuseCartDebitsStep = createStep(
     { container }
   ) {
     const storeCredit = container.resolve(PluginModule.STORE_CREDIT) as any;
+    const accounts: { id: string; currency_code: string }[] = debits.length
+      ? await storeCredit.listStoreCreditAccounts({
+          id: [...new Set(debits.map((debit) => debit.account_id))],
+        })
+      : [];
+    for (const { account_id, currency_code } of debits) {
+      const account = accounts.find(({ id }) => id === account_id);
+      if (account) {
+        assertAccountCurrency(account, currency_code);
+      }
+    }
+
     const live: CartDebitRow[] = await storeCredit.listAccountTransactions(
       { reference: "cart", reference_id: cart_id, type: TransactionType.DEBIT },
       { select: ["id", "account_id", "amount", "metadata"] }
