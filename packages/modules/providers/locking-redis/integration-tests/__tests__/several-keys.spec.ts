@@ -155,7 +155,9 @@ describe("Redis locking - several keys", () => {
 
   describe("giving up", () => {
     it("counts the timeout for the whole call, and hands back what it took", async () => {
-      await redis.set(`${prefix}b`, "other", "PX", 700)
+      // It asks again at set times: "b" at 630 ms, and "c" at 940 and 1260.
+      const random = jest.spyOn(Math, "random").mockReturnValue(0)
+      await redis.set(`${prefix}b`, "other", "PX", 600)
       await redis.set(`${prefix}c`, "other")
       const job = jest.fn(async () => {})
 
@@ -164,6 +166,7 @@ describe("Redis locking - several keys", () => {
         await outcome(caller().execute(["c", "b", "a"], job, { timeout: 1 }))
       ).toEqual({ error: "Timed-out acquiring lock." })
       const took = Date.now() - startedAt
+      random.mockRestore()
 
       expect(took).toBeGreaterThanOrEqual(950)
       expect(took).toBeLessThan(1500)
