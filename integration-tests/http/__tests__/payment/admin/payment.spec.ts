@@ -92,7 +92,11 @@ medusaIntegrationTestRunner({
 
       await api.post(
         `/admin/orders/${order.id}/fulfillments`,
-        { items: [{ id: order.items[0].id, quantity: 1 }] },
+        {
+          items: [{ id: order.items[0].id, quantity: 1 }],
+          location_id: seeders.stockLocation.id,
+          shipping_option_id: seeders.shippingOption.id,
+        },
         adminHeaders
       )
 
