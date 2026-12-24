@@ -69,6 +69,15 @@ describe("signInErrorMessage", () => {
     expect(signInErrorMessage(words(es), refused(said, 403, "invite_required"))).toBe(said)
   })
 
+  it.each(["invalid_request_error", "invalid_state_error", "some_new_code"])(
+    "says in general a refusal of the platform's, though it has a code (%s)",
+    (code) => {
+      expect(
+        signInErrorMessage(words(es), refused("Auth identity with id: authid_1 was not found", 422, code))
+      ).toBe("Algo salió mal. Probá de nuevo en un momento.")
+    }
+  )
+
   it("doesn't show English it doesn't know", () => {
     expect(
       signInErrorMessage(words(es), refused("Provider identity not found while checking verification", 404))

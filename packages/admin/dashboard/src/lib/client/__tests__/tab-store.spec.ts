@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { createTabStore, NEW_TAB, TAB_STORE_HEADER } from "../tab-store"
+import {
+  createTabStore,
+  LANGUAGE_HEADER,
+  NEW_TAB,
+  TAB_STORE_HEADER,
+} from "../tab-store"
 
 /**
  * Pagly (F-32, Pagly-Core/pagly-admin-app#417): the person's active store is
@@ -230,15 +235,100 @@ describe("createTabStore", () => {
     // Before the texts are loaded there is no language to name: the browser's goes, as always.
     await tab.fetch("/admin/users/me")
     expect(api.calls[0].headers.has("accept-language")).toBe(false)
+    expect(api.calls[0].headers.has(LANGUAGE_HEADER)).toBe(false)
 
     language = "en"
     await tab.fetch("/admin/orders")
     expect(api.calls[1].headers.get("accept-language")).toBe("en")
+    // Every browser sends accept-language. This one says the screens can take an error in it.
+    expect(api.calls[1].headers.get(LANGUAGE_HEADER)).toBe("en")
 
     // One that names its own keeps it, and a request to anything else isn't touched.
     await tab.fetch("/admin/orders", { headers: { "Accept-Language": "pt" } })
     await tab.fetch("/store/products")
     expect(api.calls[2].headers.get("accept-language")).toBe("pt")
     expect(api.calls[3].headers.has("accept-language")).toBe(false)
+    expect(api.calls[3].headers.has(LANGUAGE_HEADER)).toBe(false)
+  })
+})
+
+/** The library's uploads show their progress, which only XMLHttpRequest tells. */
+describe("a request made without fetch", () => {
+  class FakeRequest extends EventTarget {
+    static sent: { url: string; headers: Record<string, string> }[] = []
+    status = 0
+    named: string | null = null
+    url = ""
+    headers: Record<string, string> = {}
+
+    open(_method: string, url: string | URL) {
+      this.url = String(url)
+      this.headers = {}
+    }
+    setRequestHeader(name: string, value: string) {
+      this.headers[name] = value
+    }
+    getResponseHeader(name: string) {
+      return name === TAB_STORE_HEADER ? this.named : null
+    }
+    send(_body?: unknown) {
+      FakeRequest.sent.push({ url: this.url, headers: this.headers })
+    }
+    answer(status: number, named: string | null) {
+      this.status = status
+      this.named = named
+      this.dispatchEvent(new Event("load"))
+    }
+  }
+
+  const setUp = () => {
+    FakeRequest.sent = []
+    const api = backend(() => "tnt_a")
+    const tab = createTabStore({
+      fetch: api.fetch,
+      origin: ORIGIN,
+      backendUrl: "/",
+      language: () => "es",
+    })
+    class Request extends FakeRequest {}
+    tab.watch(Request as unknown as typeof XMLHttpRequest)
+    const ask = (url: string) => {
+      const request = new Request()
+      request.open("POST", url)
+      request.send("body")
+      return request
+    }
+    return { tab, ask }
+  }
+
+  it("names the tab's store and its language too", async () => {
+    const { tab, ask } = setUp()
+    ask("/admin/media-files")
+    await tab.fetch("/admin/users/me")
+    ask(`${ORIGIN}/admin/media-files`)
+
+    expect(FakeRequest.sent.map(({ headers }) => headers)).toEqual([
+      { [TAB_STORE_HEADER]: NEW_TAB, [LANGUAGE_HEADER]: "es" },
+      { [TAB_STORE_HEADER]: "tnt_a", [LANGUAGE_HEADER]: "es" },
+    ])
+  })
+
+  it("goes as it was to anything that isn't the admin's API: storage refuses headers it didn't sign", () => {
+    const { ask } = setUp()
+    ask("https://files.pagly.test/admin/a.png")
+    ask("/store/products")
+
+    expect(FakeRequest.sent.map(({ headers }) => headers)).toEqual([{}, {}])
+  })
+
+  it("learns of another store from its answer, and forgets it when the session ended", async () => {
+    const { tab, ask } = setUp()
+    await tab.fetch("/admin/users/me")
+
+    ask("/admin/media-files").answer(200, "tnt_b")
+    expect(tab.changed()).toBe(true)
+
+    ask("/admin/media-files").answer(401, null)
+    expect(tab.store()).toBeNull()
   })
 })
