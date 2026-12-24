@@ -985,7 +985,15 @@ export default class PricingModuleService
 
       if (existing) {
         entry.id = existing.id ?? entry.id
-        entry.price_rules = existing.price_rules ?? entry.price_rules
+        // Pagly: plain rows, not the stored price's live collection, which
+        // grows with each rule the upsert reads from it, so it never ends
+        entry.price_rules =
+          existing.price_rules?.map(({ id, attribute, operator, value }) => ({
+            id,
+            attribute,
+            operator,
+            value,
+          })) ?? entry.price_rules
       }
 
       pricesToUpsert.set(entryHash, entry)
