@@ -28,6 +28,8 @@ medusaIntegrationTestRunner({
     const inventoryItems: Record<string, string> = {}
     const lines = {} as Record<Kind, any>
     let order
+    let product
+    let untracked
     let location
     let salesChannel
     let region
@@ -70,25 +72,33 @@ medusaIntegrationTestRunner({
         name: "ships",
         type: "default",
       })
-      const { product } = await post("products", {
+      ;({ product } = await post("products", {
         title: "Shirt",
         status: "published",
         shipping_profile_id: shipping_profile.id,
-        options: [{ title: "kind", values: KINDS }],
-        variants: KINDS.map((kind) => ({
-          title: kind,
-          options: { kind },
-          prices: [{ currency_code: "usd", amount: 10 }],
-          manage_inventory: true,
-          allow_backorder: kind === "backordered",
-          inventory_items: Object.entries(PIECES[kind]).map(
-            ([sku, required_quantity]) => ({
-              inventory_item_id: inventoryItems[sku],
-              required_quantity,
-            })
-          ),
-        })),
-      })
+        options: [{ title: "kind", values: [...KINDS, "untracked"] }],
+        variants: [
+          ...KINDS.map((kind) => ({
+            title: kind,
+            options: { kind },
+            prices: [{ currency_code: "usd", amount: 10 }],
+            manage_inventory: true,
+            allow_backorder: kind === "backordered",
+            inventory_items: Object.entries(PIECES[kind]).map(
+              ([sku, required_quantity]) => ({
+                inventory_item_id: inventoryItems[sku],
+                required_quantity,
+              })
+            ),
+          })),
+          {
+            title: "untracked",
+            options: { kind: "untracked" },
+            prices: [{ currency_code: "usd", amount: 10 }],
+            manage_inventory: false,
+          },
+        ],
+      }))
       ;({ order, salesChannel, region, shippingOption } =
         await createOrderSeeder({
           api,
@@ -103,6 +113,7 @@ medusaIntegrationTestRunner({
       for (const kind of KINDS) {
         lines[kind] = order.items.find((i) => i.variant_title === kind)
       }
+      untracked = order.items.find((i) => i.variant_title === "untracked")
 
       await dbUtils.snapshot()
     })
@@ -112,14 +123,14 @@ medusaIntegrationTestRunner({
     })
 
     const prepare = async (
-      { id }: { id: string },
+      line: { id: string } | { id: string }[],
       quantity: number,
       { from = location, of = order } = {}
     ) => {
       const { data, ...answer } = await attempt(
         `orders/${of.id}/fulfillments`,
         {
-          items: [{ id, quantity }],
+          items: [line].flat().map(({ id }) => ({ id, quantity })),
           location_id: from.id,
           shipping_option_id: shippingOption.id,
         }
@@ -127,17 +138,17 @@ medusaIntegrationTestRunner({
 
       return answer
     }
-    const cancelPrepared = async () => {
-      const { fulfillments } = (
-        await get(`orders/${order.id}?fields=*fulfillments`)
-      ).order
-      const { id } = fulfillments.find((f) => !f.canceled_at)
+    const cancel = async ({ id }: { id: string }) => {
       const { data, ...answer } = await attempt(
         `orders/${order.id}/fulfillments/${id}/cancel`
       )
 
       return answer
     }
+    const cancelPrepared = async ({ from = location } = {}) =>
+      await cancel(
+        (await listActive()).find(({ location_id }) => location_id === from.id)
+      )
 
     const readReservations = async ({ id }: { id: string }) =>
       (
@@ -157,10 +168,11 @@ medusaIntegrationTestRunner({
     const readPrepared = async ({ id }: { id: string }) =>
       (await get(`orders/${order.id}`)).order.items.find((i) => i.id === id)
         .detail.fulfilled_quantity
-    const readActive = async () =>
+    const listActive = async () =>
       (
-        await get(`orders/${order.id}?fields=*fulfillments`)
-      ).order.fulfillments.filter((f) => !f.canceled_at).length
+        await get(`orders/${order.id}?fields=*fulfillments,*fulfillments.items`)
+      ).order.fulfillments.filter((f) => !f.canceled_at)
+    const readActive = async () => (await listActive()).length
 
     /** Stocked and reserved, by location: the first one goes first. */
     const levelsOf = async (sku: string) =>
@@ -214,6 +226,26 @@ medusaIntegrationTestRunner({
       jest
         .spyOn(getContainer().resolve(by) as any, method)
         .mockRejectedValueOnce(new Error(`${method} refused`))
+
+    /** The provider answers the next request only when told to. */
+    const holdProvider = () => {
+      const service = getContainer().resolve(Modules.FULFILLMENT) as any
+      const original = service.createFulfillment.bind(service)
+      let asked
+      const isAsked = new Promise((resolve) => (asked = resolve))
+      let answer
+      const canAnswer = new Promise((resolve) => (answer = resolve))
+      const provider = jest
+        .spyOn(service, "createFulfillment")
+        .mockImplementationOnce(async (...args) => {
+          asked()
+          await canAnswer
+
+          return await original(...args)
+        })
+
+      return { provider, isAsked, answer }
+    }
 
     describe.each(KINDS)("%s, the last three of them", (kind) => {
       it("one prepared, then the rest", async () => {
@@ -370,13 +402,15 @@ medusaIntegrationTestRunner({
     describe("prepared from a second location", () => {
       let second
 
-      const stockSecond = async (stocked_quantity: number) => {
+      const stockSecond = async (units: number, kind: Kind = "plain") => {
         second = (await post("stock-locations", { name: "second" }))
           .stock_location
-        await post(`inventory-items/${inventoryItems.plain}/location-levels`, {
-          location_id: second.id,
-          stocked_quantity,
-        })
+        for (const [sku, n] of Object.entries(PIECES[kind])) {
+          await post(`inventory-items/${inventoryItems[sku]}/location-levels`, {
+            location_id: second.id,
+            stocked_quantity: units * n,
+          })
+        }
       }
 
       it("with enough there: what is left waits there", async () => {
@@ -418,6 +452,279 @@ medusaIntegrationTestRunner({
         })
 
         expect(await readAll("plain")).toEqual(before)
+      })
+
+      describe("after one from the first, and that one is cancelled", () => {
+        const REFUSED = {
+          status: 400,
+          message: expect.stringContaining("reserved at another location"),
+        }
+        const prepareOneFromEach = async (kind: Kind) => {
+          expect(await prepare(lines[kind], 1)).toEqual(DONE)
+          expect(await prepare(lines[kind], 1, { from: second })).toEqual(DONE)
+        }
+
+        it.each([["plain"], ["double"], ["kit"]] as [Kind][])(
+          "%s: refused when what is left has no room there",
+          async (kind) => {
+            await stockSecond(2, kind)
+            await prepareOneFromEach(kind)
+            const before = await readAll(kind)
+
+            expect(await cancelPrepared()).toEqual(REFUSED)
+
+            expect(await readAll(kind)).toEqual(before)
+            expect(await readActive()).toEqual(2)
+            for (const [sku, n] of Object.entries(PIECES[kind])) {
+              expect(await levelsOf(sku)).toEqual([
+                [2 * n, 0],
+                [n, n],
+              ])
+            }
+          }
+        )
+
+        it("refused with another line that has room: all as it was", async () => {
+          await stockSecond(2)
+          expect(await prepare([lines.double, lines.plain], 1)).toEqual(DONE)
+          expect(await prepare(lines.plain, 1, { from: second })).toEqual(DONE)
+          const before = [await readAll("double"), await readAll("plain")]
+
+          expect(await cancelPrepared()).toEqual(REFUSED)
+
+          expect([await readAll("double"), await readAll("plain")]).toEqual(
+            before
+          )
+        })
+
+        it("refused, it can be once what is left is moved to the first", async () => {
+          await stockSecond(2)
+          await prepareOneFromEach("plain")
+          expect(await cancelPrepared()).toEqual(REFUSED)
+
+          const [{ id }] = await readReservations(lines.plain)
+          await post(`reservations/${id}`, { location_id: location.id })
+
+          expect(await cancelPrepared()).toEqual(DONE)
+          expect(await levelsOf("plain")).toEqual([
+            [3, 2],
+            [1, 0],
+          ])
+        })
+
+        it("refused, it can be once what is left is prepared", async () => {
+          await stockSecond(2)
+          await prepareOneFromEach("plain")
+          expect(await cancelPrepared()).toEqual(REFUSED)
+
+          expect(await prepare(lines.plain, 1, { from: second })).toEqual(DONE)
+
+          expect(await cancelPrepared()).toEqual(DONE)
+          expect(await levelsOf("plain")).toEqual([
+            [3, 1],
+            [0, 0],
+          ])
+        })
+
+        it("refused, it can be once there is stock for it", async () => {
+          await stockSecond(2)
+          await prepareOneFromEach("plain")
+          expect(await cancelPrepared()).toEqual(REFUSED)
+
+          await setStock("plain", 2, second)
+
+          expect(await cancelPrepared()).toEqual(DONE)
+          expect(await levelsOf("plain")).toEqual([
+            [3, 0],
+            [2, 2],
+          ])
+        })
+
+        it("the one from the second can always be", async () => {
+          await stockSecond(2)
+          await prepareOneFromEach("plain")
+          await setStock("plain", 0, second)
+
+          expect(await cancelPrepared({ from: second })).toEqual(DONE)
+
+          expect(await levelsOf("plain")).toEqual([
+            [2, 0],
+            [1, 2],
+          ])
+        })
+
+        it("with room there, it waits there with what is left", async () => {
+          await stockSecond(3)
+          await prepareOneFromEach("plain")
+
+          expect(await cancelPrepared()).toEqual(DONE)
+
+          expect(await levelsOf("plain")).toEqual([
+            [3, 0],
+            [2, 2],
+          ])
+        })
+
+        it("one that sells without stock waits there too", async () => {
+          await stockSecond(0, "backordered")
+          await prepareOneFromEach("backordered")
+
+          expect(await cancelPrepared()).toEqual(DONE)
+
+          expect(await levelsOf("backordered")).toEqual([
+            [0, 0],
+            [-1, 2],
+          ])
+        })
+
+        it.each([
+          ["plain is raised and double refused", 1],
+          ["both are raised, and the stock refused", 0],
+        ])("%s: all as it was", async (_, raises) => {
+          await stockSecond(3)
+          expect(await prepare([lines.double, lines.plain], 1)).toEqual(DONE)
+          expect(await prepare(lines.plain, 1, { from: second })).toEqual(DONE)
+          const before = [await readAll("double"), await readAll("plain")]
+          const inventory = getContainer().resolve(Modules.INVENTORY) as any
+          if (raises) {
+            const original = inventory.updateReservationItems.bind(inventory)
+            jest
+              .spyOn(inventory, "updateReservationItems")
+              .mockImplementationOnce(original)
+              .mockRejectedValueOnce(new Error("refused"))
+          } else {
+            refuse(Modules.INVENTORY, "adjustInventory")
+          }
+
+          expect((await cancelPrepared()).status).toEqual(500)
+
+          expect([await readAll("double"), await readAll("plain")]).toEqual(
+            before
+          )
+        })
+      })
+    })
+
+    describe("what the shipment says is what leaves the stock", () => {
+      it.each(KINDS)(
+        "%s: prepared again while all of it is being cancelled",
+        async (kind) => {
+          expect(await prepare(lines[kind], 3)).toEqual(DONE)
+          const { provider, isAsked, answer } = holdProvider()
+
+          const again = prepare(lines[kind], 1)
+          await Promise.race([isAsked, again])
+          expect(await cancelPrepared()).toEqual(DONE)
+          answer()
+
+          expect(await again).toEqual({
+            status: 400,
+            message: expect.stringContaining("No stock reservation found"),
+          })
+          expect(provider).not.toHaveBeenCalled()
+          await expectUnits(kind, { stocked: stockedOf(kind, 3), reserved: 3 })
+          expect(await readPrepared(lines[kind])).toEqual(0)
+          expect(await readActive()).toEqual(0)
+        }
+      )
+
+      const CHANGED = {
+        status: 400,
+        message: expect.stringContaining("changed while"),
+      }
+
+      it("a piece of the kit stops being reserved meanwhile", async () => {
+        const { isAsked, answer } = holdProvider()
+        const first = prepare(lines.kit, 1)
+        await isAsked
+        const { id } = (await readReservations(lines.kit)).find(
+          (r) => r.inventory_item_id === inventoryItems.three
+        )
+        await api.delete(`/admin/reservations/${id}`, adminHeaders)
+        answer()
+
+        expect(await first).toEqual(CHANGED)
+
+        expect(await levelsOf("one")).toEqual([[3, 3]])
+        expect(await levelsOf("three")).toEqual([[9, 0]])
+        expect(await readActive()).toEqual(0)
+      })
+
+      it("an untracked one is reserved by hand meanwhile", async () => {
+        await setStock("plain", 4)
+        const { isAsked, answer } = holdProvider()
+        const first = prepare(untracked, 1)
+        await isAsked
+        await post("reservations", {
+          line_item_id: untracked.id,
+          inventory_item_id: inventoryItems.plain,
+          location_id: location.id,
+          quantity: 1,
+        })
+        answer()
+
+        expect(await first).toEqual(CHANGED)
+
+        expect(await levelsOf("plain")).toEqual([[4, 4]])
+        expect(await readActive()).toEqual(0)
+      })
+    })
+
+    describe("a variant that changed after the sale", () => {
+      const change = async (line, data) =>
+        await post(`products/${product.id}/variants/${line.variant_id}`, data)
+      const remove = async (line) =>
+        await api.delete(
+          `/admin/products/${product.id}/variants/${line.variant_id}`,
+          adminHeaders
+        )
+
+      it("never tracked: prepared and cancelled", async () => {
+        expect(await prepare(untracked, 1)).toEqual(DONE)
+        expect(await cancelPrepared()).toEqual(DONE)
+        expect(await prepare(untracked, 3)).toEqual(DONE)
+      })
+
+      it("tracked since then: it has to be reserved first", async () => {
+        await change(untracked, { manage_inventory: true })
+
+        expect(await prepare(untracked, 1)).toEqual({
+          status: 400,
+          message: expect.stringContaining("No stock reservation found"),
+        })
+      })
+
+      it("not tracked since then: its units leave all the same", async () => {
+        await change(lines.plain, { manage_inventory: false })
+
+        expect(await prepare(lines.plain, 1)).toEqual(DONE)
+        await expectUnits("plain", { stocked: 2, reserved: 2 })
+        expect(await prepare(lines.plain, 2)).toEqual(DONE)
+        await expectUnits("plain", { stocked: 0, reserved: 0 })
+      })
+
+      it("sold without stock since then", async () => {
+        await setStock("plain", 0)
+        await change(lines.plain, { allow_backorder: true })
+
+        expect(await prepare(lines.plain, 3)).toEqual(DONE)
+        await expectUnits("plain", { stocked: -3, reserved: 0 })
+      })
+
+      it("deleted, when it wasn't tracked", async () => {
+        await remove(untracked)
+
+        expect(await prepare(untracked, 1)).toEqual(DONE)
+        expect(await prepare(untracked, 2)).toEqual(DONE)
+      })
+
+      it("deleted, once its units aren't reserved", async () => {
+        const [{ id }] = await readReservations(lines.plain)
+        await api.delete(`/admin/reservations/${id}`, adminHeaders)
+        await remove(lines.plain)
+
+        expect(await prepare(lines.plain, 1)).toEqual(DONE)
+        expect(await prepare(lines.plain, 2)).toEqual(DONE)
       })
     })
 
@@ -568,20 +875,7 @@ medusaIntegrationTestRunner({
       ])(
         "prepare %s each, and the provider answers the first one last: it gets %s",
         async (quantity, status) => {
-          const service = getContainer().resolve(Modules.FULFILLMENT) as any
-          const original = service.createFulfillment.bind(service)
-          let asked
-          const isAsked = new Promise((resolve) => (asked = resolve))
-          let answer
-          const canAnswer = new Promise((resolve) => (answer = resolve))
-          jest
-            .spyOn(service, "createFulfillment")
-            .mockImplementationOnce(async (...args) => {
-              asked()
-              await canAnswer
-
-              return await original(...args)
-            })
+          const { isAsked, answer } = holdProvider()
 
           const first = prepare(lines.plain, quantity)
           await isAsked
@@ -599,6 +893,109 @@ medusaIntegrationTestRunner({
           expect(await readActive()).toEqual(prepared / quantity)
         }
       )
+    })
+
+    it("two people at once, ninety times, whatever each one does", async () => {
+      const seed = Number(process.env.PREPARE_SEED ?? 197)
+      let state = seed
+      const upTo = (n: number) => {
+        state = (state * 48271) % 2147483647
+        return state % n
+      }
+      const second = (await post("stock-locations", { name: "second" }))
+        .stock_location
+      const kinds: Kind[] = ["plain", "kit"]
+      for (const kind of kinds) {
+        for (const [sku, n] of Object.entries(PIECES[kind])) {
+          await post(`inventory-items/${inventoryItems[sku]}/location-levels`, {
+            location_id: second.id,
+            stocked_quantity: 3 * n,
+          })
+        }
+      }
+      const service = getContainer().resolve(Modules.FULFILLMENT) as any
+      const original = service.createFulfillment.bind(service)
+      jest
+        .spyOn(service, "createFulfillment")
+        .mockImplementation(async (...args) => {
+          await wait(upTo(60))
+
+          return await original(...args)
+        })
+
+      const done: string[] = []
+      for (let round = 0; round < 90; round++) {
+        const kind = kinds[upTo(2)]
+        const active = (await listActive()).filter((f) =>
+          f.items.some((i) => i.line_item_id === lines[kind].id)
+        )
+        const act = async () => {
+          const later = upTo(40)
+          if (active.length && upTo(2)) {
+            const fulfillment = active[upTo(active.length)]
+            await wait(later)
+            return ["cancel", (await cancel(fulfillment)).status]
+          }
+          const quantity = 1 + upTo(3)
+          const from = [location, second][upTo(2)]
+          await wait(later)
+          return [
+            `prepare ${quantity} from ${from.name}`,
+            (await prepare(lines[kind], quantity, { from })).status,
+          ]
+        }
+        const answers = await Promise.all([act(), act()])
+        done.push(`${kind}: ${answers.map((a) => a.join(" ")).join(", ")}`)
+
+        const left = await listActive()
+        const expected: Record<string, unknown> = {}
+        const found: Record<string, unknown> = {}
+        for (const kind of kinds) {
+          const items = left.flatMap((f) =>
+            f.items
+              .filter((i) => i.line_item_id === lines[kind].id)
+              .map((i) => ({ ...i, location_id: f.location_id }))
+          )
+          const prepared = await readPrepared(lines[kind])
+          const reservations = await readReservations(lines[kind])
+          for (const [sku, n] of Object.entries(PIECES[kind])) {
+            const inventory_item_id = inventoryItems[sku]
+            const sum = (rows, location_id?: string) =>
+              rows
+                .filter(
+                  (r) =>
+                    r.inventory_item_id === inventory_item_id &&
+                    (!location_id || r.location_id === location_id)
+                )
+                .reduce((total, r) => total + r.quantity, 0)
+            // What left is what the shipments say, and the rest is reserved.
+            expected[sku] = {
+              shipped: prepared * n,
+              reserved: (3 - prepared) * n,
+              levels: [location, second].map(({ id }) => [
+                3 * n - sum(items, id),
+                sum(reservations, id),
+              ]),
+            }
+            found[sku] = {
+              shipped: sum(items),
+              reserved: sum(reservations),
+              levels: await levelsOf(sku),
+            }
+          }
+        }
+        expect({
+          seed,
+          done,
+          ...found,
+          refusals: answers
+            .map(([, status]) => status)
+            .filter((status) => status !== 200 && status !== 400),
+        }).toEqual({ seed, done, ...expected, refusals: [] })
+      }
+      // Not only refusals.
+      expect(done.filter((d) => /cancel 200/.test(d)).length).toBeGreaterThan(9)
+      expect(done.filter((d) => /\w 200/.test(d)).length).toBeGreaterThan(29)
     })
   },
 })
