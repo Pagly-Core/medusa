@@ -232,22 +232,19 @@ describe("createTabStore", () => {
       language: () => language,
     })
 
-    // Before the texts are loaded there is no language to name: the browser's goes, as always.
+    // Before the texts are loaded there is no language to name.
     await tab.fetch("/admin/users/me")
-    expect(api.calls[0].headers.has("accept-language")).toBe(false)
     expect(api.calls[0].headers.has(LANGUAGE_HEADER)).toBe(false)
 
     language = "en"
     await tab.fetch("/admin/orders")
-    expect(api.calls[1].headers.get("accept-language")).toBe("en")
-    // Every browser sends accept-language. This one says the screens can take an error in it.
+    // Not accept-language, which every browser sends: this one says the screens can take an error in it.
     expect(api.calls[1].headers.get(LANGUAGE_HEADER)).toBe("en")
 
     // One that names its own keeps it, and a request to anything else isn't touched.
-    await tab.fetch("/admin/orders", { headers: { "Accept-Language": "pt" } })
+    await tab.fetch("/admin/orders", { headers: { [LANGUAGE_HEADER]: "pt" } })
     await tab.fetch("/store/products")
-    expect(api.calls[2].headers.get("accept-language")).toBe("pt")
-    expect(api.calls[3].headers.has("accept-language")).toBe(false)
+    expect(api.calls[2].headers.get(LANGUAGE_HEADER)).toBe("pt")
     expect(api.calls[3].headers.has(LANGUAGE_HEADER)).toBe(false)
   })
 })

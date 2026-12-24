@@ -14,7 +14,8 @@
  *
  * It wraps `fetch` itself, not only the SDK: the plugins' admin pages and the
  * backend's own admin extensions call the API with plain `fetch`, and every
- * one of those requests must name the tab's store.
+ * one of those requests must name the tab's store. The media library's uploads
+ * go by XMLHttpRequest, for their progress, so that is watched too.
  *
  * When the session ends (a 401, or signing out here) the tab forgets its
  * store: whoever signs in next in it starts afresh.
@@ -24,6 +25,12 @@
  */
 
 export const TAB_STORE_HEADER = "x-pagly-store"
+/**
+ * The language the screens are in. It is what asks the backend to say its
+ * errors in it: only screens that read `original_message` to tell refusals
+ * apart may, and a tab open since before they did sends no such header.
+ */
+export const LANGUAGE_HEADER = "x-pagly-language"
 /**
  * What the tab sends until it learns its store: the backend then reads the
  * person afresh, not from one server's few-seconds-old copy, so a tab that
@@ -36,6 +43,8 @@ type Fetch = typeof globalThis.fetch
 export type TabStore = {
   /** fetch, naming the tab's store on admin requests. */
   fetch: Fetch
+  /** Has every admin request made with this XMLHttpRequest do as fetch does. */
+  watch: (request: typeof XMLHttpRequest) => void
   /** The store the tab was opened on; null until the API named one. */
   store: () => string | null
   /** Whether the API has since named another store. */
@@ -128,12 +137,11 @@ export const createTabStore = ({
   let leaving = false
   const listeners = new Set<() => void>()
 
-  const observe = (response: Response) => {
-    if (response.status === 401) {
+  const observe = (status: number, named: string | null) => {
+    if (status === 401) {
       store = null
       return
     }
-    const named = response.headers?.get(TAB_STORE_HEADER) ?? null
     if (!named) {
       return
     }
@@ -147,6 +155,45 @@ export const createTabStore = ({
     }
   }
 
+  /** What an admin request says of its tab, in headers it doesn't set itself. */
+  const about = (): [name: string, value: string][] => {
+    const spoken = language?.()
+    return [
+      [TAB_STORE_HEADER, store ?? NEW_TAB],
+      ...(spoken ? [[LANGUAGE_HEADER, spoken] as [string, string]] : []),
+    ]
+  }
+
+  const watch = (request: typeof XMLHttpRequest) => {
+    const { open, send } = request.prototype
+    const ours = new WeakSet<XMLHttpRequest>()
+
+    request.prototype.open = function (
+      this: XMLHttpRequest,
+      ...args: unknown[]
+    ) {
+      ours.delete(this)
+      if (isAdminRequest(args[1] as string | URL)) {
+        ours.add(this)
+      }
+      return (open as (...all: unknown[]) => void).apply(this, args)
+    } as typeof open
+
+    request.prototype.send = function (this: XMLHttpRequest, body) {
+      if (ours.has(this)) {
+        for (const [name, value] of about()) {
+          this.setRequestHeader(name, value)
+        }
+        this.addEventListener(
+          "load",
+          () => observe(this.status, this.getResponseHeader(TAB_STORE_HEADER)),
+          { once: true }
+        )
+      }
+      return send.call(this, body)
+    }
+  }
+
   const tabFetch: Fetch = async (input, init) => {
     if (!isAdminRequest(input)) {
       return fetch(input, init)
@@ -154,15 +201,16 @@ export const createTabStore = ({
     const headers = new Headers(
       init?.headers ?? (input instanceof Request ? input.headers : undefined)
     )
-    if (!headers.has(TAB_STORE_HEADER)) {
-      headers.set(TAB_STORE_HEADER, store ?? NEW_TAB)
-    }
-    const spoken = language?.()
-    if (spoken && !headers.has("accept-language")) {
-      headers.set("accept-language", spoken)
+    for (const [name, value] of about()) {
+      if (!headers.has(name)) {
+        headers.set(name, value)
+      }
     }
     const response = await fetch(input, { ...init, headers })
-    observe(response)
+    observe(
+      response.status,
+      response.headers?.get(TAB_STORE_HEADER) ?? null
+    )
     return response.status === 401 && sessionEnded
       ? sayEnded(response, sessionEnded)
       : response
@@ -170,6 +218,7 @@ export const createTabStore = ({
 
   return {
     fetch: tabFetch,
+    watch,
     store: () => store,
     changed: () => changed,
     subscribe: (listener) => {
@@ -190,7 +239,7 @@ export const createTabStore = ({
 let installed: TabStore | null = null
 
 /**
- * Wraps the window's fetch once, for the life of the page. Called when the
+ * Wraps the window's fetch, and its XMLHttpRequest, once, for the life of the page. Called when the
  * SDK is made, before any request goes out.
  */
 export const installTabStore = (
@@ -211,6 +260,9 @@ export const installTabStore = (
     ...words,
   })
   window.fetch = installed.fetch
+  if (typeof window.XMLHttpRequest === "function") {
+    installed.watch(window.XMLHttpRequest)
+  }
   return installed
 }
 

@@ -32,10 +32,20 @@ const SAID: Record<string, Said> = {
     "login.errors.tooManyAttempts",
 }
 
+/** Pagly's own refusals of a sign-in or an invite, already worded for people. The platform's have codes too, and English for developers. */
+const WORDED = new Set([
+  "account_exists",
+  "invite_invalid",
+  "invite_other_email",
+  "invite_required",
+  "invite_stale",
+  "password_too_weak",
+  "store_unavailable",
+])
+
 /**
- * A refusal of /auth in the admin's words. One the backend sends with a
- * `code` of its own is already worded for people and is shown as it comes;
- * anything else unknown is said in general, never in the server's words.
+ * A refusal of /auth in the admin's words. One of Pagly's own is shown as it
+ * comes; anything else unknown is said in general, never in the server's words.
  */
 export const signInErrorMessage = (
   t: TFunction<"translation">,
@@ -57,8 +67,7 @@ export const signInErrorMessage = (
     return t("login.errors.tooManyAttempts")
   }
 
-  const status = error.status ?? 0
-  return error.code && error.message && status >= 400 && status < 500
+  return error.code && error.message && WORDED.has(error.code)
     ? error.message
     : t("login.errors.failed")
 }
