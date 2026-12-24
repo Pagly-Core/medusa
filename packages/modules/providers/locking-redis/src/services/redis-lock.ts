@@ -12,8 +12,55 @@ import { setTimeout as delay } from "node:timers/promises"
  */
 const DEFAULT_LOCK_EXPIRATION = 60
 
-/** What `acquireLock` answers for a key its owner already had. */
-const ALREADY_OWNED = 2
+/**
+ * Pagly: what `acquire` adds to the owner, so a call only hands back the keys
+ * it took itself: another call of the same owner may have them too, and with
+ * no owner everybody's look the same.
+ */
+const CALL = "|call:"
+const ownerOf = (value: string) => value.replace(/\|call:[^|]*$/, "")
+const LUA_OWNER_OF = `
+        local function ownerOf(value)
+          return (string.gsub(value, '|call:[^|]*$', ''))
+        end
+`
+
+/**
+ * Takes every key or none. Answers 1 when it took them, and when one is busy,
+ * its position: 0 for the first, -1 for the second.
+ */
+const LUA_ACQUIRE = `${LUA_OWNER_OF}
+        local ownerId = ARGV[1]
+        local owner = ownerOf(ownerId)
+        local ttl = tonumber(ARGV[2])
+        local awaitQueue = ARGV[3] == 'true'
+        local values = {}
+
+        for i, key in ipairs(KEYS) do
+          local current = redis.call('GET', key)
+          -- Its own already: the client sends a command again when the
+          -- connection was cut before the answer.
+          if current and current ~= ownerId then
+            if awaitQueue or owner == '*' or ownerOf(current) ~= owner then
+              return 1 - i
+            end
+            -- The owner's from another call, so no call hands it back alone.
+            values[i] = owner
+          else
+            values[i] = ownerId
+          end
+        end
+
+        for i, key in ipairs(KEYS) do
+          if ttl > 0 then
+            redis.call('SET', key, values[i], 'EX', ttl)
+          else
+            redis.call('SET', key, values[i])
+          end
+        end
+
+        return 1
+`
 
 /**
  * Pagly: once each, in the order every process takes them, so two calls that
@@ -29,6 +76,10 @@ type LockCommands = {
     ownerId: string,
     ttl: number,
     awaitQueue?: boolean
+  ) => Promise<number>
+  acquireLocks: (
+    count: number,
+    ...keysOwnerIdAndTtl: (string | number)[]
   ) => Promise<number>
   releaseLock: (key: string, ownerId: string) => Promise<number>
   extendLock: (key: string, ownerId: string, ttl: number) => Promise<number>
@@ -78,56 +129,23 @@ export class RedisLockingProvider implements ILockingProvider {
     // Define the custom command for acquiring locks
     this.redisClient.defineCommand("acquireLock", {
       numberOfKeys: 1,
-      lua: `
-        local key = KEYS[1]
-        local ownerId = ARGV[1]
-        local ttl = tonumber(ARGV[2])
-        local awaitQueue = ARGV[3] == 'true'
-
-        local setArgs = {key, ownerId, 'NX'}
-        if ttl > 0 then
-            table.insert(setArgs, 'EX')
-            table.insert(setArgs, ttl)
-        end
-
-        local setResult = redis.call('SET', unpack(setArgs))
-
-        if setResult then
-            return 1
-        elseif not awaitQueue then
-            -- Key already exists; retrieve the current ownerId
-            local currentOwnerId = redis.call('GET', key)
-            if currentOwnerId == '*' then
-              return 0
-            elseif currentOwnerId == ownerId then
-                setArgs = {key, ownerId, 'XX'}
-                if ttl > 0 then
-                    table.insert(setArgs, 'EX')
-                    table.insert(setArgs, ttl)
-                end
-                redis.call('SET', unpack(setArgs))
-                return 2
-            else
-                return 0
-            end
-        else
-            return 0
-        end
-
-      `,
+      lua: LUA_ACQUIRE,
     })
+    // The same for several keys: how many goes first.
+    this.redisClient.defineCommand("acquireLocks", { lua: LUA_ACQUIRE })
 
     // Define the custom command for extending a lock this owner still holds.
     // Owner-checked like the release below, so a renewal can never revive a
     // lease that has already lapsed and been taken over by someone else.
     this.redisClient.defineCommand("extendLock", {
       numberOfKeys: 1,
-      lua: `
+      lua: `${LUA_OWNER_OF}
         local key = KEYS[1]
         local ownerId = ARGV[1]
         local ttl = tonumber(ARGV[2])
+        local current = redis.call('GET', key)
 
-        if redis.call('GET', key) == ownerId then
+        if current == ownerId or current == ownerOf(ownerId) then
           return redis.call('EXPIRE', key, ttl)
         else
           return 0
@@ -138,11 +156,12 @@ export class RedisLockingProvider implements ILockingProvider {
     // Define the custom command for releasing locks
     this.redisClient.defineCommand("releaseLock", {
       numberOfKeys: 1,
-      lua: `
+      lua: `${LUA_OWNER_OF}
         local key = KEYS[1]
         local ownerId = ARGV[1]
+        local current = redis.call('GET', key)
 
-        if redis.call('GET', key) == ownerId then
+        if current and (current == ownerId or ownerOf(current) == ownerId) then
           return redis.call('DEL', key)
         else
           return 0
@@ -207,11 +226,11 @@ export class RedisLockingProvider implements ILockingProvider {
     try {
       await Promise.race(promises)
     } catch (error) {
-      // It hands back what it knows it took. Redis can also have taken a key
-      // and its answer never arrived: no other call has this owner, so every
-      // key is let go rather than left locked for a whole lease.
-      const handBack = () => this.release(keys, { ownerId })
-      void acquisition.then(handBack, handBack).catch(() => {})
+      // It can take the last key as the timeout fires, and no job is going to
+      // use them. When it rejects, it hands them back itself.
+      void acquisition
+        .then(() => this.release(keys, { ownerId }))
+        .catch(() => {})
 
       throw error
     }
@@ -327,88 +346,83 @@ export class RedisLockingProvider implements ILockingProvider {
       awaitQueue?: boolean
     }
   ): Promise<void> {
-    return this.acquire_(keys, args)
+    return this.acquire_(keys, {
+      ...args,
+      ownerId: `${args?.ownerId ?? "*"}${CALL}${randomUUID()}`,
+    })
   }
 
   /**
-   * Pagly: takes the keys one after the other, in the order every call takes
-   * them. When it can't have them all it hands back the ones it took, and not
-   * the ones their owner had from before.
+   * Pagly: without `awaitQueue` it takes every key at once, or none. With it,
+   * it takes them one after the other, in the order every call takes them.
    *
    * While it waits for a key it renews the ones it has, and it only ends with
    * every lease checked: one that was lost all the same may be somebody
    * else's by then, so it lets go of the others and starts over.
+   *
+   * `ownerId` is this call's alone. When it fails it hands back every key that
+   * says so, one Redis took and whose answer never arrived too.
    */
   async acquire_(
     keys: string | string[],
-    args?: {
-      ownerId?: string
+    args: {
+      ownerId: string
       expire?: number
       awaitQueue?: boolean
     },
     signal?: AbortSignal
   ): Promise<void> {
+    const { ownerId, expire, awaitQueue = false } = args
     const allKeys = inOrder(keys)
 
-    const timeout = Math.max(args?.expire ?? this.waitLockingTimeout, 1)
+    const timeout = Math.max(expire ?? this.waitLockingTimeout, 1)
     const timeoutSeconds = Number.isNaN(timeout) ? 1 : timeout
-    const ttl = args?.expire ? timeoutSeconds : 0
-
-    const ownerId = args?.ownerId ?? "*"
-    const awaitQueue = args?.awaitQueue ?? false
+    const ttl = expire ? timeoutSeconds : 0
 
     const failure = (key: string) =>
       new MedusaError(
         MedusaError.Types.CONFLICT,
         `Failed to acquire lock for key "${key}"`
       )
+    const handBack = () => this.release(allKeys, { ownerId })
 
-    /** The keys it has, since when their lease counts, and whether this call took them. */
-    const held = new Map<string, { since: number; taken: boolean }>()
-    const leaseMs = ttl * 1000
-    const now = () => performance.now()
-    // Without an owner, whoever takes a key after its lease ran out looks the
-    // same in Redis, so the time says it: counted from before it was asked
-    // for, never longer than Redis keeps it.
-    const isLapsed = (since: number) =>
-      ownerId === "*" && ttl > 0 && now() - since >= leaseMs
-    /** Since when the oldest of them counts: they are taken in order, and renewed at once. */
+    if (!awaitQueue) {
+      const result = await this.redisClient
+        .acquireLocks(
+          allKeys.length,
+          ...allKeys.map((key) => this.getKeyName(key)),
+          ownerId,
+          ttl
+        )
+        .catch(async (error) => {
+          await handBack().catch(() => {})
+          throw error
+        })
+
+      if (result !== 1) {
+        throw failure(allKeys[-result])
+      }
+      return
+    }
+
+    /** The keys it has, and since when the lease of the oldest counts. */
+    const held = new Set<string>()
     let oldest = 0
+    const now = () => performance.now()
     const renewalIn = () =>
-      ttl > 0 && held.size ? oldest + leaseMs / 3 - now() : Infinity
+      ttl > 0 && held.size ? oldest + (ttl * 1000) / 3 - now() : Infinity
 
     let waited = false
 
-    const handBack = async () => {
-      const own = [...held]
-        .filter(([, { since, taken }]) => taken && !isLapsed(since))
-        .map(([key]) => key)
-      held.clear()
-      if (own.length) {
-        await this.release(own, { ownerId })
-      }
-    }
-
     /** Whether every key it has is still its own, with a whole lease. */
     const renew = async (): Promise<boolean> => {
-      const all = held.size
-      const asked = [...held].filter(([, { since }]) => !isLapsed(since))
-      const since = now()
+      oldest = now()
       const extended = await promiseAll(
-        asked.map(([key]) =>
+        [...held].map((key) =>
           this.redisClient.extendLock(this.getKeyName(key), ownerId, ttl)
         )
       )
-
-      held.clear()
-      asked.forEach(([key, { taken }], index) => {
-        if (extended[index] === 1) {
-          held.set(key, { since, taken })
-        }
-      })
-      oldest = since
-
-      return held.size === all
+      return extended.every((result) => result === 1)
     }
 
     /** Whether it has the key; false when it lost one of the others meanwhile. */
@@ -431,19 +445,10 @@ export class RedisLockingProvider implements ILockingProvider {
           awaitQueue
         )
 
-        if (result) {
+        if (result === 1) {
           oldest = held.size ? oldest : since
-          held.set(key, { since, taken: result !== ALREADY_OWNED })
-          // It can be mid-`SET` when the timeout fires, and then it takes a
-          // key no job is going to use.
-          if (signal?.aborted) {
-            throw failure(key)
-          }
+          held.add(key)
           return true
-        }
-
-        if (!awaitQueue) {
-          throw failure(key)
         }
 
         waited = true
@@ -464,6 +469,7 @@ export class RedisLockingProvider implements ILockingProvider {
 
     const takeAll = async (): Promise<boolean> => {
       waited = false
+      held.clear()
       for (const key of allKeys) {
         if (!(await take(key))) {
           return false
@@ -472,22 +478,12 @@ export class RedisLockingProvider implements ILockingProvider {
 
       // The last one is as good as new, and with no wait the others are too.
       const needsCheck = allKeys.length > 1 && (waited || renewalIn() <= 0)
-      if (ttl && needsCheck && !(await renew())) {
-        return false
-      }
-
-      if (signal?.aborted) {
-        throw failure(allKeys[0])
-      }
-      return true
+      return !ttl || !needsCheck || (await renew())
     }
 
     try {
       while (!(await takeAll())) {
         await handBack()
-        if (!awaitQueue) {
-          throw failure(allKeys.join('", "'))
-        }
       }
     } catch (error) {
       await handBack().catch(() => {})
@@ -544,7 +540,10 @@ export class RedisLockingProvider implements ILockingProvider {
         keys.forEach((key, idx) => {
           const currentOwner = currentOwners?.[idx]?.[1]
 
-          if (currentOwner === ownerId) {
+          if (
+            typeof currentOwner === "string" &&
+            ownerOf(currentOwner) === ownerId
+          ) {
             deletePipeline.unlink(key)
           }
         })
