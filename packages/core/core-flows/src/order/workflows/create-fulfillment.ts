@@ -1,6 +1,7 @@
 import {
   AdditionalData,
   BigNumberInput,
+  FulfillmentDTO,
   FulfillmentWorkflow,
   InventoryItemDTO,
   OrderDTO,
@@ -37,6 +38,7 @@ import {
 } from "../../common"
 import { createFulfillmentWorkflow } from "../../fulfillment"
 import { adjustInventoryLevelsStep } from "../../inventory"
+import { acquireLockStep, releaseLockStep } from "../../locking"
 import {
   deleteReservationsStep,
   updateReservationsStep,
@@ -146,6 +148,43 @@ function prepareRegisterOrderFulfillmentData({
   }
 }
 
+function throwIfItemHasNoReservation(item: OrderItemWithVariantDTO) {
+  if (item.variant?.manage_inventory) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `No stock reservation found for item ${item.id} - ${item.title} (${item.variant_title})`
+    )
+  }
+}
+
+/**
+ * Pagly: what leaves the stock has to be what the fulfillment says, because
+ * canceling it gives back what it says.
+ */
+function throwIfReservationsChanged({
+  fulfillment,
+  reservations,
+}: {
+  fulfillment: FulfillmentDTO
+  reservations: ReservationItemDTO[]
+}) {
+  const toKeys = (
+    items: { line_item_id?: string | null; inventory_item_id?: string | null }[]
+  ) =>
+    items
+      .filter((item) => item.inventory_item_id)
+      .map((item) => `${item.line_item_id}:${item.inventory_item_id}`)
+      .sort()
+      .join()
+
+  if (toKeys(fulfillment.items) !== toKeys(reservations)) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "What is reserved for these items changed while the fulfillment was being created. Try again."
+    )
+  }
+}
+
 function prepareFulfillmentData({
   order,
   input,
@@ -211,6 +250,10 @@ function prepareFulfillmentData({
       }
 
       if (!reservations?.length) {
+        // Pagly: refused before the provider is asked. One reserved again while
+        // it answers would leave the stock without the shipment saying so.
+        throwIfItemHasNoReservation(orderItem)
+
         return [
           {
             line_item_id: i.id,
@@ -221,6 +264,15 @@ function prepareFulfillmentData({
             barcode: orderItem.variant_barcode || "",
           },
         ] as FulfillmentWorkflow.CreateFulfillmentItemWorkflowDTO[]
+      }
+
+      // Pagly: what is reserved leaves once a line, so a line sent twice would
+      // say more than what leaves.
+      if (fulfillableItems.filter(({ id }) => id === i.id).length > 1) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `Item ${orderItem.id} - ${orderItem.title} (${orderItem.variant_title}) is repeated. Send it once, with its whole quantity.`
+        )
       }
 
       // if line item is from a managed variant, create a fulfillment item for each reservation item
@@ -295,6 +347,7 @@ function prepareFulfillmentData({
 }
 
 function prepareInventoryUpdate({
+  fulfillment,
   reservations,
   order,
   input,
@@ -328,12 +381,7 @@ function prepareInventoryUpdate({
     const orderItem = orderItemsMap.get(item.id)! as OrderItemWithVariantDTO
 
     if (!reservations?.length) {
-      if (item.variant?.manage_inventory) {
-        throw new MedusaError(
-          MedusaError.Types.INVALID_DATA,
-          `No stock reservation found for item ${item.id} - ${item.title} (${item.variant_title})`
-        )
-      }
+      throwIfItemHasNoReservation(item)
       continue
     }
 
@@ -378,6 +426,9 @@ function prepareInventoryUpdate({
       }
     })
   }
+
+  throwIfReservationsChanged({ fulfillment, reservations })
+
   return {
     toDelete,
     toUpdate,
@@ -705,10 +756,36 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
       }
     )
 
+    // Pagly: what is prepared of an order, or undone, is written one request at
+    // a time. Not while the provider answers, which can take long: what another
+    // request left meanwhile is read here, and the order checks its own.
+    acquireLockStep({
+      key: input.order_id,
+      timeout: 10,
+      ttl: 60,
+    })
+
+    const reservationsLeft = useRemoteQueryStep({
+      entry_point: "reservations",
+      fields: [
+        "id",
+        "line_item_id",
+        "quantity",
+        "inventory_item_id",
+        "location_id",
+      ],
+      variables: {
+        filters: {
+          line_item_id: lineItemIds,
+        },
+      },
+    }).config({ name: "get-reservations-left" })
+
     const { toDelete, toUpdate, inventoryAdjustment } = transform(
       {
         order,
-        reservations,
+        fulfillment,
+        reservations: reservationsLeft,
         input: fulfillmentInput,
         inputItemsMap,
         itemsList: input.items_list,
@@ -716,6 +793,8 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
       prepareInventoryUpdate
     )
 
+    // Pagly: the stock goes down before what is reserved of it, and undone the
+    // reservations go first, so the units are never free for somebody else.
     const adjustedLevels = adjustInventoryLevelsStep(inventoryAdjustment)
 
     const {
@@ -776,6 +855,10 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
     const fulfillmentCreated = createHook("fulfillmentCreated", {
       fulfillment,
       additional_data: input.additional_data,
+    })
+
+    releaseLockStep({
+      key: input.order_id,
     })
 
     // trigger event OrderModuleService.Events.FULFILLMENT_CREATED

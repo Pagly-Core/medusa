@@ -7,6 +7,11 @@ import {
 } from "@medusajs/framework/types"
 import { Modules } from "@medusajs/framework/utils"
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
+import {
+  getPriceListPricesUndo,
+  listPricesBeforeSave,
+  undoPriceListPrices,
+} from "../utils/undo-price-list-prices"
 
 export const createPriceListPricesStepId = "create-price-list-prices"
 /**
@@ -60,20 +65,26 @@ export const createPriceListPricesStep = createStep(
     }
 
     if (!priceListPricesToCreate.length) {
-      return new StepResponse([])
+      return new StepResponse([], null)
     }
+
+    const pricesBefore = await listPricesBeforeSave(
+      pricingModule,
+      priceListPricesToCreate
+    )
 
     const createdPrices = await pricingModule.addPriceListPrices(
       priceListPricesToCreate
     )
 
+    // Pagly: adding a price that matches a stored one updates the stored one
     return new StepResponse(
       createdPrices,
-      createdPrices.map((p) => p.id)
+      getPriceListPricesUndo(pricesBefore, createdPrices)
     )
   },
-  async (createdIds, { container }) => {
-    if (!createdIds?.length) {
+  async (undo, { container }) => {
+    if (!undo) {
       return
     }
 
@@ -81,8 +92,6 @@ export const createPriceListPricesStep = createStep(
       Modules.PRICING
     )
 
-    if (createdIds.length) {
-      await pricingModule.removePrices(createdIds)
-    }
+    await undoPriceListPrices(pricingModule, undo)
   }
 )

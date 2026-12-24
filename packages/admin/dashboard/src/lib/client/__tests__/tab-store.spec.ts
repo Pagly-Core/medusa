@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { createTabStore, NEW_TAB, TAB_STORE_HEADER } from "../tab-store"
+import {
+  createTabStore,
+  LANGUAGE_HEADER,
+  NEW_TAB,
+  TAB_STORE_HEADER,
+} from "../tab-store"
 
 /**
  * Pagly (F-32, Pagly-Core/pagly-admin-app#417): the person's active store is
@@ -174,5 +179,153 @@ describe("createTabStore", () => {
     await tab.fetch("/admin/users/me")
     expect(tab.store()).toBe("tnt_b")
     expect(tab.changed()).toBe(false)
+  })
+
+  /**
+   * A session that ended is answered before any of Pagly's code runs, in
+   * English ("Unauthorized"), and a form's toast shows it as it comes.
+   */
+  it("says that the session ended in the admin's words, and keeps the server's", async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ message: "Unauthorized" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        })
+    )
+    const tab = createTabStore({
+      fetch,
+      origin: ORIGIN,
+      backendUrl: "/",
+      sessionEnded: () => "Tu sesión terminó. Iniciá sesión de nuevo.",
+    })
+
+    const response = await tab.fetch("/admin/products", { method: "POST" })
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({
+      message: "Tu sesión terminó. Iniciá sesión de nuevo.",
+      original_message: "Unauthorized",
+    })
+  })
+
+  it("leaves any other 401 as it came", async () => {
+    const body = { code: "token_expired", message: "The run's token ended" }
+    const answers = [new Response(JSON.stringify(body), { status: 401 }), new Response("<html>", { status: 401 })]
+    const tab = createTabStore({
+      fetch: vi.fn(async () => answers.shift()!),
+      origin: ORIGIN,
+      backendUrl: "/",
+      sessionEnded: () => "Tu sesión terminó. Iniciá sesión de nuevo.",
+    })
+
+    expect(await (await tab.fetch("/admin/products")).json()).toEqual(body)
+    expect(await (await tab.fetch("/admin/products")).text()).toBe("<html>")
+  })
+
+  it("names the language of the screen on admin requests, so an error comes back in it", async () => {
+    let language: string | undefined
+    const api = backend(() => "tnt_a")
+    const tab = createTabStore({
+      fetch: api.fetch,
+      origin: ORIGIN,
+      backendUrl: "/",
+      language: () => language,
+    })
+
+    // Before the texts are loaded there is no language to name.
+    await tab.fetch("/admin/users/me")
+    expect(api.calls[0].headers.has(LANGUAGE_HEADER)).toBe(false)
+
+    language = "en"
+    await tab.fetch("/admin/orders")
+    // Not accept-language, which every browser sends: this one says the screens can take an error in it.
+    expect(api.calls[1].headers.get(LANGUAGE_HEADER)).toBe("en")
+
+    // One that names its own keeps it, and a request to anything else isn't touched.
+    await tab.fetch("/admin/orders", { headers: { [LANGUAGE_HEADER]: "pt" } })
+    await tab.fetch("/store/products")
+    expect(api.calls[2].headers.get(LANGUAGE_HEADER)).toBe("pt")
+    expect(api.calls[3].headers.has(LANGUAGE_HEADER)).toBe(false)
+  })
+})
+
+/** The library's uploads show their progress, which only XMLHttpRequest tells. */
+describe("a request made without fetch", () => {
+  class FakeRequest extends EventTarget {
+    static sent: { url: string; headers: Record<string, string> }[] = []
+    status = 0
+    named: string | null = null
+    url = ""
+    headers: Record<string, string> = {}
+
+    open(_method: string, url: string | URL) {
+      this.url = String(url)
+      this.headers = {}
+    }
+    setRequestHeader(name: string, value: string) {
+      this.headers[name] = value
+    }
+    getResponseHeader(name: string) {
+      return name === TAB_STORE_HEADER ? this.named : null
+    }
+    send(_body?: unknown) {
+      FakeRequest.sent.push({ url: this.url, headers: this.headers })
+    }
+    answer(status: number, named: string | null) {
+      this.status = status
+      this.named = named
+      this.dispatchEvent(new Event("load"))
+    }
+  }
+
+  const setUp = () => {
+    FakeRequest.sent = []
+    const api = backend(() => "tnt_a")
+    const tab = createTabStore({
+      fetch: api.fetch,
+      origin: ORIGIN,
+      backendUrl: "/",
+      language: () => "es",
+    })
+    class Request extends FakeRequest {}
+    tab.watch(Request as unknown as typeof XMLHttpRequest)
+    const ask = (url: string) => {
+      const request = new Request()
+      request.open("POST", url)
+      request.send("body")
+      return request
+    }
+    return { tab, ask }
+  }
+
+  it("names the tab's store and its language too", async () => {
+    const { tab, ask } = setUp()
+    ask("/admin/media-files")
+    await tab.fetch("/admin/users/me")
+    ask(`${ORIGIN}/admin/media-files`)
+
+    expect(FakeRequest.sent.map(({ headers }) => headers)).toEqual([
+      { [TAB_STORE_HEADER]: NEW_TAB, [LANGUAGE_HEADER]: "es" },
+      { [TAB_STORE_HEADER]: "tnt_a", [LANGUAGE_HEADER]: "es" },
+    ])
+  })
+
+  it("goes as it was to anything that isn't the admin's API: storage refuses headers it didn't sign", () => {
+    const { ask } = setUp()
+    ask("https://files.pagly.test/admin/a.png")
+    ask("/store/products")
+
+    expect(FakeRequest.sent.map(({ headers }) => headers)).toEqual([{}, {}])
+  })
+
+  it("learns of another store from its answer, and forgets it when the session ended", async () => {
+    const { tab, ask } = setUp()
+    await tab.fetch("/admin/users/me")
+
+    ask("/admin/media-files").answer(200, "tnt_b")
+    expect(tab.changed()).toBe(true)
+
+    ask("/admin/media-files").answer(401, null)
+    expect(tab.store()).toBeNull()
   })
 })

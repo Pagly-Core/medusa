@@ -1003,6 +1003,8 @@
         "addMore": "Agregar fotos",
         "orDrop": "o soltarlas acá",
         "uploading": "Subiendo…",
+        "wrongFormat_one": "“{{name}}” no se agregó: ese formato no se admite. Usá JPG, PNG, WEBP o GIF para las fotos y MP4, MOV o WEBM para los videos.",
+        "wrongFormat_other": "{{count}} archivos no se agregaron: su formato no se admite. Usá JPG, PNG, WEBP o GIF para las fotos y MP4, MOV o WEBM para los videos.",
         "altSummary_one": "{{count}} foto sin texto alternativo. Mejora el SEO y la accesibilidad.",
         "altSummary_other": "{{count}} fotos sin texto alternativo. Mejora el SEO y la accesibilidad."
       },
@@ -1017,6 +1019,18 @@
         },
         "editPrices": "Editar precios",
         "editPrice": "Editar precio",
+        "editSku": "Editar SKU",
+        "editBarcode": "Editar código de barras",
+        "barcodeHint": "EAN, UPC o el tuyo",
+        "skuSaved": "SKU guardado",
+        "barcodeSaved": "Código de barras guardado",
+        "skuTaken": "Otro producto ya tiene este SKU",
+        "barcodeTaken": "Otro producto ya tiene este código",
+        "codeTaken": "Otro producto ya tiene {{code}}",
+        "codeNotSaved": "No se pudo guardar. Probá de nuevo.",
+        "codeUnsure": "No se guardó: el código puede estar cortado o mezclado con otro. Revisalo y guardá de nuevo.",
+        "codeLong": "No se guardó: tiene más de 14 números y pueden ser dos códigos juntos. Revisalo y guardá de nuevo.",
+        "codeEarly": "El código empezó a entrar antes de que se abriera esta edición. Escanealo de nuevo.",
         "addVariant": "Agregar variante",
         "editOptions": "Editar opciones",
         "noPrice": "Sin precio",
@@ -3955,6 +3969,18 @@
     "createStore": "Creá tu tienda gratis",
     "media": "Un carpincho tomando mate",
     "language": "Idioma",
+    "errors": {
+      "invalidCredentials": "El email o la contraseña no coinciden. Probá de nuevo.",
+      "tooManyAttempts": "Hubo demasiados intentos. Probá de nuevo en unos minutos.",
+      "tooManyResets": "Ya enviamos varios emails para cambiar la contraseña. Probá de nuevo más tarde.",
+      "linkEnded": "Este enlace ya no sirve. Pedí uno nuevo.",
+      "wrongCode": "El código no es correcto. Probá de nuevo.",
+      "usedRecoveryCode": "Ese código de recuperación no es correcto o ya lo usaste. Probá con otro.",
+      "challengeEnded": "Se venció el tiempo para ingresar el código. Iniciá sesión de nuevo.",
+      "sessionEnded": "Tu sesión terminó. Iniciá sesión de nuevo.",
+      "offline": "No pudimos conectarnos. Revisá tu conexión y probá de nuevo.",
+      "failed": "Algo salió mal. Probá de nuevo en un momento."
+    },
     "mfa": {
       "title": "Autenticación de dos factores",
       "description": "Ingresá el código de 6 dígitos de tu aplicación autenticadora.",
@@ -3987,6 +4013,31 @@
     "invalidTokenHint": "Probá solicitar un nuevo enlace de invitación.",
     "passwordMismatch": "Las contraseñas no coinciden",
     "passwordRule": "Usá al menos 10 caracteres, con letras y números.",
+    "join": {
+      "signInTitle": "Te invitaron a una tienda",
+      "signInHint": "Ya tenés una cuenta de Pagly con {{email}}. Ingresá para aceptar la invitación.",
+      "signIn": "Ingresar",
+      "title": "Te invitaron a {{store}}",
+      "hint": "Vas a entrar con tu cuenta {{email}}.",
+      "accept": "Aceptar invitación",
+      "notNow": "Ahora no",
+      "otherTitle": "Estás usando otra cuenta",
+      "otherHint": "La invitación es para {{invited}} y estás usando {{current}}.",
+      "changeAccount": "Cambiar de cuenta",
+      "home": "Ir al inicio",
+      "joinedTitle": "Ya sos parte de {{store}}",
+      "joinedHint": "Podés cambiar de tienda cuando quieras desde el menú de arriba de la barra lateral.",
+      "enter": "Entrar a {{store}}",
+      "unusableTitle": "No se puede usar esta invitación",
+      "retry": "Probar de nuevo",
+      "errors": {
+        "invalid": "La invitación venció, se canceló o ya se usó. Pedile una nueva a la persona que te invitó.",
+        "otherEmail": "Esta invitación es para otro email. Ingresá con el email al que te invitaron.",
+        "stale": "Cambió el acceso que te daba esta invitación. Pedile una nueva a la persona dueña de la tienda.",
+        "storeUnavailable": "Esta tienda ya no está disponible.",
+        "failed": "Algo salió mal. Probá de nuevo en un momento."
+      }
+    },
     "toast": {
       "accepted": "Invitación aceptada exitosamente"
     }

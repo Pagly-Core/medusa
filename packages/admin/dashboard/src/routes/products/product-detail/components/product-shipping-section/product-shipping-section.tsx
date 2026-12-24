@@ -102,29 +102,27 @@ export const ProductShippingSection = ({
         </CardRow>
       ) : null}
       {(!weight || !hasSides) && (
-        <div className="px-5 py-[15px]">
-          <div className="flex flex-col items-start gap-y-2.5 rounded-lg bg-[#f5f6fe] px-[15px] py-[15px]">
-            <Text size="small" className="text-ui-fg-base">
+        <div className="flex flex-col items-start gap-y-2.5 px-5 py-[15px]">
+          <Text size="small" className="text-ui-fg-base">
+            {t(
+              !weight && !hasSides
+                ? "products.page.shipping.missingBoth"
+                : !weight
+                ? "products.page.shipping.missingWeight"
+                : "products.page.shipping.missingSizes"
+            )}
+          </Text>
+          <Button size="small" variant="secondary" asChild>
+            <Link to="attributes">
               {t(
                 !weight && !hasSides
-                  ? "products.page.shipping.missingBoth"
+                  ? "products.page.shipping.addBoth"
                   : !weight
-                  ? "products.page.shipping.missingWeight"
-                  : "products.page.shipping.missingSizes"
+                  ? "products.page.shipping.addWeight"
+                  : "products.page.shipping.addSizes"
               )}
-            </Text>
-            <Button size="small" variant="secondary" asChild>
-              <Link to="attributes">
-                {t(
-                  !weight && !hasSides
-                    ? "products.page.shipping.addBoth"
-                    : !weight
-                    ? "products.page.shipping.addWeight"
-                    : "products.page.shipping.addSizes"
-                )}
-              </Link>
-            </Button>
-          </div>
+            </Link>
+          </Button>
         </div>
       )}
       {parts.map((Part, index) => (

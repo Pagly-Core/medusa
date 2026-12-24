@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { boxesAround } from "../__fixtures__/boxes"
 import { makeProduct } from "../__fixtures__/product"
 import { ProductDescriptionSection } from "../components/product-description-section"
 import { ProductOrganizationSection } from "../components/product-organization-section"
@@ -226,6 +227,23 @@ describe("Envío", () => {
         .getAttribute("href")
     ).toBe("/attributes")
     expect(screen.getByText("own box Remera lino")).toBeTruthy()
+  })
+
+  // Pagly: no box inside the card.
+  it.each([
+    ["Both", { weight: null, length: null, width: null, height: null }],
+    ["Weight", { weight: null, length: 1, width: 1, height: 1 }],
+    ["Sizes", { weight: 200, length: null, width: null, height: null }],
+  ])("asks for what is missing (%s) straight in the card", (what, over) => {
+    renderIn(<ProductShippingSection product={makeProduct(over)} />)
+
+    expect(
+      boxesAround(screen.getByText(`products.page.shipping.missing${what}`))
+    ).toEqual([])
+    const add = screen.getByRole("link", {
+      name: `products.page.shipping.add${what}`,
+    })
+    expect(boxesAround(add.parentElement!)).toEqual([])
   })
 })
 

@@ -191,4 +191,17 @@ describe("signInLanding", () => {
     )
     expect(signInLanding({ from: { pathname: "/" } })).toBe("/")
   })
+
+  // Accepting an invite signs in and comes back: its token is in the search.
+  it("keeps the page's search, so an invite comes back with its token", () => {
+    expect(
+      signInLanding({
+        from: { pathname: "/invite", search: "?token=abc&account=1" },
+      })
+    ).toBe("/invite?token=abc&account=1")
+    expect(signInLanding({ from: { pathname: "/orders", search: "" } })).toBe(
+      "/orders"
+    )
+    expect(signInLanding({ from: { search: "?token=abc" } })).toBe("/")
+  })
 })

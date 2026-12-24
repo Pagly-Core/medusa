@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import { cleanup, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -10,6 +10,11 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("../../../../providers/keybind-provider/hooks", () => ({
   useGlobalShortcuts: () => [],
+}))
+
+const sidebar = { desktop: true, rail: false, mobile: false, toggle: () => {} }
+vi.mock("../../../../providers/sidebar-provider", () => ({
+  useSidebar: () => sidebar,
 }))
 
 import { LayoutEditContext } from "../../../../providers/layout-edit-provider/layout-edit-context"
@@ -45,6 +50,7 @@ const renderItem = (to: string, { editMode = false } = {}) =>
 afterEach(() => {
   cleanup()
   delete (globalThis as Record<string, unknown>)[NAV_ACTIONS_KEY]
+  sidebar.rail = false
 })
 
 describe("NavItem actions a plugin registers", () => {
@@ -120,15 +126,17 @@ describe("NavItem for a tab group", () => {
       .getAllByRole("link", { name })
       .some((link) => link.classList.contains("bg-[#5371E9]"))
 
-  it.each(["/categories", "/product-options", "/product-types/ptyp_01", "/product-tags"])(
-    "highlights Organization, not Products, on %s",
-    (pathname) => {
-      renderProductsAt(pathname)
-      expect(isHighlighted("Organization")).toBe(true)
-      expect(isHighlighted("Products")).toBe(false)
-      expect(isHighlighted("Collections")).toBe(false)
-    }
-  )
+  it.each([
+    "/categories",
+    "/product-options",
+    "/product-types/ptyp_01",
+    "/product-tags",
+  ])("highlights Organization, not Products, on %s", (pathname) => {
+    renderProductsAt(pathname)
+    expect(isHighlighted("Organization")).toBe(true)
+    expect(isHighlighted("Products")).toBe(false)
+    expect(isHighlighted("Collections")).toBe(false)
+  })
 })
 
 const renderOrdersAt = (pathname: string) =>
@@ -166,7 +174,12 @@ describe("NavItem on the sidebar's frame", () => {
   it("is a 30px row with 6px corners on desktop, 46px with 12px on a phone", () => {
     renderOrdersAt("/products")
     const link = screen.getByRole("link", { name: "Orders" })
-    for (const name of ["h-[46px]", "rounded-xl", "lg:h-[30px]", "lg:rounded-md"]) {
+    for (const name of [
+      "h-[46px]",
+      "rounded-xl",
+      "lg:h-[30px]",
+      "lg:rounded-md",
+    ]) {
       expect(link.classList).toContain(name)
     }
   })
@@ -190,7 +203,9 @@ describe("NavItem folding on a phone", () => {
   const renderWithPages = (items: { label: string; to: string }[]) =>
     render(
       <MemoryRouter initialEntries={["/orders"]}>
-        <NavItem label="Content" to="/content" items={items} />
+        <TooltipProvider>
+          <NavItem label="Content" to="/content" items={items} />
+        </TooltipProvider>
       </MemoryRouter>
     )
 
@@ -239,5 +254,122 @@ describe("NavItem nested settings pages", () => {
     const nested = screen.getByRole("link", { name: "Locations" })
     expect(nested.classList).toContain("lg:ps-6")
     expect(nested.classList).not.toContain("lg:ps-2.5")
+  })
+})
+
+describe("the row of a plugin's page", () => {
+  it("is the current one on its page and on the pages under its address, never on another's", () => {
+    const row = (pathname: string) => {
+      cleanup()
+      render(
+        <MemoryRouter initialEntries={[pathname]}>
+          <TooltipProvider>
+            <NavItem label="Envíos" to="/envios" type="extension" />
+          </TooltipProvider>
+        </MemoryRouter>
+      )
+      const link = screen.getByRole("link", { name: "Envíos" })
+      return [
+        link.getAttribute("aria-current"),
+        link.classList.contains("bg-[#5371E9]"),
+      ]
+    }
+    expect(row("/envios")).toEqual(["page", true])
+    expect(row("/envios/retiros/1")).toEqual(["page", true])
+    expect(row("/envios-viejos")).toEqual([null, false])
+    expect(row("/orders")).toEqual([null, false])
+  })
+})
+
+/**
+ * Pagly: on the collapsed sidebar a row is its icon alone (Figma 9527-1357).
+ * It keeps its name for whoever cannot see the icon, and says it on hover.
+ */
+describe("NavItem on the rail", () => {
+  const renderRail = (
+    props: Partial<Parameters<typeof NavItem>[0]> = {},
+    pathname = "/products"
+  ) => {
+    sidebar.rail = true
+    return render(
+      <MemoryRouter initialEntries={[pathname]}>
+        <TooltipProvider delayDuration={0}>
+          <NavItem label="Orders" to="/orders" {...props} />
+        </TooltipProvider>
+      </MemoryRouter>
+    )
+  }
+  const dot = () => document.querySelector("[data-rail-dot]") as HTMLElement
+
+  it("is still a link with its page's name", () => {
+    renderRail()
+    expect(screen.getByRole("link", { name: "Orders" })).toBeTruthy()
+  })
+
+  it("says its name when it has the keyboard or the pointer", async () => {
+    renderRail()
+    const link = screen.getByRole("link", { name: "Orders" })
+    fireEvent.keyDown(document.body, { key: "Tab" })
+    act(() => link.focus())
+    expect((await screen.findByRole("tooltip")).textContent).toContain("Orders")
+  })
+
+  it("says nothing more on the open sidebar, where the name is in sight", () => {
+    renderRail()
+    cleanup()
+    sidebar.rail = false
+    render(
+      <MemoryRouter initialEntries={["/products"]}>
+        <TooltipProvider delayDuration={0}>
+          <NavItem label="Orders" to="/orders" />
+        </TooltipProvider>
+      </MemoryRouter>
+    )
+    act(() => screen.getByRole("link", { name: "Orders" }).focus())
+    expect(screen.queryByRole("tooltip")).toBeNull()
+  })
+
+  it("turns the count into a dot: blue for what cannot wait, grey for what can", () => {
+    renderRail({ status: { count: { value: 3, tone: "urgent", label: "3" } } })
+    expect(dot().classList).toContain("bg-[#5371E9]")
+    cleanup()
+    renderRail({ status: { count: { value: 2, tone: "quiet", label: "2" } } })
+    expect(dot().classList).toContain("bg-[#42505F]")
+    cleanup()
+    renderRail({ status: { count: { value: 0, tone: "quiet", label: "0" } } })
+    expect(dot()).toBeNull()
+  })
+
+  it("keeps the dot in sight on the current page's blue pill", () => {
+    renderRail(
+      { status: { count: { value: 3, tone: "urgent", label: "3" } } },
+      "/orders"
+    )
+    expect(dot().classList).toContain("bg-white")
+  })
+
+  it("lights the page's icon while one of the pages under it is open", () => {
+    const items = [{ label: "Drafts", to: "/draft-orders" }]
+    renderRail({ items }, "/draft-orders")
+    // The first is the row; the second, the phone's own link inside the fold.
+    const [row, inFold] = screen.getAllByRole("link", { name: "Orders" })
+    expect(row.classList).toContain("bg-[#5371E9]")
+    expect(inFold.closest("[data-rail-leaves]")).toBeTruthy()
+    // The link that says so on the open sidebar is folded away with the rest.
+    expect(row.getAttribute("aria-current")).toBe("page")
+  })
+
+  // Radix leaves `transition-duration: 0s` on what mounts open, so the pages
+  // of an entry opened by its address jumped while the sidebar eased.
+  it("folds the pages under a row on an element of its own, at the sidebar's pace", () => {
+    const items = [{ label: "Drafts", to: "/draft-orders" }]
+    renderRail({ items }, "/draft-orders")
+    const fold = document.querySelector("[data-rail-leaves]") as HTMLElement
+    expect(fold.hasAttribute("data-state")).toBe(false)
+    expect(fold.parentElement!.getAttribute("data-state")).toBe("open")
+    expect(fold.classList).toContain("duration-500")
+    expect(fold.classList).toContain("motion-reduce:transition-none")
+    // A transition of a variant's own would win over the two above.
+    expect(fold.className).not.toMatch(/:transition-\[/)
   })
 })

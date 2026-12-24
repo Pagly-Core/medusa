@@ -2,7 +2,12 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Alert, Button, Heading, Input, Text, toast } from "@medusajs/ui"
 import { useForm } from "react-hook-form"
 import { Trans, useTranslation } from "react-i18next"
-import { Link, useNavigate, useSearchParams } from "react-router-dom"
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom"
 import * as z from "zod"
 
 import { useState } from "react"
@@ -15,6 +20,7 @@ import {
   useUpdateProviderForEmailPass,
 } from "../../hooks/api/auth"
 import { passwordTooWeakMessage } from "../../lib/password-too-weak"
+import { signInErrorMessage } from "../../lib/sign-in-error"
 
 const ResetPasswordInstructionsSchema = z.object({
   email: z.string().email(),
@@ -140,7 +146,7 @@ const ChooseNewPassword = ({ token }: { token: string }) => {
             return
           }
 
-          toast.error(error.message)
+          toast.error(signInErrorMessage(t, error))
         },
       }
     )
@@ -246,6 +252,7 @@ const ChooseNewPassword = ({ token }: { token: string }) => {
 
 export const ResetPassword = () => {
   const { t } = useTranslation()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const [showAlert, setShowAlert] = useState(false)
 
@@ -271,7 +278,7 @@ export const ResetPassword = () => {
           setShowAlert(true)
         },
         onError: (error) => {
-          toast.error(error.message)
+          toast.error(signInErrorMessage(t, error))
         },
       }
     )
@@ -340,6 +347,8 @@ export const ResetPassword = () => {
               <Link
                 key="login-link"
                 to="/login"
+                // Pagly: with the page the sign-in comes back to (an invite).
+                state={location.state}
                 className="text-ui-fg-base transition-fg hover:text-ui-fg-base-hover focus-visible:text-ui-fg-base-hover outline-none"
               />,
             ]}

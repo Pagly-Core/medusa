@@ -11,6 +11,7 @@ import * as z from "zod"
 import { Form } from "../../../components/common/form"
 import { useSignInWithEmailPass } from "../../../hooks/api"
 import { isFetchError } from "../../../lib/is-fetch-error"
+import { signInErrorMessage } from "../../../lib/sign-in-error"
 import { signInLanding } from "../sign-in-landing"
 
 const EmailPassSchema = z.object({
@@ -62,7 +63,7 @@ export const EmailPassLogin = ({
               // Pagly: said once, under both fields.
               form.setError("password", {
                 type: "manual",
-                message: error.message,
+                message: signInErrorMessage(t, error),
               })
 
               return
@@ -71,7 +72,7 @@ export const EmailPassLogin = ({
 
           form.setError("root.serverError", {
             type: "manual",
-            message: error.message,
+            message: signInErrorMessage(t, error),
           })
         },
         onSuccess: (result) => {
@@ -130,8 +131,10 @@ export const EmailPassLogin = ({
                 <Form.Item>
                   <div className="flex items-center justify-between gap-x-2">
                     <Form.Label>{t("login.password")}</Form.Label>
+                    {/* Pagly: with the page to come back to (an invite). */}
                     <Link
                       to="/reset-password"
+                      state={location.state}
                       className="txt-compact-small text-ui-fg-interactive transition-fg hover:text-ui-fg-interactive-hover focus-visible:text-ui-fg-interactive-hover outline-none"
                     >
                       {t("login.forgot")}

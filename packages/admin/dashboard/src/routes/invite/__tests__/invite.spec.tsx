@@ -47,6 +47,24 @@ vi.mock("../../../hooks/api/invites", () => ({
   useAcceptInvite: () => ({ mutateAsync: acceptInvite, isPending: false }),
 }))
 
+// Nobody is signed in: the person invited is new.
+vi.mock("../../../hooks/api/users", () => ({
+  useMe: () => ({ user: undefined, isLoading: false }),
+}))
+
+vi.mock("../../../hooks/api/store-invites", () => ({
+  useStoreInvite: () => ({}),
+  useJoinStore: () => ({}),
+}))
+
+vi.mock("../../../hooks/api/tenants", () => ({
+  useSwitchStore: () => ({}),
+}))
+
+vi.mock("../../../hooks/use-sign-out", () => ({
+  useSignOut: () => vi.fn(),
+}))
+
 import { Invite } from "../invite"
 
 const WEAK =
@@ -128,6 +146,42 @@ describe("accepting an invite with Pagly's password rule", () => {
     expect(signUp).not.toHaveBeenCalled()
   })
 
+  // The account is made at /auth, which the backend doesn't translate.
+  it.each([
+    [
+      "too many tries",
+      new FetchError("Slow down", "", 429, "too_many_requests"),
+      "login.errors.tooManyAttempts",
+    ],
+    ["no connection", new TypeError("Failed to fetch"), "login.errors.offline"],
+    [
+      "an answer nobody worded",
+      new FetchError("An unknown error occurred.", "", 500),
+      "login.errors.failed",
+    ],
+  ])("says %s as the sign-in does", async (_, error, said) => {
+    signUp.mockRejectedValue(error)
+    renderInvite()
+
+    fillAndSend("una-clave-larga-2026")
+
+    expect(await screen.findByText(said)).toBeTruthy()
+    expect(screen.queryByText("errors.serverError")).toBeNull()
+  })
+
+  it("shows the words the backend gives a refusal of the invite", async () => {
+    const said = "Esta tienda ya no está disponible."
+    signUp.mockResolvedValue("auth-token")
+    acceptInvite.mockRejectedValue(
+      new FetchError(said, "", 404, "store_unavailable")
+    )
+    renderInvite()
+
+    fillAndSend("una-clave-larga-2026")
+
+    expect(await screen.findByText(said)).toBeTruthy()
+  })
+
   it("lets the person send again with a better password", async () => {
     signUp
       .mockRejectedValueOnce(
@@ -162,9 +216,10 @@ describe("accepting an invite with Pagly's password rule", () => {
     fillAndSend("una-clave-larga-2026")
 
     expect(await screen.findByText("invite.invalidInvite")).toBeTruthy()
+    // Pressing it again says it again: a button never refuses by being off.
     const send = screen.getByRole("button", {
       name: "invite.createAccount",
     }) as HTMLButtonElement
-    expect(send.disabled).toBe(true)
+    expect(send.disabled).toBe(false)
   })
 })

@@ -15,9 +15,17 @@ import {
   useSignUpWithEmailPass,
 } from "../../hooks/api/auth"
 import { useAcceptInvite } from "../../hooks/api/invites"
+import { useMe } from "../../hooks/api/users"
 import { isFetchError } from "../../lib/is-fetch-error"
 import { passwordTooWeakMessage } from "../../lib/password-too-weak"
+import { signInErrorMessage } from "../../lib/sign-in-error"
 import { AuthLoginResponse } from "@medusajs/js-sdk"
+import {
+  InviteLoading,
+  JoinStore,
+  OtherAccount,
+  SignInToJoin,
+} from "./join-store"
 
 const CreateAccountSchema = z
   .object({
@@ -37,6 +45,13 @@ const CreateAccountSchema = z
     }
   })
 
+// Pagly: what the host answers when the email already has an account
+// (pagly-admin-app, lib/merchant-auth/register-guard.ts).
+const ACCOUNT_EXISTS = "account_exists"
+// And when the token is no live invite's for the email: it ended, was deleted
+// or sent again, or the email was changed in the form.
+const INVITE_REQUIRED = "invite_required"
+
 // TODO: Update to V2 format
 type DecodedInvite = {
   id: string
@@ -48,18 +63,89 @@ type DecodedInvite = {
 
 export const Invite = () => {
   const [searchParams] = useSearchParams()
-  const [success, setSuccess] = useState(false)
 
   const token = searchParams.get("token")
   const invite: DecodedInvite | null = token ? decodeToken(token) : null
-  const isValidInvite = invite && validateDecodedInvite(invite)
+
+  // Pagly: one account works across stores, so the invited person may already
+  // have one. The email's link says so (`account=1`); the page never tells
+  // whoever holds the token.
+  return token && invite && validateDecodedInvite(invite) ? (
+    <ValidInvite
+      token={token}
+      invite={invite}
+      hasAccount={searchParams.get("account") === "1"}
+    />
+  ) : (
+    <NewAccount token={token} invite={null} />
+  )
+}
+
+const ValidInvite = ({
+  token,
+  invite,
+  hasAccount,
+}: {
+  token: string
+  invite: DecodedInvite
+  hasAccount: boolean
+}) => {
+  const { user, isLoading } = useMe()
+  // Found out on this page: the account was made after the email went out.
+  const [accountExists, setAccountExists] = useState(false)
+  const knownAccount = hasAccount || accountExists
+
+  if (isLoading) {
+    return <InviteLoading />
+  }
+
+  // Without case: accounts made before emails were lowercased keep theirs.
+  if (user && user.email.toLowerCase() === invite.email?.toLowerCase()) {
+    return <JoinStore token={token} email={user.email} />
+  }
+
+  // Whether or not the invited person has an account: the backend would take
+  // a new one's request as coming from whoever is signed in.
+  if (user) {
+    return (
+      <OtherAccount
+        invited={invite.email}
+        current={user.email}
+        hasAccount={knownAccount}
+      />
+    )
+  }
+
+  if (knownAccount) {
+    return <SignInToJoin email={invite.email} />
+  }
+
+  return (
+    <NewAccount
+      token={token}
+      invite={invite}
+      onAccountExists={() => setAccountExists(true)}
+    />
+  )
+}
+
+const NewAccount = ({
+  token,
+  invite,
+  onAccountExists,
+}: {
+  token: string | null
+  invite: DecodedInvite | null
+  onAccountExists?: () => void
+}) => {
+  const [success, setSuccess] = useState(false)
 
   return (
     <div className="bg-ui-bg-subtle relative flex min-h-dvh w-dvw items-center justify-center p-4">
       <div className="flex w-full max-w-[360px] flex-col items-center">
         <LogoBox className="mb-4" checked={success} />
         <div className="max-h-[557px] w-full will-change-contents">
-          {isValidInvite ? (
+          {invite ? (
             <AnimatePresence>
               {!success ? (
                 <motion.div
@@ -101,6 +187,7 @@ export const Invite = () => {
                       onSuccess={() => setSuccess(true)}
                       token={token!}
                       invite={invite}
+                      onAccountExists={onAccountExists}
                     />
                   </motion.div>
                 </motion.div>
@@ -172,13 +259,14 @@ const CreateView = ({
   onSuccess,
   token,
   invite,
+  onAccountExists,
 }: {
   onSuccess: () => void
   token: string
   invite: DecodedInvite
+  onAccountExists?: () => void
 }) => {
   const { t } = useTranslation()
-  const [invalid, setInvalid] = useState(false)
 
   const [params] = useSearchParams()
   const isFirstRun = params.get("first_run") === "true" // true when the invite page is open during a "create medusa app" run
@@ -195,7 +283,7 @@ const CreateView = ({
   })
 
   const { mutateAsync: signUpEmailPass, isPending: isCreatingAuthUser } =
-    useSignUpWithEmailPass()
+    useSignUpWithEmailPass(token)
 
   const { mutateAsync: logInWithEmailPass, isPending: isLoggingIn } =
     useSignInWithEmailPass()
@@ -264,24 +352,34 @@ const CreateView = ({
       onSuccess()
     } catch (error) {
       // Pagly: a password the backend's rule rejects is a field error, not an invalid invite
+      // Pagly: the email has an account by now (another store's invite,
+      // accepted meanwhile), so it signs in instead of making one.
+      if (isFetchError(error) && error.code === ACCOUNT_EXISTS) {
+        onAccountExists?.()
+        return
+      }
+
       const weakPassword = passwordTooWeakMessage(error)
       if (weakPassword) {
         form.setError("password", { type: "manual", message: weakPassword })
         return
       }
 
-      if (isFetchError(error) && error.status === 400) {
+      if (
+        isFetchError(error) &&
+        (error.status === 400 || error.code === INVITE_REQUIRED)
+      ) {
         form.setError("root", {
           type: "manual",
           message: t("invite.invalidInvite"),
         })
-        setInvalid(true)
         return
       }
 
+      // Pagly: most of this form's requests go to /auth, as the sign-in's do.
       form.setError("root", {
         type: "manual",
-        message: t("errors.serverError"),
+        message: signInErrorMessage(t, error),
       })
     }
   })
@@ -412,7 +510,6 @@ const CreateView = ({
             className="w-full"
             type="submit"
             isLoading={isCreatingAuthUser || isAcceptingInvite || isLoggingIn}
-            disabled={invalid}
           >
             {t("invite.createAccount")}
           </Button>

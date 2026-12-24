@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next"
 
 import { useSidebar } from "../../../providers/sidebar-provider"
 import { NavCollapse } from "../nav-icons"
-import { SHELL_QUIET } from "../shell/frame"
+import { SHELL_QUIET, SHELL_RAIL_LEAVES } from "../shell/frame"
 
 /**
  * Pagly: marks the button, so the shell can hand focus back to it when the
@@ -12,16 +12,21 @@ import { SHELL_QUIET } from "../shell/frame"
  */
 export const SIDEBAR_COLLAPSE_ATTRIBUTE = "data-sidebar-collapse"
 
+/** Pagly: marks a part of a sidebar with links in it that the rail leaves out. */
+export const RAIL_LEAVES_ATTRIBUTE = "data-rail-leaves"
+
 /**
  * Pagly: where a sidebar is rendered: beside the page, or in the phone's
  * sheet. The button in its header puts away the one it stands in.
  */
-const SidebarPlacementContext = createContext<"desktop" | "mobile">("desktop")
+export const SidebarPlacementContext = createContext<"desktop" | "mobile">(
+  "desktop"
+)
 export const SidebarPlacementProvider = SidebarPlacementContext.Provider
 
 /**
- * Pagly: hides the sidebar from inside it. Beside the page it hides the
- * desktop sidebar, and the top bar shows the button that brings it back; in
+ * Pagly: puts the sidebar away from inside it. Beside the page it collapses
+ * the desktop sidebar, and the top bar shows the button that opens it; in
  * the phone's sheet it closes the sheet, also in a window widened meanwhile.
  */
 export const SidebarCollapseButton = () => {
@@ -37,6 +42,7 @@ export const SidebarCollapseButton = () => {
       className={clx(
         "size-10 flex-none lg:size-7 lg:text-white/50",
         SHELL_QUIET,
+        SHELL_RAIL_LEAVES,
         isDesktop && "hidden lg:flex"
       )}
       aria-label={t("app.nav.sidebar.hide")}

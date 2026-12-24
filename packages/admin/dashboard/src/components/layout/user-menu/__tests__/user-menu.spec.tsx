@@ -1,8 +1,17 @@
 // @vitest-environment jsdom
+import { TooltipProvider } from "@medusajs/ui"
 import { cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+vi.mock("../../../../providers/sidebar-provider", () => ({
+  useSidebar: () => ({
+    desktop: true,
+    rail: false,
+    mobile: false,
+    toggle: () => {},
+  }),
+}))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
@@ -31,7 +40,9 @@ const register = (status: unknown) => {
 const row = () => {
   render(
     <MemoryRouter>
-      <UserMenu />
+      <TooltipProvider>
+        <UserMenu />
+      </TooltipProvider>
     </MemoryRouter>
   )
   return screen.getByRole("button")
@@ -53,6 +64,17 @@ describe("the user's row", () => {
     const trigger = row()
     expect(trigger.textContent).toContain("2.000 créditos")
     expect(trigger.querySelector("img")?.getAttribute("src")).toBe("coin.png")
+  })
+
+  it("keeps the credits' place, closed, so their arrival never jumps", () => {
+    const place = (trigger: HTMLElement) =>
+      trigger.querySelector("[data-credits-place]") as HTMLElement
+    const empty = row()
+    expect(place(empty).classList).toContain("grid-rows-[0fr]")
+    cleanup()
+
+    register({ credits: { label: "2.000 créditos", icon: "coin.png" } })
+    expect(place(row()).classList).toContain("grid-rows-[1fr]")
   })
 
   it("shows no credits where the plugin gives none", () => {

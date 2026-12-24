@@ -10,7 +10,10 @@ vi.hoisted(() => {
 })
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, options?: { name?: string }) =>
+      options?.name ? `${key} ${options.name}` : key,
+  }),
 }))
 
 import { Form } from "../../../../../../components/common/form"
@@ -112,21 +115,20 @@ describe("UploadMediaFormItem with a media library registered", () => {
 
     expect(inputClick).not.toHaveBeenCalled()
     expect(screen.getByRole("dialog")).toBeTruthy()
-    expect(pickerProps.at(-1)).toMatchObject({
-      open: true,
-      multiple: true,
-      accept: [
-        "image/jpeg",
-        "image/png",
-        "image/gif",
-        "image/webp",
-        "image/heic",
-        "image/svg+xml",
-        "video/mp4",
-        "video/webm",
-        "video/quicktime",
-      ],
-    })
+    expect(pickerProps.at(-1)).toMatchObject({ open: true, multiple: true })
+    // The library turns a HEIC into a WEBP, or says it can't, so it takes one.
+    // It takes no M4V.
+    expect([...pickerProps.at(-1)!.accept!].sort()).toEqual([
+      "image/gif",
+      "image/heic",
+      "image/jpeg",
+      "image/png",
+      "image/svg+xml",
+      "image/webp",
+      "video/mp4",
+      "video/quicktime",
+      "video/webm",
+    ])
   })
 
   it("adds the chosen images as already stored media", async () => {
@@ -182,5 +184,50 @@ describe("UploadMediaFormItem without a media library", () => {
 
     expect(inputClick).toHaveBeenCalled()
     expect(screen.queryByRole("dialog")).toBeNull()
+  })
+})
+
+// Pagly: the box takes the pictures the Fotos card takes. A HEIC would be
+// stored as it is, and most browsers can't show one.
+describe("UploadMediaFormItem formats", () => {
+  const drop = (file: File) =>
+    fireEvent.drop(zone(), { dataTransfer: { files: [file] } })
+
+  it.each(["", "image/heic"])(
+    "doesn't take a HEIC photo, with type '%s', and says so",
+    async (type) => {
+      const append = vi.fn()
+      const { container } = render(<Harness append={append} />)
+      drop(new File(["x"], "IMG_0042.HEIC", { type }))
+
+      expect(
+        await screen.findByText("products.media.invalidFileType IMG_0042.HEIC")
+      ).toBeTruthy()
+      expect(append).not.toHaveBeenCalled()
+      expect(
+        container.querySelector("input[type=file]")!.getAttribute("accept")
+      ).not.toMatch(/heic/i)
+    }
+  )
+
+  it("goes by the extension of a file the browser gives no type", () => {
+    const append = vi.fn()
+    render(<Harness append={append} />)
+    drop(new File(["x"], "Taza.WEBP"))
+
+    expect(append).toHaveBeenCalledTimes(1)
+    const { file } = append.mock.calls[0][0]
+    expect([file.name, file.type]).toEqual(["Taza.WEBP", "image/webp"])
+  })
+
+  it("still leaves videos to the media library", async () => {
+    const append = vi.fn()
+    render(<Harness append={append} />)
+    drop(new File(["x"], "clip.mp4", { type: "video/mp4" }))
+
+    expect(
+      await screen.findByText("products.media.invalidFileType clip.mp4")
+    ).toBeTruthy()
+    expect(append).not.toHaveBeenCalled()
   })
 })

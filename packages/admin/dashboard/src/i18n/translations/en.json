@@ -940,6 +940,8 @@
         "addMore": "Add photos",
         "orDrop": "or drop them here",
         "uploading": "Uploading…",
+        "wrongFormat_one": "“{{name}}” wasn't added: that format isn't supported. Use JPG, PNG, WEBP or GIF for photos, and MP4, MOV or WEBM for videos.",
+        "wrongFormat_other": "{{count}} files weren't added: their format isn't supported. Use JPG, PNG, WEBP or GIF for photos, and MP4, MOV or WEBM for videos.",
         "altSummary_one": "{{count}} photo without alt text. It helps SEO and accessibility.",
         "altSummary_other": "{{count}} photos without alt text. It helps SEO and accessibility."
       },
@@ -954,6 +956,18 @@
         },
         "editPrices": "Edit prices",
         "editPrice": "Edit price",
+        "editSku": "Edit SKU",
+        "editBarcode": "Edit barcode",
+        "barcodeHint": "EAN, UPC or your own",
+        "skuSaved": "SKU saved",
+        "barcodeSaved": "Barcode saved",
+        "skuTaken": "Another product already has this SKU",
+        "barcodeTaken": "Another product already has this code",
+        "codeTaken": "Another product already has {{code}}",
+        "codeNotSaved": "Couldn't save. Try again.",
+        "codeUnsure": "Not saved: the code may be cut short, or mixed with another. Check it and save again.",
+        "codeLong": "Not saved: it has more than 14 digits, so it may be two codes together. Check it and save again.",
+        "codeEarly": "The code began to come in before this opened. Scan it again.",
         "addVariant": "Add variant",
         "editOptions": "Edit options",
         "noPrice": "No price",
@@ -3828,6 +3842,18 @@
     "createStore": "Create your store for free",
     "media": "A capybara drinking mate",
     "language": "Language",
+    "errors": {
+      "invalidCredentials": "The email and password don't match. Try again.",
+      "tooManyAttempts": "Too many tries. Wait a few minutes and try again.",
+      "tooManyResets": "We already sent several emails to change the password. Try again later.",
+      "linkEnded": "This link no longer works. Ask for a new one.",
+      "wrongCode": "The code isn't right. Try again.",
+      "usedRecoveryCode": "That recovery code isn't right, or you already used it. Try another one.",
+      "challengeEnded": "The time to type the code ran out. Sign in again.",
+      "sessionEnded": "Your session ended. Sign in again.",
+      "offline": "We couldn't connect. Check your connection and try again.",
+      "failed": "Something went wrong. Try again in a moment."
+    },
     "mfa": {
       "title": "Two-factor authentication",
       "description": "Enter the 6-digit code from your authenticator app.",
@@ -3860,6 +3886,31 @@
     "invalidTokenHint": "Try requesting a new invite link.",
     "passwordMismatch": "Passwords do not match",
     "passwordRule": "Use at least 10 characters, with letters and numbers.",
+    "join": {
+      "signInTitle": "You were invited to a store",
+      "signInHint": "You already have a Pagly account with {{email}}. Log in to accept the invite.",
+      "signIn": "Log in",
+      "title": "You were invited to {{store}}",
+      "hint": "You'll use your account {{email}}.",
+      "accept": "Accept invite",
+      "notNow": "Not now",
+      "otherTitle": "You're using another account",
+      "otherHint": "The invite is for {{invited}} and you're using {{current}}.",
+      "changeAccount": "Switch account",
+      "home": "Go to home",
+      "joinedTitle": "You're now part of {{store}}",
+      "joinedHint": "You can switch stores anytime from the menu at the top of the sidebar.",
+      "enter": "Go to {{store}}",
+      "unusableTitle": "This invite can't be used",
+      "retry": "Try again",
+      "errors": {
+        "invalid": "The invite expired, was canceled or was already used. Ask whoever invited you for a new one.",
+        "otherEmail": "This invite is for another email. Log in with the email that was invited.",
+        "stale": "The access this invite gave you has changed. Ask the store's owner for a new one.",
+        "storeUnavailable": "This store is no longer available.",
+        "failed": "Something went wrong. Try again in a moment."
+      }
+    },
     "toast": {
       "accepted": "Invite successfully accepted"
     }

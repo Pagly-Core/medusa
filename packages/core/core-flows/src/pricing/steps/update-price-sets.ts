@@ -2,12 +2,9 @@ import type {
   IPricingModuleService,
   PricingTypes,
 } from "@medusajs/framework/types"
-import {
-  MedusaError,
-  Modules,
-  getSelectsAndRelationsFromObjectArray,
-} from "@medusajs/framework/utils"
+import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
+import { getPriceToRestore } from "../utils/get-price-to-restore"
 
 /**
  * The data to update price sets. You can either update price sets with a selector
@@ -30,6 +27,38 @@ export type UpdatePriceSetsStepInput =
        */
       price_sets: PricingTypes.UpsertPriceSetDTO[]
     }
+
+/**
+ * Pagly: what the undo saves, one entry per price set with all its prices. The
+ * pricing module deletes the prices a set is updated without. Prices of a
+ * price list aren't here: updating a set doesn't touch them.
+ */
+const getPriceSetsToRestore = async (
+  pricingModule: IPricingModuleService,
+  priceSetIds: string[]
+): Promise<PricingTypes.UpsertPriceSetDTO[]> => {
+  const pricesBySet = new Map<string, PricingTypes.CreatePricesDTO[]>(
+    priceSetIds.map((id) => [id, []])
+  )
+
+  if (!pricesBySet.size) {
+    return []
+  }
+
+  const prices = await pricingModule.listPrices(
+    {
+      price_set_id: [...pricesBySet.keys()],
+      price_list_id: null,
+    } as unknown as PricingTypes.FilterablePriceProps,
+    { relations: ["price_rules"] }
+  )
+
+  for (const price of prices) {
+    pricesBySet.get(price.price_set_id!)!.push(getPriceToRestore(price))
+  }
+
+  return Array.from(pricesBySet, ([id, prices]) => ({ id, prices }))
+}
 
 export const updatePriceSetsStepId = "update-price-sets"
 /**
@@ -65,9 +94,10 @@ export const updatePriceSetsStep = createStep(
         )
       }
 
-      const prevData = await pricingModule.listPriceSets({
-        id: data.price_sets.map((p) => p.id) as string[],
-      })
+      const prevData = await getPriceSetsToRestore(
+        pricingModule,
+        data.price_sets.map((p) => p.id!)
+      )
 
       const priceSets = await pricingModule.upsertPriceSets(data.price_sets)
       return new StepResponse(priceSets, prevData)
@@ -77,15 +107,13 @@ export const updatePriceSetsStep = createStep(
       return new StepResponse([], null)
     }
 
-    const { selects, relations } = getSelectsAndRelationsFromObjectArray(
-      [data.update],
-      { objectFields: ["rules"] }
-    )
-
-    const dataBeforeUpdate = await pricingModule.listPriceSets(data.selector, {
-      select: selects,
-      relations,
+    const priceSets = await pricingModule.listPriceSets(data.selector, {
+      select: ["id"],
     })
+    const dataBeforeUpdate = await getPriceSetsToRestore(
+      pricingModule,
+      priceSets.map((p) => p.id)
+    )
 
     const updatedPriceSets = await pricingModule.updatePriceSets(
       data.selector,
@@ -103,8 +131,6 @@ export const updatePriceSetsStep = createStep(
       return
     }
 
-    await pricingModule.upsertPriceSets(
-      revertInput as PricingTypes.UpsertPriceSetDTO[]
-    )
+    await pricingModule.upsertPriceSets(revertInput)
   }
 )
