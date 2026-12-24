@@ -44,4 +44,29 @@ describe("InMemoryLockingProvider - several keys", () => {
     expect(await outcome(provider.acquire(["a", "b", "a"]))).toBeUndefined()
     expect(await provider.release(["a", "b", "a"])).toBe(true)
   })
+
+  it("takes nothing when it doesn't wait and one is busy", async () => {
+    const provider = new InMemoryLockingProvider()
+    await provider.acquire("b", { ownerId: "other" })
+    await provider.acquire("a", { ownerId: "me" })
+    const refused = `Failed to acquire lock for key "b"`
+
+    expect(
+      await outcome(provider.acquire(["0", "a", "b"], { ownerId: "me" }))
+    ).toBe(refused)
+    expect(await outcome(provider.acquire(["0", "b"]))).toBe(refused)
+
+    expect(await provider.release("0")).toBe(false)
+    // What the owner had from before is still its own.
+    expect(await provider.release("a", { ownerId: "me" })).toBe(true)
+  })
+
+  it("takes one whose lease ended when it doesn't wait", async () => {
+    const provider = new InMemoryLockingProvider()
+    await provider.acquire("b", { ownerId: "other", expire: 0.02 })
+    await setTimeout(40)
+
+    await provider.acquire(["a", "b"], { ownerId: "me" })
+    expect(await provider.release(["a", "b"], { ownerId: "me" })).toBe(true)
+  })
 })

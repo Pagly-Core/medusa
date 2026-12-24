@@ -342,26 +342,54 @@ describe("RedisLockingProvider - execute", () => {
     expect(job).not.toHaveBeenCalled()
   })
 
-  it("should not take a key with no owner for its own once the lease ran out", async () => {
-    // "b" is busy once, and the wait for it outlasts the lease of "a".
+  it("should check the leases when taking the keys was slow, with no wait", async () => {
+    const slowly = async () => {
+      jest.advanceTimersByTime(400)
+      return 1
+    }
     redisClientMock.acquireLock
       .mockResolvedValueOnce(1)
-      .mockResolvedValueOnce(0)
-      .mockResolvedValue(1)
-    delayMock.mockImplementationOnce(async () => {
-      jest.advanceTimersByTime(2_000)
-    })
+      .mockImplementationOnce(slowly)
+    // "a" was lost meanwhile.
+    redisClientMock.extendLock.mockResolvedValueOnce(0)
+    const job = jest.fn(async () => "done")
 
-    await provider.acquire(["a", "b"], { expire: 1, awaitQueue: true })
+    await expect(
+      provider.execute(["a", "b"], job, { expire: 1 })
+    ).resolves.toEqual("done")
 
-    // Somebody else's by then, for all it knows: not renewed nor let go, but asked for again.
+    // It started over, and only then ran.
     expect(redisClientMock.acquireLock.mock.calls.map(([key]) => key)).toEqual([
       "test:a",
       "test:b",
       "test:a",
       "test:b",
     ])
-    expect(redisClientMock.releaseLock).not.toHaveBeenCalled()
-    expect(redisClientMock.extendLock).not.toHaveBeenCalled()
+    expect(job).toHaveBeenCalledTimes(1)
+  })
+
+  it("should not ask for the next key once the timeout fired", async () => {
+    let fireTimeout: () => void
+    let taken: (result: number) => void
+    delayMock.mockReturnValueOnce(
+      new Promise((resolve) => (fireTimeout = () => resolve(undefined)))
+    )
+    redisClientMock.acquireLock.mockReturnValueOnce(
+      new Promise((resolve) => (taken = resolve))
+    )
+    const executing = provider
+      .execute(["a", "b"], async () => {}, { timeout: 1 })
+      .catch((error) => error)
+    await settle()
+
+    fireTimeout!()
+    expect((await executing).message).toEqual("Timed-out acquiring lock.")
+    taken!(1)
+    await settle()
+
+    expect(redisClientMock.acquireLock).toHaveBeenCalledTimes(1)
+    expect(
+      redisClientMock.releaseLock.mock.calls.map(([key]) => key)
+    ).toContain("test:a")
   })
 })

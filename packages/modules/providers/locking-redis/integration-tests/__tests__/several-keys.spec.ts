@@ -28,7 +28,11 @@ describe("Redis locking - several keys", () => {
     const names = (await redis.keys(`${prefix}*`)).sort()
     const owners = await Promise.all(names.map((name) => redis.get(name)))
     return Object.fromEntries(
-      names.map((name, index) => [name.slice(prefix.length), owners[index]])
+      names.map((name, index) => [
+        name.slice(prefix.length),
+        // Without what says which call of the owner took it.
+        owners[index]?.replace(/\|call:[\da-f-]+$/, ""),
+      ])
     )
   }
   const until = async (is: () => Promise<boolean> | boolean, ms = 3000) => {
@@ -200,6 +204,147 @@ describe("Redis locking - several keys", () => {
     })
   })
 
+  describe("two calls of the same owner at once", () => {
+    const me = { ownerId: "me", expire: 60 }
+
+    it("a refused one leaves what the other was given", async () => {
+      await redis.set(`${prefix}z`, "other")
+      const [first, second] = [caller(), caller()]
+      const shared = ["a", "b", "c", "d"]
+
+      for (let round = 0; round < 60; round++) {
+        const refused = outcome(first.acquire([...shared, "z"], me))
+        // Now and then in between two of the other's keys.
+        await setTimeout(round % 3)
+        await second.acquire(shared, me)
+
+        expect(await refused).toEqual({
+          error: `Failed to acquire lock for key "z"`,
+        })
+        expect(Object.keys(await held())).toEqual([...shared, "z"])
+        await second.release(shared, me)
+      }
+    })
+
+    it("leaves nothing when both are refused", async () => {
+      await redis.set(`${prefix}z`, "other")
+      const callers = [caller(), caller()]
+
+      for (let round = 0; round < 60; round++) {
+        await Promise.all(
+          callers.map((one) => outcome(one.acquire(["a", "b", "z"], me)))
+        )
+        expect(await held()).toEqual({ z: "other" })
+      }
+    })
+
+    it("one that fails while it waits leaves what the other was given", async () => {
+      await redis.set(`${prefix}b`, "other")
+      const client = connect()
+      const waiting = outcome(
+        caller(client).acquire(["a", "b"], { ...me, awaitQueue: true })
+      )
+      await until(async () => "a" in (await held()))
+      await caller().acquire("a", me)
+
+      jest
+        .spyOn(client as any, "acquireLock")
+        .mockRejectedValueOnce(new Error("Connection is closed."))
+      expect(await waiting).toEqual({ error: "Connection is closed." })
+      expect(await held()).toEqual({ a: "me", b: "other" })
+    })
+  })
+
+  it("keeps a key its owner asks for again while it waits", async () => {
+    await redis.set(`${prefix}b`, "other")
+    const client = connect() as any
+    const provider = caller(client)
+    const take = jest.spyOn(client, "acquireLock")
+    const args = { ownerId: "me", expire: 1 }
+    const waiting = provider.acquire(["a", "b"], {
+      ...args,
+      awaitQueue: true,
+    })
+    await until(async () => "a" in (await held()))
+    await caller().acquire("a", args)
+    await setTimeout(1500)
+    await redis.del(`${prefix}b`)
+    await waiting
+
+    expect(await held()).toEqual({ a: "me", b: "me" })
+    // It never started over.
+    expect(
+      take.mock.calls.filter(([key]) => key === `${prefix}a`)
+    ).toHaveLength(1)
+  })
+
+  describe("when redis takes a key and the answer is lost", () => {
+    /** Runs the first command that takes keys as `cut` says. */
+    const cutting = (cut: (take: () => Promise<number>) => Promise<number>) => {
+      const client = connect() as any
+      const provider = caller(client)
+      let isFirst = true
+      for (const name of ["acquireLock", "acquireLocks"]) {
+        const command = client[name]?.bind(client)
+        client[name] = (...args: unknown[]) => {
+          const take = () => command(...args)
+          const first = isFirst
+          isFirst = false
+          return first ? cut(take) : take()
+        }
+      }
+      return provider
+    }
+    const lost = async (take: () => Promise<number>) => {
+      await take()
+      throw new Error("Connection is closed.")
+    }
+
+    it.each([
+      [false, undefined],
+      [true, undefined],
+      [false, "me"],
+      [true, "me"],
+    ])(
+      "lets it go (awaitQueue: %s, owner: %s)",
+      async (awaitQueue, ownerId) => {
+        expect(
+          await outcome(
+            cutting(lost).acquire(["a", "b"], { ownerId, awaitQueue })
+          )
+        ).toEqual({ error: "Connection is closed." })
+        expect(await held()).toEqual({})
+      }
+    )
+
+    it("leaves the ones the owner had from before", async () => {
+      await caller().acquire("a", { ownerId: "me" })
+
+      await outcome(cutting(lost).acquire(["a", "b"], { ownerId: "me" }))
+      expect(await held()).toEqual({ a: "me" })
+    })
+
+    // What the client does by itself when the connection comes back.
+    it.each([false, true])(
+      "knows its own when it is sent again (awaitQueue: %s)",
+      async (awaitQueue) => {
+        const provider = cutting(async (take) => {
+          await take()
+          return await take()
+        })
+
+        const startedAt = Date.now()
+        expect(
+          await outcome(provider.acquire(["a", "b"], { awaitQueue, expire: 5 }))
+        ).toEqual({ value: undefined })
+        // It didn't wait for its own lease to end.
+        expect(Date.now() - startedAt).toBeLessThan(1000)
+        expect(await held()).toEqual({ a: "*", b: "*" })
+        expect(await caller().release(["a", "b"])).toBe(true)
+      }
+    )
+  })
+
   describe("while it waits for the next key", () => {
     it.each([
       [
@@ -245,25 +390,27 @@ describe("Redis locking - several keys", () => {
     })
 
     it("starts over when it lost one, and never runs beside who has it", async () => {
-      await redis.set(`${prefix}b`, "other")
+      await redis.set(`${prefix}c`, "other")
       let otherIsIn = true
       const job = jest.fn(async () => {
         expect(otherIsIn).toBe(false)
-        expect(Object.keys(await held())).toEqual(["a", "b"])
+        expect(Object.keys(await held())).toEqual(["a", "b", "c"])
         return "done"
       })
       const running = outcome(
-        caller().execute(["a", "b"], job, { expire: 1, timeout: 10 })
+        caller().execute(["a", "b", "c"], job, { expire: 1, timeout: 10 })
       )
-      await until(async () => "a" in (await held()))
+      await until(async () => "b" in (await held()))
 
       // Its lease was gone, and somebody else came.
       await redis.set(`${prefix}a`, "somebody")
-      await redis.del(`${prefix}b`)
-      await setTimeout(1500)
-      expect(job).not.toHaveBeenCalled()
-      // It lets the second go while it waits for the first again.
+      await redis.del(`${prefix}c`)
+      // It lets the others go while it waits for the first again, and not only
+      // when their lease ends.
+      await setTimeout(550)
       expect(await held()).toEqual({ a: "somebody" })
+      await setTimeout(1000)
+      expect(job).not.toHaveBeenCalled()
 
       otherIsIn = false
       await redis.del(`${prefix}a`)
@@ -271,6 +418,40 @@ describe("Redis locking - several keys", () => {
       expect(job).toHaveBeenCalledTimes(1)
       expect(await held()).toEqual({})
     })
+  })
+
+  it("knows a key with no owner isn't its own any more", async () => {
+    await redis.set(`${prefix}b`, "other")
+    const running = caller().acquire(["a", "b"], {
+      expire: 1,
+      awaitQueue: true,
+    })
+    await until(async () => "a" in (await held()))
+
+    // Its lease was gone, and somebody else came, with no owner either.
+    await redis.del(`${prefix}a`)
+    const somebody = caller()
+    await somebody.acquire("a")
+    await redis.del(`${prefix}b`)
+    await setTimeout(1500)
+    // Neither renewed nor let go: it has no lease.
+    expect(await redis.pttl(`${prefix}a`)).toBe(-1)
+
+    expect(await somebody.release("a")).toBe(true)
+    await running
+    expect(await held()).toEqual({ a: "*", b: "*" })
+  })
+
+  it("releases all of an owner, and of nobody else", async () => {
+    const provider = caller()
+    await provider.acquire(["a", "b"], { ownerId: "me" })
+    await provider.acquire("b", { ownerId: "me" })
+    await provider.acquire("c")
+
+    await provider.releaseAll({ ownerId: "me" })
+    expect(await held()).toEqual({ c: "*" })
+    await provider.releaseAll()
+    expect(await held()).toEqual({})
   })
 
   describe("asked with and without waiting", () => {
