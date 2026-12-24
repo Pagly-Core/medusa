@@ -2,12 +2,9 @@ import type {
   IPricingModuleService,
   PricingTypes,
 } from "@medusajs/framework/types"
-import {
-  MedusaError,
-  Modules,
-  PricingRuleOperator,
-} from "@medusajs/framework/utils"
+import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
+import { getPriceToRestore } from "../utils/get-price-to-restore"
 
 /**
  * The data to update price sets. You can either update price sets with a selector
@@ -33,9 +30,8 @@ export type UpdatePriceSetsStepInput =
 
 /**
  * Pagly: what the undo saves, one entry per price set with all its prices. The
- * pricing module deletes the prices a set is updated without, and takes the
- * conditions of a price as `rules`, not as the `price_rules` it reads.
- * Prices of a price list aren't here: updating a set doesn't touch them.
+ * pricing module deletes the prices a set is updated without. Prices of a
+ * price list aren't here: updating a set doesn't touch them.
  */
 const getPriceSetsToRestore = async (
   pricingModule: IPricingModuleService,
@@ -58,46 +54,10 @@ const getPriceSetsToRestore = async (
   )
 
   for (const price of prices) {
-    const restored = {
-      id: price.id,
-      title: price.title,
-      currency_code: price.currency_code!,
-      amount: price.amount!,
-      min_quantity: price.min_quantity,
-      max_quantity: price.max_quantity,
-      // Always sent, so a condition that the save added is removed
-      rules: getRulesToRestore(price.price_rules ?? []),
-    }
-
-    pricesBySet.get(price.price_set_id!)!.push(restored)
+    pricesBySet.get(price.price_set_id!)!.push(getPriceToRestore(price))
   }
 
   return Array.from(pricesBySet, ([id, prices]) => ({ id, prices }))
-}
-
-const getRulesToRestore = (
-  priceRules: PricingTypes.PriceRuleDTO[]
-): PricingTypes.CreatePriceSetPriceRules => {
-  const conditions: Record<string, PricingTypes.PriceRuleDTO[]> = {}
-
-  for (const rule of priceRules) {
-    ;(conditions[rule.attribute] ??= []).push(rule)
-  }
-
-  const rules: PricingTypes.CreatePriceSetPriceRules = {}
-
-  for (const [attribute, [first, ...others]] of Object.entries(conditions)) {
-    rules[attribute] =
-      first.operator === PricingRuleOperator.EQ && !others.length
-        ? first.value
-        : // Values are stored as text and taken as numbers
-          [first, ...others].map(({ operator, value }) => ({
-            operator,
-            value: Number(value),
-          }))
-  }
-
-  return rules
 }
 
 export const updatePriceSetsStepId = "update-price-sets"
