@@ -1,6 +1,7 @@
 import {
   AdditionalData,
   BigNumberInput,
+  FulfillmentDTO,
   FulfillmentWorkflow,
   InventoryItemDTO,
   OrderDTO,
@@ -147,6 +148,43 @@ function prepareRegisterOrderFulfillmentData({
   }
 }
 
+function throwIfItemHasNoReservation(item: OrderItemWithVariantDTO) {
+  if (item.variant?.manage_inventory) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `No stock reservation found for item ${item.id} - ${item.title} (${item.variant_title})`
+    )
+  }
+}
+
+/**
+ * Pagly: what leaves the stock has to be what the fulfillment says, because
+ * canceling it gives back what it says.
+ */
+function throwIfReservationsChanged({
+  fulfillment,
+  reservations,
+}: {
+  fulfillment: FulfillmentDTO
+  reservations: ReservationItemDTO[]
+}) {
+  const toKeys = (
+    items: { line_item_id?: string | null; inventory_item_id?: string | null }[]
+  ) =>
+    items
+      .filter((item) => item.inventory_item_id)
+      .map((item) => `${item.line_item_id}:${item.inventory_item_id}`)
+      .sort()
+      .join()
+
+  if (toKeys(fulfillment.items) !== toKeys(reservations)) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "What is reserved for these items changed while the fulfillment was being created. Try again."
+    )
+  }
+}
+
 function prepareFulfillmentData({
   order,
   input,
@@ -212,6 +250,10 @@ function prepareFulfillmentData({
       }
 
       if (!reservations?.length) {
+        // Pagly: refused before the provider is asked. One reserved again while
+        // it answers would leave the stock without the shipment saying so.
+        throwIfItemHasNoReservation(orderItem)
+
         return [
           {
             line_item_id: i.id,
@@ -296,6 +338,7 @@ function prepareFulfillmentData({
 }
 
 function prepareInventoryUpdate({
+  fulfillment,
   reservations,
   order,
   input,
@@ -329,12 +372,7 @@ function prepareInventoryUpdate({
     const orderItem = orderItemsMap.get(item.id)! as OrderItemWithVariantDTO
 
     if (!reservations?.length) {
-      if (item.variant?.manage_inventory) {
-        throw new MedusaError(
-          MedusaError.Types.INVALID_DATA,
-          `No stock reservation found for item ${item.id} - ${item.title} (${item.variant_title})`
-        )
-      }
+      throwIfItemHasNoReservation(item)
       continue
     }
 
@@ -379,6 +417,9 @@ function prepareInventoryUpdate({
       }
     })
   }
+
+  throwIfReservationsChanged({ fulfillment, reservations })
+
   return {
     toDelete,
     toUpdate,
@@ -734,6 +775,7 @@ export const createOrderFulfillmentWorkflow = createWorkflow(
     const { toDelete, toUpdate, inventoryAdjustment } = transform(
       {
         order,
+        fulfillment,
         reservations: reservationsLeft,
         input: fulfillmentInput,
         inputItemsMap,

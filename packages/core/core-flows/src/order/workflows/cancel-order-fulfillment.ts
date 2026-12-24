@@ -384,6 +384,15 @@ export const cancelOrderFulfillmentWorkflow = createWorkflow(
       prepareInventoryUpdate
     )
 
+    const toReturn = transform(
+      { fulfillment, toCreate, toUpdate },
+      ({ fulfillment, toCreate, toUpdate }) => ({
+        location_id: fulfillment.location_id,
+        create: toCreate,
+        update: toUpdate,
+      })
+    )
+
     const eventData = transform({ order, fulfillment, input }, (data) => {
       return {
         order_id: data.order.id,
@@ -394,7 +403,7 @@ export const cancelOrderFulfillmentWorkflow = createWorkflow(
 
     const [, createdReservations] = parallelize(
       cancelOrderFulfillmentStep(cancelOrderFulfillmentData),
-      returnToReservationsStep({ create: toCreate, update: toUpdate }),
+      returnToReservationsStep(toReturn),
       emitEventStep({
         eventName: OrderWorkflowEvents.FULFILLMENT_CANCELED,
         data: eventData,

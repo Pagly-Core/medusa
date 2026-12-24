@@ -1,59 +1,115 @@
-import type { InventoryTypes } from "@medusajs/framework/types"
-import { Modules } from "@medusajs/framework/utils"
+import type {
+  IInventoryService,
+  InventoryTypes,
+} from "@medusajs/framework/types"
+import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk"
-import { putBackReservations } from "../utils/put-back-reservations"
+import {
+  putBackReservations,
+  type ReservationToPutBack,
+} from "../utils/put-back-reservations"
 
 /**
  * The reservations to give their units back to.
  */
 export type ReturnToReservationsStepInput = {
   /**
-   * Those that were used up, to create again.
+   * The location the units go back to.
+   */
+  location_id: string
+  /**
+   * Those that were used up, to create again at that location.
    */
   create: InventoryTypes.CreateReservationItemInput[]
   /**
-   * Those that still hold some units, with the quantity they get back to.
+   * Those that still hold some units, with the quantity they get back to. They
+   * may be at another location by now.
    */
   update: Pick<InventoryTypes.UpdateReservationItemInput, "id" | "quantity">[]
+}
+
+/** Leaves the reservations as they were. Call it holding their lock. */
+const undoReturn = async (
+  inventory: IInventoryService,
+  created: string[],
+  before: ReservationToPutBack[]
+) => {
+  if (created.length) {
+    await inventory.deleteReservationItems(created)
+  }
+  await putBackReservations(inventory, before)
 }
 
 export const returnToReservationsStepId = "return-to-reservations"
 /**
  * Pagly: this step reserves again the units a fulfillment took. They are the
- * order's, so they are reserved also when the location is short of stock. Run
- * it before the units are stocked again: nobody else can take them then.
+ * order's, so at the location they go back to they are reserved also when it is
+ * short of stock. A reservation that is at another location by now asks that
+ * one for them, and it is refused when they don't fit there. Run it before the
+ * units are stocked again: nobody else can take them then.
  */
 export const returnToReservationsStep = createStep(
   returnToReservationsStepId,
-  async ({ create, update }: ReturnToReservationsStepInput, { container }) => {
+  async (
+    { location_id, create, update }: ReturnToReservationsStepInput,
+    { container }
+  ) => {
     const inventory = container.resolve(Modules.INVENTORY)
     const locking = container.resolve(Modules.LOCKING)
 
-    const before = update.length
+    const reservations = update.length
       ? await inventory.listReservationItems(
           { id: update.map(({ id }) => id) },
-          { select: ["id", "inventory_item_id", "quantity", "allow_backorder"] }
+          {
+            select: [
+              "id",
+              "inventory_item_id",
+              "location_id",
+              "quantity",
+              "allow_backorder",
+            ],
+          }
         )
       : []
-    const allowsBackorder = new Map(
-      before.map(({ id, allow_backorder }) => [id, !!allow_backorder])
-    )
+    const before = reservations.map(({ id, quantity, allow_backorder }) => ({
+      id,
+      quantity,
+      allow_backorder: !!allow_backorder,
+    }))
     const lockingKeys = Array.from(
-      new Set([...create, ...before].map((r) => r.inventory_item_id))
+      new Set([...create, ...reservations].map((r) => r.inventory_item_id))
     )
+
+    const reservationsById = new Map(reservations.map((r) => [r.id, r]))
+    const isElsewhere = ({ id }: { id: string }) =>
+      reservationsById.get(id)?.location_id !== location_id
+    const elsewhere = update.filter(isElsewhere)
+    const here = update.filter((item) => !isElsewhere(item))
 
     const created = await locking.execute(lockingKeys, async () => {
-      const created = create.length
-        ? await inventory.createReservationItems(
+      // First, because only these can be refused.
+      if (elsewhere.length) {
+        await inventory.updateReservationItems(elsewhere).catch((error) => {
+          throw error?.type === MedusaError.Types.NOT_ALLOWED
+            ? new MedusaError(
+                MedusaError.Types.NOT_ALLOWED,
+                "The fulfillment can't be canceled: what is left to fulfill of its items is reserved at another location, without enough stock there for the units that come back. Fulfill what is left first, move its reservation to the fulfillment's location, or add stock where it is reserved."
+              )
+            : error
+        })
+      }
+
+      let created: InventoryTypes.ReservationItemDTO[] = []
+      try {
+        if (create.length) {
+          created = await inventory.createReservationItems(
             create.map((item) => ({ ...item, allow_backorder: true }))
           )
-        : []
-
-      try {
+        }
         await putBackReservations(inventory, [
-          ...update.map((item) => ({
+          ...here.map((item) => ({
             ...item,
-            allow_backorder: allowsBackorder.get(item.id) ?? false,
+            allow_backorder: !!reservationsById.get(item.id)?.allow_backorder,
           })),
           ...created.map(({ id }, index) => ({
             id,
@@ -61,9 +117,11 @@ export const returnToReservationsStep = createStep(
           })),
         ])
       } catch (error) {
-        if (created.length) {
-          await inventory.deleteReservationItems(created.map(({ id }) => id))
-        }
+        await undoReturn(
+          inventory,
+          created.map(({ id }) => id),
+          before
+        )
         throw error
       }
 
@@ -73,7 +131,7 @@ export const returnToReservationsStep = createStep(
     return new StepResponse(created, {
       lockingKeys,
       created: created.map(({ id }) => id),
-      before: before.map(({ id, quantity }) => ({ id, quantity })),
+      before,
     })
   },
   async (data, { container }) => {
@@ -85,12 +143,7 @@ export const returnToReservationsStep = createStep(
     const locking = container.resolve(Modules.LOCKING)
 
     await locking.execute(data.lockingKeys, async () => {
-      if (data.created.length) {
-        await inventory.deleteReservationItems(data.created)
-      }
-      if (data.before.length) {
-        await inventory.updateReservationItems(data.before)
-      }
+      await undoReturn(inventory, data.created, data.before)
     })
   }
 )
