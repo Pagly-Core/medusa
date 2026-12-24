@@ -310,6 +310,24 @@ describe("Redis locking - several keys", () => {
       }
     })
 
+    it("makes the same owner queue for a key it has, until its lease ends", async () => {
+      const provider = caller()
+      await provider.acquire("b", { ownerId: "me", expire: 1 })
+
+      const startedAt = Date.now()
+      await provider.acquire(["b", "a"], {
+        ownerId: "me",
+        expire: 60,
+        awaitQueue: true,
+      })
+
+      expect(Date.now() - startedAt).toBeGreaterThan(800)
+      expect(await held()).toEqual({ a: "me", b: "me" })
+      for (const key of ["a", "b"]) {
+        expect(await redis.pttl(`${prefix}${key}`)).toBeGreaterThan(50_000)
+      }
+    })
+
     it("keeps locks with no lease without one", async () => {
       await redis.set(`${prefix}b`, "other", "PX", 500)
       await caller().acquire(["a", "b"], { ownerId: "me", awaitQueue: true })
