@@ -746,6 +746,95 @@ moduleIntegrationTestRunner<IPaymentModuleService>({
             expect(deletePaymentSessionMock).toHaveBeenCalledTimes(1)
             expect(error.message).toEqual("Update session error")
           })
+
+          it("should keep nothing the caller sent on the session until the provider answers", async () => {
+            const createSessionMock = jest
+              .spyOn((service as any).paymentProviderService_, "createSession")
+              .mockImplementationOnce(async (_provider, input: any) => {
+                const [stored] = await service.listPaymentSessions({
+                  id: input.data.session_id,
+                })
+                return { id: "opened", data: { seen: stored.data } }
+              })
+
+            const session = await service.createPaymentSession("pay-col-id-1", {
+              provider_id: "pp_system_default",
+              amount: 200,
+              currency_code: "usd",
+              data: { sent: "by the caller" },
+            })
+
+            expect(createSessionMock).toHaveBeenCalledWith(
+              "pp_system_default",
+              expect.objectContaining({
+                data: { sent: "by the caller", session_id: session.id },
+              })
+            )
+            expect(session.data).toEqual({ sent: "by the caller", seen: {} })
+          })
+
+          it("should name nothing the caller sent when the session is deleted before the provider answers", async () => {
+            const deleteProviderSessionMock = jest.spyOn(
+              (service as any).paymentProviderService_,
+              "deleteSession"
+            )
+            jest
+              .spyOn((service as any).paymentProviderService_, "createSession")
+              .mockImplementationOnce(async (_provider, input: any) => {
+                await service.deletePaymentSession(input.data.session_id)
+                return { id: "opened", data: { id: "opened" } }
+              })
+
+            const error = await service
+              .createPaymentSession("pay-col-id-1", {
+                provider_id: "pp_system_default",
+                amount: 200,
+                currency_code: "usd",
+                data: { id: "sent" },
+              })
+              .catch((e) => e)
+
+            expect(error).toBeInstanceOf(Error)
+            // The one deleted meanwhile, and what the provider opened after it.
+            expect(
+              deleteProviderSessionMock.mock.calls.map(
+                ([, input]: any) => input.data
+              )
+            ).toEqual([{}, { id: "opened" }])
+          })
+
+          it("should delete what the provider opened, not what the caller sent, when the session can't be kept", async () => {
+            jest
+              .spyOn((service as any).paymentProviderService_, "createSession")
+              .mockImplementationOnce(async () => ({
+                id: "opened",
+                data: { id: "opened" },
+              }))
+            jest
+              .spyOn((service as any).paymentSessionService_, "update")
+              .mockImplementationOnce(() => {
+                throw new Error("Update session error")
+              })
+            const deleteProviderSessionMock = jest.spyOn(
+              (service as any).paymentProviderService_,
+              "deleteSession"
+            )
+
+            await expect(
+              service.createPaymentSession("pay-col-id-1", {
+                provider_id: "pp_system_default",
+                amount: 200,
+                currency_code: "usd",
+                data: { id: "sent" },
+              })
+            ).rejects.toThrow("Update session error")
+
+            expect(deleteProviderSessionMock).toHaveBeenCalledTimes(1)
+            expect(deleteProviderSessionMock).toHaveBeenCalledWith(
+              "pp_system_default",
+              { data: { id: "opened" } }
+            )
+          })
         })
 
         describe("update", () => {
@@ -778,6 +867,106 @@ moduleIntegrationTestRunner<IPaymentModuleService>({
                 amount: 200,
               })
             )
+          })
+        })
+
+        describe("confirm", () => {
+          const open = async () => {
+            const collection = await service.createPaymentCollections({
+              amount: 200,
+              currency_code: "usd",
+            })
+            return await service.createPaymentSession(collection.id, {
+              provider_id: "pp_system_default",
+              amount: 200,
+              currency_code: "usd",
+              data: {},
+            })
+          }
+          const providerSays = (status: string | Error) =>
+            jest
+              .spyOn((service as any).paymentProviderService_, "getStatus")
+              .mockImplementation(async () => {
+                if (status instanceof Error) {
+                  throw status
+                }
+                return { status }
+              })
+          const statusOf = async (id: string) =>
+            (await service.retrievePaymentSession(id)).status
+
+          it.each([
+            ["authorized", true],
+            ["captured", true],
+            ["pending", false],
+            ["requires_more", false],
+            ["canceled", false],
+            ["error", false],
+            [new Error("no answer"), false],
+          ])(
+            "with no payment recorded, a session the provider says is %s: %s",
+            async (status, paid) => {
+              const session = await open()
+              providerSays(status)
+
+              expect(await service.confirmPaymentSession(session.id)).toBe(paid)
+              expect(await statusOf(session.id)).toEqual("pending")
+            }
+          )
+
+          it.each([
+            ["authorized", true, "authorized"],
+            ["captured", true, "authorized"],
+            [new Error("no answer"), true, "authorized"],
+            ["pending", false, "authorized"],
+            ["canceled", false, "canceled"],
+            ["error", false, "canceled"],
+          ])(
+            "with its payment recorded, a session the provider says is %s: %s, left %s",
+            async (status, paid, left) => {
+              const session = await open()
+              await service.authorizePaymentSession(session.id, {})
+              providerSays(status)
+
+              expect(await service.confirmPaymentSession(session.id)).toBe(paid)
+              expect(await statusOf(session.id)).toEqual(left)
+            }
+          )
+
+          it("should not count a canceled payment, whatever the provider says", async () => {
+            const session = await open()
+            const payment = await service.authorizePaymentSession(
+              session.id,
+              {}
+            )
+            await service.cancelPayment(payment!.id)
+            providerSays("authorized")
+
+            expect(await service.confirmPaymentSession(session.id)).toBe(false)
+            expect(await statusOf(session.id)).toEqual("canceled")
+          })
+
+          it("should count a payment until it is refunded in full", async () => {
+            const session = await open()
+            const payment = await service.authorizePaymentSession(
+              session.id,
+              {}
+            )
+            await service.capturePayment({
+              payment_id: payment!.id,
+              amount: 200,
+            })
+            providerSays("captured")
+
+            await service.refundPayment({ payment_id: payment!.id, amount: 50 })
+            expect(await service.confirmPaymentSession(session.id)).toBe(true)
+
+            await service.refundPayment({
+              payment_id: payment!.id,
+              amount: 150,
+            })
+            expect(await service.confirmPaymentSession(session.id)).toBe(false)
+            expect(await statusOf(session.id)).toEqual("canceled")
           })
         })
 
