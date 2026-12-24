@@ -500,6 +500,8 @@ medusaIntegrationTestRunner({
           )
           const before = await storedPrices()
 
+          const save = jest.spyOn(pricing, "updatePriceListPrices")
+
           await isUndone(
             updateThenFail,
             {
@@ -510,12 +512,60 @@ medusaIntegrationTestRunner({
                   .map((price) => ({
                     id: price.id,
                     variant_id: small,
+                    currency_code: "uyu",
                     amount: 1,
+                    min_quantity: price.min_quantity,
+                    max_quantity: price.max_quantity,
                   })),
               })),
             },
             70
           )
+
+          const saved = await save.mock.results[0].value
+          save.mockRestore()
+
+          expect(new Set(saved.map((price) => price.id)).size).toEqual(60)
+          expect(saved.every((price) => price.amount === 1)).toEqual(true)
+        })
+
+        it("a removed price is read, and goes back, only when it is sent", async () => {
+          const before = await storedPrices()
+          const [sent, removed] = [8, 300.5].map((n) => priceOf(before, n).id)
+          await pricing.softDeletePrices([sent, removed])
+          const read = jest.spyOn(pricing, "listPrices")
+
+          await isUndone(
+            updateThenFail,
+            {
+              data: [
+                {
+                  id: sale.id,
+                  prices: [
+                    { id: sent, variant_id: small, amount: 1 },
+                    { variant_id: small, currency_code: "eur", amount: 2 },
+                  ],
+                },
+              ],
+            },
+            8
+          )
+
+          const readIds = (
+            await Promise.all(read.mock.results.map((result) => result.value))
+          )
+            .flat()
+            .map((price) => price.id)
+          read.mockRestore()
+
+          expect(readIds).toContain(sent)
+          expect(readIds).not.toContain(removed)
+
+          const [price] = await pricing.listPrices(
+            { id: [sent] },
+            { withDeleted: true }
+          )
+          expect(price.amount).toEqual(8)
         })
 
         it("an ordinary price is refused, and nothing changes", async () => {

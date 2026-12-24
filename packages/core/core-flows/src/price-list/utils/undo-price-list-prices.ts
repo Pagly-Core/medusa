@@ -36,8 +36,9 @@ export type PriceListPricesUndo = {
 /**
  * Pagly: every stored price that a save of price list prices can change. The
  * pricing module updates a price sent with its ID, wherever it is, and also the
- * price of the same list and set that a sent one matches. Removed prices are
- * read too, since one save can both change a price and remove it.
+ * price of the same list and set that a sent one matches. A price sent with its
+ * ID is read even if it's removed, since one save can both change a price and
+ * remove it. A sent price never matches a removed one, and a set can have many.
  */
 export const listPricesBeforeSave = async (
   pricingModule: IPricingModuleService,
@@ -56,7 +57,8 @@ export const listPricesBeforeSave = async (
         {
           price_list_id: data.map((list) => list.price_list_id),
           price_set_id: prices.map((price) => price.price_set_id),
-        },
+          deleted_at: null,
+        } as PricingTypes.FilterablePriceProps,
       ],
     },
     { relations: ["price_rules"], withDeleted: true }
