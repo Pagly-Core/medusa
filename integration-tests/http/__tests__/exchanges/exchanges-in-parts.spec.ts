@@ -298,6 +298,7 @@ medusaIntegrationTestRunner({
           )
 
           expect([status, data.message]).toEqual(refused)
+          expect(data.code).toEqual("insufficient_inventory")
         })
 
         it("takes one and one, reserved each in its place, and not a third", async () => {
@@ -313,14 +314,71 @@ medusaIntegrationTestRunner({
           expect(await getReservations()).toEqual([1, 1])
         })
 
-        it("leaves the place that has two for the two, whatever was added first", async () => {
-          await setStock((await getEarlierReservations()) + 2)
+        it.each([
+          ["without a shipping method", false],
+          ["with a shipping method", true],
+        ])(
+          "leaves the place that has two for the two, whatever was added first, %s",
+          async (_, outbound) => {
+            await setStock((await getEarlierReservations()) + 2)
 
-          expect((await send(id, 1)).said).toEqual([200, undefined])
+            expect((await send(id, 1)).said).toEqual([200, undefined])
+            expect((await send(id, 2)).said).toEqual([200, undefined])
+            if (outbound) {
+              await post(`${kind}/${id}/outbound/shipping-method`, SHIPPING())
+            }
+            await post(`${kind}/${id}/request`)
+
+            expect((await getReservations()).sort()).toEqual([1, 2])
+          }
+        )
+
+        it.each([
+          ["allows backorders", { allow_backorder: true }, [3]],
+          ["doesn't track its stock", { manage_inventory: false }, []],
+        ])(
+          "takes any quantity of a variant that %s",
+          async (_, settings, reserved) => {
+            await post(
+              `products/${small.product_id}/variants/${small.variant_id}`,
+              settings
+            )
+
+            const { said, actions } = await send(id, 2)
+            expect(said).toEqual([200, undefined])
+            const { status } = await attempt(
+              `${kind}/${id}/outbound/items/${actions[0].id}`,
+              { quantity: 3 }
+            )
+            expect(status).toEqual(200)
+            expect((await attempt(`${kind}/${id}/request`)).status).toEqual(200)
+
+            expect(await getReservations()).toEqual(reserved)
+          }
+        )
+
+        it("leaves it to the confirmation once it has a shipping method", async () => {
+          const { actions } = await send(id, 1)
+          await post(`${kind}/${id}/outbound/shipping-method`, SHIPPING())
+
+          const { status } = await attempt(
+            `${kind}/${id}/outbound/items/${actions[0].id}`,
+            { quantity: 2 }
+          )
+          expect(status).toEqual(200)
           expect((await send(id, 2)).said).toEqual([200, undefined])
-          await post(`${kind}/${id}/request`)
 
-          expect((await getReservations()).sort()).toEqual([1, 2])
+          const confirmed = await attempt(`${kind}/${id}/request`)
+          expect([confirmed.status, confirmed.data]).toEqual([
+            400,
+            {
+              type: "not_allowed",
+              message: expect.stringContaining(
+                "Not enough stock available for item"
+              ),
+            },
+          ])
+          expect(await getReservations()).toEqual([])
         })
 
         it("lets the quantity go down when the stock is gone", async () => {

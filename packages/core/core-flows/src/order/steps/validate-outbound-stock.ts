@@ -27,6 +27,15 @@ export type ValidateOutboundStockStepInput = {
   updated?: { action_id: string; quantity?: BigNumberInput | null }
 }
 
+/** Pagly: whether what goes out has a shipping method. The return's has its id. */
+const hasOutboundShipping = (
+  actions: Pick<OrderChangeActionDTO, "action" | "return_id">[]
+) =>
+  actions.some(
+    ({ action, return_id }) =>
+      action === ChangeActionType.SHIPPING_ADD && !return_id
+  )
+
 /**
  * Pagly: the order lines are given a location in: a large one finds fewer that
  * hold it, so it chooses first.
@@ -123,7 +132,8 @@ export function throwIfNotFreeInOneLocation({
 export const validateOutboundStockStepId = "validate-outbound-stock"
 /**
  * Pagly: refuses what an exchange or claim sends when no location has it, as
- * soon as it is added and not only once it is confirmed.
+ * soon as it is added and not only once it is confirmed. With a shipping method
+ * only the confirmation's own reservation refuses, as upstream.
  */
 export const validateOutboundStockStep = createStep(
   validateOutboundStockStepId,
@@ -139,6 +149,10 @@ export const validateOutboundStockStep = createStep(
       fields: ["id", "order_id", "actions.*"],
       filters: { id: order_change_id },
     })
+
+    if (hasOutboundShipping(change.actions)) {
+      return new StepResponse(void 0)
+    }
 
     const actions = (change.actions as OrderChangeActionDTO[]).filter(
       ({ action }) => action === ChangeActionType.ITEM_ADD
