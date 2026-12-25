@@ -57,8 +57,13 @@ export const CREDIT_KINDS: CreditKind[] = [
     givesBack: true,
   },
   {
-    // A return that takes such a refund as its own undoes core's line with one of its own.
-    references: ["payment_collection", "pagly_return_taken_off"],
+    // A return that takes such a refund as its own undoes core's line with one of its own, and writes the one core
+    // doesn't for money given for units still on their way.
+    references: [
+      "payment_collection",
+      "pagly_return_taken_off",
+      "pagly_return_ahead",
+    ],
     labelKey: label("refundedApart"),
     canceledLabelKey: label("refunded"),
   },

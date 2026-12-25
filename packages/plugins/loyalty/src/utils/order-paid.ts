@@ -49,6 +49,7 @@ export type PaidOrder = {
 const NOT_MONEY = [
   "payment_collection",
   "pagly_return_taken_off",
+  "pagly_return_ahead",
   "pagly_return_kept",
   "pagly_order_cancelled",
 ];
@@ -61,6 +62,11 @@ const GIVEN_BACK = ["refund", "pagly_return_by_hand"];
 
 /** Money used before the order was placed. */
 const SPENT = ["gift-card", "store-credit"];
+
+/** A line the storefront plugin writes and no list above names yet: it never pays, and can only take off. */
+const isUnlisted = (reference: string) =>
+  reference.startsWith("pagly_") &&
+  ![...NOT_MONEY, ...NOT_OWED, ...GIVEN_BACK].includes(reference);
 
 const sum = (amounts: (BigNumberInput | null | undefined)[]) =>
   amounts.reduce<BigNumberInput>(
@@ -148,11 +154,26 @@ export function isOrderPaid(order: PaidOrder): boolean {
     sumOf((reference) => GIVEN_BACK.includes(reference)),
     0
   );
+  const unlisted = [
+    ...new Set(lines.map((line) => line.reference ?? "").filter(isUnlisted)),
+  ].map((one) =>
+    MathBN.min(
+      sumOf((reference) => reference === one),
+      0
+    )
+  );
   const credit = sumOf(
-    (reference) => ![...NOT_OWED, ...GIVEN_BACK].includes(reference)
+    (reference) =>
+      ![...NOT_OWED, ...GIVEN_BACK].includes(reference) &&
+      !isUnlisted(reference)
   );
 
-  const stayed = sum([...payments.map(stayedOf), credit, givenBack]);
+  const stayed = sum([
+    ...payments.map(stayedOf),
+    credit,
+    givenBack,
+    ...unlisted,
+  ]);
 
   const giftCards = sum(
     (order.items ?? [])
