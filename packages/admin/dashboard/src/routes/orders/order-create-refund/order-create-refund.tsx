@@ -28,11 +28,12 @@ export const OrderCreateRefund = () => {
         <Heading>{t("orders.payment.createRefund")}</Heading>
       </RouteDrawer.Header>
 
+      {/* Pagly: a form for each order, or it keeps what was asked about another. */}
       {order && !isLoading && !loyaltyPlugin && (
-        <CreateRefundForm order={order} owed={owed} />
+        <CreateRefundForm key={order.id} order={order} owed={owed} />
       )}
       {order && !isLoading && loyaltyPlugin && (
-        <OrderBalanceSettlementForm order={order} owed={owed} />
+        <OrderBalanceSettlementForm key={order.id} order={order} owed={owed} />
       )}
     </RouteDrawer>
   )

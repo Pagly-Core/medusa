@@ -1554,6 +1554,12 @@
       }
     },
     "domain": "Orders",
+    "refundClosed": {
+      "order": "Order {{order}}",
+      "notRefunded": "Nothing was refunded this time for order {{order}}",
+      "notGiven": "No credit was given this time for order {{order}}",
+      "unconfirmed": "It still had to be confirmed. Before doing it again, check in the order whether the customer already got something back."
+    },
     "claim": "Claim",
     "exchange": "Exchange",
     "return": "Return",

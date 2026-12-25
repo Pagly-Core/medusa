@@ -1646,6 +1646,12 @@
       }
     },
     "domain": "Pedidos",
+    "refundClosed": {
+      "order": "Pedido {{order}}",
+      "notRefunded": "Esta vez no se reembolsó nada del pedido {{order}}",
+      "notGiven": "Esta vez no se dio saldo por el pedido {{order}}",
+      "unconfirmed": "Faltaba confirmarlo. Antes de hacerlo de nuevo, mirá en el pedido si ya se le devolvió algo al cliente."
+    },
     "claim": "Reclamar",
     "exchange": "Intercambiar",
     "return": "Devolver",

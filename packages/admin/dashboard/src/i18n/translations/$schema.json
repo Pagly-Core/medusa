@@ -6222,6 +6222,30 @@
         "domain": {
           "type": "string"
         },
+        "refundClosed": {
+          "type": "object",
+          "properties": {
+            "order": {
+              "type": "string"
+            },
+            "notRefunded": {
+              "type": "string"
+            },
+            "notGiven": {
+              "type": "string"
+            },
+            "unconfirmed": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "order",
+            "notRefunded",
+            "notGiven",
+            "unconfirmed"
+          ],
+          "additionalProperties": false
+        },
         "claim": {
           "type": "string"
         },
@@ -8606,6 +8630,7 @@
         "creditLines",
         "balanceSettlement",
         "domain",
+        "refundClosed",
         "claim",
         "exchange",
         "return",

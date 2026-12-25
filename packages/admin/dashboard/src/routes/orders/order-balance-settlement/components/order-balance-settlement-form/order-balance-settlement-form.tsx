@@ -32,7 +32,7 @@ import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
 import {
   OrderOwed,
   orderOwed,
-  owesNothingNow,
+  owesNothingYet,
 } from "../../../../../lib/order-owed"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import {
@@ -86,7 +86,7 @@ export const OrderBalanceSettlementForm = ({
   const payments = getPaymentsFromOrder(order)
   const { now, coming } = orderOwed(order, owed)
   const hasOutstandingAmount = now > 0
-  const isNothingOwed = owesNothingNow(order.currency_code, owed)
+  const isNothingOwed = owesNothingYet(order, owed)
   // Pagly: the amounts somebody typed, or already pressed with, are never written over.
   const isTheirs = useRef({ refund: false, credit_line: false })
   const isRegisteredCustomer = !!order.customer?.has_account
@@ -131,6 +131,7 @@ export const OrderBalanceSettlementForm = ({
     (hasOutstandingAmount || coming > 0 || settlementType === "credit_line") &&
     isRegisteredCustomer
   const extra = useExtraRefund(
+    order,
     [
       settlementType,
       settlementType === "refund" && activePayment?.id,
@@ -153,7 +154,8 @@ export const OrderBalanceSettlementForm = ({
             reference_id: order.id,
             confirm,
           }),
-        t("orders.creditLines.createCreditLineSuccess")
+        t("orders.creditLines.createCreditLineSuccess"),
+        "orders.refundClosed.notGiven"
       )
     }
 
@@ -175,7 +177,8 @@ export const OrderBalanceSettlementForm = ({
             data.refund!.amount!.float!,
             order.currency_code!
           ),
-        })
+        }),
+        "orders.refundClosed.notRefunded"
       )
     }
   })

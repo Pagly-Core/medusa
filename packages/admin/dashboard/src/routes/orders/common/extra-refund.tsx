@@ -1,9 +1,12 @@
 import { ExclamationCircle } from "@medusajs/icons"
 import { FetchError } from "@medusajs/js-sdk"
+import { AdminOrder } from "@medusajs/types"
 import { Text, toast } from "@medusajs/ui"
 import { useEffect, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
 
 import { useRouteModal } from "../../../components/modals"
+import { orderNumber } from "../../../lib/order-number"
 import { queryClient } from "../../../lib/query-client"
 
 /** Where each answer that asks keeps what the yes is said with. */
@@ -39,7 +42,8 @@ const questionOf = (
  * order owes is asked about before it goes: the server says the question and
  * what the yes is said with, good for that press only.
  */
-export const useExtraRefund = (press: string) => {
+export const useExtraRefund = (order: AdminOrder, press: string) => {
+  const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
   const [asked, setAsked] = useState<Question>()
   const question = asked?.press === press ? asked : undefined
@@ -56,12 +60,24 @@ export const useExtraRefund = (press: string) => {
 
   const send = async (
     give: (confirm?: string) => Promise<unknown>,
-    success: string
+    success: string,
+    /** Said in place of a question once the form is closed: nobody can answer it. */
+    nothingGiven:
+      | "orders.refundClosed.notRefunded"
+      | "orders.refundClosed.notGiven"
   ) => {
     if (isSending.current) {
       return
     }
     isSending.current = true
+
+    const number = orderNumber(order) ?? ""
+    const isClosed = () => shown.current === undefined
+    // Nothing else says which order it was by then.
+    const ofOrder = () =>
+      isClosed()
+        ? [{ description: t("orders.refundClosed.order", { order: number }) }]
+        : []
 
     try {
       await give(question?.confirm)
@@ -75,17 +91,21 @@ export const useExtraRefund = (press: string) => {
       if (!isUnheard(error)) {
         setAsked(asks)
       }
-      if (!asks || !isShown) {
-        toast.error(error.message)
+      if (asks && isClosed()) {
+        toast.warning(t(nothingGiven, { order: number }), {
+          description: t("orders.refundClosed.unconfirmed"),
+        })
+      } else if (!asks || !isShown) {
+        toast.error(error.message, ...ofOrder())
       }
       // What it owes may have changed.
       queryClient.invalidateQueries({ queryKey: ["orders", "detail"] })
       return
     }
 
-    toast.success(success)
+    toast.success(success, ...ofOrder())
     // Nothing else is sent while the form closes.
-    if (shown.current !== undefined) {
+    if (!isClosed()) {
       handleSuccess()
     }
   }

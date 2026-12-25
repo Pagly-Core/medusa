@@ -23,9 +23,18 @@ export const orderOwed = (
     coming: 0,
   }
 
-/** Pagly: whether the plugin says that nothing is owed yet, so no form offers an amount: it is the one typed. */
-export const owesNothingNow = (currencyCode: string, owed?: OrderOwed) =>
-  !!owed && isAmountLessThenRoundingError(owed.now, currencyCode)
+/**
+ * Pagly: whether nothing is owed while a return is on its way, though that one
+ * may give nothing. No form offers an amount then: it is the one typed.
+ */
+export const owesNothingYet = (
+  order: Pick<AdminOrder, "currency_code" | "items">,
+  owed?: OrderOwed
+) =>
+  !!owed &&
+  isAmountLessThenRoundingError(owed.now, order.currency_code) &&
+  (owed.coming > 0 ||
+    order.items.some(({ detail }) => detail?.return_requested_quantity > 0))
 
 /** Pagly: `confirm` is the yes to money over what the order owes, from the answer that asked. */
 export type WithExtraConfirm<T> = T & { confirm?: string }

@@ -28,7 +28,7 @@ import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import {
   OrderOwed,
   orderOwed,
-  owesNothingNow,
+  owesNothingYet,
 } from "../../../../../lib/order-owed"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
 import { formatProvider } from "../../../../../lib/format-provider.ts"
@@ -98,7 +98,7 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
     })
 
   const { now } = orderOwed(order, owed)
-  const isNothingOwed = owesNothingNow(order.currency_code, owed)
+  const isNothingOwed = owesNothingYet(order, owed)
   // Pagly: the amount somebody typed, or already pressed with, is never written over.
   const isTheirs = useRef(false)
 
@@ -133,7 +133,10 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
   }, [payment?.id || "", now, isNothingOwed])
 
   const { mutateAsync, isPending } = useRefundPayment(order.id, payment?.id!)
-  const extra = useExtraRefund(`${payment?.id} ${form.watch("amount").float}`)
+  const extra = useExtraRefund(
+    order,
+    `${payment?.id} ${form.watch("amount").float}`
+  )
 
   const submitRefund = form.handleSubmit(async (data) => {
     if (!payment) {
@@ -147,7 +150,8 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
         mutateAsync({ amount: data.amount.float!, note: data.note, confirm }),
       t("orders.payment.refundPaymentSuccess", {
         amount: formatCurrency(data.amount.float!, payment.currency_code),
-      })
+      }),
+      "orders.refundClosed.notRefunded"
     )
   })
 
