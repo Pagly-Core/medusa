@@ -630,15 +630,18 @@ describe.each([
         () => new FetchError("No se puede", "Bad Request", 400, "order_busy"),
       ],
       ["an answer that got lost", () => new TypeError("No se puede")],
-    ])("says %s with its order, and not that nothing went", async (_, error) => {
-      const sent = await closed()
-      sent.refuse(error())
+    ])(
+      "says %s with its order, and not that nothing went",
+      async (_, error) => {
+        const sent = await closed()
+        sent.refuse(error())
 
-      await waitFor(() =>
-        expect(mocks.toast.error.mock.calls).toEqual([["No se puede", ORDER]])
-      )
-      expect(mocks.toast.warning).not.toHaveBeenCalled()
-    })
+        await waitFor(() =>
+          expect(mocks.toast.error.mock.calls).toEqual([["No se puede", ORDER]])
+        )
+        expect(mocks.toast.warning).not.toHaveBeenCalled()
+      }
+    )
   })
 
   describe("going straight to another order", () => {
