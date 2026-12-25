@@ -13,6 +13,7 @@ import {
 import { useRemoteQueryStep } from "../../../common"
 import { createOrderClaimsStep } from "../../steps/claim/create-claims"
 import { createOrderChangeStep } from "../../steps/create-order-change"
+import { acquireOrderLock, releaseOrderLock } from "../../utils/order-lock"
 import { throwIfIsCancelled } from "../../utils/order-validation"
 
 /**
@@ -77,9 +78,12 @@ export const beginClaimOrderWorkflow = createWorkflow(
   function (
     input: WorkflowData<OrderWorkflow.BeginOrderClaimWorkflowInput>
   ): WorkflowResponse<OrderChangeDTO> {
+    const orderLock = acquireOrderLock(input.order_id)
+
     const order: OrderDTO = useRemoteQueryStep({
       entry_point: "orders",
-      fields: ["id", "status"],
+      // Pagly: the check below reads `canceled_at`.
+      fields: ["id", "status", "canceled_at"],
       variables: { id: input.order_id },
       list: false,
       throw_if_key_not_found: true,
@@ -109,6 +113,10 @@ export const beginClaimOrderWorkflow = createWorkflow(
         }
       }
     )
-    return new WorkflowResponse(createOrderChangeStep(orderChangeInput))
+    const orderChange = createOrderChangeStep(orderChangeInput)
+
+    releaseOrderLock(orderLock)
+
+    return new WorkflowResponse(orderChange)
   }
 )

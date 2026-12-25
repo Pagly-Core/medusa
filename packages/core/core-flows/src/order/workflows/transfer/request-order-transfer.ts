@@ -11,6 +11,7 @@ import { v4 as uid } from "uuid"
 
 import { emitEventStep, useRemoteQueryStep } from "../../../common"
 import { createOrderChangeStep } from "../../steps/create-order-change"
+import { acquireOrderLock, releaseOrderLock } from "../../utils/order-lock"
 import { throwIfOrderIsCancelled } from "../../utils/order-validation"
 import { createOrderChangeActionsWorkflow } from "../create-order-change-actions"
 import {
@@ -112,6 +113,8 @@ export const requestOrderTransferWorkflow = createWorkflow(
   function (
     input: WorkflowData<OrderWorkflow.RequestOrderTransferWorkflowInput>
   ): WorkflowResponse<OrderPreviewDTO> {
+    const orderLock = acquireOrderLock(input.order_id)
+
     const order: OrderDTO = useRemoteQueryStep({
       entry_point: "orders",
       fields: ["id", "email", "status", "customer_id"],
@@ -184,6 +187,10 @@ export const requestOrderTransferWorkflow = createWorkflow(
       data: { id: input.order_id, order_change_id: change.id },
     })
 
-    return new WorkflowResponse(previewOrderChangeStep(input.order_id))
+    const preview = previewOrderChangeStep(input.order_id)
+
+    releaseOrderLock(orderLock)
+
+    return new WorkflowResponse(preview)
   }
 )

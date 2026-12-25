@@ -30,6 +30,7 @@ import { updatePaymentCollectionStep } from "../../payment-collection"
 import { cancelPaymentStep } from "../../payment/steps"
 import { deleteReservationsByLineItemsStep } from "../../reservation/steps"
 import { cancelOrdersStep } from "../steps/cancel-orders"
+import { acquireOrderLock, releaseOrderLock } from "../utils/order-lock"
 import {
   throwIfOrderHasOpenChange,
   throwIfOrderIsCancelled,
@@ -147,6 +148,9 @@ export const cancelOrderWorkflowId = "cancel-order"
 export const cancelOrderWorkflow = createWorkflow(
   cancelOrderWorkflowId,
   (input: WorkflowData<OrderWorkflow.CancelOrderWorkflowInput>) => {
+    // Pagly: nothing else gives its money back, or opens a change, meanwhile.
+    const orderLock = acquireOrderLock(input.order_id)
+
     const orderQuery = useQueryGraphStep({
       entity: "order",
       fields: [
@@ -298,6 +302,8 @@ export const cancelOrderWorkflow = createWorkflow(
     const orderCanceled = createHook("orderCanceled", {
       order,
     })
+
+    releaseOrderLock(orderLock)
 
     return new WorkflowResponse(void 0, {
       hooks: [orderCanceled],

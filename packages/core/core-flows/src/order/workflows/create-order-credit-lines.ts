@@ -20,6 +20,7 @@ import {
 import { useQueryGraphStep } from "../../common"
 import { confirmOrderChanges } from "../steps/confirm-order-changes"
 import { createOrderChangeStep } from "../steps/create-order-change"
+import { acquireOrderLock, releaseOrderLock } from "../utils/order-lock"
 import { createOrderChangeActionsWorkflow } from "./create-order-change-actions"
 
 export const validateOrderCreditLinesStep = createStep(
@@ -91,6 +92,8 @@ export const createOrderCreditLinesWorkflow = createWorkflow(
       credit_lines: Omit<CreateOrderCreditLineDTO, "order_id">[]
     }>
   ) => {
+    const orderLock = acquireOrderLock(input.id)
+
     const orderQuery = useQueryGraphStep({
       entity: "orders",
       fields: ["id", "status", "summary", "total"],
@@ -178,6 +181,8 @@ export const createOrderCreditLinesWorkflow = createWorkflow(
       order_id: input.id,
       credit_lines: createdCreditLines,
     })
+
+    releaseOrderLock(orderLock)
 
     return new WorkflowResponse(createdCreditLines)
   }

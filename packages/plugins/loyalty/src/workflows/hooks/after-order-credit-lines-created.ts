@@ -6,9 +6,9 @@ import { refundCreditLinesWorkflow } from "../orders/workflows/refund-credit-lin
  * An order's new store credit lines are refunded to the customer's store
  * credit.
  *
- * Pagly: no undo. The hook is its workflow's last step, so nothing after it can
- * fail and roll it back; the undo it had (a cancel by the parent's transaction
- * id, which would always throw) could never run.
+ * Pagly: no undo. Only the order's lock is let go after the hook, and that never
+ * fails, so nothing can roll it back; the undo it had (a cancel by the parent's
+ * transaction id, which would always throw) could never run.
  */
 ;(createOrderCreditLinesWorkflow.hooks as any).creditLinesCreated(
   async (data, stepContext) => {
