@@ -4,7 +4,7 @@ import { AdminOrder } from "@medusajs/types"
 import { Text, toast } from "@medusajs/ui"
 import { useContext, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { UNSAFE_DataRouterContext } from "react-router-dom"
+import { UNSAFE_DataRouterContext, useLocation } from "react-router-dom"
 
 import { useRouteModal } from "../../../components/modals"
 import { orderNumber } from "../../../lib/order-number"
@@ -50,8 +50,11 @@ export const useExtraRefund = (order: AdminOrder, press: string) => {
   const question = asked?.press === press ? asked : undefined
 
   const isSending = useRef(false)
-  // Asked of the router itself: useNavigation says it only once the page is drawn again.
+  // The router itself: its hooks say that the form was left only once the next page is drawn.
   const router = useContext(UNSAFE_DataRouterContext)?.router
+  const { key } = useLocation()
+  const drawnAt = useRef(key)
+  drawnAt.current = key
   /** What the form says now; undefined once it is closed. */
   const shown = useRef<string>()
   useEffect(() => {
@@ -75,10 +78,11 @@ export const useExtraRefund = (order: AdminOrder, press: string) => {
     isSending.current = true
 
     const number = orderNumber(order) ?? ""
-    // A form that was closed is still there while the order's page is read.
     const isClosed = () =>
       shown.current === undefined ||
-      (!!router && router.state.navigation.state !== "idle")
+      (!!router &&
+        (router.state.navigation.state !== "idle" ||
+          router.state.location.key !== drawnAt.current))
     // Nothing else says which order it was by then.
     const ofOrder = () =>
       isClosed()
