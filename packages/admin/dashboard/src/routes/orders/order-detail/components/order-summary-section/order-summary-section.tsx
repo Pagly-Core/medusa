@@ -563,7 +563,7 @@ const CostBreakdown = ({
   const [isCreditLinesOpen, setIsCreditLinesOpen] = useState(false)
 
   // Pagly: gift cards and store credit in their own row; whatever else changed the total, each under its name.
-  const creditLines = getLoyaltyCredits(order.credit_lines ?? [])
+  const creditLines = getLoyaltyCredits(order)
   const adjustments = getAdjustments(order)
   const loyaltyPlugin = getLoyaltyPlugin(plugins)
   const discountLabels = useOrderDiscountLabels(order.id)
@@ -1253,7 +1253,7 @@ const Total = ({ order }: { order: AdminOrder }) => {
   )
   // Pagly: what gift cards and store credit paid, not what returns put right.
   const credits = getTotalCreditLines(
-    getLoyaltyCredits(order.credit_lines ?? [])
+    getLoyaltyCredits(order)
   )
   // Authorized but not captured yet: the payment card's old "Total pending".
   const toCapture =

@@ -114,8 +114,8 @@ const Refund = ({
   const RefundReasonBadge = refund?.refund_reason && (
     <Badge
       size="2xsmall"
-      // Pagly: no capitalize; reasons read in sentence case.
-      className="cursor-default select-none"
+      // Pagly: no capitalize; reasons read in sentence case. A long one wraps, and the badge grows with it.
+      className="h-auto min-w-0 max-w-full cursor-default select-none whitespace-normal rounded-[10px] leading-[18px] [overflow-wrap:anywhere]"
       rounded="full"
     >
       {/* Pagly: the reasons core seeds read in the admin's language (F-254). */}
@@ -145,7 +145,7 @@ const Refund = ({
           </Text>
         </div>
       </div>
-      <div className="col-start-1 row-start-2 flex items-center pl-[27px] sm:col-start-auto sm:row-start-auto sm:justify-end sm:pl-0">
+      <div className="col-span-2 col-start-1 row-start-2 flex min-w-0 items-center pl-[27px] sm:col-span-1 sm:col-start-auto sm:row-start-auto sm:justify-end sm:pl-0">
         {RefundReasonBadge}
       </div>
       <div className="flex items-center justify-end">

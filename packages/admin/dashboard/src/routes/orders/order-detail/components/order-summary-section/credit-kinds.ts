@@ -32,7 +32,7 @@ const label = (key: string) => `orders.creditLines.kinds.${key}`
  * Pagly: the credit lines written today, by the loyalty plugin's cart refresh
  * (gift cards and store credit spent on the order), by the admin's "refund
  * as store credit", by core (`payment_collection`: what refunds gave over
- * what was owed, and what a cancellation gave back) and by the storefront
+ * what was owed, under their reason's words when they have one, and what a cancellation gave back) and by the storefront
  * plugin's returns.
  */
 export const CREDIT_KINDS: CreditKind[] = [
@@ -93,28 +93,82 @@ export const getCreditKind = (
 ): CreditKind | undefined =>
   CREDIT_KINDS.find((kind) => !!reference && kind.references.includes(reference))
 
-/** The lines nobody took back: one is taken back by its opposite, which names it. */
-const getStanding = <T extends CreditLine>(creditLines: T[]): T[] => {
-  const isTakenBack = (line: T, by: T) =>
-    line.reference === by.reference &&
-    by.reference_id === `${line.reference_id}:undone`
+type CreditedOrder<T extends CreditLine = CreditLine> = {
+  credit_lines?: T[] | null
+  payment_collections?:
+    | {
+        payments?:
+          | {
+              refunds?:
+                | {
+                    refund_reason?: { label?: string; code?: string } | null
+                  }[]
+                | null
+            }[]
+          | null
+      }[]
+    | null
+}
 
-  return creditLines.filter(
-    (line) =>
-      !creditLines.some(
-        (other) => isTakenBack(line, other) || isTakenBack(other, line)
+/**
+ * The kind of a line of this order. A refund over what was owed that has a
+ * reason carries the reason's words and code in place of core's own
+ * reference: it is told by the refunds of the order, and by its code too when
+ * those words are also the reference of something else.
+ */
+const getKindOf = (order: CreditedOrder) => {
+  const reasons = (order.payment_collections ?? [])
+    .flatMap(({ payments }) => payments ?? [])
+    .flatMap(({ refunds }) => refunds ?? [])
+    .flatMap(({ refund_reason }) => refund_reason ?? [])
+
+  return ({ amount, reference, reference_id }: CreditLine) => {
+    const kind = getCreditKind(reference)
+    const isRefund =
+      Number(amount) > 0 &&
+      reasons.some(
+        ({ label, code }) =>
+          label === reference && (!kind || code === reference_id)
       )
-  )
+
+    return isRefund ? getCreditKind("payment_collection") : kind
+  }
+}
+
+/** The lines to list one by one, without each pair in which one takes the other back. */
+const getStanding = <T extends CreditLine>(creditLines: T[]): T[] => {
+  const paired = new Set<T>()
+
+  creditLines.forEach((by) => {
+    const line = creditLines.find(
+      (one) =>
+        !paired.has(one) &&
+        one.reference === by.reference &&
+        by.reference_id === `${one.reference_id}:undone` &&
+        Number(one.amount) === -Number(by.amount)
+    )
+
+    if (line) {
+      paired.add(line).add(by)
+    }
+  })
+
+  return creditLines.filter((line) => !paired.has(line))
 }
 
 const sum = (creditLines: CreditLine[]) =>
   creditLines.reduce((total, { amount }) => total + Number(amount), 0)
 
 /** Gift cards and store credit spent on the order. */
-export const getLoyaltyCredits = <T extends CreditLine>(creditLines: T[]) =>
-  getStanding(creditLines).filter(
-    ({ reference }) => getCreditKind(reference)?.loyalty
+export const getLoyaltyCredits = <T extends CreditLine>(
+  order: CreditedOrder<T>
+) => {
+  const kindOf = getKindOf(order)
+
+  return getStanding(order.credit_lines ?? []).filter(
+    (line) => kindOf(line)?.loyalty
   )
+}
 
 export type OrderAdjustment = {
   labelKey: string
@@ -123,18 +177,18 @@ export type OrderAdjustment = {
 }
 
 /** What else changed the order's total, one row for each kind, without those that come to nothing. */
-export const getAdjustments = (order: {
-  credit_lines?: CreditLine[] | null
-  currency_code: string
-  status: string
-}): OrderAdjustment[] => {
-  const lines = getStanding(order.credit_lines ?? [])
+export const getAdjustments = (
+  order: CreditedOrder & { currency_code: string; status: string }
+): OrderAdjustment[] => {
+  const kindOf = getKindOf(order)
+  // All of them: what one took back of another comes off by itself.
+  const lines = order.credit_lines ?? []
   const rows = CREDIT_KINDS.filter((kind) => !kind.loyalty).map((kind) => ({
     labelKey:
       (order.status === "canceled" && kind.canceledLabelKey) || kind.labelKey,
-    lines: lines.filter(({ reference }) => getCreditKind(reference) === kind),
+    lines: lines.filter((line) => kindOf(line) === kind),
   }))
-  const other = lines.filter(({ reference }) => !getCreditKind(reference))
+  const other = lines.filter((line) => !kindOf(line))
 
   return [...rows, { labelKey: OTHER_CREDIT_LABEL, lines: other }]
     .map(({ labelKey, lines }) => ({ labelKey, amount: -sum(lines) }))
