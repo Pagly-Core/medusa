@@ -182,14 +182,22 @@ medusaIntegrationTestRunner({
         storeHeaders
       )
 
-      const placed = TestEventUtils.waitSubscribersExecution(
-        "order.placed",
-        eventBus()
+      // The looks at the order these two bring have ended once it is returned:
+      // one still going would see what the case does next.
+      const looked = Promise.all(
+        [
+          "order.placed",
+          ...(provider !== PENDING && paymentCollection.amount > 0
+            ? ["payment.payment.created"]
+            : []),
+        ].map((name) =>
+          TestEventUtils.waitSubscribersExecution(name, eventBus())
+        )
       )
       const { order } = (
         await api.post(`/store/carts/${cart.id}/complete`, {}, storeHeaders)
       ).data
-      await placed
+      await looked
 
       return order
     }
