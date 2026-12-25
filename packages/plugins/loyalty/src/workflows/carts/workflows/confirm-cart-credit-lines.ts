@@ -122,8 +122,8 @@ export const validateGiftCardsNotExpiredStep = createStep(
 type WantedDebit = {
   account_id: string;
   amount: BigNumberInput;
-  /** The cart's: the ledger refuses it on an account in another. */
-  currency_code: string;
+  /** The cart's: the ledger refuses it on an account in another. Without it, the account's. */
+  currency_code?: string;
   reference: string;
   reference_id: string;
   note: string;
@@ -221,7 +221,11 @@ export const reuseCartDebitsStep = createStep(
           MathBN.eq(row.amount, wanted.amount)
       );
       const account = accounts.find(({ id }) => id === wanted.account_id);
-      if (account && !(at !== -1 && heldNow(pool[at]))) {
+      if (
+        account &&
+        wanted.currency_code &&
+        !(at !== -1 && heldNow(pool[at]))
+      ) {
         assertAccountCurrency(account, wanted.currency_code);
       }
       if (at === -1) {
