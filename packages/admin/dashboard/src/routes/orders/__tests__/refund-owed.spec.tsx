@@ -155,7 +155,11 @@ const show = (element: JSX.Element, at = "/orders/order_1/refund") => {
   router = createMemoryRouter(
     [
       // The order's page, which a form is left for: it reads the order again first.
-      { path: "/orders/:id", loader: () => new Promise(() => {}), element: null },
+      {
+        path: "/orders/:id",
+        loader: () => new Promise(() => {}),
+        element: null,
+      },
       { path: "/orders/:id/*", element },
     ],
     { initialEntries: [at] }
@@ -968,26 +972,29 @@ describe("saldo in place of money", () => {
     expect(amount().value).toMatch(/^321/)
   })
 
-  it.each(CLOSED)("closed before the answer, %s, says that none was given when it was asked about", async (_, close) => {
-    await open({ now: 0, coming: 1290 })
-    const sent = later()
-    mocks.credit.mockReturnValueOnce(sent.promise)
-    fireEvent.change(amount(), { target: { value: "800" } })
-    fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
-    await waitFor(() => expect(mocks.credit).toHaveBeenCalledTimes(1))
-    close()
-    sent.refuse(question("yes-saldo"))
+  it.each(CLOSED)(
+    "closed before the answer, %s, says that none was given when it was asked about",
+    async (_, close) => {
+      await open({ now: 0, coming: 1290 })
+      const sent = later()
+      mocks.credit.mockReturnValueOnce(sent.promise)
+      fireEvent.change(amount(), { target: { value: "800" } })
+      fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+      await waitFor(() => expect(mocks.credit).toHaveBeenCalledTimes(1))
+      close()
+      sent.refuse(question("yes-saldo"))
 
-    await waitFor(() =>
-      expect(mocks.toast.warning.mock.calls).toEqual([
-        [
-          "orders.refundClosed.notGiven #1042",
-          { description: "orders.refundClosed.unconfirmed" },
-        ],
-      ])
-    )
-    expect(mocks.toast.error).not.toHaveBeenCalled()
-  })
+      await waitFor(() =>
+        expect(mocks.toast.warning.mock.calls).toEqual([
+          [
+            "orders.refundClosed.notGiven #1042",
+            { description: "orders.refundClosed.unconfirmed" },
+          ],
+        ])
+      )
+      expect(mocks.toast.error).not.toHaveBeenCalled()
+    }
+  )
 
   it("takes no question nor yes to another order", async () => {
     const other = orderOf(-1290)
