@@ -51,8 +51,8 @@ import { CreateRefundForm } from "../order-create-refund/components/create-refun
 
 afterEach(() => {
   cleanup()
-  mocks.refund.mockReset()
-  mocks.creditLine.mockReset()
+  mocks.refund.mockReset().mockResolvedValue(undefined)
+  mocks.creditLine.mockReset().mockResolvedValue(undefined)
 })
 
 const PAYMENT_ID = "pay_01JABCDEFGHIJKLMNOPQRSTUVW"
