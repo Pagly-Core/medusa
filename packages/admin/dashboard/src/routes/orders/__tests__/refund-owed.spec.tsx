@@ -618,6 +618,20 @@ describe.each([
     }
   })
 
+  it("stays open while what is owed is read again after a read that failed", async () => {
+    owes(new Error())
+    await open()
+    mocks.fetch.mockReturnValue(new Promise(() => {}))
+    mocks.refund.mockRejectedValueOnce(question("yes-1"))
+    type("800")
+    press()
+
+    expect((await screen.findByRole("alert")).textContent).toBe(EXTRA)
+    await waitFor(() => expect(queryClient.isFetching()).toBe(1))
+    expect(amount().value).toMatch(/^800/)
+    expect(screen.getByRole("alert").textContent).toBe(EXTRA)
+  })
+
   it("follows what is owed while nobody typed", async () => {
     owes({ now: 500, coming: 1290 })
     await open()
