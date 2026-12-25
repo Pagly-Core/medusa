@@ -1587,6 +1587,7 @@
       "creditOrDebit": "Suma / resta",
       "createCreditLine": "Devolver como saldo",
       "createCreditLineSuccess": "Saldo devuelto",
+      "giveAnyway": "Dar saldo igual",
       "createCreditLineError": "No se pudo devolver como saldo",
       "createCreditLineDescription": "Devolver {{amount}} como saldo",
       "operation": "Operación",
@@ -1712,7 +1713,9 @@
       "taxIncluded": "Impuestos incluidos",
       "paid": "Pagado",
       "pending": "Pendiente",
-      "toCapture": "Por cobrar"
+      "toCapture": "Por cobrar",
+      "coming_one": "Cuando llegue la devolución",
+      "coming_other": "Cuando lleguen las devoluciones"
     },
     "transfer": {
       "title": "Transferir propiedad",
@@ -1772,6 +1775,7 @@
       "selectPaymentToRefund": "Seleccioná el pago a reembolsar",
       "selectPaymentRequired": "Elegí el pago a reembolsar.",
       "refundAmountRequired": "Ingresá un monto mayor que 0.",
+      "refundAnyway": "Reembolsar igual",
       "totalStoreCreditRefunds": "Total devuelto como saldo",
       "manualProvider": "Pago manual"
     },

@@ -9,6 +9,7 @@ import {
 import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import { extraRefundHeaders, WithExtraConfirm } from "../../lib/order-owed"
 import { ordersQueryKeys } from "./orders"
 import { FetchError } from "@medusajs/js-sdk"
 
@@ -95,11 +96,17 @@ export const useRefundPayment = (
   options?: UseMutationOptions<
     HttpTypes.AdminPaymentResponse,
     FetchError,
-    HttpTypes.AdminRefundPayment
+    WithExtraConfirm<HttpTypes.AdminRefundPayment>
   >
 ) => {
   return useMutation({
-    mutationFn: (payload) => sdk.admin.payment.refund(paymentId, payload),
+    mutationFn: ({ confirm, ...payload }) =>
+      sdk.admin.payment.refund(
+        paymentId,
+        payload,
+        undefined,
+        extraRefundHeaders(confirm)
+      ),
     onSuccess: (data, variables, context) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),

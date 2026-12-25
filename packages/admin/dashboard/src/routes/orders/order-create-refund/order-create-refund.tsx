@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { useParams } from "react-router-dom"
 import { RouteDrawer } from "../../../components/modals"
 import { useOrder, usePlugins } from "../../../hooks/api"
+import { useOrderOwed } from "../../../hooks/use-order-owed"
 import { getLoyaltyPlugin } from "../../../lib/plugins"
 import { OrderBalanceSettlementForm } from "../order-balance-settlement"
 import { DEFAULT_FIELDS } from "../order-detail/constants"
@@ -15,6 +16,9 @@ export const OrderCreateRefund = () => {
     fields: DEFAULT_FIELDS,
   })
 
+  // Pagly: read before the form, which opens with it.
+  const { owed, isLoading } = useOrderOwed(params.id)
+
   const { plugins = [] } = usePlugins()
   const loyaltyPlugin = getLoyaltyPlugin(plugins)
 
@@ -24,8 +28,12 @@ export const OrderCreateRefund = () => {
         <Heading>{t("orders.payment.createRefund")}</Heading>
       </RouteDrawer.Header>
 
-      {order && !loyaltyPlugin && <CreateRefundForm order={order} />}
-      {order && loyaltyPlugin && <OrderBalanceSettlementForm order={order} />}
+      {order && !isLoading && !loyaltyPlugin && (
+        <CreateRefundForm order={order} owed={owed} />
+      )}
+      {order && !isLoading && loyaltyPlugin && (
+        <OrderBalanceSettlementForm order={order} owed={owed} />
+      )}
     </RouteDrawer>
   )
 }

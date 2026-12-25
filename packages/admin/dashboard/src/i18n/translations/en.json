@@ -1519,6 +1519,7 @@
       "creditOrDebit": "Credit / Debit",
       "createCreditLine": "Create credit line",
       "createCreditLineSuccess": "Credit line created successfully",
+      "giveAnyway": "Give credit anyway",
       "createCreditLineError": "Error creating credit line",
       "createCreditLineDescription": "Create a credit line for amount {{amount}}",
       "operation": "Operation",
@@ -1630,7 +1631,9 @@
       "taxIncluded": "Taxes included",
       "paid": "Paid",
       "pending": "Pending",
-      "toCapture": "To capture"
+      "toCapture": "To capture",
+      "coming_one": "When the return arrives",
+      "coming_other": "When the returns arrive"
     },
     "transfer": {
       "title": "Transfer ownership",
@@ -1691,6 +1694,7 @@
       "selectPaymentToRefund": "Select payment to refund",
       "selectPaymentRequired": "Choose the payment to refund.",
       "refundAmountRequired": "Enter an amount above 0.",
+      "refundAnyway": "Refund anyway",
       "manualProvider": "Manual payment"
     },
     "edits": {

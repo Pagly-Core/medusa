@@ -6079,6 +6079,9 @@
             "createCreditLineSuccess": {
               "type": "string"
             },
+            "giveAnyway": {
+              "type": "string"
+            },
             "createCreditLineError": {
               "type": "string"
             },
@@ -6159,6 +6162,7 @@
             "creditOrDebit",
             "createCreditLine",
             "createCreditLineSuccess",
+            "giveAnyway",
             "createCreditLineError",
             "createCreditLineDescription",
             "operation",
@@ -6506,6 +6510,24 @@
             },
             "toCapture": {
               "type": "string"
+            },
+            "coming_zero": {
+              "type": "string"
+            },
+            "coming_one": {
+              "type": "string"
+            },
+            "coming_two": {
+              "type": "string"
+            },
+            "coming_few": {
+              "type": "string"
+            },
+            "coming_many": {
+              "type": "string"
+            },
+            "coming_other": {
+              "type": "string"
             }
           },
           "required": [
@@ -6742,6 +6764,9 @@
             "refundAmountRequired": {
               "type": "string"
             },
+            "refundAnyway": {
+              "type": "string"
+            },
             "manualProvider": {
               "type": "string"
             }
@@ -6777,6 +6802,7 @@
             "selectPaymentToRefund",
             "selectPaymentRequired",
             "refundAmountRequired",
+            "refundAnyway",
             "manualProvider"
           ],
           "additionalProperties": false

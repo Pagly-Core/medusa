@@ -57,8 +57,10 @@ import {
   getStylizedAmount,
   isAmountLessThenRoundingError,
 } from "../../../../../lib/money-amount-helpers"
+import { OrderOwed, orderOwed } from "../../../../../lib/order-owed"
 import { getTotalCaptured, getTotalPending } from "../../../../../lib/payment"
 import { getLoyaltyPlugin } from "../../../../../lib/plugins"
+import { useOrderOwed } from "../../../../../hooks/use-order-owed"
 import { useUnitsKeptByClaims } from "../../../../../hooks/use-units-kept-by-claims"
 import { getReturnableQuantity, getSentQuantity } from "../../../../../lib/rma"
 import {
@@ -130,13 +132,14 @@ export const OrderSummarySection = ({
     return false
   }, [order.items, reservations])
 
-  const pendingDifference = order.summary?.pending_difference || 0
-  const isAmountSignificant = !isAmountLessThenRoundingError(
-    pendingDifference,
-    order.currency_code
-  )
+  // Pagly: until the plugin answers, core's amount isn't offered: it counts
+  // the units still on their way.
+  const { owed, isLoading: isOwedLoading } = useOrderOwed(order.id)
+  const { now, coming } = isOwedLoading
+    ? { now: 0, coming: 0 }
+    : orderOwed(order, owed)
 
-  const showRefund = pendingDifference < 0 && isAmountSignificant
+  const showRefund = !isAmountLessThenRoundingError(now, order.currency_code)
 
   return (
     <Container className="divide-y divide-dashed p-0">
@@ -147,7 +150,7 @@ export const OrderSummarySection = ({
         reversalsShown={reversalsShown}
       />
       <CostBreakdown order={order} plugins={plugins} />
-      <Total order={order} />
+      <Total order={order} now={now} coming={coming} />
 
       {(showAllocateButton || showRefund) && (
         <div className="bg-ui-bg-subtle flex items-center justify-end gap-x-2 rounded-b-xl px-4 py-4">
@@ -163,10 +166,7 @@ export const OrderSummarySection = ({
             <Button size="small" variant="secondary" asChild>
               <Link to={`/orders/${order.id}/refund`}>
                 {t("orders.payment.refundAmount", {
-                  amount: getStylizedAmount(
-                    pendingDifference * -1,
-                    order?.currency_code
-                  ),
+                  amount: getStylizedAmount(now, order?.currency_code),
                 })}
               </Link>
             </Button>
@@ -1244,9 +1244,20 @@ const ExchangeBreakdown = ({
   )
 }
 
-const Total = ({ order }: { order: AdminOrder }) => {
+const Total = ({ order, now, coming }: { order: AdminOrder } & OrderOwed) => {
   const { t } = useTranslation()
-  const pending = order.summary?.pending_difference || 0
+  // Pagly: what the customer owes, or else what the store owes them now.
+  const pending = Math.max(order.summary?.pending_difference || 0, 0) || -now
+  const showComing = !isAmountLessThenRoundingError(coming, order.currency_code)
+  const { returns = [] } = useReturns(
+    {
+      status: ["requested", "partially_received"],
+      order_id: order.id,
+      fields: "+received_at",
+    },
+    { enabled: showComing }
+  )
+  const onTheirWay = returns.filter((r) => !r.canceled_at).length
   const showPending = !isAmountLessThenRoundingError(
     pending,
     order.currency_code
@@ -1314,6 +1325,17 @@ const Total = ({ order }: { order: AdminOrder }) => {
             weight="plus"
           >
             {getStylizedAmount(pending, order.currency_code)}
+          </Text>
+        </div>
+      )}
+
+      {showComing && (
+        <div className="flex items-center justify-between gap-x-4">
+          <Text size="small" leading="compact">
+            {t("orders.summary.coming", { count: Math.max(onTheirWay, 1) })}
+          </Text>
+          <Text size="small" leading="compact" className="tabular-nums">
+            {getLocaleAmount(coming, order.currency_code)}
           </Text>
         </div>
       )}

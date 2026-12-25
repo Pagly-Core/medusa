@@ -26,11 +26,17 @@ import {
   getLocaleAmount,
 } from "../../../../../lib/money-amount-helpers"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
+import { OrderOwed, orderOwed } from "../../../../../lib/order-owed"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
 import { formatProvider } from "../../../../../lib/format-provider.ts"
+import {
+  ExtraRefundQuestion,
+  useExtraRefund,
+} from "../../../common/extra-refund"
 
 type CreateRefundFormProps = {
   order: HttpTypes.AdminOrder
+  owed?: OrderOwed
 }
 
 // Pagly: the amount must be above zero, said on the field rather than in the
@@ -50,7 +56,7 @@ const refundSchemaOf = (amountRequired: string) =>
 
 const CreateRefundSchema = refundSchemaOf("")
 
-export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
+export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
 
@@ -89,12 +95,16 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
       useGrouping: false,
     })
 
+  const { now, coming } = orderOwed(order, owed)
+  // Pagly: nothing is owed until a return comes in, so nothing is offered:
+  // the amount is the one typed.
+  const isOnItsWay = !now && coming > 0
+
   const form = useForm<zod.infer<typeof CreateRefundSchema>>({
     defaultValues: {
-      amount: {
-        value: getRoundedAmount(paymentAmount),
-        float: paymentAmount,
-      },
+      amount: isOnItsWay
+        ? { value: "", float: null }
+        : { value: getRoundedAmount(paymentAmount), float: paymentAmount },
     },
     resolver: zodResolver(
       refundSchemaOf(t("orders.payment.refundAmountRequired"))
@@ -102,22 +112,16 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
   })
 
   useEffect(() => {
-    const pendingDifference = order.summary.pending_difference as number
-    const paymentAmount = (payment?.amount || 0) as number
-    const pendingAmount =
-      pendingDifference < 0
-        ? Math.min(Math.abs(pendingDifference), paymentAmount)
-        : paymentAmount
+    if (isOnItsWay) {
+      return
+    }
 
-    const normalizedAmount =
-      pendingAmount < 0 ? pendingAmount * -1 : pendingAmount
+    const paymentAmount = (payment?.amount || 0) as number
+    const amount = now > 0 ? Math.min(now, paymentAmount) : paymentAmount
 
     form.setValue(
       "amount",
-      {
-        value: getRoundedAmount(normalizedAmount),
-        float: normalizedAmount,
-      },
+      { value: getRoundedAmount(amount), float: amount },
       // Pagly: after a first Guardar, choosing the payment checks the amount
       // it brings again, or its old error stays.
       { shouldValidate: form.formState.isSubmitted }
@@ -125,6 +129,7 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
   }, [payment?.id || ""])
 
   const { mutateAsync, isPending } = useRefundPayment(order.id, payment?.id!)
+  const extra = useExtraRefund(`${payment?.id} ${form.watch("amount").float}`)
 
   const submitRefund = form.handleSubmit(async (data) => {
     if (!payment) {
@@ -135,6 +140,7 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
       {
         amount: data.amount.float!,
         note: data.note,
+        confirm: extra.question?.confirm,
       },
       {
         onSuccess: () => {
@@ -150,10 +156,12 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
           handleSuccess()
         },
         onError: (error) => {
-          toast.error(error.message)
+          if (!extra.ask(error)) {
+            toast.error(error.message)
+          }
         },
       }
-    )
+    ).catch(() => undefined) // said by onError
   })
 
   const paymentTrigger = useRef<HTMLButtonElement>(null)
@@ -307,7 +315,10 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
           </div>
         </RouteDrawer.Body>
 
-        <RouteDrawer.Footer>
+        <RouteDrawer.Footer className="flex-col items-stretch gap-y-3">
+          {extra.question && (
+            <ExtraRefundQuestion>{extra.question.message}</ExtraRefundQuestion>
+          )}
           <div className="flex items-center justify-end gap-x-2">
             <RouteDrawer.Close asChild>
               <Button variant="secondary" size="small">
@@ -321,7 +332,9 @@ export const CreateRefundForm = ({ order }: CreateRefundFormProps) => {
               variant="primary"
               size="small"
             >
-              {t("actions.save")}
+              {t(
+                extra.question ? "orders.payment.refundAnyway" : "actions.save"
+              )}
             </Button>
           </div>
         </RouteDrawer.Footer>

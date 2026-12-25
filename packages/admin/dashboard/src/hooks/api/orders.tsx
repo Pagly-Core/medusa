@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query"
 import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
+import { extraRefundHeaders, WithExtraConfirm } from "../../lib/order-owed"
 import { queryKeysFactory, TQueryKey } from "../../lib/query-key-factory"
 import { inventoryItemsQueryKeys } from "./inventory"
 import { reservationItemsQueryKeys } from "./reservations"
@@ -496,11 +497,17 @@ export const useCreateOrderCreditLine = (
   options?: UseMutationOptions<
     HttpTypes.AdminOrderResponse,
     FetchError,
-    Omit<CreateOrderCreditLineDTO, "order_id">
+    WithExtraConfirm<Omit<CreateOrderCreditLineDTO, "order_id">>
   >
 ) => {
   return useMutation({
-    mutationFn: (payload) => sdk.admin.order.createCreditLine(orderId, payload),
+    mutationFn: ({ confirm, ...payload }) =>
+      sdk.admin.order.createCreditLine(
+        orderId,
+        payload,
+        undefined,
+        extraRefundHeaders(confirm)
+      ),
     onSuccess: (data, variables, context) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),

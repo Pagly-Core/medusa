@@ -30,7 +30,12 @@ import { currencies } from "../../../../../lib/data/currencies"
 import { formatCurrency } from "../../../../../lib/format-currency"
 import { formatProvider } from "../../../../../lib/format-provider"
 import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
+import { OrderOwed, orderOwed } from "../../../../../lib/order-owed"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
+import {
+  ExtraRefundQuestion,
+  useExtraRefund,
+} from "../../../common/extra-refund"
 
 const OrderBalanceSettlementSchema = zod.object({
   settlement_type: zod.enum(["credit_line", "refund"]),
@@ -67,18 +72,24 @@ const settlementSchemaOf = (amountRequired: string) =>
 
 export const OrderBalanceSettlementForm = ({
   order,
+  owed,
 }: {
   order: AdminOrder
+  owed?: OrderOwed
 }) => {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
   const { handleSuccess } = useRouteModal()
   const paymentId = searchParams.get("paymentId")
   const payments = getPaymentsFromOrder(order)
-  const pendingDifference = order.summary.pending_difference * -1
-  const hasOutstandingAmount = pendingDifference > 0
+  const { now, coming } = orderOwed(order, owed)
+  const hasOutstandingAmount = now > 0
+  // Pagly: nothing is owed until a return comes in, so nothing is offered:
+  // the amount is the one typed.
+  const isOnItsWay = !hasOutstandingAmount && coming > 0
   const isRegisteredCustomer = !!order.customer?.has_account
-  const canSettleWithCreditLine = hasOutstandingAmount && isRegisteredCustomer
+  const canSettleWithCreditLine =
+    (hasOutstandingAmount || isOnItsWay) && isRegisteredCustomer
 
   const [activePayment, setActivePayment] = useState<AdminPayment | null>(
     paymentId ? payments.find((p) => p.id === paymentId) || null : null
@@ -115,6 +126,18 @@ export const OrderBalanceSettlementForm = ({
     useRefundPayment(order.id, activePayment?.id!)
 
   const settlementType = form.watch("settlement_type")
+  const extra = useExtraRefund(
+    [
+      settlementType,
+      settlementType === "refund" && activePayment?.id,
+      form.watch(`${settlementType}.amount`)?.float,
+    ].join(" ")
+  )
+  const onError = (error: Error) => {
+    if (!extra.ask(error)) {
+      toast.error(error.message)
+    }
+  }
 
   const submitSettlement = form.handleSubmit(async (data) => {
     if (data.settlement_type === "credit_line") {
@@ -126,6 +149,7 @@ export const OrderBalanceSettlementForm = ({
           amount: data.credit_line!.amount.float! * -1,
           reference: "refund",
           reference_id: order.id,
+          confirm: extra.question?.confirm,
         },
         {
           onSuccess: () => {
@@ -133,11 +157,9 @@ export const OrderBalanceSettlementForm = ({
 
             handleSuccess()
           },
-          onError: (error) => {
-            toast.error(error.message)
-          },
+          onError,
         }
-      )
+      ).catch(() => undefined) // said by onError
     }
 
     if (data.settlement_type === "refund") {
@@ -148,6 +170,7 @@ export const OrderBalanceSettlementForm = ({
         {
           amount: data.refund!.amount!.float!,
           note: data.refund!.note,
+          confirm: extra.question?.confirm,
         },
         {
           onSuccess: () => {
@@ -162,11 +185,9 @@ export const OrderBalanceSettlementForm = ({
 
             handleSuccess()
           },
-          onError: (error) => {
-            toast.error(error.message)
-          },
+          onError,
         }
-      )
+      ).catch(() => undefined) // said by onError
     }
   })
 
@@ -190,6 +211,10 @@ export const OrderBalanceSettlementForm = ({
   )
 
   useEffect(() => {
+    if (isOnItsWay) {
+      return
+    }
+
     form.clearErrors()
 
     const toAmount = (value: number) => ({
@@ -203,21 +228,20 @@ export const OrderBalanceSettlementForm = ({
       form.setValue(
         "refund.amount",
         toAmount(
-          hasOutstandingAmount
-            ? Math.min(pendingDifference, paymentAmount)
-            : paymentAmount
+          hasOutstandingAmount ? Math.min(now, paymentAmount) : paymentAmount
         )
       )
     }
 
     if (settlementType === "credit_line") {
-      form.setValue("credit_line.amount", toAmount(pendingDifference))
+      form.setValue("credit_line.amount", toAmount(now))
     }
   }, [
     settlementType,
     activePayment,
-    pendingDifference,
+    now,
     hasOutstandingAmount,
+    isOnItsWay,
     form,
     currency,
   ])
@@ -429,7 +453,10 @@ export const OrderBalanceSettlementForm = ({
           </div>
         </RouteDrawer.Body>
 
-        <RouteDrawer.Footer>
+        <RouteDrawer.Footer className="flex-col items-stretch gap-y-3">
+          {extra.question && (
+            <ExtraRefundQuestion>{extra.question.message}</ExtraRefundQuestion>
+          )}
           <div className="flex items-center justify-end gap-x-2">
             <RouteDrawer.Close asChild>
               <Button variant="secondary" size="small">
@@ -443,7 +470,13 @@ export const OrderBalanceSettlementForm = ({
               variant="primary"
               size="small"
             >
-              {t("actions.save")}
+              {t(
+                !extra.question
+                  ? "actions.save"
+                  : settlementType === "refund"
+                  ? "orders.payment.refundAnyway"
+                  : "orders.creditLines.giveAnyway"
+              )}
             </Button>
           </div>
         </RouteDrawer.Footer>
