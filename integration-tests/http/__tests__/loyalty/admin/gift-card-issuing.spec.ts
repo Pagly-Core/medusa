@@ -576,6 +576,22 @@ medusaIntegrationTestRunner({
         await issuedAfterAll(order.id, 1)
       })
 
+      it.each(["pagly_return_ahead", "pagly_one_nobody_listed"])(
+        "issues none for a line of ours that only puts the total right: %s",
+        async (reference) => {
+          const order = await buyGiftCards(1)
+          await capture(order.id, 400)
+
+          await api.post(
+            `/admin/orders/${order.id}/credit-lines`,
+            { amount: 600, reference, reference_id: order.id },
+            adminHeaders
+          )
+
+          await issuedAfterAll(order.id, 0)
+        }
+      )
+
       it("issues a card added to a paid order once the difference is paid", async () => {
         const order = await buyGiftCards(1, { provider: CARD })
         await capture(order.id)

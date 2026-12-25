@@ -124,6 +124,20 @@ describe("credit lines among the payments", () => {
     expect(document.body.textContent).not.toMatch(/pagly return/i)
   })
 
+  it("leaves out what was given for units on their way, taken back or not", () => {
+    const ahead = line("pagly_return_ahead", 300)
+
+    for (const credit_lines of [
+      [ahead],
+      [ahead, { ...line("pagly_return_ahead", -300), reference_id: `${ahead.reference_id}:undone` }],
+      [ahead, { ...line("pagly_return_ahead", -200), reference_id: `${ahead.reference_id}:undone` }],
+    ]) {
+      const { unmount } = renderPayment(makeOrder({ credit_lines }))
+      expect(rows()).toEqual([])
+      unmount()
+    }
+  })
+
   it("shows what was given by hand", () => {
     renderPayment(
       makeOrder({ credit_lines: [line("pagly_return_by_hand", -300)] })

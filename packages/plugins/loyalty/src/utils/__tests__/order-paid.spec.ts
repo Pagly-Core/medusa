@@ -114,9 +114,34 @@ describe("isOrderPaid", () => {
     const gift = (total: number) => ({ total, is_giftcard: true });
 
     it("counts none of them as a payment", () => {
-      for (const reference of ["pagly_return_taken_off", "pagly_return_kept", "pagly_return_by_hand", "pagly_order_cancelled"]) {
+      for (const reference of [
+        "pagly_return_taken_off",
+        "pagly_return_ahead",
+        "pagly_return_kept",
+        "pagly_return_by_hand",
+        "pagly_order_cancelled",
+      ]) {
         expect(isOrderPaid(withLines(100, [[100, reference]]))).toBe(false);
       }
+    });
+
+    it("doesn't take a refund's own line for the money it gave back, undone or not", () => {
+      const refunded = { payment_collections: captured(100, [{ amount: 100 }]) };
+      const ahead: [number, string, string] = [100, "pagly_return_ahead", "ref_1"];
+      expect(isOrderPaid(withLines(100, [ahead], refunded))).toBe(false);
+      expect(isOrderPaid(withLines(100, [ahead, [-100, "pagly_return_ahead", "ref_1:undone"]], refunded))).toBe(false);
+      // Nor against what did pay.
+      expect(isOrderPaid(withLines(100, [[-100, "pagly_return_ahead"]], { payment_collections: captured(100) }))).toBe(true);
+    });
+
+    it("counts none it doesn't know as a payment, and takes off what one gives back", () => {
+      expect(isOrderPaid(withLines(100, [[100, "pagly_new"]]))).toBe(false);
+      const payment_collections = captured(100);
+      expect(isOrderPaid(withLines(100, [[100, "pagly_new"], [-100, "pagly_new"]], { payment_collections }))).toBe(true);
+      expect(isOrderPaid(withLines(61, [[-40, "pagly_new"]], { payment_collections }))).toBe(false);
+      // One doesn't make up for what another gave back.
+      expect(isOrderPaid(withLines(61, [[-40, "refund"], [40, "pagly_new"]], { payment_collections }))).toBe(false);
+      expect(isOrderPaid(withLines(61, [[-40, "pagly_new"], [40, "pagly_newer"]], { payment_collections }))).toBe(false);
     });
 
     it("asks nothing for the shipping given back, nor for what the store covers", () => {

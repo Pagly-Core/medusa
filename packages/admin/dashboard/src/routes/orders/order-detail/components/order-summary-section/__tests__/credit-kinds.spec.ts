@@ -26,6 +26,7 @@ const REFERENCES = [
   "refund",
   "payment_collection",
   "pagly_return_taken_off",
+  "pagly_return_ahead",
   "pagly_return_shipping",
   "pagly_return_covered",
   "pagly_return_kept",
@@ -115,6 +116,23 @@ describe("what changed an order's total besides its products", () => {
     ).toEqual([
       { labelKey: "orders.creditLines.kinds.refundedApart", amount: -300 },
     ])
+  })
+
+  it("puts what was given for units on their way with the rest, until it is taken back", () => {
+    const ahead = line("pagly_return_ahead", 300)
+
+    expect(adjustments([line("payment_collection", 500), ahead])).toEqual([
+      { labelKey: "orders.creditLines.kinds.refundedApart", amount: -800 },
+    ])
+    expect(
+      adjustments([ahead, line("pagly_return_taken_off", -300)])
+    ).toEqual([])
+    expect(
+      adjustments([
+        ahead,
+        line("pagly_return_ahead", -300, { reference_id: "ref_1:undone" }),
+      ])
+    ).toEqual([])
   })
 
   it("says nothing of a line that was taken back", () => {
@@ -257,6 +275,7 @@ describe("credit lines that say money went back", () => {
       getCreditsGivenBack([
         ...given,
         line("pagly_return_taken_off", -500),
+        line("pagly_return_ahead", -300, { reference_id: "ref_2:undone" }),
         line("pagly_return_kept", -100),
         line("pagly_return_covered", -1690),
         line("pagly_return_shipping", -250),
