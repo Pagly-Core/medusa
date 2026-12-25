@@ -151,8 +151,7 @@ const show = (element: JSX.Element, at = "/orders/order_1/refund") =>
     </QueryClientProvider>
   )
 
-const settled = () =>
-  waitFor(() => expect(queryClient.isFetching()).toBe(0))
+const settled = () => waitFor(() => expect(queryClient.isFetching()).toBe(0))
 
 beforeEach(() => {
   queryClient.clear()
@@ -161,7 +160,14 @@ beforeEach(() => {
   mocks.plugins.current = LOYALTY
   mocks.parts.current = true
   mocks.returns.current = []
-  for (const mock of [mocks.fetch, mocks.refund, mocks.credit, mocks.left, mocks.toast.success, mocks.toast.error]) {
+  for (const mock of [
+    mocks.fetch,
+    mocks.refund,
+    mocks.credit,
+    mocks.left,
+    mocks.toast.success,
+    mocks.toast.error,
+  ]) {
     mock.mockReset()
   }
 })
@@ -169,7 +175,8 @@ afterEach(cleanup)
 
 describe("what the order's page says it owes", () => {
   const button = () => screen.queryByRole("link", { name: /refundAmount/ })
-  const row = (label: string) => screen.queryByText(label)?.parentElement?.textContent
+  const row = (label: string) =>
+    screen.queryByText(label)?.parentElement?.textContent
   const page = async () => {
     show(<OrderSummarySection order={mocks.order.current} plugins={[]} />)
     await settled()
@@ -196,7 +203,12 @@ describe("what the order's page says it owes", () => {
   })
 
   it("speaks of several returns when more than one is on its way, with their sum", async () => {
-    mocks.returns.current = ["ret_1", "ret_2"].map((id) => ({ id, status: "requested", items: [], canceled_at: null }))
+    mocks.returns.current = ["ret_1", "ret_2"].map((id) => ({
+      id,
+      status: "requested",
+      items: [],
+      canceled_at: null,
+    }))
     owes({ now: 0, coming: 1290 })
     await page()
 
@@ -225,7 +237,11 @@ describe("what the order's page says it owes", () => {
     mocks.fetch.mockReturnValue(new Promise(() => {}))
     show(<OrderSummarySection order={mocks.order.current} plugins={[]} />)
 
-    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith("/admin/orders/order_1/reversals"))
+    await waitFor(() =>
+      expect(mocks.fetch).toHaveBeenCalledWith(
+        "/admin/orders/order_1/reversals"
+      )
+    )
     expect(button()).toBeNull()
     expect(row("orders.summary.pending")).toBeUndefined()
   })
@@ -233,7 +249,10 @@ describe("what the order's page says it owes", () => {
   it.each([
     ["the route doesn't answer", () => owes(new Error())],
     ["an older plugin doesn't say it", () => owes()],
-    ["no plugin draws the returns", () => ((mocks.parts.current = false), owes({ now: 0, coming: 1290 }))],
+    [
+      "no plugin draws the returns",
+      () => ((mocks.parts.current = false), owes({ now: 0, coming: 1290 })),
+    ],
   ])("shows core's own amount when %s", async (_, given) => {
     given()
     await page()
@@ -243,7 +262,8 @@ describe("what the order's page says it owes", () => {
   })
 })
 
-const EXTRA = "La devolución todavía no llegó. Estos $ 800 van aparte: cuando llegue, le vas a reembolsar también $ 1.290. ¿Querés reembolsarlos igual?"
+const EXTRA =
+  "La devolución todavía no llegó. Estos $ 800 van aparte: cuando llegue, le vas a reembolsar también $ 1.290. ¿Querés reembolsarlos igual?"
 const question = (confirm: string, code = "refund_is_extra", key = "extra") =>
   Object.assign(new FetchError(EXTRA, "Bad Request", 400, code), {
     body: { type: "not_allowed", code, message: EXTRA, [key]: { confirm } },
@@ -253,9 +273,12 @@ describe.each([
   ["the refund form", []],
   ["the form of a store with saldo", LOYALTY],
 ])("%s", (_, plugins) => {
-  const amount = () => screen.getByRole("textbox", { name: "fields.amount" }) as HTMLInputElement
-  const type = (value: string) => fireEvent.change(amount(), { target: { value } })
-  const press = (name = "actions.save") => fireEvent.click(screen.getByRole("button", { name }))
+  const amount = () =>
+    screen.getByRole("textbox", { name: "fields.amount" }) as HTMLInputElement
+  const type = (value: string) =>
+    fireEvent.change(amount(), { target: { value } })
+  const press = (name = "actions.save") =>
+    fireEvent.click(screen.getByRole("button", { name }))
   const open = async (search = `?paymentId=${PAYMENT}`) => {
     mocks.plugins.current = plugins
     show(<OrderCreateRefund />, `/orders/order_1/refund${search}`)
@@ -276,7 +299,9 @@ describe.each([
 
     expect(amount().value).toBe("")
     press()
-    expect(await screen.findByText("orders.payment.refundAmountRequired")).toBeTruthy()
+    expect(
+      await screen.findByText("orders.payment.refundAmountRequired")
+    ).toBeTruthy()
     expect(mocks.refund).not.toHaveBeenCalled()
   })
 
@@ -292,7 +317,10 @@ describe.each([
     press()
 
     await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
-    expect(mocks.refund.mock.calls[0].slice(0, 2)).toEqual([PAYMENT, { amount: 800, note: undefined }])
+    expect(mocks.refund.mock.calls[0].slice(0, 2)).toEqual([
+      PAYMENT,
+      { amount: 800, note: undefined },
+    ])
   })
 
   it("opens with what is owed now", async () => {
@@ -312,7 +340,12 @@ describe.each([
   it("asks in place, keeps what was typed, and sends it with the yes on the next press", async () => {
     await asked()
 
-    expect(mocks.refund.mock.calls[0]).toEqual([PAYMENT, { amount: 800, note: undefined }, undefined, undefined])
+    expect(mocks.refund.mock.calls[0]).toEqual([
+      PAYMENT,
+      { amount: 800, note: undefined },
+      undefined,
+      undefined,
+    ])
     expect(amount().value).toMatch(/^800/)
     expect(mocks.toast.error).not.toHaveBeenCalled()
     expect(mocks.left).not.toHaveBeenCalled()
@@ -348,16 +381,26 @@ describe.each([
     press("orders.payment.refundAnyway")
     await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(2))
     mocks.refund.mockResolvedValueOnce({ payment: {} })
-    await waitFor(() => expect(screen.getByRole("button", { name: "orders.payment.refundAnyway" }).hasAttribute("disabled")).toBe(false))
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("button", { name: "orders.payment.refundAnyway" })
+          .hasAttribute("disabled")
+      ).toBe(false)
+    )
     press("orders.payment.refundAnyway")
 
     await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(3))
-    expect(mocks.refund.mock.calls[2][3]).toEqual({ "x-pagly-extra-refund": "yes-2" })
+    expect(mocks.refund.mock.calls[2][3]).toEqual({
+      "x-pagly-extra-refund": "yes-2",
+    })
   })
 
   it("asks the same way when something was refunded meanwhile", async () => {
     owes({ now: 0, coming: 0 })
-    mocks.refund.mockRejectedValueOnce(question("yes-3", "order_changed", "given"))
+    mocks.refund.mockRejectedValueOnce(
+      question("yes-3", "order_changed", "given")
+    )
     await open()
     type("800")
     press()
@@ -366,8 +409,16 @@ describe.each([
   })
 
   it.each([
-    ["another refusal", () => new FetchError("No se puede", "Bad Request", 400, "refund_too_high")],
-    ["the question of an older plugin, with nothing to say yes with", () => new FetchError("No se puede", "Bad Request", 400, "refund_is_extra")],
+    [
+      "another refusal",
+      () =>
+        new FetchError("No se puede", "Bad Request", 400, "refund_too_high"),
+    ],
+    [
+      "the question of an older plugin, with nothing to say yes with",
+      () =>
+        new FetchError("No se puede", "Bad Request", 400, "refund_is_extra"),
+    ],
   ])("says %s as it always did", async (_name, error) => {
     owes({ now: 0, coming: 1290 })
     mocks.refund.mockRejectedValueOnce(error())
@@ -375,17 +426,23 @@ describe.each([
     type("800")
     press()
 
-    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith("No se puede"))
+    await waitFor(() =>
+      expect(mocks.toast.error).toHaveBeenCalledWith("No se puede")
+    )
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
   it("drops the question after another refusal", async () => {
     await asked()
 
-    mocks.refund.mockRejectedValueOnce(new FetchError("No se puede", "Bad Request", 400, "order_busy"))
+    mocks.refund.mockRejectedValueOnce(
+      new FetchError("No se puede", "Bad Request", 400, "order_busy")
+    )
     press("orders.payment.refundAnyway")
 
-    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith("No se puede"))
+    await waitFor(() =>
+      expect(mocks.toast.error).toHaveBeenCalledWith("No se puede")
+    )
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
   })
 })
@@ -397,7 +454,8 @@ describe("saldo in place of money", () => {
     await screen.findByRole("textbox", { name: "fields.amount" })
     fireEvent.click(screen.getByRole("radio", { name: /creditLine$/ }))
   }
-  const amount = () => screen.getByRole("textbox", { name: "fields.amount" }) as HTMLInputElement
+  const amount = () =>
+    screen.getByRole("textbox", { name: "fields.amount" }) as HTMLInputElement
 
   it("can be given while a return is on its way, asks first, and goes with its own yes", async () => {
     await open({ now: 0, coming: 1290 })
@@ -414,10 +472,14 @@ describe("saldo in place of money", () => {
       undefined,
     ])
     mocks.credit.mockResolvedValueOnce({ order: {} })
-    fireEvent.click(screen.getByRole("button", { name: "orders.creditLines.giveAnyway" }))
+    fireEvent.click(
+      screen.getByRole("button", { name: "orders.creditLines.giveAnyway" })
+    )
 
     await waitFor(() => expect(mocks.left).toHaveBeenCalledTimes(1))
-    expect(mocks.credit.mock.calls[1][3]).toEqual({ "x-pagly-extra-refund": "yes-saldo" })
+    expect(mocks.credit.mock.calls[1][3]).toEqual({
+      "x-pagly-extra-refund": "yes-saldo",
+    })
   })
 
   it("starts with what is owed now", async () => {
@@ -450,6 +512,10 @@ describe("saldo in place of money", () => {
     show(<OrderCreateRefund />, `/orders/order_1/refund?paymentId=${PAYMENT}`)
     await screen.findByRole("textbox", { name: "fields.amount" })
 
-    expect(screen.getByRole("radio", { name: /creditLine$/ }).hasAttribute("disabled")).toBe(true)
+    expect(
+      screen
+        .getByRole("radio", { name: /creditLine$/ })
+        .hasAttribute("disabled")
+    ).toBe(true)
   })
 })
