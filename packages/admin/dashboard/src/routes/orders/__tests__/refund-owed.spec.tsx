@@ -177,7 +177,8 @@ const show = (element: JSX.Element, at = "/orders/order_1/refund") => {
 /** How a form is closed: it is gone, or on its way out while the order's page is read. */
 const CLOSED: [string, () => void][] = [
   ["gone", cleanup],
-  ["still leaving", () => act(() => void router.navigate("/orders/order_1"))],
+  // Not awaited: the answer may come before the page is drawn again.
+  ["still leaving", () => void router.navigate("/orders/order_1")],
 ]
 
 /** An answer that comes when the test says so. */
