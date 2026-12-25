@@ -161,8 +161,9 @@ const show = (element: JSX.Element, at = "/orders/order_1/refund") => {
         element: null,
       },
       { path: "/orders/:id/*", element },
+      { path: "/orders", element: null },
     ],
-    { initialEntries: [at] }
+    { basename: "/app", initialEntries: [`/app${at}`] }
   )
 
   return render(
@@ -175,10 +176,11 @@ const show = (element: JSX.Element, at = "/orders/order_1/refund") => {
 }
 
 /** How a form is closed: it is gone, or on its way out while the order's page is read. */
-const CLOSED: [string, () => void][] = [
+const CLOSED: [string, () => unknown][] = [
   ["gone", cleanup],
   // Not awaited: the answer may come before the page is drawn again.
   ["still leaving", () => void router.navigate("/orders/order_1")],
+  ["left, and still drawn", () => router.navigate("/orders")],
 ]
 
 /** An answer that comes when the test says so. */
@@ -608,7 +610,7 @@ describe.each([
       type("800")
       press()
       await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
-      close()
+      await close()
       return sent
     }
     const ORDER = { description: "orders.refundClosed.order #1042" }
@@ -982,7 +984,7 @@ describe("saldo in place of money", () => {
       fireEvent.change(amount(), { target: { value: "800" } })
       fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
       await waitFor(() => expect(mocks.credit).toHaveBeenCalledTimes(1))
-      close()
+      await close()
       sent.refuse(question("yes-saldo"))
 
       await waitFor(() =>
