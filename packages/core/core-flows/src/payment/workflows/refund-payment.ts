@@ -28,6 +28,10 @@ import {
   useRemoteQueryStep,
 } from "../../common"
 import { addOrderTransactionStep } from "../../order/steps/add-order-transaction"
+import {
+  acquireOrderLock,
+  releaseOrderLock,
+} from "../../order/utils/order-lock"
 import { throwIfOrderHasOpenChange } from "../../order/utils/order-validation"
 import { createOrderRefundCreditLinesWorkflow } from "../../order/workflows/payments/create-order-refund-credit-lines"
 import { refundPaymentStep } from "../steps/refund-payment"
@@ -191,6 +195,26 @@ export const refundPaymentWorkflowId = "refund-payment-workflow"
 export const refundPaymentWorkflow = createWorkflow(
   refundPaymentWorkflowId,
   (input: WorkflowData<RefundPaymentWorkflowInput>) => {
+    // Pagly: what it reads of the order and the payment holds until it is
+    // written: they can't be canceled or refunded meanwhile.
+    const paymentToLock = useRemoteQueryStep({
+      entry_point: "payment",
+      fields: ["id", "payment_collection_id"],
+      variables: { id: input.payment_id },
+      list: false,
+      throw_if_key_not_found: true,
+    }).config({ name: "payment-to-lock-query" })
+
+    const orderPaymentCollection = useRemoteQueryStep({
+      entry_point: "order_payment_collection",
+      fields: ["order.id"],
+      variables: { payment_collection_id: paymentToLock.payment_collection_id },
+      list: false,
+      throw_if_key_not_found: true,
+    }).config({ name: "order-payment-collection" })
+
+    const orderLock = acquireOrderLock(orderPaymentCollection.order.id)
+
     const payment = useRemoteQueryStep({
       entry_point: "payment",
       fields: [
@@ -213,14 +237,6 @@ export const refundPaymentWorkflow = createWorkflow(
         refundAmount: input.amount as BigNumberInput,
       })
     )
-
-    const orderPaymentCollection = useRemoteQueryStep({
-      entry_point: "order_payment_collection",
-      fields: ["order.id"],
-      variables: { payment_collection_id: payment.payment_collection_id },
-      list: false,
-      throw_if_key_not_found: true,
-    }).config({ name: "order-payment-collection" })
 
     const order = useRemoteQueryStep({
       entry_point: "order",
@@ -387,6 +403,8 @@ export const refundPaymentWorkflow = createWorkflow(
         data: { id: payment.id },
       })
     })
+
+    releaseOrderLock(orderLock)
 
     return new WorkflowResponse(payment)
   }

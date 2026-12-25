@@ -18,6 +18,7 @@ import { findOrCreateCustomerStep } from "../../../cart"
 import { createOrderChangeStep } from "../../steps/create-order-change"
 import { confirmOrderChanges } from "../../steps/confirm-order-changes"
 import { previewOrderChangeStep } from "../../steps"
+import { acquireOrderLock, releaseOrderLock } from "../../utils/order-lock"
 import { throwIfOrderIsCancelled } from "../../utils/order-validation"
 import { createOrderChangeActionsWorkflow } from "../create-order-change-actions"
 
@@ -116,6 +117,8 @@ export const transferOrderToGuestWorkflow = createWorkflow(
   function (
     input: WorkflowData<OrderWorkflow.TransferOrderToGuestWorkflowInput>
   ): WorkflowResponse<OrderPreviewDTO> {
+    const orderLock = acquireOrderLock(input.order_id)
+
     const { data: order } = useQueryGraphStep({
       entity: "order",
       fields: ["id", "email", "status", "customer_id"],
@@ -168,6 +171,10 @@ export const transferOrderToGuestWorkflow = createWorkflow(
       confirmed_by: input.logged_in_user,
     })
 
-    return new WorkflowResponse(previewOrderChangeStep(input.order_id))
+    const preview = previewOrderChangeStep(input.order_id)
+
+    releaseOrderLock(orderLock)
+
+    return new WorkflowResponse(preview)
   }
 )

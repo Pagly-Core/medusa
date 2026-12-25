@@ -1,5 +1,9 @@
 import { ILockingModule } from "@medusajs/framework/types"
-import { MedusaError, Modules } from "@medusajs/framework/utils"
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+  Modules,
+} from "@medusajs/framework/utils"
 import {
   createStep,
   StepResponse,
@@ -110,14 +114,22 @@ const releaseOrderLockStep = createStep(
       return StepResponse.skip() as unknown as StepResponse<undefined>
     }
 
-    await letGo(container.resolve(Modules.LOCKING), lock)
+    try {
+      await letGo(container.resolve(Modules.LOCKING), lock)
+    } catch (error) {
+      // Failing here would undo what the order says of money already given
+      // back. It isn't renewed any more, so it runs out by itself.
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(`The lock of ${lock.key} couldn't be let go: ${error?.message}`)
+    }
 
     return new StepResponse(undefined)
   }
 )
 
 /**
- * Pagly: what comes back of an order changes one request at a time. The lock is
+ * Pagly: what an order owes changes one request at a time. The lock is
  * the order's, the one its edits and deliveries take, so the workflow must read
  * the state it checks after this. A second request waits its turn, and finds
  * what the first one left. A workflow run inside another one goes under the
@@ -139,6 +151,11 @@ export function acquireOrderLockOf(
   }).config({ name: "order-to-lock-query" })
 
   return acquireOrderLockStep(found.order_id)
+}
+
+/** Pagly: the same, by the order's own id. */
+export function acquireOrderLock(orderId: WorkflowData<string> | string) {
+  return acquireOrderLockStep(orderId)
 }
 
 /** Pagly: goes last: what fails after it is undone without the lock. */

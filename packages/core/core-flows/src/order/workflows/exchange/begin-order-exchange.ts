@@ -13,6 +13,7 @@ import {
 import { useRemoteQueryStep } from "../../../common"
 import { createOrderChangeStep } from "../../steps/create-order-change"
 import { createOrderExchangesStep } from "../../steps/exchange/create-exchange"
+import { acquireOrderLock, releaseOrderLock } from "../../utils/order-lock"
 import { throwIfOrderIsCancelled } from "../../utils/order-validation"
 
 /**
@@ -76,6 +77,8 @@ export const beginExchangeOrderWorkflow = createWorkflow(
   function (
     input: WorkflowData<OrderWorkflow.BeginOrderExchangeWorkflowInput>
   ): WorkflowResponse<OrderChangeDTO> {
+    const orderLock = acquireOrderLock(input.order_id)
+
     const order: OrderDTO = useRemoteQueryStep({
       entry_point: "orders",
       fields: ["id", "status"],
@@ -107,6 +110,10 @@ export const beginExchangeOrderWorkflow = createWorkflow(
         }
       }
     )
-    return new WorkflowResponse(createOrderChangeStep(orderChangeInput))
+    const orderChange = createOrderChangeStep(orderChangeInput)
+
+    releaseOrderLock(orderLock)
+
+    return new WorkflowResponse(orderChange)
   }
 )
