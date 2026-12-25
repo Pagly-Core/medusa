@@ -93,6 +93,18 @@ type InjectedDependencies = {
  */
 const PENDING_REFUND_RECOVERY_MS = 15 * 60 * 1000
 
+/**
+ * Pagly: why a refund failed, in its metadata. Only what reads as a name is
+ * kept of the error: its words can carry the customer's data.
+ */
+const toRefundError = (error: unknown) => {
+  const { type, code } = Object(error)
+  const nameOf = (value: unknown) =>
+    typeof value === "string" && /^[\w.:-]{1,64}$/.test(value) ? value : null
+
+  return { type: nameOf(type), code: nameOf(code) }
+}
+
 const generateMethodForModels = {
   PaymentCollection,
   PaymentSession,
@@ -1020,15 +1032,7 @@ export default class PaymentModuleService
       try {
         await this.refundPaymentFromProvider_(payment, refund, sharedContext)
       } catch (error) {
-        // Soft-deleted rather than deleted: the row is the only record that a
-        // request reached the provider, and its id backs the idempotency key a
-        // retry has to reuse. Soft-deleting keeps it out of every refund total
-        // without each caller having to filter it out.
-        await this.refundService_.update(
-          { id: refund.id, status: RefundStatus.FAILED },
-          sharedContext
-        )
-        await this.refundService_.softDelete({ id: refund.id }, sharedContext)
+        await this.failRefund_(refund.id, error, sharedContext)
         // A concurrent refund may have totaled the collection while this row
         // was still live, so recompute now that it's excluded.
         await this.maybeUpdatePaymentCollection_(
@@ -1228,12 +1232,22 @@ export default class PaymentModuleService
       }
 
       const restored = await this.refundService_.update(
-        { id: resume.id, status: RefundStatus.PENDING },
+        {
+          id: resume.id,
+          status: RefundStatus.PENDING,
+          // Pagly: an empty value takes the last attempt's reason out.
+          ...(resume.metadata?.refund_error
+            ? { metadata: { refund_error: "" } }
+            : {}),
+        },
         sharedContext
       )
 
       return { refund: restored, alreadyRefunded: false }
     }
+
+    // Pagly: only a failure says it, never who asks for the refund.
+    const { refund_error: _, ...metadata } = data.metadata ?? {}
 
     const refund = await this.refundService_.create(
       {
@@ -1242,7 +1256,7 @@ export default class PaymentModuleService
         created_by: data.created_by,
         note: data.note,
         refund_reason_id: data.refund_reason_id,
-        metadata: data.metadata,
+        metadata: data.metadata && metadata,
         idempotency_key: data.idempotency_key,
         status: RefundStatus.PENDING,
       },
@@ -1250,6 +1264,41 @@ export default class PaymentModuleService
     )
 
     return { refund, alreadyRefunded: false }
+  }
+
+  // Pagly: in one transaction, so a retry finds the refund still pending or
+  // already failed, never halfway.
+  @InjectTransactionManager()
+  private async failRefund_(
+    id: string,
+    error: unknown,
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<void> {
+    const manager = sharedContext.transactionManager as SqlEntityManager
+    await manager.flush()
+    try {
+      await manager.transactional(
+        (transactionManager) =>
+          this.refundService_.update(
+            { id, metadata: { refund_error: toRefundError(error) } },
+            { ...sharedContext, transactionManager }
+          ),
+        { clear: true }
+      )
+    } catch {
+      // In a savepoint, so the rest is still written: the refund's own error is
+      // the one to throw.
+    }
+
+    await this.refundService_.update(
+      { id, status: RefundStatus.FAILED },
+      sharedContext
+    )
+    // Soft-deleted rather than deleted: the row is the only record that a
+    // request reached the provider, and its id backs the idempotency key a
+    // retry has to reuse. Soft-deleting keeps it out of every refund total
+    // without each caller having to filter it out.
+    await this.refundService_.softDelete({ id }, sharedContext)
   }
 
   @InjectManager()
