@@ -1,10 +1,17 @@
-import { BigNumberInput, PaymentDTO } from "@medusajs/framework/types"
+import {
+  BigNumberInput,
+  OrderChangeDTO,
+  OrderDTO,
+  PaymentDTO,
+} from "@medusajs/framework/types"
 import {
   BigNumber,
   defaultCurrencies,
   getEpsilonFromDecimalPrecision,
   MathBN,
   MedusaError,
+  OrderChangeStatus,
+  OrderStatus,
   PaymentEvents,
 } from "@medusajs/framework/utils"
 import {
@@ -21,6 +28,7 @@ import {
   useRemoteQueryStep,
 } from "../../common"
 import { addOrderTransactionStep } from "../../order/steps/add-order-transaction"
+import { throwIfOrderHasOpenChange } from "../../order/utils/order-validation"
 import { createOrderRefundCreditLinesWorkflow } from "../../order/workflows/payments/create-order-refund-credit-lines"
 import { refundPaymentStep } from "../steps/refund-payment"
 
@@ -116,6 +124,37 @@ export const validateRefundPaymentExceedsCapturedAmountStep = createStep(
   }
 )
 
+/**
+ * Pagly: what a refund gives over what the order owes is written as a credit
+ * line. This step refuses it while the order can't take one.
+ */
+export const validateRefundCreditLineStep = createStep(
+  "validate-refund-credit-line",
+  ({
+    order,
+    needsCreditLine,
+    openChanges,
+  }: {
+    order: OrderDTO
+    needsCreditLine: boolean
+    openChanges: Pick<OrderChangeDTO, "change_type">[]
+  }) => {
+    if (needsCreditLine) {
+      if (order.status === OrderStatus.CANCELED) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `Cannot refund more than a canceled order owes. Refund it from the payment provider's own dashboard instead.`
+        )
+      }
+
+      throwIfOrderHasOpenChange({
+        openChanges,
+        action: "refund more than the order owes",
+      })
+    }
+  }
+)
+
 export const refundPaymentWorkflowId = "refund-payment-workflow"
 /**
  * This workflow refunds a payment. It's used by the
@@ -185,7 +224,14 @@ export const refundPaymentWorkflow = createWorkflow(
 
     const order = useRemoteQueryStep({
       entry_point: "order",
-      fields: ["id", "summary", "total", "currency_code", "region_id"],
+      fields: [
+        "id",
+        "status",
+        "summary",
+        "total",
+        "currency_code",
+        "region_id",
+      ],
       variables: { id: orderPaymentCollection.order.id },
       throw_if_key_not_found: true,
       list: false,
@@ -247,8 +293,6 @@ export const refundPaymentWorkflow = createWorkflow(
       ({ refundTransaction }) => !!refundTransaction?.id
     )
 
-    const refundPayment = refundPaymentStep(input)
-
     const creditLineAmount = transform(
       { order, payment, input },
       ({ order, payment, input }) => {
@@ -270,6 +314,25 @@ export const refundPaymentWorkflow = createWorkflow(
         return amountToRefund
       }
     )
+
+    const needsCreditLine = transform(
+      { creditLineAmount, isReplay },
+      ({ creditLineAmount, isReplay }) =>
+        !isReplay && MathBN.gt(creditLineAmount, 0)
+    )
+
+    const { data: openChanges } = useQueryGraphStep({
+      entity: "order_change",
+      fields: ["id", "change_type"],
+      filters: {
+        order_id: order.id,
+        status: [OrderChangeStatus.PENDING, OrderChangeStatus.REQUESTED],
+      },
+    }).config({ name: "get-open-order-changes" })
+
+    validateRefundCreditLineStep({ order, needsCreditLine, openChanges })
+
+    const refundPayment = refundPaymentStep(input)
 
     // Always run, replay or not: the step skips transactions it already wrote,
     // so a retry after a half-finished attempt still records the refund.
@@ -297,11 +360,7 @@ export const refundPaymentWorkflow = createWorkflow(
       addOrderTransactionStep(orderTransactionData)
     })
 
-    when(
-      { creditLineAmount, isReplay },
-      ({ creditLineAmount, isReplay }) =>
-        !isReplay && MathBN.gt(creditLineAmount, 0)
-    ).then(() => {
+    when({ needsCreditLine }, (data) => data.needsCreditLine).then(() => {
       const createRefundCreditLinesData = transform(
         {
           order,

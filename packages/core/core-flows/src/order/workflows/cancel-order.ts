@@ -1,5 +1,6 @@
 import {
   FulfillmentDTO,
+  OrderChangeDTO,
   OrderDTO,
   OrderWorkflow,
   PaymentCollectionDTO,
@@ -8,6 +9,7 @@ import {
   deepFlatMap,
   MathBN,
   MedusaError,
+  OrderChangeStatus,
   OrderStatus,
   OrderWorkflowEvents,
   PaymentCollectionStatus,
@@ -28,7 +30,10 @@ import { updatePaymentCollectionStep } from "../../payment-collection"
 import { cancelPaymentStep } from "../../payment/steps"
 import { deleteReservationsByLineItemsStep } from "../../reservation/steps"
 import { cancelOrdersStep } from "../steps/cancel-orders"
-import { throwIfOrderIsCancelled } from "../utils/order-validation"
+import {
+  throwIfOrderHasOpenChange,
+  throwIfOrderIsCancelled,
+} from "../utils/order-validation"
 import { createOrderRefundCreditLinesWorkflow } from "./payments/create-order-refund-credit-lines"
 import { refundCapturedPaymentsWorkflow } from "./payments/refund-captured-payments"
 
@@ -44,11 +49,16 @@ export type CancelValidateOrderStepInput = {
    * The cancelation details.
    */
   input: OrderWorkflow.CancelOrderWorkflowInput
+  /**
+   * The order's changes that aren't confirmed, declined, or canceled.
+   */
+  openChanges?: Pick<OrderChangeDTO, "change_type">[]
 }
 
 /**
  * This step validates that an order can be canceled. If the order has fulfillments that
- * aren't canceled, or the order was canceled previously, the step throws an error.
+ * aren't canceled, a change that is still open, such as an order edit, or the order was
+ * canceled previously, the step throws an error.
  *
  * :::note
  *
@@ -70,7 +80,7 @@ export type CancelValidateOrderStepInput = {
  */
 export const cancelValidateOrder = createStep(
   "cancel-validate-order",
-  ({ order }: CancelValidateOrderStepInput) => {
+  ({ order, openChanges }: CancelValidateOrderStepInput) => {
     const order_ = order as OrderDTO & {
       payment_collections: PaymentCollectionDTO[]
       fulfillments: FulfillmentDTO[]
@@ -101,13 +111,16 @@ export const cancelValidateOrder = createStep(
     const notCanceled = (o) => !o.canceled_at
 
     throwErrorIf(order_.fulfillments, notCanceled, "fulfillments")
+
+    throwIfOrderHasOpenChange({ openChanges, action: "cancel an order" })
   }
 )
 
 export const cancelOrderWorkflowId = "cancel-order"
 /**
  * This workflow cancels an order. An order can only be canceled if it doesn't have
- * any fulfillments, or if all fulfillments are canceled. The workflow will also cancel
+ * any fulfillments, or if all fulfillments are canceled, and it doesn't have an open
+ * change, such as an order edit. The workflow will also cancel
  * any uncaptured payments, and refund any captured payments.
  *
  * This workflow is used by the [Cancel Order Admin API Route](https://docs.medusajs.com/api/admin/orders/cancel-order).
@@ -159,7 +172,16 @@ export const cancelOrderWorkflow = createWorkflow(
       ({ orderQuery }) => orderQuery.data[0]
     )
 
-    cancelValidateOrder({ order, input })
+    const openChangesQuery = useQueryGraphStep({
+      entity: "order_change",
+      fields: ["id", "change_type"],
+      filters: {
+        order_id: input.order_id,
+        status: [OrderChangeStatus.PENDING, OrderChangeStatus.REQUESTED],
+      },
+    }).config({ name: "get-open-order-changes" })
+
+    cancelValidateOrder({ order, input, openChanges: openChangesQuery.data })
 
     const uncapturedPaymentIds = transform({ order }, ({ order }) => {
       const payments = deepFlatMap(
@@ -179,11 +201,13 @@ export const cancelOrderWorkflow = createWorkflow(
       return order.items?.map((i) => i.id)
     })
 
-    const [refundedPayments, deletedReservationIds] = parallelize(
+    // Pagly: before the money, because it can be refused, and be undone.
+    const deletedReservationIds = deleteReservationsByLineItemsStep(lineItemIds)
+
+    const [refundedPayments] = parallelize(
       refundCapturedPaymentsWorkflow.runAsStep({
         input: { order_id: order.id, created_by: input.canceled_by },
       }),
-      deleteReservationsByLineItemsStep(lineItemIds),
       cancelPaymentStep({ paymentIds: uncapturedPaymentIds }),
       emitEventStep({
         eventName: OrderWorkflowEvents.CANCELED,
