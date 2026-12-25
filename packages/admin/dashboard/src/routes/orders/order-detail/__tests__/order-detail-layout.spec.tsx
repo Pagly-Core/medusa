@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react"
+import type { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { makeOrder } from "../__fixtures__/order"
@@ -63,8 +64,16 @@ const { markerModule } = vi.hoisted(() => ({
 }))
 
 vi.mock("../components/order-general-section", markerModule("OrderGeneralSection", "header"))
-vi.mock("../components/order-progress", markerModule("OrderProgress", "progress"))
-vi.mock("../components/order-summary-section", markerModule("OrderSummarySection", "products"))
+vi.mock("../components/order-progress", () => ({
+  OrderProgress: ({ reversals }: { reversals?: ReactNode }) => (
+    <div data-testid="progress">{reversals}</div>
+  ),
+}))
+vi.mock("../components/order-summary-section", () => ({
+  OrderSummarySection: ({ reversalsShown }: { reversalsShown?: boolean }) => (
+    <div data-testid="products" data-reversals-shown={!!reversalsShown} />
+  ),
+}))
 vi.mock("../components/order-fulfillment-section", markerModule("OrderFulfillmentSection", "shipping"))
 vi.mock("../components/order-payment-section", markerModule("OrderPaymentSection", "payment"))
 vi.mock("../components/order-customer-section", markerModule("OrderCustomerSection", "customer"))
@@ -127,6 +136,57 @@ describe("OrderDetail", () => {
       screen.getByTestId("side-card").closest('[data-side="plain"]')
     ).toBeTruthy()
     expect(screen.getByTestId("side-card").textContent).toBe("order_1")
+  })
+
+  describe("the return and exchange cards", () => {
+    const shownInProducts = () =>
+      screen.getByTestId("products").dataset.reversalsShown === "true"
+
+    it("are core's own without a plugin", () => {
+      render(<OrderDetail />)
+
+      expect(screen.getByTestId("progress").textContent).toBe("")
+      expect(shownInProducts()).toBe(false)
+    })
+
+    it("are the first plugin's in order.reversals, under the order's steps", () => {
+      parts.current = {
+        "order.reversals": [
+          ({ order }: { order: { id: string } }) => <p>cards of {order.id}</p>,
+          () => <p>second</p>,
+        ],
+      }
+      render(<OrderDetail />)
+
+      expect(screen.getByTestId("progress").textContent).toBe(
+        "cards of order_1"
+      )
+      expect(shownInProducts()).toBe(true)
+    })
+
+    it("are core's again when the plugin's break: a return can always be received", () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined)
+      parts.current = {
+        "order.reversals": [
+          () => {
+            throw new Error("broken")
+          },
+        ],
+      }
+      render(<OrderDetail />)
+
+      expect(screen.getByTestId("progress").textContent).toBe("")
+      expect(shownInProducts()).toBe(false)
+    })
+
+    it("are core's on a canceled order", () => {
+      read.current = { order: makeOrder({ status: "canceled" }) }
+      parts.current = { "order.reversals": [() => <p>cards</p>] }
+      render(<OrderDetail />)
+
+      expect(screen.queryByText("cards")).toBeNull()
+      expect(shownInProducts()).toBe(false)
+    })
   })
 
   it("stays as it was when reading the order again fails", () => {

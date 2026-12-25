@@ -57,6 +57,10 @@ export const getNativeSymbol = (currencyCode: string) => {
   return formatted.replace(/\d/g, "").replace(/[.,]/g, "").trim()
 }
 
+/** Pagly: what lowers a total, or went back, carries a minus before its symbol, as a discount does. */
+export const getSignedAmount = (amount: number, currencyCode: string) =>
+  `${amount < 0 ? "−" : ""}${getLocaleAmount(Math.abs(amount), currencyCode)}`
+
 /**
  * In some cases we want to display the amount with the currency code and symbol,
  * in the format of "symbol amount currencyCode". This breaks from the

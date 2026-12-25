@@ -25,6 +25,7 @@ import {
   useUpdateReceiveItem,
 } from "../../../../../hooks/api/returns"
 import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
+import { getUnitsToReceive } from "../../../../../lib/rma"
 import { ReceiveReturnSchema } from "./constants"
 import DismissedQuantity, { DismissedQuantityForm } from "./dismissed-quantity"
 
@@ -42,16 +43,19 @@ export function OrderReceiveReturnForm({
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
 
+  // Pagly: how many of each line this return still waits for.
+  const toReceive = useMemo(
+    () => getUnitsToReceive(orderReturn.items),
+    [orderReturn]
+  )
+
   /**
    * Items on the preview order that are part of the return we are receiving currently.
    */
-  const previewItems = useMemo(() => {
-    const idsMap: Record<string, boolean> = {}
-
-    orderReturn.items.forEach((i) => (idsMap[i.item_id] = true))
-
-    return preview.items.filter((i) => idsMap[i.id])
-  }, [preview.items, orderReturn])
+  const previewItems = useMemo(
+    () => preview.items.filter((i) => toReceive[i.id] > 0),
+    [preview.items, toReceive]
+  )
 
   const { mutateAsync: confirmReturnReceive } = useConfirmReturnReceive(
     orderReturn.id,
@@ -157,10 +161,15 @@ export function OrderReceiveReturnForm({
       (a) => a.action === "RECEIVE_RETURN_ITEM"
     )
 
+    const damaged =
+      (item?.actions?.find((a) => a.action === "RECEIVE_DAMAGED_RETURN_ITEM")
+        ?.details?.quantity as number) ?? 0
+    const most = toReceive[itemId] - damaged
+
     if (typeof value === "number" && value < 0) {
       form.setValue(
         `items.${index}.quantity`,
-        item?.detail?.return_received_quantity,
+        action?.details?.quantity as number,
         { shouldTouch: true, shouldDirty: true }
       )
 
@@ -169,12 +178,12 @@ export function OrderReceiveReturnForm({
       return
     }
 
-    if (typeof value === "number" && item && value > item.quantity) {
+    if (typeof value === "number" && item && value > most) {
       // reset value in the form and notify the user to be aware that we didn't chang anything
 
       form.setValue(
         `items.${index}.quantity`,
-        item.detail?.return_received_quantity,
+        action?.details?.quantity as number,
         { shouldTouch: true, shouldDirty: true }
       )
 
@@ -193,12 +202,7 @@ export function OrderReceiveReturnForm({
 
         await updateReceiveItem({ actionId: action.id, quantity: value })
       } else {
-        if (
-          typeof value === "number" &&
-          value > 0 &&
-          item &&
-          value <= item.quantity
-        ) {
+        if (typeof value === "number" && value > 0 && item && value <= most) {
           await addReceiveItems({ items: [{ id: item.id, quantity: value }] })
         }
       }
@@ -254,7 +258,7 @@ export function OrderReceiveReturnForm({
                 <div className="flex flex-col items-center gap-x-2 gap-y-2 p-3 text-sm md:flex-row">
                   <div className="flex flex-1 items-center gap-x-3">
                     <Text size="small" className="text-ui-fg-subtle">
-                      {item.quantity}x
+                      {toReceive[item.id]}x
                     </Text>
 
                     <Thumbnail src={item.thumbnail} />
@@ -277,6 +281,7 @@ export function OrderReceiveReturnForm({
                     <DismissedQuantity
                       form={form as unknown as DismissedQuantityForm}
                       item={item}
+                      toReceive={toReceive[item.id]}
                       index={ind}
                       returnId={orderReturn.id}
                       orderId={order.id}
@@ -290,7 +295,7 @@ export function OrderReceiveReturnForm({
                             <Form.Control>
                               <Input
                                 min={0}
-                                max={item.quantity}
+                                max={toReceive[item.id]}
                                 type="number"
                                 value={value ?? 0}
                                 className="bg-ui-bg-field-component text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"

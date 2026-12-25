@@ -1,7 +1,7 @@
 import { Check } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import { Container, clx } from "@medusajs/ui"
-import { Fragment } from "react"
+import { Fragment, ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import { OrderNextStep, StepEmbedded } from "../order-next-step"
@@ -64,9 +64,11 @@ export const progressSteps = (
 export const OrderProgress = ({
   order,
   orderPreview,
+  reversals,
 }: {
   order: HttpTypes.AdminOrder
   orderPreview?: HttpTypes.AdminOrderPreview
+  reversals?: ReactNode
 }) => {
   const { t } = useTranslation()
   const steps = progressSteps(order)
@@ -130,7 +132,11 @@ export const OrderProgress = ({
       </ol>
       <div data-part="next-step" className="divide-y empty:hidden">
         <StepEmbedded.Provider value={true}>
-          <OrderNextStep order={order} orderPreview={orderPreview} />
+          <OrderNextStep
+            order={order}
+            orderPreview={orderPreview}
+            reversals={reversals}
+          />
         </StepEmbedded.Provider>
       </div>
     </Container>

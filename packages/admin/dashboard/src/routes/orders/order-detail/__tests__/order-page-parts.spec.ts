@@ -17,9 +17,15 @@ const ORDER_PART_ZONES = [
   "order.details.side",
 ]
 
-// Parts that take the place of something core draws: the preparation form,
-// and the links that print a shipment's labels.
-const ORDER_REPLACING_ZONES = ["order.fulfillment", "order.shipment.print"]
+// Parts that take the place of something core draws: the preparation form, the
+// links that print a shipment's labels, the return form, and the return and
+// exchange cards.
+const ORDER_REPLACING_ZONES = [
+  "order.fulfillment",
+  "order.shipment.print",
+  "order.reversal",
+  "order.reversals",
+]
 
 const NEW_KEYS = [
   "orders.headerMeta",
@@ -43,6 +49,13 @@ const NEW_KEYS = [
   "orders.lineState.delivered",
   "orders.lineState.returnRequested",
   "orders.lineState.returned",
+  "orders.lineState.partlyReturned",
+  "orders.lineState.partlyReturning",
+  "orders.lineState.onItsWayBack",
+  "orders.reversal.create",
+  "orders.reversal.nothingSent",
+  "orders.reversal.nothingLeft",
+  "orders.reversal.orderCanceled",
   "orders.summary.subtotal",
   "orders.summary.discount",
   "orders.summary.discountNamed",
@@ -73,7 +86,7 @@ describe("order page parts", () => {
     }
   })
 
-  it("lets a plugin replace the preparation form and a shipment's print links", () => {
+  it("lets a plugin replace what core draws to prepare, print, return and exchange", () => {
     for (const zone of ORDER_REPLACING_ZONES) {
       expect(INJECTION_ZONES, zone).toContain(zone)
     }
@@ -91,5 +104,10 @@ describe("order page parts", () => {
     expect(read(es, "orders.products.title")).toBe("Productos")
     expect(read(es, "orders.shipping.title")).toBe("Envío")
     expect(read(es, "orders.payment.manualProvider")).toBe("Pago manual")
+    expect(read(es, "orders.reversal.create")).toBe("Devolver o cambiar")
+    expect(read(es, "orders.lineState.partlyReturned")).toBe(
+      "{{done}} de {{total}} devueltas"
+    )
+    expect(read(es, "orders.lineState.onItsWayBack")).toBe("{{n}} en camino")
   })
 })

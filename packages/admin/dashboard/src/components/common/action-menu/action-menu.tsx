@@ -14,6 +14,8 @@ export type Action = {
    * Optional tooltip to display when a disabled action is hovered.
    */
   disabledTooltip?: string | ReactNode
+  /** Pagly: why it is disabled, in words under its label: a phone has no hover. */
+  disabledHint?: string
 } & (
   | {
       to: string
@@ -97,7 +99,7 @@ export const ActionMenu = ({
                         )}
                       >
                         {action.icon}
-                        <span>{action.label}</span>
+                        <ActionLabel {...action} />
                       </DropdownMenu.Item>
                     </Wrapper>
                   )
@@ -123,7 +125,7 @@ export const ActionMenu = ({
                           onClick={(e) => e.stopPropagation()}
                         >
                           {action.icon}
-                          <span>{action.label}</span>
+                          <ActionLabel {...action} />
                         </a>
                       </DropdownMenu.Item>
                     </Wrapper>
@@ -144,7 +146,7 @@ export const ActionMenu = ({
                     >
                       <Link to={action.to!} onClick={(e) => e.stopPropagation()}>
                         {action.icon}
-                        <span>{action.label}</span>
+                        <ActionLabel {...action} />
                       </Link>
                     </DropdownMenu.Item>
                   </Wrapper>
@@ -158,3 +160,19 @@ export const ActionMenu = ({
     </DropdownMenu>
   )
 }
+
+const ActionLabel = ({
+  label,
+  disabled,
+  disabledHint,
+}: Pick<Action, "label" | "disabled" | "disabledHint">) =>
+  disabled && disabledHint ? (
+    <span className="flex flex-col">
+      <span>{label}</span>
+      <span className="txt-compact-xsmall text-ui-fg-subtle">
+        {disabledHint}
+      </span>
+    </span>
+  ) : (
+    <span>{label}</span>
+  )

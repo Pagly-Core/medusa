@@ -318,3 +318,115 @@ export async function createOrderSeeder({
     paymentCollection,
   }
 }
+
+/** Prepares and ships an order's items: what a customer needs to return them. */
+export async function sendOrderItems({
+  api,
+  orderId,
+  items,
+  shippingOptionId,
+  locationId,
+}: {
+  api: any
+  orderId: string
+  items: { id: string; quantity: number }[]
+  shippingOptionId?: string
+  locationId?: string
+}) {
+  const fulfilled = (
+    await api.post(
+      `/admin/orders/${orderId}/fulfillments?fields=*fulfillments`,
+      { items, shipping_option_id: shippingOptionId, location_id: locationId },
+      adminHeaders
+    )
+  ).data.order
+
+  const fulfillment = fulfilled.fulfillments.find((f) => !f.shipped_at)
+
+  await api.post(
+    `/admin/orders/${orderId}/fulfillments/${fulfillment.id}/shipments`,
+    { items },
+    adminHeaders
+  )
+
+  return fulfillment
+}
+
+/**
+ * An order already sent, of three units of each of two sizes. Both sizes are
+ * made of the same stock.
+ */
+export async function createSentOrder({
+  api,
+  container,
+}: {
+  api: any
+  container: MedusaContainer
+}) {
+  const shippingProfile = (
+    await api.post(
+      `/admin/shipping-profiles`,
+      { name: "Test", type: "default" },
+      adminHeaders
+    )
+  ).data.shipping_profile
+
+  const inventoryItem = (
+    await api.post(`/admin/inventory-items`, { sku: "shared" }, adminHeaders)
+  ).data.inventory_item
+
+  const variant = (size: string) => ({
+    title: size,
+    sku: `test-${size}`,
+    options: { size },
+    prices: [{ currency_code: "usd", amount: 100 }],
+    inventory_items: [
+      { inventory_item_id: inventoryItem.id, required_quantity: 1 },
+    ],
+  })
+
+  // Two sizes made of the same stock.
+  const product = (
+    await api.post(
+      "/admin/products",
+      {
+        title: "Test product",
+        status: "published",
+        shipping_profile_id: shippingProfile.id,
+        options: [{ title: "size", values: ["large", "small"] }],
+        variants: [variant("large"), variant("small")],
+      },
+      adminHeaders
+    )
+  ).data.product
+
+  const seeders = await createOrderSeeder({
+    api,
+    container,
+    productOverride: product,
+    inventoryItemOverride: inventoryItem,
+    shippingProfileOverride: shippingProfile,
+    additionalProducts: product.variants.map((v) => ({
+      variant_id: v.id,
+      quantity: 3,
+    })),
+  })
+
+  const { order, stockLocation: location, shippingOption } = seeders
+  // The seeder adds a line of one unit.
+  const line = (size: string) =>
+    order.items.find((i) => i.variant_title === size && i.quantity === 3)
+  const large = line("large")
+  const small = line("small")
+
+  await sendOrderItems({
+    api,
+    orderId: order.id,
+    items: [
+      { id: large.id, quantity: 3 },
+      { id: small.id, quantity: 3 },
+    ],
+  })
+
+  return { order, large, small, inventoryItem, location, shippingOption }
+}

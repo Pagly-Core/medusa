@@ -29,7 +29,16 @@ export const updateReturnsStep = createStep(
 
     const updated = await service.updateReturns(data)
 
-    return new StepResponse(updated, dataBeforeUpdate)
+    // Pagly: only what was updated. A return comes with its order, and giving
+    // that back too left the return as updated.
+    const toRestore = dataBeforeUpdate.map((before) => {
+      const changed = Object.keys(data.find((d) => d.id === before.id)!)
+      return Object.fromEntries(
+        changed.map((key) => [key, before[key] ?? null])
+      )
+    })
+
+    return new StepResponse(updated, toRestore)
   },
   async (dataBeforeUpdate, { container }) => {
     if (!dataBeforeUpdate?.length) {

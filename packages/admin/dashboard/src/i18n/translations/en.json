@@ -1529,7 +1529,15 @@
       "kinds": {
         "giftCard": "Gift card",
         "storeCredit": "Store credit",
-        "refund": "Refunded as store credit"
+        "refund": "Refunded as store credit",
+        "refunded": "Refunded",
+        "refundedApart": "Refunded without a return",
+        "shippingRefunded": "Shipping refunded",
+        "storePaid": "Paid by the store",
+        "notRefunded": "Not refunded",
+        "refundedByHand": "Refunded by hand",
+        "cancellation": "Cancellation adjustment",
+        "other": "Order adjustment"
       }
     },
     "balanceSettlement": {
@@ -1775,6 +1783,12 @@
           "title": "No outbound shipping options found",
           "hint": "No outbound shipping options were created for the location. You can create one at <LinkComponent>Location & Shipping</LinkComponent>."
         }
+      },
+      "close": {
+        "action": "Close return",
+        "actionOf": "Close return {{id}}",
+        "warning": "What didn't arrive leaves the return and isn't refunded.",
+        "success": "Return closed"
       },
       "receive": {
         "action": "Receive items",
@@ -2093,11 +2107,19 @@
       },
       "receive": {
         "title": "Return on its way back",
-        "detail": "Receive the items when they arrive"
+        "detail": "Receive the items when they arrive",
+        "partTitle": "Part of the return arrived",
+        "partDetail": "Receive the rest when it arrives, or close the return if it won't"
       }
     },
     "products": {
       "title": "Products"
+    },
+    "reversal": {
+      "create": "Return or exchange",
+      "nothingSent": "Nothing has been sent yet",
+      "nothingLeft": "Nothing left to return",
+      "orderCanceled": "The order is canceled"
     },
     "lineState": {
       "toPrepare": "To prepare",
@@ -2107,7 +2129,10 @@
       "shippedIn": "Shipped · shipment {{n}}",
       "delivered": "Delivered",
       "returnRequested": "Return requested",
-      "returned": "Returned"
+      "returned": "Returned",
+      "partlyReturned": "{{done}} of {{total}} returned",
+      "partlyReturning": "{{done}} of {{total}} being returned",
+      "onItsWayBack": "{{n}} on its way back"
     },
     "shipping": {
       "title": "Shipping",

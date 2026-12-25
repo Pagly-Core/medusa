@@ -37,8 +37,10 @@ import {
 } from "@medusajs/ui"
 
 import { AdminReservation } from "@medusajs/types/src/http"
-import { ActionMenu } from "../../../../../components/common/action-menu"
-import DisplayId from "../../../../../components/common/display-id/display-id"
+import {
+  Action,
+  ActionMenu,
+} from "../../../../../components/common/action-menu"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
 import { useClaims } from "../../../../../hooks/api/claims"
 import { useExchanges } from "../../../../../hooks/api/exchanges"
@@ -51,13 +53,20 @@ import { getOptionValues } from "../../../../../lib/default-names"
 import { getReservationsLimitCount } from "../../../../../lib/orders"
 import {
   getLocaleAmount,
+  getSignedAmount,
   getStylizedAmount,
   isAmountLessThenRoundingError,
 } from "../../../../../lib/money-amount-helpers"
 import { getTotalCaptured, getTotalPending } from "../../../../../lib/payment"
 import { getLoyaltyPlugin } from "../../../../../lib/plugins"
-import { getReturnableQuantity } from "../../../../../lib/rma"
-import { getCreditKind } from "./credit-kinds"
+import { useUnitsKeptByClaims } from "../../../../../hooks/use-units-kept-by-claims"
+import { getReturnableQuantity, getSentQuantity } from "../../../../../lib/rma"
+import {
+  getAdjustments,
+  getCreditKind,
+  getLoyaltyCredits,
+  OTHER_CREDIT_LABEL,
+} from "./credit-kinds"
 import ReturnInfoPopover from "./return-info-popover"
 import ShippingInfoPopover from "./shipping-info-popover"
 import {
@@ -67,16 +76,19 @@ import {
 } from "./use-order-discount-labels"
 import { formatPercentage } from "../../../../../lib/percentage-helpers.ts"
 import { useExtension } from "../../../../../providers/extension-provider"
-import { getLineState } from "./line-state"
+import { getLineStates } from "./line-state"
 
 type OrderSummarySectionProps = {
   order: AdminOrder
   plugins: AdminPlugin[]
+  /** Pagly: a plugin says how the returns and exchanges stand; claims stay here. */
+  reversalsShown?: boolean
 }
 
 export const OrderSummarySection = ({
   order,
   plugins,
+  reversalsShown,
 }: OrderSummarySectionProps) => {
   const { t } = useTranslation()
 
@@ -129,7 +141,11 @@ export const OrderSummarySection = ({
   return (
     <Container className="divide-y divide-dashed p-0">
       <Header order={order} orderPreview={orderPreview} />
-      <ItemBreakdown order={order} reservations={reservations!} />
+      <ItemBreakdown
+        order={order}
+        reservations={reservations!}
+        reversalsShown={reversalsShown}
+      />
       <CostBreakdown order={order} plugins={plugins} />
       <Total order={order} />
 
@@ -170,9 +186,13 @@ const Header = ({
 }) => {
   const { t } = useTranslation()
 
+  const { getWidgets } = useExtension()
+
+  const unitsKept = useUnitsKeptByClaims(order.id)
+
   // is ture if there is no shipped items ATM
   const shouldDisableReturn = order.items.every(
-    (i) => !(getReturnableQuantity(i) > 0)
+    (i) => !(getReturnableQuantity(i, unitsKept[i.id]) > 0)
   )
 
   const isOrderEditActive = orderPreview?.order_change?.change_type === "edit"
@@ -180,6 +200,24 @@ const Header = ({
   const isOrderEditPending =
     orderPreview?.order_change?.change_type === "edit" &&
     orderPreview?.order_change?.status === "pending"
+
+  // Pagly: a plugin's screen, in place of core's return form. A change left
+  // half made doesn't turn it off: the screen says which, with a way out.
+  const reversalOff =
+    order.status === "canceled"
+      ? t("orders.reversal.orderCanceled")
+      : !order.items.some((item) => getSentQuantity(item))
+      ? t("orders.reversal.nothingSent")
+      : shouldDisableReturn
+      ? t("orders.reversal.nothingLeft")
+      : undefined
+  const reversalAction: Action = {
+    label: t("orders.reversal.create"),
+    to: `/orders/${order.id}/reversal`,
+    icon: <ArrowUturnLeft />,
+    disabled: !!reversalOff,
+    disabledHint: reversalOff,
+  }
 
   return (
     <div className="flex items-center justify-between px-6 py-4">
@@ -207,16 +245,18 @@ const Header = ({
           },
           {
             actions: [
-              {
-                label: t("orders.returns.create"),
-                to: `/orders/${order.id}/returns`,
-                icon: <ArrowUturnLeft />,
-                disabled:
-                  shouldDisableReturn ||
-                  isOrderEditActive ||
-                  !!orderPreview?.order_change?.exchange_id ||
-                  !!orderPreview?.order_change?.claim_id,
-              },
+              getWidgets("order.reversal").length
+                ? reversalAction
+                : {
+                    label: t("orders.returns.create"),
+                    to: `/orders/${order.id}/returns`,
+                    icon: <ArrowUturnLeft />,
+                    disabled:
+                      shouldDisableReturn ||
+                      isOrderEditActive ||
+                      !!orderPreview?.order_change?.exchange_id ||
+                      !!orderPreview?.order_change?.claim_id,
+                  },
               {
                 label:
                   orderPreview?.order_change?.id &&
@@ -303,7 +343,10 @@ const Item = ({
       >
         <div className=" flex justify-between gap-x-2 ">
           <div className=" group flex items-start gap-x-4">
-            <Thumbnail src={item.thumbnail} />
+            {/* Pagly: a long state never squeezes the photo. */}
+            <div className="shrink-0">
+              <Thumbnail src={item.thumbnail} />
+            </div>
             <div>
               <Text size="small" leading="compact" className="text-ui-fg-base">
                 {item.title}
@@ -415,9 +458,11 @@ type ExtendedReturn = Omit<AdminReturn, "items"> & {
 const ItemBreakdown = ({
   order,
   reservations,
+  reversalsShown,
 }: {
   order: AdminOrder
   reservations?: AdminReservation[]
+  reversalsShown?: boolean
 }) => {
   const { claims = [] } = useClaims({
     order_id: order.id,
@@ -453,8 +498,10 @@ const ItemBreakdown = ({
             item={item}
             currencyCode={order.currency_code}
             reservation={reservation}
-            returns={returns}
-            exchanges={exchanges}
+            returns={
+              reversalsShown ? returns.filter((r) => r.claim_id) : returns
+            }
+            exchanges={reversalsShown ? [] : exchanges}
             claims={claims}
             discountLabels={discountLabels}
           />
@@ -515,7 +562,9 @@ const CostBreakdown = ({
   const [isShippingOpen, setIsShippingOpen] = useState(false)
   const [isCreditLinesOpen, setIsCreditLinesOpen] = useState(false)
 
-  const creditLines = order.credit_lines ?? []
+  // Pagly: gift cards and store credit in their own row; whatever else changed the total, each under its name.
+  const creditLines = getLoyaltyCredits(order)
+  const adjustments = getAdjustments(order)
   const loyaltyPlugin = getLoyaltyPlugin(plugins)
   const discountLabels = useOrderDiscountLabels(order.id)
   const { getWidgets } = useExtension()
@@ -821,8 +870,8 @@ const CostBreakdown = ({
                 />
               </div>
             }
-            value={getLocaleAmount(
-              order.credit_line_total,
+            value={getSignedAmount(
+              -getTotalCreditLines(creditLines),
               order.currency_code
             )}
           />
@@ -830,12 +879,7 @@ const CostBreakdown = ({
           {isCreditLinesOpen && (
             <div className="flex flex-col gap-1 pl-5">
               {creditLines.map((creditLine) => {
-                const prettyReference = creditLine.reference
-                  ?.split("_")
-                  .join(" ")
-                  .split("-")
-                  .join(" ")
-                // Pagly: a known kind names the line ("Gift card •••• 7KQ2", "Store credit") instead of its ID and reference.
+                // Pagly: named by its kind ("Gift card •••• 7KQ2", "Store credit") instead of its ID and reference.
                 const kind = getCreditKind(creditLine.reference)
                 const detail = kind?.detail?.(creditLine)
 
@@ -845,53 +889,30 @@ const CostBreakdown = ({
                     data-testid="order-credit-line-row"
                     className="flex items-center justify-between gap-x-2"
                   >
-                    {kind ? (
-                      <div className="flex items-center gap-x-1">
+                    <div className="flex items-center gap-x-1">
+                      <Text
+                        size="small"
+                        leading="compact"
+                        className="txt-small text-ui-fg-subtle"
+                      >
+                        {t((kind?.labelKey ?? OTHER_CREDIT_LABEL) as any)}
+                      </Text>
+                      {detail && (
                         <Text
                           size="small"
                           leading="compact"
-                          className="txt-small text-ui-fg-subtle"
+                          className="txt-small text-ui-fg-muted font-mono"
                         >
-                          {t(kind.labelKey as any)}
+                          {detail}
                         </Text>
-                        {detail && (
-                          <Text
-                            size="small"
-                            leading="compact"
-                            className="txt-small text-ui-fg-muted font-mono"
-                          >
-                            {detail}
-                          </Text>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex items-center">
-                        <Text
-                          size="small"
-                          leading="compact"
-                          weight="plus"
-                          className="txt-small text-ui-fg-subtle font-medium"
-                        >
-                          <DisplayId id={creditLine.id} />
-                        </Text>
-                        <span className="txt-small text-ui-fg-subtle mx-1">
-                          -
-                        </span>
-                        <Text
-                          size="small"
-                          leading="compact"
-                          className="txt-small text-ui-fg-subtle capitalize"
-                        >
-                          ({prettyReference})
-                        </Text>
-                      </div>
-                    )}
+                      )}
+                    </div>
                     <div className="relative flex-1">
                       <div className="bottom-[calc(50% - 2px)] absolute h-[1px] w-full border-b border-dashed" />
                     </div>
                     <span className="txt-small text-ui-fg-muted">
-                      {getLocaleAmount(
-                        creditLine.amount as number,
+                      {getSignedAmount(
+                        -(creditLine.amount as number),
                         order.currency_code
                       )}
                     </span>
@@ -902,6 +923,21 @@ const CostBreakdown = ({
           )}
         </>
       )}
+
+      {adjustments.map(({ labelKey, amount }) => (
+        <div
+          key={labelKey}
+          data-testid="order-adjustment-row"
+          className="flex items-center justify-between gap-x-2"
+        >
+          <Text size="small" leading="compact">
+            {t(labelKey as any)}
+          </Text>
+          <Text size="small" leading="compact" className="shrink-0">
+            {getSignedAmount(amount, order.currency_code)}
+          </Text>
+        </div>
+      ))}
 
       <div className="flex items-center justify-between pt-1">
         <Text
@@ -1215,6 +1251,10 @@ const Total = ({ order }: { order: AdminOrder }) => {
     pending,
     order.currency_code
   )
+  // Pagly: what gift cards and store credit paid, not what returns put right.
+  const credits = getTotalCreditLines(
+    getLoyaltyCredits(order)
+  )
   // Authorized but not captured yet: the payment card's old "Total pending".
   const toCapture =
     order.status === "canceled"
@@ -1235,16 +1275,13 @@ const Total = ({ order }: { order: AdminOrder }) => {
         </Text>
       </div>
 
-      {getTotalCreditLines(order.credit_lines ?? []) > 0 && (
+      {credits > 0 && (
         <div className="flex items-center justify-between">
           <Text size="small" leading="compact">
             {t("fields.creditTotal")}
           </Text>
           <Text size="small" leading="compact" className="tabular-nums">
-            {getStylizedAmount(
-              getTotalCreditLines(order.credit_lines ?? []),
-              order.currency_code
-            )}
+            {getLocaleAmount(credits, order.currency_code)}
           </Text>
         </div>
       )}
@@ -1312,23 +1349,26 @@ const LineExtras = ({
   const { t } = useTranslation()
   const { getWidgets } = useExtension()
   const parts = getWidgets("order.details.line" as any) as ComponentType<LinePartProps>[]
-  const state = getLineState(item, order)
+  const states = getLineStates(item, order)
 
-  if (!state && !parts.length) {
+  if (!states.length && !parts.length) {
     return null
   }
 
   return (
     <div className="text-ui-fg-subtle mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1">
-      {state && (
-        <span className="txt-compact-small inline-flex items-center gap-x-1.5">
+      {states.map((state) => (
+        <span
+          key={state.key}
+          className="txt-compact-small inline-flex items-center gap-x-1.5"
+        >
           <span
             aria-hidden
-            className={clx("size-1.5 rounded-[2px]", LINE_STATE_DOT[state.color])}
+            className={clx("size-1.5 shrink-0 rounded-[2px]", LINE_STATE_DOT[state.color])}
           />
           {t(state.key as any, state.values as any) as string}
         </span>
-      )}
+      ))}
       {parts.map((Part, index) => (
         <Part key={index} data={order} item={item} />
       ))}

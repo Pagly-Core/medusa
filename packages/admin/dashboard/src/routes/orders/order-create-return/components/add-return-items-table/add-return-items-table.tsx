@@ -12,6 +12,7 @@ import { _DataTable } from "../../../../../components/table/data-table"
 import { useDataTable } from "../../../../../hooks/use-data-table"
 import { getVariantTitle } from "../../../../../lib/default-names"
 import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
+import { useUnitsKeptByClaims } from "../../../../../hooks/use-units-kept-by-claims"
 import { getReturnableQuantity } from "../../../../../lib/rma"
 import { useReturnItemTableColumns } from "./use-return-item-table-columns"
 import { useReturnItemTableFilters } from "./use-return-item-table-filters"
@@ -24,6 +25,7 @@ type AddReturnItemsTableProps = {
   onSelectionChange: (ids: string[]) => void
   selectedItems: string[]
   items: AdminOrderLineItem[]
+  orderId: string
   currencyCode: string
 }
 
@@ -31,6 +33,7 @@ export const AddReturnItemsTable = ({
   onSelectionChange,
   selectedItems,
   items,
+  orderId,
   currencyCode,
 }: AddReturnItemsTableProps) => {
   const { t } = useTranslation()
@@ -122,7 +125,8 @@ export const AddReturnItemsTable = ({
     return results.slice(offset, offset + limit)
   }, [items, currencyCode, searchParams])
 
-  const columns = useReturnItemTableColumns(currencyCode)
+  const unitsKept = useUnitsKeptByClaims(orderId)
+  const columns = useReturnItemTableColumns(currencyCode, unitsKept)
   const filters = useReturnItemTableFilters()
 
   const { table } = useDataTable({
@@ -134,7 +138,7 @@ export const AddReturnItemsTable = ({
     pageSize: PAGE_SIZE,
     enableRowSelection: (row) => {
       return (
-        getReturnableQuantity(row.original) > 0 &&
+        getReturnableQuantity(row.original, unitsKept[row.original.id]) > 0 &&
         !alreadyAdded.has(row.original.id)
       )
     },

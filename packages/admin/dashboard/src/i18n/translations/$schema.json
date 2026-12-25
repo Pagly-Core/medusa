@@ -624,10 +624,10 @@
         "addNote": {
           "type": "string"
         },
-        "reset": {
+        "retry": {
           "type": "string"
         },
-        "retry": {
+        "reset": {
           "type": "string"
         },
         "confirm": {
@@ -716,8 +716,8 @@
         "editImages",
         "addReason",
         "addNote",
-        "reset",
         "retry",
+        "reset",
         "confirm",
         "edit",
         "addItems",
@@ -1276,11 +1276,7 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "sales",
-                "store",
-                "business"
-              ],
+              "required": ["sales", "store", "business"],
               "additionalProperties": false
             },
             "salesChannels": {
@@ -2339,10 +2335,10 @@
                 "productsToCreate": {
                   "type": "string"
                 },
-                "fileRequired": {
+                "productsToUpdate": {
                   "type": "string"
                 },
-                "productsToUpdate": {
+                "fileRequired": {
                   "type": "string"
                 }
               },
@@ -2351,8 +2347,8 @@
                 "description",
                 "preprocessing",
                 "productsToCreate",
-                "fileRequired",
-                "productsToUpdate"
+                "productsToUpdate",
+                "fileRequired"
               ],
               "additionalProperties": false
             },
@@ -6115,9 +6111,45 @@
                 },
                 "refund": {
                   "type": "string"
+                },
+                "refunded": {
+                  "type": "string"
+                },
+                "refundedApart": {
+                  "type": "string"
+                },
+                "shippingRefunded": {
+                  "type": "string"
+                },
+                "storePaid": {
+                  "type": "string"
+                },
+                "notRefunded": {
+                  "type": "string"
+                },
+                "refundedByHand": {
+                  "type": "string"
+                },
+                "cancellation": {
+                  "type": "string"
+                },
+                "other": {
+                  "type": "string"
                 }
               },
-              "required": ["giftCard", "storeCredit", "refund"],
+              "required": [
+                "giftCard",
+                "storeCredit",
+                "refund",
+                "refunded",
+                "refundedApart",
+                "shippingRefunded",
+                "storePaid",
+                "notRefunded",
+                "refundedByHand",
+                "cancellation",
+                "other"
+              ],
               "additionalProperties": false
             }
           },
@@ -7060,6 +7092,25 @@
               ],
               "additionalProperties": false
             },
+            "close": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "actionOf": {
+                  "type": "string"
+                },
+                "warning": {
+                  "type": "string"
+                },
+                "success": {
+                  "type": "string"
+                }
+              },
+              "required": ["action", "actionOf", "warning", "success"],
+              "additionalProperties": false
+            },
             "receive": {
               "type": "object",
               "properties": {
@@ -7185,6 +7236,7 @@
             "activeChangeError",
             "cancel",
             "placeholders",
+            "close",
             "receive",
             "toast",
             "panel"
@@ -7517,17 +7569,21 @@
             "error": {
               "type": "object",
               "properties": {
-                "notEnoughStock": {
+                "quantityNotAllocated": {
                   "type": "string"
                 },
                 "pastTheOrder": {
                   "type": "string"
                 },
-                "quantityNotAllocated": {
+                "notEnoughStock": {
                   "type": "string"
                 }
               },
-              "required": ["quantityNotAllocated", "notEnoughStock", "pastTheOrder"],
+              "required": [
+                "quantityNotAllocated",
+                "pastTheOrder",
+                "notEnoughStock"
+              ],
               "additionalProperties": false
             }
           },
@@ -8338,9 +8394,15 @@
                 },
                 "detail": {
                   "type": "string"
+                },
+                "partTitle": {
+                  "type": "string"
+                },
+                "partDetail": {
+                  "type": "string"
                 }
               },
-              "required": ["title", "detail"],
+              "required": ["title", "detail", "partTitle", "partDetail"],
               "additionalProperties": false
             }
           },
@@ -8355,6 +8417,25 @@
             }
           },
           "required": ["title"],
+          "additionalProperties": false
+        },
+        "reversal": {
+          "type": "object",
+          "properties": {
+            "create": {
+              "type": "string"
+            },
+            "nothingSent": {
+              "type": "string"
+            },
+            "nothingLeft": {
+              "type": "string"
+            },
+            "orderCanceled": {
+              "type": "string"
+            }
+          },
+          "required": ["create", "nothingSent", "nothingLeft", "orderCanceled"],
           "additionalProperties": false
         },
         "lineState": {
@@ -8383,6 +8464,15 @@
             },
             "returned": {
               "type": "string"
+            },
+            "partlyReturned": {
+              "type": "string"
+            },
+            "partlyReturning": {
+              "type": "string"
+            },
+            "onItsWayBack": {
+              "type": "string"
             }
           },
           "required": [
@@ -8393,7 +8483,10 @@
             "shippedIn",
             "delivered",
             "returnRequested",
-            "returned"
+            "returned",
+            "partlyReturned",
+            "partlyReturning",
+            "onItsWayBack"
           ],
           "additionalProperties": false
         },
@@ -8515,6 +8608,7 @@
         "headerMeta",
         "nextStep",
         "products",
+        "reversal",
         "lineState",
         "shipping",
         "page",
@@ -12592,9 +12686,6 @@
             "disableDescription": {
               "type": "string"
             },
-            "codeIncomplete": {
-              "type": "string"
-            },
             "disableChallengeDescription": {
               "type": "string"
             },
@@ -12602,6 +12693,9 @@
               "type": "string"
             },
             "disableSuccess": {
+              "type": "string"
+            },
+            "codeIncomplete": {
               "type": "string"
             }
           },
@@ -12626,10 +12720,10 @@
             "recoveryCodesError",
             "disableTitle",
             "disableDescription",
-            "codeIncomplete",
             "disableChallengeDescription",
             "disableError",
-            "disableSuccess"
+            "disableSuccess",
+            "codeIncomplete"
           ],
           "additionalProperties": false
         },
@@ -15028,16 +15122,16 @@
             "useRecoveryCode": {
               "type": "string"
             },
-            "codeIncomplete": {
-              "type": "string"
-            },
-            "recoveryCodeRequired": {
-              "type": "string"
-            },
             "useAuthenticatorPrompt": {
               "type": "string"
             },
             "useAuthenticator": {
+              "type": "string"
+            },
+            "codeIncomplete": {
+              "type": "string"
+            },
+            "recoveryCodeRequired": {
               "type": "string"
             }
           },
@@ -15052,10 +15146,10 @@
             "backToLogin",
             "useRecoveryCodePrompt",
             "useRecoveryCode",
-            "codeIncomplete",
-            "recoveryCodeRequired",
             "useAuthenticatorPrompt",
-            "useAuthenticator"
+            "useAuthenticator",
+            "codeIncomplete",
+            "recoveryCodeRequired"
           ],
           "additionalProperties": false
         }

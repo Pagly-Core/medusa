@@ -11,27 +11,70 @@ export type LineState = {
 /**
  * Pagly: where one product line stands, said on the line itself, so the
  * order page lists each product once instead of again in an unfulfilled
- * card and each shipment. A requested return comes first; a canceled order
- * says nothing.
+ * card and each shipment. What came back goes first, damaged ones included,
+ * then what is on its way back; then, unless all of it left, where the rest
+ * is. A canceled order says nothing.
  */
-export const getLineState = (
+export const getLineStates = (
   item: HttpTypes.AdminOrderLineItem,
   order: HttpTypes.AdminOrder
-): LineState | null => {
+): LineState[] => {
   if (order.status === "canceled") {
-    return null
+    return []
   }
 
+  const total = item.quantity
+  const returning = item.detail.return_requested_quantity ?? 0
+  const returned =
+    (item.detail.return_received_quantity ?? 0) +
+    (item.detail.return_dismissed_quantity ?? 0)
+
+  if (returned >= total) {
+    return [{ key: "orders.lineState.returned", color: "grey" }]
+  }
+
+  const states: LineState[] = []
+
+  if (returned > 0) {
+    states.push({
+      key: "orders.lineState.partlyReturned",
+      color: "grey",
+      values: { done: returned, total },
+    })
+  }
+
+  if (returning > 0) {
+    states.push(
+      returned > 0
+        ? {
+            key: "orders.lineState.onItsWayBack",
+            color: "orange",
+            values: { n: returning },
+          }
+        : returning < total
+        ? {
+            key: "orders.lineState.partlyReturning",
+            color: "orange",
+            values: { done: returning, total },
+          }
+        : { key: "orders.lineState.returnRequested", color: "orange" }
+    )
+  }
+
+  const sending = getSendingState(item, order)
+
+  return !states.length || sending.color !== "green"
+    ? [...states, sending]
+    : states
+}
+
+/** Where the line is on its way to the customer. */
+const getSendingState = (
+  item: HttpTypes.AdminOrderLineItem,
+  order: HttpTypes.AdminOrder
+): LineState => {
   const detail = item.detail
   const quantity = item.quantity
-
-  if ((detail.return_requested_quantity ?? 0) > 0) {
-    return { key: "orders.lineState.returnRequested", color: "orange" }
-  }
-
-  if ((detail.return_received_quantity ?? 0) >= quantity) {
-    return { key: "orders.lineState.returned", color: "grey" }
-  }
 
   // A line that doesn't ship is done once it is prepared.
   if (

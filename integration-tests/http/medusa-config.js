@@ -79,6 +79,8 @@ const modules = {
       providers: [
         customFulfillmentProvider,
         customFulfillmentProviderCalculated,
+        // Pagly: what needs no shipping is prepared with the "manual" one.
+        { resolve: "@medusajs/fulfillment-manual", id: "manual" },
       ],
     },
   },

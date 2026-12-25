@@ -38,6 +38,11 @@ import { createOrderClaimItemsFromActionsStep } from "../../steps/claim/create-c
 import { confirmOrderChanges } from "../../steps/confirm-order-changes"
 import { createReturnItemsFromActionsStep } from "../../steps/return/create-return-items-from-actions"
 import {
+  inReservationOrder,
+  validateOutboundStockStep,
+} from "../../steps/validate-outbound-stock"
+import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
+import {
   throwIfIsCancelled,
   throwIfOrderChangeIsNotActive,
 } from "../../utils/order-validation"
@@ -164,7 +169,7 @@ function prepareFulfillmentData({
     order.items!.map((i) => [i.id, i])
   )
   const fulfillmentItems = items.map((i) => {
-    const orderItem = orderItemsMap.get(i.id) ?? i.item
+    const orderItem = orderItemsMap.get(i.item_id)!
 
     return {
       line_item_id: i.item_id,
@@ -294,6 +299,8 @@ export const confirmClaimRequestWorkflow = createWorkflow(
   function (
     input: ConfirmClaimRequestWorkflowInput
   ): WorkflowResponse<OrderPreviewDTO> {
+    const orderLock = acquireOrderLockOf("order_claim", input.claim_id)
+
     const orderClaim: OrderClaimDTO = useRemoteQueryStep({
       entry_point: "order_claim",
       fields: [
@@ -350,6 +357,7 @@ export const confirmClaimRequestWorkflow = createWorkflow(
     }).config({ name: "order-change-query" })
 
     confirmClaimRequestValidationStep({ order, orderClaim, orderChange })
+    validateOutboundStockStep({ order_change_id: orderChange.id })
 
     const { claimItems, returnItems } = transform(
       { orderChange },
@@ -388,13 +396,17 @@ export const confirmClaimRequestWorkflow = createWorkflow(
       updateReturnsStep(updateReturnDate)
     })
 
-    const { returnShippingMethod, claimShippingMethod } = transform(
+    const { returnShippingMethod } = transform(
       { orderPreview, orderClaim, returnId },
       extractShippingOption
     )
 
-    when({ claimShippingMethod }, ({ claimShippingMethod }) => {
-      return !!claimShippingMethod
+    // Pagly: reserved with or without a shipping method: what goes out can also
+    // be handed over.
+    when({ orderChange }, ({ orderChange }) => {
+      return orderChange.actions.some(
+        ({ action }) => action === ChangeActionType.ITEM_ADD
+      )
     }).then(() => {
       const claim: OrderClaimDTO = useRemoteQueryStep({
         entry_point: "order_claim",
@@ -410,6 +422,11 @@ export const confirmClaimRequestWorkflow = createWorkflow(
           "additional_items.item.variant.allow_backorder",
           "additional_items.item.variant.inventory_items.inventory_item_id",
           "additional_items.item.variant.inventory_items.required_quantity",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.location_id",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.stocked_quantity",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.reserved_quantity",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.raw_stocked_quantity",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.raw_reserved_quantity",
           "additional_items.item.variant.inventory_items.inventory.location_levels.stock_locations.id",
           "additional_items.item.variant.inventory_items.inventory.location_levels.stock_locations.name",
           "additional_items.item.variant.inventory_items.inventory.location_levels.stock_locations.sales_channels.id",
@@ -420,24 +437,34 @@ export const confirmClaimRequestWorkflow = createWorkflow(
         throw_if_key_not_found: true,
       }).config({ name: "claim-query" })
 
-      const { variants, items } = transform({ claim }, ({ claim }) => {
-        const allItems: any[] = []
-        const allVariants: any[] = []
-        claim.additional_items.forEach((claimItem) => {
-          const item = claimItem.item
-          allItems.push({
-            id: item.id,
-            variant_id: item.variant_id,
-            quantity: claimItem.raw_quantity ?? claimItem.quantity,
+      const { variants, items } = transform(
+        { claim, orderChange },
+        ({ claim, orderChange }) => {
+          const allItems: any[] = []
+          const allVariants: any[] = []
+          claim.additional_items.forEach((claimItem) => {
+            const item = claimItem.item
+            allItems.push({
+              id: item.id,
+              variant_id: item.variant_id,
+              quantity: claimItem.raw_quantity ?? claimItem.quantity,
+            })
+            allVariants.push(item.variant)
           })
-          allVariants.push(item.variant)
-        })
 
-        return {
-          variants: allVariants,
-          items: allItems,
+          return {
+            variants: allVariants,
+            items: inReservationOrder(
+              {
+                sales_channel_id: (claim as any).order.sales_channel_id,
+                variants: allVariants,
+                items: allItems,
+              },
+              orderChange.actions
+            ),
+          }
         }
-      })
+      )
 
       const formatedInventoryItems = transform(
         {
@@ -491,7 +518,8 @@ export const confirmClaimRequestWorkflow = createWorkflow(
       const fulfillmentData = transform(
         {
           order,
-          items: order.items!,
+          // Pagly: only what is returned, not every line of the order.
+          items: createdReturnItems,
           shippingOption: returnShippingOption,
           isReturn: true,
         },
@@ -531,6 +559,8 @@ export const confirmClaimRequestWorkflow = createWorkflow(
         claim_id: orderClaim.id,
       },
     })
+
+    releaseOrderLock(orderLock)
 
     return new WorkflowResponse(orderPreview)
   }

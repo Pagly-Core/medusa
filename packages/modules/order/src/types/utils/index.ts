@@ -18,6 +18,7 @@ export type VirtualOrder = {
     claim_id?: string
     exchange_id?: string
     is_tax_inclusive?: boolean
+    requires_shipping?: boolean
 
     unit_price: BigNumberInput
     compare_at_unit_price: BigNumberInput | null

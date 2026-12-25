@@ -1,3 +1,4 @@
+import { BigNumberInput } from "@medusajs/framework/types"
 import {
   ChangeActionType,
   MathBN,
@@ -5,6 +6,34 @@ import {
 } from "@medusajs/framework/utils"
 import { OrderChangeProcessing } from "../calculate-order-change"
 import { setActionReference } from "../set-action-reference"
+import { OrderReferences } from "@types"
+
+/**
+ * Pagly: how many units of a line can still be asked back: sent (the greater of
+ * shipped and delivered; only prepared isn't sent, unless the line doesn't
+ * ship), less those on their way back, back, damaged, and those a claim wrote
+ * off and left with the customer (`units-kept-by-claims.ts`). Upstream counted
+ * fulfilled less requested, so a unit already back could be returned again.
+ */
+function getReturnableQuantity(
+  item: OrderReferences["currentOrder"]["items"][0],
+  keptByClaims: BigNumberInput
+) {
+  const { detail } = item
+  const sent = MathBN.max(
+    detail.shipped_quantity ?? 0,
+    detail.delivered_quantity ?? 0,
+    item.requires_shipping === false ? detail.fulfilled_quantity ?? 0 : 0
+  )
+
+  return MathBN.sub(
+    sent,
+    detail.return_requested_quantity ?? 0,
+    detail.return_received_quantity ?? 0,
+    detail.return_dismissed_quantity ?? 0,
+    keptByClaims
+  )
+}
 
 OrderChangeProcessing.registerActionType(ChangeActionType.RETURN_ITEM, {
   isDeduction: true,
@@ -23,7 +52,7 @@ OrderChangeProcessing.registerActionType(ChangeActionType.RETURN_ITEM, {
 
     return MathBN.mult(existing.unit_price, action.details.quantity)
   },
-  validate({ action, currentOrder }) {
+  validate({ action, currentOrder, options }) {
     const refId = action.details?.reference_id
     if (refId == null) {
       throw new MedusaError(
@@ -48,16 +77,16 @@ OrderChangeProcessing.registerActionType(ChangeActionType.RETURN_ITEM, {
       )
     }
 
-    const quantityAvailable = MathBN.sub(
-      existing!.detail?.fulfilled_quantity ?? 0,
-      existing!.detail?.return_requested_quantity ?? 0
+    const quantityAvailable = getReturnableQuantity(
+      existing,
+      options?.unitsKeptByClaims?.[refId] ?? 0
     )
 
     const greater = MathBN.gt(action.details?.quantity, quantityAvailable)
     if (greater) {
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
-        `Cannot request to return more items than what was fulfilled for item ${refId}.`
+        `Cannot request to return more items than what was sent and hasn't come back for item ${refId}.`
       )
     }
   },

@@ -11,6 +11,7 @@ import {
   AdminGetOrdersParams,
   AdminGetReturnParams,
   AdminPostCancelReturnReqSchema,
+  AdminPostCloseReturnReqSchema,
   AdminPostReceiveReturnItemsReqSchema,
   AdminPostReceiveReturnsReqSchema,
   AdminPostReturnsConfirmRequestReqSchema,
@@ -214,6 +215,23 @@ export const adminReturnRoutesMiddlewares: MiddlewareRoute[] = [
     matcher: "/admin/returns/:id/cancel",
     middlewares: [
       validateAndTransformBody(AdminPostCancelReturnReqSchema),
+      validateAndTransformQuery(
+        AdminGetOrdersOrderParams,
+        QueryConfig.retrieveTransformQueryConfig
+      ),
+    ],
+    policies: [
+      {
+        resource: Entities.return,
+        operation: PolicyOperation.update,
+      },
+    ],
+  },
+  {
+    method: ["POST"],
+    matcher: "/admin/returns/:id/close",
+    middlewares: [
+      validateAndTransformBody(AdminPostCloseReturnReqSchema),
       validateAndTransformQuery(
         AdminGetOrdersOrderParams,
         QueryConfig.retrieveTransformQueryConfig

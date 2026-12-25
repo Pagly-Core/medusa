@@ -11,6 +11,7 @@ import {
   useInitiateReceiveReturn,
   useReturn,
 } from "../../../hooks/api/returns"
+import { getUnitsToReceive } from "../../../lib/rma"
 
 let IS_REQUEST_RUNNING = false
 
@@ -62,11 +63,12 @@ export function OrderReceiveReturn() {
       try {
         const { return: _return } = await initiateReceiveReturn({})
 
+        // Pagly: what is still to come, not all that was asked back.
+        const toReceive = getUnitsToReceive(_return.items)
         await addReceiveItems({
-          items: _return.items.map((i) => ({
-            id: i.item_id,
-            quantity: i.quantity,
-          })),
+          items: Object.entries(toReceive)
+            .filter(([, quantity]) => quantity > 0)
+            .map(([id, quantity]) => ({ id, quantity })),
         })
       } catch (e) {
         toast.error(

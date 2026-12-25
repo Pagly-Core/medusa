@@ -33,13 +33,18 @@ const PAGLY_ORDER_PART_INJECTION_ZONES = [
 // Pagly: the places where one plugin part takes over what core draws, always
 // the first one registered. `order.fulfillment` replaces the preparation form
 // (`/orders/:id/fulfillment`) in the same modal; `order.shipment.print` the
-// links that print one shipment's labels. A part that breaks leaves core's
-// own within reach. Their props are `OrderFulfillmentPartProps` and
-// `OrderShipmentPrintPartProps` (`@medusajs/dashboard/lib`). See
-// PAGLY-CORE-DIVERGENCE.md.
+// links that print one shipment's labels; `order.reversal` the return form
+// (`/orders/:id/reversal`, "Return or exchange" in the products' menu);
+// `order.reversals` the return and exchange cards on the order page. A part
+// that breaks leaves core's own within reach. Their props are
+// `OrderFulfillmentPartProps`, `OrderShipmentPrintPartProps`,
+// `OrderReversalPartProps` and `OrderReversalsPartProps`
+// (`@medusajs/dashboard/lib`). See PAGLY-CORE-DIVERGENCE.md.
 const PAGLY_ORDER_REPLACING_INJECTION_ZONES = [
   "order.fulfillment",
   "order.shipment.print",
+  "order.reversal",
+  "order.reversals",
 ] as const
 
 const LEGACY_CUSTOMER_INJECTION_ZONES = [
