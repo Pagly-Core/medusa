@@ -175,6 +175,31 @@ describe("what went back, among the payments", () => {
   })
 })
 
+describe("a refund's reason", () => {
+  it("is there whole, in a badge that grows with it", () => {
+    const order = makeOrder() as any
+    const [payment] = order.payment_collections[0].payments
+    const label = "Ajuste de atención al cliente por la demora del envío"
+    payment.refunds = [
+      {
+        id: "ref_1",
+        payment_id: payment.id,
+        amount: 40,
+        created_at: "2026-11-20T13:19:00.000Z",
+        refund_reason: { id: "rr_1", code: "care", label },
+      },
+    ]
+    renderPayment(order)
+
+    const badge = screen.getByText(label)
+    expect(badge.className).toMatch(/\bh-auto\b/)
+    expect(badge.className).not.toMatch(/\bh-5\b/)
+    // Under the date it has the whole row on a phone, and its own column from there up.
+    expect(badge.parentElement!.className).toMatch(/\bcol-span-2\b/)
+    expect(badge.parentElement!.className).toMatch(/\bsm:col-span-1\b/)
+  })
+})
+
 describe("the dates of the payments", () => {
   it("are in the admin's language", () => {
     renderPayment()

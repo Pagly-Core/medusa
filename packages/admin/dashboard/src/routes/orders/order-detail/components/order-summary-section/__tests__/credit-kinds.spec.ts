@@ -7,6 +7,7 @@ import {
   getAdjustments,
   getCreditKind,
   getCreditsGivenBack,
+  getLoyaltyCredits,
 } from "../credit-kinds"
 
 /**
@@ -125,6 +126,82 @@ describe("what changed an order's total besides its products", () => {
     ).toEqual([])
   })
 
+  it("adds up when one was taken back for another amount, or twice", () => {
+    const covered = line("pagly_return_covered", 1690)
+    const undone = (amount: number) =>
+      line("pagly_return_covered", amount, { reference_id: "ref_1:undone" })
+
+    expect(adjustments([covered, undone(-1500)])).toEqual([
+      { labelKey: "orders.creditLines.kinds.storePaid", amount: -190 },
+    ])
+    expect(adjustments([covered, undone(-1690), undone(-1690)])).toEqual([
+      { labelKey: "orders.creditLines.kinds.storePaid", amount: 1690 },
+    ])
+  })
+
+  describe("refunded with a reason, whose words core writes as the line's reference", () => {
+    const refunded = (
+      lines: any[],
+      reason: { label: string; code: string } | null
+    ) => ({
+      credit_lines: lines,
+      currency_code: "uyu",
+      status: "pending",
+      payment_collections: [
+        { payments: [{ refunds: [{ amount: 500, refund_reason: reason }] }] },
+        { payments: null },
+      ],
+    }) as any
+    const care = { label: "Ajuste de atención al cliente", code: "care" }
+    const apart = [
+      { labelKey: "orders.creditLines.kinds.refundedApart", amount: -500 },
+    ]
+    const other = [
+      { labelKey: "orders.creditLines.kinds.other", amount: -500 },
+    ]
+
+    it("reads as one without a reason, and a return takes it as its own", () => {
+      const written = line(care.label, 500, { reference_id: care.code })
+
+      expect(getAdjustments(refunded([written], care))).toEqual(apart)
+      expect(
+        getAdjustments(
+          refunded([written, line("pagly_return_taken_off", -500)], care)
+        )
+      ).toEqual([])
+    })
+
+    it("keeps the neutral name when no refund has those words any more", () => {
+      const written = line(care.label, 500, { reference_id: care.code })
+
+      expect(
+        getAdjustments(refunded([written], { ...care, label: "Atención" }))
+      ).toEqual(other)
+      expect(getAdjustments(refunded([written], null))).toEqual(other)
+    })
+
+    it("isn't mistaken for what those words are the reference of", () => {
+      const gift = { label: "gift-card", code: "gift" }
+      const written = line("gift-card", 500, { reference_id: "gift" })
+      const spent = line("gift-card", 300, { reference_id: "gcard_1" })
+      const order = refunded([written, spent], gift)
+
+      expect(getAdjustments(order)).toEqual(apart)
+      expect(getLoyaltyCredits(order)).toEqual([spent])
+    })
+
+    it("leaves money that went back under its own name", () => {
+      const order = refunded(
+        [line("refund", -500, { reference_id: "care" })],
+        { label: "refund", code: "care" }
+      )
+
+      expect(getAdjustments(order)).toEqual([
+        { labelKey: "orders.creditLines.kinds.refund", amount: 500 },
+      ])
+    })
+  })
+
   it("calls it just refunded on a canceled order", () => {
     expect(adjustments([line("payment_collection", 60)], "canceled")).toEqual([
       { labelKey: "orders.creditLines.kinds.refunded", amount: -60 },
@@ -197,5 +274,21 @@ describe("credit lines that say money went back", () => {
         line("refund", -20, { reference_id: "ref_2" }),
       ])
     ).toEqual([line("refund", -20, { reference_id: "ref_2" })])
+  })
+
+  it("are still there when what took them back was another amount, or took back only one", () => {
+    const undone = (amount: number) =>
+      line("refund", amount, { reference_id: "ref_1:undone" })
+
+    expect(getCreditsGivenBack([line("refund", -150), undone(100)])).toEqual([
+      line("refund", -150),
+    ])
+    expect(
+      getCreditsGivenBack([
+        line("refund", -150),
+        line("refund", -150),
+        undone(150),
+      ])
+    ).toEqual([line("refund", -150)])
   })
 })
