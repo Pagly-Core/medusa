@@ -558,6 +558,10 @@ export function getRouteMap({
                         import("../../routes/orders/order-create-shipment"),
                     },
                     {
+                      path: "reversal",
+                      lazy: () => import("../../routes/orders/order-reversal"),
+                    },
+                    {
                       path: "returns",
                       lazy: () =>
                         import("../../routes/orders/order-create-return"),

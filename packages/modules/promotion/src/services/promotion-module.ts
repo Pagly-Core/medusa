@@ -272,7 +272,7 @@ export default class PromotionModuleService
           budget_id: budgetId,
           attribute_value: attributeValue,
         },
-        {},
+        { options: { refresh: true } },
         sharedContext
       )
 
@@ -316,38 +316,51 @@ export default class PromotionModuleService
     registrationContext: PromotionTypes.CampaignBudgetUsageContext,
     @MedusaContext() sharedContext: Context = {}
   ): Promise<void> {
-    const promotionCodes = computedActions
-      .map((computedAction) => computedAction.code)
-      .filter(Boolean)
-
-    const campaignBudgetMap = new Map<string, UpdateCampaignBudgetDTO>()
-    const promotionCodeUsageMap = new Map<string, boolean>()
-    const promotionUsageMap = new Map<string, { id: string; used: number }>()
-
-    let existingPromotions = await this.listActivePromotions_(
-      { code: promotionCodes },
-      { relations: ["campaign", "campaign.budget", "campaign.budget.usages"] },
+    await this.registerUsage_(
+      computedActions,
+      registrationContext,
+      false,
       sharedContext
     )
+  }
 
-    // Serialize concurrent usage registration against the same promotions and
-    // budgets. Two concurrent registrations that read the same used value would
-    // both pass the limit guard below and both write, over-spending a spend
-    // budget or exceeding a usage limit. Lock the promotion and budget rows for
-    // the remainder of this transaction, then re-read the usage totals under the
-    // lock so the guards see committed values. Rows are locked in a stable id
-    // order to avoid deadlocks between concurrent multi-promotion registrations,
-    // and the re-read uses `refresh: true` (rather than detaching the identity
-    // map) so a surrounding transaction's pending state is preserved.
+  // Pagly: the usage of a cart that is already paid. It is recorded even over a
+  // limit or a budget, and for a promotion that is no longer active; a deleted
+  // one is skipped.
+  @InjectTransactionManager()
+  @EmitEvents()
+  async registerPaidUsage(
+    computedActions: PromotionTypes.UsageComputedActions[],
+    registrationContext: PromotionTypes.CampaignBudgetUsageContext,
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<void> {
+    await this.registerUsage_(
+      computedActions,
+      registrationContext,
+      true,
+      sharedContext
+    )
+  }
+
+  /**
+   * Locks the promotion and budget rows whose usage is about to change, for the
+   * remainder of the transaction. Registering and reverting usage both take the
+   * locks here: promotions first, then budgets, each in a stable id order, so
+   * that no two of them deadlock. Read the usage again after it.
+   */
+  protected async lockUsage_(
+    promotions: InferEntityType<typeof Promotion>[],
+    sharedContext: Context
+  ): Promise<void> {
     // Only promotions with a numeric usage limit have their `promotion` row
-    // updated below (see the `typeof promotion.limit === "number"` guard), so
-    // lock only those rows; budgets are locked separately just below.
-    const lockPromotionIds = existingPromotions
+    // updated (see the `typeof promotion.limit === "number"` guards), so lock
+    // only those rows; budgets are locked separately just below.
+    const lockPromotionIds = promotions
       .filter((promotion) => typeof promotion.limit === "number")
       .map((promotion) => promotion.id)
     const lockBudgetIds = Array.from(
       new Set(
-        existingPromotions
+        promotions
           .map((promotion) => promotion.campaign?.budget?.id)
           .filter(Boolean) as string[]
       )
@@ -360,10 +373,10 @@ export default class PromotionModuleService
     if (!knex) {
       throw new MedusaError(
         MedusaError.Types.UNEXPECTED_STATE,
-        "registerUsage must run inside a transaction to serialize concurrent usage registration."
+        "Promotion usage must change inside a transaction to serialize concurrent changes."
       )
     }
-    // Bound the wait for these row locks so a contended registration fails fast
+    // Bound the wait for these row locks so a contended change fails fast
     // instead of hanging: `SET LOCAL` scopes the timeout to this transaction.
     await knex.raw("SET LOCAL lock_timeout = '3s'")
     if (lockPromotionIds.length) {
@@ -380,15 +393,56 @@ export default class PromotionModuleService
         .forUpdate()
         .select("id")
     }
+  }
 
-    existingPromotions = await this.listActivePromotions_(
-      { code: promotionCodes },
-      {
-        relations: ["campaign", "campaign.budget", "campaign.budget.usages"],
-        options: { refresh: true },
-      },
-      sharedContext
-    )
+  @InjectTransactionManager()
+  protected async registerUsage_(
+    computedActions: PromotionTypes.UsageComputedActions[],
+    registrationContext: PromotionTypes.CampaignBudgetUsageContext,
+    isPaid: boolean,
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<void> {
+    const listPromotions = (config: FindConfig<PromotionDTO>) =>
+      isPaid
+        ? this.promotionService_.list(
+            { code: promotionCodes },
+            config,
+            sharedContext
+          )
+        : this.listActivePromotions_(
+            { code: promotionCodes },
+            config,
+            sharedContext
+          )
+    const isOver = (
+      used: BigNumberInput,
+      limit: BigNumberInput | null | undefined
+    ) => !isPaid && !!limit && MathBN.gt(used, limit)
+
+    const promotionCodes = computedActions
+      .map((computedAction) => computedAction.code)
+      .filter(Boolean)
+
+    const campaignBudgetMap = new Map<string, UpdateCampaignBudgetDTO>()
+    const promotionCodeUsageMap = new Map<string, boolean>()
+    const promotionUsageMap = new Map<string, { id: string; used: number }>()
+
+    let existingPromotions = await listPromotions({
+      relations: ["campaign", "campaign.budget", "campaign.budget.usages"],
+    })
+
+    // Two concurrent registrations that read the same used value would both pass
+    // the limit guard below and both write, over-spending a spend budget or
+    // exceeding a usage limit. Lock the rows, then re-read the usage totals under
+    // the lock so the guards see committed values. The re-read uses
+    // `refresh: true` (rather than detaching the identity map) so a surrounding
+    // transaction's pending state is preserved.
+    await this.lockUsage_(existingPromotions, sharedContext)
+
+    existingPromotions = await listPromotions({
+      relations: ["campaign", "campaign.budget", "campaign.budget.usages"],
+      options: { refresh: true },
+    })
 
     for (const promotion of existingPromotions) {
       if (promotion.campaign?.budget) {
@@ -408,7 +462,7 @@ export default class PromotionModuleService
       (code) => !existingPromotionsMap.has(code)
     )
 
-    if (unresolvedCodes.length) {
+    if (!isPaid && unresolvedCodes.length) {
       const [inactivePromotion] = await this.promotionService_.list(
         { code: unresolvedCodes },
         { select: ["code"], take: 1, withDeleted: true },
@@ -433,7 +487,7 @@ export default class PromotionModuleService
       if (typeof promotion.limit === "number") {
         const newUsedValue = (promotion.used ?? 0) + 1
 
-        if (newUsedValue > promotion.limit) {
+        if (!isPaid && newUsedValue > promotion.limit) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
             "Promotion usage exceeds the limit."
@@ -465,10 +519,7 @@ export default class PromotionModuleService
           computedAction.amount
         )
 
-        if (
-          campaignBudget.limit &&
-          MathBN.gt(newUsedValue, campaignBudget.limit)
-        ) {
+        if (isOver(newUsedValue, campaignBudget.limit)) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
             "Promotion usage exceeds the budget limit."
@@ -490,10 +541,7 @@ export default class PromotionModuleService
 
         const newUsedValue = MathBN.add(campaignBudget.used ?? 0, 1)
 
-        if (
-          campaignBudget.limit &&
-          MathBN.gt(newUsedValue, campaignBudget.limit)
-        ) {
+        if (isOver(newUsedValue, campaignBudget.limit)) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
             "Promotion usage exceeds the budget limit."
@@ -524,7 +572,10 @@ export default class PromotionModuleService
         }
 
         await this.registerCampaignBudgetUsageByAttribute_(
-          campaignBudget,
+          {
+            id: campaignBudget.id,
+            limit: isPaid ? null : campaignBudget.limit,
+          },
           attributeValue,
           1,
           sharedContext
@@ -551,7 +602,10 @@ export default class PromotionModuleService
         }
 
         await this.registerCampaignBudgetUsageByAttribute_(
-          campaignBudget,
+          {
+            id: campaignBudget.id,
+            limit: isPaid ? null : campaignBudget.limit,
+          },
           attributeValue,
           computedAction.amount,
           sharedContext
@@ -607,15 +661,28 @@ export default class PromotionModuleService
     const campaignBudgetMap = new Map<string, UpdateCampaignBudgetDTO>()
     const promotionUsageMap = new Map<string, { id: string; used: number }>()
 
-    const existingPromotions = await this.listActivePromotions_(
-      {
-        code: computedActions
-          .map((computedAction) => computedAction.code)
-          .filter(Boolean),
-      },
-      { relations: ["campaign", "campaign.budget"] },
+    // Pagly: also the ones that stopped being active since they were used.
+    const listPromotions = (config: FindConfig<PromotionDTO>) =>
+      this.promotionService_.list(
+        {
+          code: computedActions
+            .map((computedAction) => computedAction.code)
+            .filter(Boolean),
+        },
+        config,
+        sharedContext
+      )
+
+    // Pagly: under the same locks as registering, or a use recorded meanwhile
+    // is lost, and the promotion is used more times than its limit.
+    await this.lockUsage_(
+      await listPromotions({ relations: ["campaign", "campaign.budget"] }),
       sharedContext
     )
+    const existingPromotions = await listPromotions({
+      relations: ["campaign", "campaign.budget"],
+      options: { refresh: true },
+    })
 
     for (const promotion of existingPromotions) {
       if (promotion.campaign?.budget) {
@@ -1569,7 +1636,12 @@ export default class PromotionModuleService
       // Validate promotion limit cannot be less than current usage
       if (isDefined(promotionData.limit) && promotionData.limit !== null) {
         const currentUsed = existingPromotion.used ?? 0
-        if (promotionData.limit < currentUsed) {
+        // Pagly: the limit it already has can be sent again, though a paid cart
+        // went over it (registerPaidUsage).
+        if (
+          promotionData.limit < currentUsed &&
+          promotionData.limit !== existingPromotion.limit
+        ) {
           throw new MedusaError(
             MedusaError.Types.INVALID_DATA,
             `Promotion limit (${promotionData.limit}) cannot be less than current usage (${currentUsed})`

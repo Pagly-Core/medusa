@@ -13,6 +13,7 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 import { useRemoteQueryStep } from "../../../common"
 import { createOrderChangeStep } from "../../steps"
+import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
 import { throwIfIsCancelled } from "../../utils/order-validation"
 
 /**
@@ -93,6 +94,8 @@ export const beginReceiveReturnWorkflow = createWorkflow(
   function (
     input: WorkflowData<OrderWorkflow.BeginReceiveOrderReturnWorkflowInput>
   ): WorkflowResponse<OrderChangeDTO> {
+    const orderLock = acquireOrderLockOf("return", input.return_id)
+
     const orderReturn: ReturnDTO = useRemoteQueryStep({
       entry_point: "return",
       fields: ["id", "status", "order_id", "canceled_at"],
@@ -124,6 +127,10 @@ export const beginReceiveReturnWorkflow = createWorkflow(
         }
       }
     )
-    return new WorkflowResponse(createOrderChangeStep(orderChangeInput))
+    const orderChange = createOrderChangeStep(orderChangeInput)
+
+    releaseOrderLock(orderLock)
+
+    return new WorkflowResponse(orderChange)
   }
 )

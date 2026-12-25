@@ -67,4 +67,20 @@ describe("prepareInventoryUpdate", () => {
       prepareInventoryUpdate({ orderReturn, returnedQuantityMap: {} })
     ).toEqual([])
   })
+  it("should add up what two variants with the same inventory item give back", () => {
+    const orderReturn = buildReturn([{ location_id: "sl_1" }])
+    const [other] = buildReturn([{ location_id: "sl_1" }]).items
+    other.item.variant.id = "pv_2"
+    other.item.variant.inventory_items[0].variant_id = "pv_2"
+    other.item.variant.inventory_items[0].required_quantity = 1
+    orderReturn.items.push(other)
+
+    const adjustments = prepareInventoryUpdate({
+      orderReturn,
+      returnedQuantityMap: { pv_1: 3, pv_2: 1 },
+    })
+
+    expect(adjustments).toHaveLength(1)
+    expect(adjustments[0].adjustment.toString()).toEqual("7")
+  })
 })

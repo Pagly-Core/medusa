@@ -58,3 +58,53 @@ export type OrderShipmentPrintPartProps = {
    */
   labels: AdminFulfillmentLabel[]
 }
+
+/**
+ * Pagly: what the plugin part in `order.reversal` receives: one screen for
+ * what comes back from an order and what goes out in its place. It fills the
+ * modal at `/orders/:id/reversal`, which it can't reach, and draws the
+ * modal's header itself. While a plugin fills it, "Return or exchange" takes
+ * the place of "Create return" in the order's menu. It has the focus from the
+ * start (its own field with `autoFocus`, if any). Leaving it, in any way,
+ * reads the order, its returns, its exchanges and the stock again. It may be
+ * a `lazy` component. One that breaks leaves core's return form within reach.
+ */
+export type OrderReversalPartProps = {
+  /**
+   * The order as its page has it, so the part is drawn at once: it may be old,
+   * and what can come back is for the server to say. A newer one arrives here
+   * as a new order; a copy kept in state goes old.
+   */
+  order: ExtendedOrder
+  /** `?request=`: the shopper's request it opens from. The same until it is left. */
+  requestId?: string
+  /** `?reversal=`: the reversal it opens (to edit or to receive). The same until it is left. */
+  reversalId?: string
+  /**
+   * Leaves as the modal's X does: asks first while there is unsaved work.
+   * Like `done`, it moves nobody once the part was left another way.
+   */
+  close: () => void
+  /**
+   * Leaves for the order once it is saved: never asks. The part says it went
+   * well. When it was left meanwhile, it only reads the order again.
+   */
+  done: () => void
+  /** Whether closing now would lose work. The last call counts, at once. */
+  setUnsaved: (unsaved: boolean) => void
+}
+
+/**
+ * Pagly: what the plugin part in `order.reversals` receives, once per order
+ * page. It draws where each return and exchange of the order stands, as rows
+ * of the card under the order's steps (a line goes between two children of
+ * its fragment; it draws no card of its own), or nothing when there are none.
+ * While it is there, core draws neither its step to receive a return nor the
+ * return and exchange lines under each product. Claims, their returns
+ * included, and a change left half made in core's forms are still core's. A
+ * canceled order doesn't draw it. One that breaks gives core's own back.
+ */
+export type OrderReversalsPartProps = {
+  /** The order as its page reads it. */
+  order: ExtendedOrder
+}

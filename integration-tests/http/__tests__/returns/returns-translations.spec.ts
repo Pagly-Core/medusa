@@ -8,6 +8,7 @@ import {
   generateStoreHeaders,
 } from "../../../helpers/create-admin-user"
 import { setupTaxStructure } from "../../../modules/__tests__/fixtures"
+import { sendOrderItems } from "../fixtures/order"
 
 jest.setTimeout(300000)
 
@@ -314,14 +315,12 @@ medusaIntegrationTestRunner({
           await api.get(`/admin/orders/${order.id}`, adminHeaders)
         ).data.order
 
-        await api.post(
-          `/admin/orders/${fullOrder.id}/fulfillments`,
-          {
-            location_id: stockLocation.id,
-            items: [{ id: fullOrder.items[0].id, quantity: 1 }],
-          },
-          adminHeaders
-        )
+        await sendOrderItems({
+          api,
+          orderId: fullOrder.id,
+          locationId: stockLocation.id,
+          items: [{ id: fullOrder.items[0].id, quantity: 1 }],
+        })
 
         return (await api.get(`/admin/orders/${fullOrder.id}`, adminHeaders))
           .data.order

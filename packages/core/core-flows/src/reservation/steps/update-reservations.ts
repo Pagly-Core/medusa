@@ -9,6 +9,10 @@ import {
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
 
 import { Modules } from "@medusajs/framework/utils"
+import {
+  putBackReservations,
+  type ReservationToPutBack,
+} from "../utils/put-back-reservations"
 
 /**
  * The data to update reservation items.
@@ -58,7 +62,7 @@ export const updateReservationsStep = createStep(
 
     const { selects, relations } = getSelectsAndRelationsFromObjectArray(data)
     const selectsWithInventoryItem = Array.from(
-      new Set([...selects, "inventory_item_id"])
+      new Set([...selects, "inventory_item_id", "allow_backorder"])
     )
 
     const dataBeforeUpdate = await inventoryModuleService.listReservationItems(
@@ -100,9 +104,16 @@ export const updateReservationsStep = createStep(
     const lockingKeys = Array.from(new Set(inventoryItemIds))
 
     await locking.execute(lockingKeys, async () => {
-      await inventoryModuleService.updateReservationItems(
-        dataBeforeUpdate.map((data) =>
-          convertItemResponseToUpdateRequest(data, selects, relations)
+      // Pagly: it was reserved before, so the stock isn't asked again: what is
+      // undone after this may not have given it back yet.
+      await putBackReservations(
+        inventoryModuleService,
+        dataBeforeUpdate.map(
+          (data) =>
+            ({
+              ...convertItemResponseToUpdateRequest(data, selects, relations),
+              allow_backorder: !!data.allow_backorder,
+            } as ReservationToPutBack)
         )
       )
     })

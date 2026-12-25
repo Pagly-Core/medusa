@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next"
 import { _DataTable } from "../../../../../components/table/data-table"
 import { useDataTable } from "../../../../../hooks/use-data-table"
 import { getVariantTitle } from "../../../../../lib/default-names"
+import { useUnitsKeptByClaims } from "../../../../../hooks/use-units-kept-by-claims"
 import { getReturnableQuantity } from "../../../../../lib/rma"
 import { useExchangeItemTableColumns } from "./use-exchange-item-table-columns"
 import { useExchangeItemTableFilters } from "./use-exchange-item-table-filters"
@@ -18,6 +19,7 @@ type AddExchangeInboundItemsTableProps = {
   onSelectionChange: (ids: string[]) => void
   selectedItems: string[]
   items: AdminOrderLineItem[]
+  orderId: string
   currencyCode: string
 }
 
@@ -25,6 +27,7 @@ export const AddExchangeInboundItemsTable = ({
   onSelectionChange,
   selectedItems,
   items,
+  orderId,
   currencyCode,
 }: AddExchangeInboundItemsTableProps) => {
   const { t } = useTranslation()
@@ -85,7 +88,8 @@ export const AddExchangeInboundItemsTable = ({
     return results.slice(offset, offset + limit)
   }, [items, currencyCode, searchParams])
 
-  const columns = useExchangeItemTableColumns(currencyCode)
+  const unitsKept = useUnitsKeptByClaims(orderId)
+  const columns = useExchangeItemTableColumns(currencyCode, unitsKept)
   const filters = useExchangeItemTableFilters()
 
   const { table } = useDataTable({
@@ -96,7 +100,7 @@ export const AddExchangeInboundItemsTable = ({
     getRowId: (row) => row.id,
     pageSize: PAGE_SIZE,
     enableRowSelection: (row) => {
-      return getReturnableQuantity(row.original) > 0
+      return getReturnableQuantity(row.original, unitsKept[row.original.id]) > 0
     },
     rowSelection: {
       state: rowSelection,

@@ -181,6 +181,42 @@ export class Return {
   }
 
   /**
+   * This method closes a return that was received in part: what didn't arrive is
+   * no longer expected, and the return ends as received. It sends a request to the
+   * `POST /admin/returns/:id/close` API route. A return with nothing received is only
+   * closed when its shipment was sent, and ends as canceled: any other is refused, as
+   * it can be canceled.
+   * 
+   * @param id - The ID of the return to close.
+   * @param body - The closing details.
+   * @param query - Configure the fields and relations to retrieve in the return.
+   * @param headers - Headers to pass in the request.
+   * @returns The return's details, with a preview of its order.
+   * 
+   * @example
+   * sdk.admin.return.close("return_123", {})
+   * .then(({ return }) => {
+   *   console.log(return)
+   * })
+   */
+  async close(
+    id: string,
+    body: HttpTypes.AdminCloseReturn,
+    query?: HttpTypes.SelectParams,
+    headers?: ClientHeaders
+  ) {
+    return await this.client.fetch<HttpTypes.AdminReturnPreviewResponse>(
+      `/admin/returns/${id}/close`,
+      {
+        method: "POST",
+        headers,
+        body,
+        query,
+      }
+    )
+  }
+
+  /**
    * This method cancels a return request. It sends a request to the
    * [Cancel Return Request](https://docs.medusajs.com/api/admin/returns/cancel-return-request)
    * API route.

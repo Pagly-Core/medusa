@@ -20,7 +20,7 @@ import {
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
-import { ArrowLongRight } from "@medusajs/icons"
+import { ArrowLongRight, CheckCircle } from "@medusajs/icons"
 
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
@@ -29,7 +29,7 @@ import {
   useMarkOrderFulfillmentAsDelivered,
 } from "../../../../../hooks/api/orders"
 import { useMarkOrderAsPaid } from "../../../../../hooks/api/payment-collections"
-import { useReturns } from "../../../../../hooks/api/returns"
+import { useCloseReturn, useReturns } from "../../../../../hooks/api/returns"
 import { useDate } from "../../../../../hooks/use-date"
 import { formatCurrency } from "../../../../../lib/format-currency"
 import { isAmountLessThenRoundingError } from "../../../../../lib/money-amount-helpers"
@@ -44,6 +44,8 @@ import { OrderActiveEditSection } from "../order-active-edit-section"
 type OrderNextStepProps = {
   order: HttpTypes.AdminOrder
   orderPreview?: HttpTypes.AdminOrderPreview
+  /** Pagly: a plugin's return and exchange cards (`order.reversals`). */
+  reversals?: ReactNode
 }
 
 /** What a plugin part in `order.details.next` receives. */
@@ -59,9 +61,13 @@ const OPEN_CHANGE = new Set(["pending", "requested"])
  * part (a customer's request) claims the slot while it has something to ask;
  * otherwise the order's own step shows, in this order: an open edit, return,
  * exchange or claim; a return to receive; the payment; preparing; marking it
- * delivered. Nothing once there is nothing left to do.
+ * delivered. A plugin's return and exchange cards always show, over it. Nothing once there is nothing left to do.
  */
-export const OrderNextStep = ({ order, orderPreview }: OrderNextStepProps) => {
+export const OrderNextStep = ({
+  order,
+  orderPreview,
+  reversals,
+}: OrderNextStepProps) => {
   const { getWidgets } = useExtension()
   const parts = getWidgets("order.details.next" as any) as ComponentType<NextStepPartProps>[]
   const [claims, setClaims] = useState<Record<number, boolean>>({})
@@ -85,7 +91,13 @@ export const OrderNextStep = ({ order, orderPreview }: OrderNextStepProps) => {
       {parts.map((Part, index) => (
         <Part key={index} data={order} claim={claimers[index]} />
       ))}
-      <OwnStep order={order} orderPreview={orderPreview} claimed={claimed} />
+      {reversals}
+      <OwnStep
+        order={order}
+        orderPreview={orderPreview}
+        reversals={reversals}
+        claimed={claimed}
+      />
     </>
   )
 }
@@ -99,10 +111,11 @@ export const OrderNextStep = ({ order, orderPreview }: OrderNextStepProps) => {
 const OwnStep = ({
   order,
   orderPreview,
+  reversals,
   claimed,
 }: OrderNextStepProps & { claimed: boolean }) => {
   const { returns = [] } = useReturns({
-    status: "requested",
+    status: ["requested", "partially_received"],
     order_id: order.id,
     fields: "+received_at",
   })
@@ -141,7 +154,10 @@ const OwnStep = ({
     )
   }
 
-  const receivable = returns.filter((r) => !r.canceled_at)
+  // A plugin's cards receive the rest: a claim's return is core's.
+  const receivable = returns.filter(
+    (r) => !r.canceled_at && (!reversals || r.claim_id)
+  )
 
   if (receivable.length || owes) {
     return (
@@ -381,6 +397,9 @@ const ShippedStep = ({
   )
 }
 
+/** Pagly: only what came in part is closed: with nothing in, it is canceled. */
+const isPart = (r: HttpTypes.AdminReturn) => r.status === "partially_received"
+
 const ReceiveStep = ({
   order,
   returns,
@@ -389,40 +408,103 @@ const ReceiveStep = ({
   returns: HttpTypes.AdminReturn[]
 }) => {
   const { t } = useTranslation()
+  const prompt = usePrompt()
+  const { mutateAsync: closeReturn } = useCloseReturn(order.id)
+  const busy = useRef(false)
+  const [only] = returns.length === 1 ? returns : []
+
+  const onClose = async (id: string) => {
+    // One press at a time.
+    if (busy.current) {
+      return
+    }
+    busy.current = true
+    try {
+      const confirmed = await prompt({
+        title: t("general.areYouSure"),
+        description: t("orders.returns.close.warning"),
+        confirmText: t("orders.returns.close.action"),
+        cancelText: t("actions.cancel"),
+        variant: "confirmation",
+      })
+      if (!confirmed) {
+        return
+      }
+      await closeReturn({ id })
+      toast.success(t("orders.returns.close.success"))
+    } catch (e) {
+      toast.error(
+        e instanceof Error ? e.message : t("errorBoundary.defaultTitle")
+      )
+    } finally {
+      busy.current = false
+    }
+  }
+
+  const named = returns.map((r) => {
+    const [id, returnType] = r.exchange_id
+      ? [r.exchange_id, "Exchange"]
+      : r.claim_id
+      ? [r.claim_id, "Claim"]
+      : [r.id, "Return"]
+
+    return { r, id: `#${id.slice(-7)}`, returnType }
+  })
 
   return (
     <Step
-      title={t("orders.nextStep.receive.title")}
-      detail={t("orders.nextStep.receive.detail")}
+      title={t(
+        only && isPart(only)
+          ? "orders.nextStep.receive.partTitle"
+          : "orders.nextStep.receive.title"
+      )}
+      detail={t(
+        only && isPart(only)
+          ? "orders.nextStep.receive.partDetail"
+          : "orders.nextStep.receive.detail"
+      )}
       action={
-        returns.length === 1 ? (
-          <Button size="small" asChild>
-            <Link to={`/orders/${order.id}/returns/${returns[0].id}/receive`}>
-              {t("orders.returns.receive.action")}
-            </Link>
-          </Button>
+        only ? (
+          <>
+            {isPart(only) && (
+              <Button
+                size="small"
+                variant="secondary"
+                onClick={() => onClose(only.id)}
+              >
+                {t("orders.returns.close.action")}
+              </Button>
+            )}
+            <Button size="small" asChild>
+              <Link to={`/orders/${order.id}/returns/${only.id}/receive`}>
+                {t("orders.returns.receive.action")}
+              </Link>
+            </Button>
+          </>
         ) : (
           // Several on their way back (a return and an exchange's, say): one menu, each by its id.
           <ActionMenu
             groups={[
               {
-                actions: returns.map((r) => {
-                  const [id, returnType] = r.exchange_id
-                    ? [r.exchange_id, "Exchange"]
-                    : r.claim_id
-                    ? [r.claim_id, "Claim"]
-                    : [r.id, "Return"]
-                  return {
-                    label: t("orders.returns.receive.receiveItems", {
-                      id: `#${id.slice(-7)}`,
-                      returnType,
-                    }),
-                    icon: <ArrowLongRight />,
-                    to: `/orders/${order.id}/returns/${r.id}/receive`,
-                  }
-                }),
+                actions: named.map(({ r, id, returnType }) => ({
+                  label: t("orders.returns.receive.receiveItems", {
+                    id,
+                    returnType,
+                  }),
+                  icon: <ArrowLongRight />,
+                  to: `/orders/${order.id}/returns/${r.id}/receive`,
+                })),
               },
-            ]}
+              {
+                actions: named
+                  .filter(({ r }) => isPart(r))
+                  .map(({ r, id }) => ({
+                    label: t("orders.returns.close.actionOf", { id }),
+                    icon: <CheckCircle />,
+                    onClick: () => onClose(r.id),
+                  })),
+              },
+            ].filter(({ actions }) => actions.length)}
           >
             <Button size="small">{t("orders.returns.receive.action")}</Button>
           </ActionMenu>

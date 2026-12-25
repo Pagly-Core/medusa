@@ -13,6 +13,7 @@ import {
   createAdminUser,
 } from "../../../helpers/create-admin-user"
 import { setupTaxStructure } from "../../../modules/__tests__/fixtures/tax"
+import { sendOrderItems } from "../fixtures/order"
 
 jest.setTimeout(300000)
 
@@ -465,31 +466,29 @@ medusaIntegrationTestRunner({
 
       const item = order.items[0]
 
-      await api.post(
-        `/admin/orders/${order.id}/fulfillments`,
-        {
-          items: [
-            {
-              id: item.id,
-              quantity: 2,
-            },
-          ],
-        },
-        adminHeaders
-      )
+      await sendOrderItems({
+        api,
+        orderId: order.id,
+        items: [
+          {
+            id: item.id,
+            quantity: 2,
+          },
+        ],
+        shippingOptionId: returnShippingOption.id,
+      })
 
-      await api.post(
-        `/admin/orders/${order2.id}/fulfillments`,
-        {
-          items: [
-            {
-              id: order2.items[0].id,
-              quantity: 1,
-            },
-          ],
-        },
-        adminHeaders
-      )
+      await sendOrderItems({
+        api,
+        orderId: order2.id,
+        items: [
+          {
+            id: order2.items[0].id,
+            quantity: 1,
+          },
+        ],
+        shippingOptionId: returnShippingOption.id,
+      })
 
       await setupTaxStructure(container.resolve(Modules.TAX))
 
@@ -1060,18 +1059,17 @@ medusaIntegrationTestRunner({
           // Second item -> 12$ | 10% discount tax excl. | 2% tax
 
           // fulfill item so it can be returned
-          await api.post(
-            `/admin/orders/${orderWithPromotion.id}/fulfillments`,
-            {
-              items: [
-                {
-                  id: orderWithPromotion.items[0].id,
-                  quantity: 1,
-                },
-              ],
-            },
-            adminHeaders
-          )
+          await sendOrderItems({
+            api,
+            orderId: orderWithPromotion.id,
+            items: [
+              {
+                id: orderWithPromotion.items[0].id,
+                quantity: 1,
+              },
+            ],
+            shippingOptionId: returnShippingOption.id,
+          })
 
           let result = await api.post(
             "/admin/exchanges",
@@ -1232,18 +1230,17 @@ medusaIntegrationTestRunner({
 
         it("should enable carry_over_promotions flag and apply promotions to outbound items (flag disabled before request)", async () => {
           // fulfill item so it can be returned
-          await api.post(
-            `/admin/orders/${orderWithPromotion.id}/fulfillments`,
-            {
-              items: [
-                {
-                  id: orderWithPromotion.items[0].id,
-                  quantity: 1,
-                },
-              ],
-            },
-            adminHeaders
-          )
+          await sendOrderItems({
+            api,
+            orderId: orderWithPromotion.id,
+            items: [
+              {
+                id: orderWithPromotion.items[0].id,
+                quantity: 1,
+              },
+            ],
+            shippingOptionId: returnShippingOption.id,
+          })
 
           let result = await api.post(
             "/admin/exchanges",
@@ -1426,18 +1423,17 @@ medusaIntegrationTestRunner({
 
         it("should enable carry_over_promotions flag and apply promotions to outbound items (flag enabled before request)", async () => {
           // fulfill item so it can be returned
-          await api.post(
-            `/admin/orders/${orderWithPromotion.id}/fulfillments`,
-            {
-              items: [
-                {
-                  id: orderWithPromotion.items[0].id,
-                  quantity: 1,
-                },
-              ],
-            },
-            adminHeaders
-          )
+          await sendOrderItems({
+            api,
+            orderId: orderWithPromotion.id,
+            items: [
+              {
+                id: orderWithPromotion.items[0].id,
+                quantity: 1,
+              },
+            ],
+            shippingOptionId: returnShippingOption.id,
+          })
 
           const promotionModule = getContainer().resolve(Modules.PROMOTION)
 

@@ -639,6 +639,72 @@ moduleIntegrationTestRunner<IInventoryService>({
             `Not enough stock available for item ${inventoryItem.id} at location location-1`
           )
         })
+
+        // Pagly: only what asks for more is checked against the stock.
+        describe("with less stock than what is reserved", () => {
+          const getLevel = async () => {
+            const { stocked_quantity, reserved_quantity } =
+              await service.retrieveInventoryLevelByItemAndLocation(
+                inventoryItem.id,
+                "location-1"
+              )
+
+            return [stocked_quantity, reserved_quantity]
+          }
+
+          beforeEach(async () => {
+            await service.updateInventoryLevels([
+              {
+                inventory_item_id: inventoryItem.id,
+                location_id: "location-1",
+                stocked_quantity: 1,
+              },
+            ])
+          })
+
+          it.each([
+            ["a lower quantity", { quantity: 2 }, 2],
+            ["the same quantity", { quantity: 3 }, 3],
+            ["no quantity", { description: "gift" }, 3],
+            ["its own location", { location_id: "location-1", quantity: 1 }, 1],
+          ])("should take %s", async (_, update, reserved) => {
+            await service.updateReservationItems({
+              id: reservationItem.id,
+              ...update,
+            })
+
+            expect(await getLevel()).toEqual([1, reserved])
+          })
+
+          it("should still refuse a higher quantity", async () => {
+            await expect(
+              service.updateReservationItems({
+                id: reservationItem.id,
+                quantity: 4,
+              })
+            ).rejects.toThrow("Not enough stock available")
+
+            expect(await getLevel()).toEqual([1, 3])
+          })
+
+          it("should still refuse a reservation from another location", async () => {
+            const other = await service.createReservationItems({
+              inventory_item_id: inventoryItem.id,
+              location_id: "location-2",
+              quantity: 2,
+            })
+
+            await expect(
+              service.updateReservationItems({
+                id: other.id,
+                location_id: "location-1",
+                quantity: 1,
+              })
+            ).rejects.toThrow("Not enough stock available")
+
+            expect(await getLevel()).toEqual([1, 3])
+          })
+        })
       })
 
       describe("deleteReservationItems", () => {

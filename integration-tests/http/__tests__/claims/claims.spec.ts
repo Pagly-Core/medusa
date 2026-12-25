@@ -15,6 +15,7 @@ import {
   createAdminUser,
 } from "../../../helpers/create-admin-user"
 import { setupTaxStructure } from "../../../modules/__tests__/fixtures"
+import { sendOrderItems } from "../fixtures/order"
 
 jest.setTimeout(30000)
 
@@ -478,31 +479,29 @@ medusaIntegrationTestRunner({
 
       describe("with inbound and outbound items", () => {
         beforeEach(async () => {
-          await api.post(
-            `/admin/orders/${order.id}/fulfillments`,
-            {
-              items: [
-                {
-                  id: item.id,
-                  quantity: 2,
-                },
-              ],
-            },
-            adminHeaders
-          )
+          await sendOrderItems({
+            api,
+            orderId: order.id,
+            items: [
+              {
+                id: item.id,
+                quantity: 2,
+              },
+            ],
+            shippingOptionId: returnShippingOption.id,
+          })
 
-          await api.post(
-            `/admin/orders/${order2.id}/fulfillments`,
-            {
-              items: [
-                {
-                  id: order2.items[0].id,
-                  quantity: 1,
-                },
-              ],
-            },
-            adminHeaders
-          )
+          await sendOrderItems({
+            api,
+            orderId: order2.id,
+            items: [
+              {
+                id: order2.items[0].id,
+                quantity: 1,
+              },
+            ],
+            shippingOptionId: returnShippingOption.id,
+          })
 
           baseClaim = (
             await api.post(
@@ -759,14 +758,12 @@ medusaIntegrationTestRunner({
             (item) => item.detail.fulfilled_quantity === 0
           )
 
-          await api.post(
-            `/admin/orders/${order.id}/fulfillments`,
-            {
-              location_id: location.id,
-              items: [{ id: fulfillableItem.id, quantity: 1 }],
-            },
-            adminHeaders
-          )
+          await sendOrderItems({
+            api,
+            orderId: order.id,
+            locationId: location.id,
+            items: [{ id: fulfillableItem.id, quantity: 1 }],
+          })
         })
 
         it("should go through cancel flow successfully", async () => {
@@ -898,6 +895,7 @@ medusaIntegrationTestRunner({
                   quantity: 2,
                 },
               ],
+              shipping_option_id: returnShippingOption.id,
             },
             adminHeaders
           )
@@ -911,6 +909,7 @@ medusaIntegrationTestRunner({
                   quantity: 1,
                 },
               ],
+              shipping_option_id: returnShippingOption.id,
             },
             adminHeaders
           )
@@ -1140,18 +1139,17 @@ medusaIntegrationTestRunner({
         let orderResult
 
         beforeEach(async () => {
-          await api.post(
-            `/admin/orders/${order.id}/fulfillments`,
-            {
-              items: [
-                {
-                  id: item.id,
-                  quantity: 2,
-                },
-              ],
-            },
-            adminHeaders
-          )
+          await sendOrderItems({
+            api,
+            orderId: order.id,
+            items: [
+              {
+                id: item.id,
+                quantity: 2,
+              },
+            ],
+            shippingOptionId: returnShippingOption.id,
+          })
 
           baseClaim = (
             await api.post(
@@ -1414,18 +1412,17 @@ medusaIntegrationTestRunner({
           [Modules.PROMOTION]: { promotion_id: appliedPromotion.id },
         })
 
-        await api.post(
-          `/admin/orders/${orderWithPromotion.id}/fulfillments`,
-          {
-            items: [
-              {
-                id: orderWithPromotion.items[0].id,
-                quantity: 1,
-              },
-            ],
-          },
-          adminHeaders
-        )
+        await sendOrderItems({
+          api,
+          orderId: orderWithPromotion.id,
+          items: [
+            {
+              id: orderWithPromotion.items[0].id,
+              quantity: 1,
+            },
+          ],
+          shippingOptionId: returnShippingOption.id,
+        })
       })
 
       it("should enable carry_over_promotions flag and apply promotions to outbound items (flag disabled before request)", async () => {
@@ -1733,31 +1730,29 @@ medusaIntegrationTestRunner({
 
     describe("GET /admin/claims/:id", () => {
       beforeEach(async () => {
-        await api.post(
-          `/admin/orders/${order.id}/fulfillments`,
-          {
-            items: [
-              {
-                id: item.id,
-                quantity: 2,
-              },
-            ],
-          },
-          adminHeaders
-        )
+        await sendOrderItems({
+          api,
+          orderId: order.id,
+          items: [
+            {
+              id: item.id,
+              quantity: 2,
+            },
+          ],
+          shippingOptionId: returnShippingOption.id,
+        })
 
-        await api.post(
-          `/admin/orders/${order2.id}/fulfillments`,
-          {
-            items: [
-              {
-                id: order2.items[0].id,
-                quantity: 1,
-              },
-            ],
-          },
-          adminHeaders
-        )
+        await sendOrderItems({
+          api,
+          orderId: order2.id,
+          items: [
+            {
+              id: order2.items[0].id,
+              quantity: 1,
+            },
+          ],
+          shippingOptionId: returnShippingOption.id,
+        })
 
         baseClaim = (
           await api.post(
@@ -1881,7 +1876,7 @@ medusaIntegrationTestRunner({
               expect.objectContaining({
                 order_id: order.id,
                 item_id: item.id,
-                version: 3,
+                version: 4,
                 item: expect.objectContaining({
                   title: "Custom Item 2",
                   unit_price: 25,
@@ -1889,7 +1884,7 @@ medusaIntegrationTestRunner({
                 history: {
                   version: {
                     from: 1,
-                    to: 3,
+                    to: 4,
                   },
                 },
               }),

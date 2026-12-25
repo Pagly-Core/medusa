@@ -27,6 +27,11 @@ const customPendingAuthPaymentProvider = {
   id: "pending-auth",
 }
 
+const customPaidFirstPaymentProvider = {
+  resolve: require("./dist/utils/providers/payment-paid-first").default,
+  id: "paid-first",
+}
+
 const customTaxDataProvider = {
   resolve: require("./dist/utils/providers/tax-data-provider").default,
   id: "data-provider",
@@ -62,6 +67,7 @@ const modules = {
         customPaymentProvider,
         customPaymentProviderAccountHolder,
         customPendingAuthPaymentProvider,
+        customPaidFirstPaymentProvider,
       ],
       webhook_delay: 0,
       webhook_retries: 0,
@@ -73,6 +79,8 @@ const modules = {
       providers: [
         customFulfillmentProvider,
         customFulfillmentProviderCalculated,
+        // Pagly: what needs no shipping is prepared with the "manual" one.
+        { resolve: "@medusajs/fulfillment-manual", id: "manual" },
       ],
     },
   },

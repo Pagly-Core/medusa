@@ -38,6 +38,11 @@ import { confirmOrderChanges } from "../../steps/confirm-order-changes"
 import { createOrderExchangeItemsFromActionsStep } from "../../steps/exchange/create-exchange-items-from-actions"
 import { createReturnItemsFromActionsStep } from "../../steps/return/create-return-items-from-actions"
 import {
+  inReservationOrder,
+  validateOutboundStockStep,
+} from "../../steps/validate-outbound-stock"
+import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
+import {
   throwIfIsCancelled,
   throwIfOrderChangeIsNotActive,
 } from "../../utils/order-validation"
@@ -150,7 +155,7 @@ function prepareFulfillmentData({
     order.items!.map((i) => [i.id, i])
   )
   const fulfillmentItems = items.map((i) => {
-    const orderItem = orderItemsMap.get(i.id) ?? i.item
+    const orderItem = orderItemsMap.get(i.item_id)!
     return {
       line_item_id: i.item_id,
       quantity: i.quantity,
@@ -288,6 +293,8 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
   function (
     input: ConfirmExchangeRequestWorkflowInput
   ): WorkflowResponse<OrderPreviewDTO> {
+    const orderLock = acquireOrderLockOf("order_exchange", input.exchange_id)
+
     const orderExchange: OrderExchangeDTO = useRemoteQueryStep({
       entry_point: "order_exchange",
       fields: ["id", "status", "order_id", "canceled_at"],
@@ -336,6 +343,7 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
     }).config({ name: "order-change-query" })
 
     confirmExchangeRequestValidationStep({ order, orderExchange, orderChange })
+    validateOutboundStockStep({ order_change_id: orderChange.id })
 
     const { exchangeItems, returnItems } = transform(
       { orderChange },
@@ -374,13 +382,17 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
       updateReturnsStep(updateReturnData)
     })
 
-    const { returnShippingMethod, exchangeShippingMethod } = transform(
+    const { returnShippingMethod } = transform(
       { orderPreview, orderExchange, returnId },
       extractShippingOption
     )
 
-    when({ exchangeShippingMethod }, ({ exchangeShippingMethod }) => {
-      return !!exchangeShippingMethod
+    // Pagly: reserved with or without a shipping method: what goes out can also
+    // be handed over.
+    when({ orderChange }, ({ orderChange }) => {
+      return orderChange.actions.some(
+        ({ action }) => action === ChangeActionType.ITEM_ADD
+      )
     }).then(() => {
       const exchange: OrderExchangeDTO = useRemoteQueryStep({
         entry_point: "order_exchange",
@@ -396,6 +408,11 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
           "additional_items.item.variant.allow_backorder",
           "additional_items.item.variant.inventory_items.inventory_item_id",
           "additional_items.item.variant.inventory_items.required_quantity",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.location_id",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.stocked_quantity",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.reserved_quantity",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.raw_stocked_quantity",
+          "additional_items.item.variant.inventory_items.inventory.location_levels.raw_reserved_quantity",
           "additional_items.item.variant.inventory_items.inventory.location_levels.stock_locations.id",
           "additional_items.item.variant.inventory_items.inventory.location_levels.stock_locations.name",
           "additional_items.item.variant.inventory_items.inventory.location_levels.stock_locations.sales_channels.id",
@@ -406,24 +423,40 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
         throw_if_key_not_found: true,
       }).config({ name: "exchange-query" })
 
-      const { variants, items } = transform({ exchange }, ({ exchange }) => {
-        const allItems: any[] = []
-        const allVariants: any[] = []
-        exchange.additional_items.forEach((exchangeItem) => {
-          const item = exchangeItem.item
-          allItems.push({
-            id: item.id,
-            variant_id: item.variant_id,
-            quantity: exchangeItem.raw_quantity ?? exchangeItem.quantity,
+      const { variants, items } = transform(
+        { exchange, orderChange },
+        (data) => {
+          const { exchange, orderChange } = data
+          // Pagly: added knowing there is no stock, as in an order edit.
+          const backordered = orderChange.actions
+            .filter(({ details }) => details?.allow_backorder)
+            .map(({ details }) => details?.reference_id)
+          const allItems: any[] = []
+          const allVariants: any[] = []
+          exchange.additional_items.forEach((exchangeItem) => {
+            const item = exchangeItem.item
+            allItems.push({
+              id: item.id,
+              variant_id: item.variant_id,
+              quantity: exchangeItem.raw_quantity ?? exchangeItem.quantity,
+              allow_backorder: backordered.includes(item.id),
+            })
+            allVariants.push(item.variant)
           })
-          allVariants.push(item.variant)
-        })
 
-        return {
-          variants: allVariants,
-          items: allItems,
+          return {
+            variants: allVariants,
+            items: inReservationOrder(
+              {
+                sales_channel_id: (exchange as any).order.sales_channel_id,
+                variants: allVariants,
+                items: allItems,
+              },
+              orderChange.actions
+            ),
+          }
         }
-      })
+      )
 
       const formatedInventoryItems = transform(
         {
@@ -477,7 +510,8 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
       const fulfillmentData = transform(
         {
           order,
-          items: order.items!,
+          // Pagly: only what is returned, not every line of the order.
+          items: createdReturnItems,
           shippingOption: returnShippingOption,
         },
         prepareFulfillmentData
@@ -516,6 +550,8 @@ export const confirmExchangeRequestWorkflow = createWorkflow(
         exchange_id: orderExchange.id,
       },
     })
+
+    releaseOrderLock(orderLock)
 
     return new WorkflowResponse(orderPreview)
   }

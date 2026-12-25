@@ -1,5 +1,6 @@
-import { IPaymentModuleService } from "@medusajs/framework/types"
+import { Context, IPaymentModuleService } from "@medusajs/framework/types"
 import {
+  MedusaError,
   Module,
   Modules,
   PaymentActions,
@@ -746,6 +747,95 @@ moduleIntegrationTestRunner<IPaymentModuleService>({
             expect(deletePaymentSessionMock).toHaveBeenCalledTimes(1)
             expect(error.message).toEqual("Update session error")
           })
+
+          it("should keep nothing the caller sent on the session until the provider answers", async () => {
+            const createSessionMock = jest
+              .spyOn((service as any).paymentProviderService_, "createSession")
+              .mockImplementationOnce(async (_provider, input: any) => {
+                const [stored] = await service.listPaymentSessions({
+                  id: input.data.session_id,
+                })
+                return { id: "opened", data: { seen: stored.data } }
+              })
+
+            const session = await service.createPaymentSession("pay-col-id-1", {
+              provider_id: "pp_system_default",
+              amount: 200,
+              currency_code: "usd",
+              data: { sent: "by the caller" },
+            })
+
+            expect(createSessionMock).toHaveBeenCalledWith(
+              "pp_system_default",
+              expect.objectContaining({
+                data: { sent: "by the caller", session_id: session.id },
+              })
+            )
+            expect(session.data).toEqual({ sent: "by the caller", seen: {} })
+          })
+
+          it("should name nothing the caller sent when the session is deleted before the provider answers", async () => {
+            const deleteProviderSessionMock = jest.spyOn(
+              (service as any).paymentProviderService_,
+              "deleteSession"
+            )
+            jest
+              .spyOn((service as any).paymentProviderService_, "createSession")
+              .mockImplementationOnce(async (_provider, input: any) => {
+                await service.deletePaymentSession(input.data.session_id)
+                return { id: "opened", data: { id: "opened" } }
+              })
+
+            const error = await service
+              .createPaymentSession("pay-col-id-1", {
+                provider_id: "pp_system_default",
+                amount: 200,
+                currency_code: "usd",
+                data: { id: "sent" },
+              })
+              .catch((e) => e)
+
+            expect(error).toBeInstanceOf(Error)
+            // The one deleted meanwhile, and what the provider opened after it.
+            expect(
+              deleteProviderSessionMock.mock.calls.map(
+                ([, input]: any) => input.data
+              )
+            ).toEqual([{}, { id: "opened" }])
+          })
+
+          it("should delete what the provider opened, not what the caller sent, when the session can't be kept", async () => {
+            jest
+              .spyOn((service as any).paymentProviderService_, "createSession")
+              .mockImplementationOnce(async () => ({
+                id: "opened",
+                data: { id: "opened" },
+              }))
+            jest
+              .spyOn((service as any).paymentSessionService_, "update")
+              .mockImplementationOnce(() => {
+                throw new Error("Update session error")
+              })
+            const deleteProviderSessionMock = jest.spyOn(
+              (service as any).paymentProviderService_,
+              "deleteSession"
+            )
+
+            await expect(
+              service.createPaymentSession("pay-col-id-1", {
+                provider_id: "pp_system_default",
+                amount: 200,
+                currency_code: "usd",
+                data: { id: "sent" },
+              })
+            ).rejects.toThrow("Update session error")
+
+            expect(deleteProviderSessionMock).toHaveBeenCalledTimes(1)
+            expect(deleteProviderSessionMock).toHaveBeenCalledWith(
+              "pp_system_default",
+              { data: { id: "opened" } }
+            )
+          })
         })
 
         describe("update", () => {
@@ -778,6 +868,106 @@ moduleIntegrationTestRunner<IPaymentModuleService>({
                 amount: 200,
               })
             )
+          })
+        })
+
+        describe("confirm", () => {
+          const open = async () => {
+            const collection = await service.createPaymentCollections({
+              amount: 200,
+              currency_code: "usd",
+            })
+            return await service.createPaymentSession(collection.id, {
+              provider_id: "pp_system_default",
+              amount: 200,
+              currency_code: "usd",
+              data: {},
+            })
+          }
+          const providerSays = (status: string | Error) =>
+            jest
+              .spyOn((service as any).paymentProviderService_, "getStatus")
+              .mockImplementation(async () => {
+                if (status instanceof Error) {
+                  throw status
+                }
+                return { status }
+              })
+          const statusOf = async (id: string) =>
+            (await service.retrievePaymentSession(id)).status
+
+          it.each([
+            ["authorized", true],
+            ["captured", true],
+            ["pending", false],
+            ["requires_more", false],
+            ["canceled", false],
+            ["error", false],
+            [new Error("no answer"), false],
+          ])(
+            "with no payment recorded, a session the provider says is %s: %s",
+            async (status, paid) => {
+              const session = await open()
+              providerSays(status)
+
+              expect(await service.confirmPaymentSession(session.id)).toBe(paid)
+              expect(await statusOf(session.id)).toEqual("pending")
+            }
+          )
+
+          it.each([
+            ["authorized", true, "authorized"],
+            ["captured", true, "authorized"],
+            [new Error("no answer"), true, "authorized"],
+            ["pending", false, "authorized"],
+            ["canceled", false, "canceled"],
+            ["error", false, "canceled"],
+          ])(
+            "with its payment recorded, a session the provider says is %s: %s, left %s",
+            async (status, paid, left) => {
+              const session = await open()
+              await service.authorizePaymentSession(session.id, {})
+              providerSays(status)
+
+              expect(await service.confirmPaymentSession(session.id)).toBe(paid)
+              expect(await statusOf(session.id)).toEqual(left)
+            }
+          )
+
+          it("should not count a canceled payment, whatever the provider says", async () => {
+            const session = await open()
+            const payment = await service.authorizePaymentSession(
+              session.id,
+              {}
+            )
+            await service.cancelPayment(payment!.id)
+            providerSays("authorized")
+
+            expect(await service.confirmPaymentSession(session.id)).toBe(false)
+            expect(await statusOf(session.id)).toEqual("canceled")
+          })
+
+          it("should count a payment until it is refunded in full", async () => {
+            const session = await open()
+            const payment = await service.authorizePaymentSession(
+              session.id,
+              {}
+            )
+            await service.capturePayment({
+              payment_id: payment!.id,
+              amount: 200,
+            })
+            providerSays("captured")
+
+            await service.refundPayment({ payment_id: payment!.id, amount: 50 })
+            expect(await service.confirmPaymentSession(session.id)).toBe(true)
+
+            await service.refundPayment({
+              payment_id: payment!.id,
+              amount: 150,
+            })
+            expect(await service.confirmPaymentSession(session.id)).toBe(false)
+            expect(await statusOf(session.id)).toEqual("canceled")
           })
         })
 
@@ -1944,6 +2134,302 @@ moduleIntegrationTestRunner<IPaymentModuleService>({
               })
 
               expect(payment.refunds).toHaveLength(2)
+            })
+
+            /** Pagly: a failed refund says which error it was, and nothing else of it. */
+            it("refuses a retry that lands while the failure is being written", async () => {
+              await capture()
+              const provider = spyOnProviderRefund()
+              const calls = provider.mock.calls.length
+              provider.mockRejectedValueOnce(new Error("provider timed out"))
+              const refund = () =>
+                service.refundPayment({
+                  amount: 50,
+                  payment_id: "pay-id-2",
+                  idempotency_key: "rma_42_refund",
+                })
+              const refunds = (service as any).refundService_
+              const softDelete = refunds.softDelete.bind(refunds)
+              let retry
+              const softDeleteMock = jest
+                .spyOn(refunds, "softDelete")
+                .mockImplementationOnce(async (...args) => {
+                  retry = await refund().then(
+                    () => "it went",
+                    () => "refused"
+                  )
+
+                  return await softDelete(...args)
+                })
+
+              try {
+                await expect(refund()).rejects.toThrow("provider timed out")
+              } finally {
+                softDeleteMock.mockRestore()
+              }
+
+              expect(retry).toEqual("refused")
+              expect(provider.mock.calls.length - calls).toEqual(1)
+              expect(await listAllRefunds()).toEqual([
+                expect.objectContaining({
+                  status: "failed",
+                  deleted_at: expect.any(Date),
+                }),
+              ])
+
+              await refund()
+
+              expect(await listAllRefunds()).toEqual([
+                expect.objectContaining({
+                  status: "succeeded",
+                  deleted_at: null,
+                }),
+              ])
+            })
+
+            describe("the reason of a failed refund", () => {
+              const failWith = (error: unknown) =>
+                spyOnProviderRefund().mockRejectedValueOnce(error)
+              const refund = (input = {}, sharedContext: Context = {}) =>
+                service.refundPayment(
+                  {
+                    amount: 50,
+                    payment_id: "pay-id-2",
+                    idempotency_key: "rma_42_refund",
+                    ...input,
+                  },
+                  sharedContext
+                )
+              // In the caller's transaction, committed also when the refund fails.
+              const refundInOne = async (input = {}) => {
+                const outcome = await (
+                  service as any
+                ).baseRepository_.transaction((transactionManager) =>
+                  refund(input, { transactionManager }).then(
+                    () => ({}),
+                    (error) => ({ error })
+                  )
+                )
+                if ("error" in outcome) {
+                  throw outcome.error
+                }
+              }
+              const refused = () =>
+                new MedusaError(
+                  MedusaError.Types.CONFLICT,
+                  "the card of ana@example.com has a chargeback",
+                  "invalid_state"
+                )
+              const readRefund = async (): Promise<any> => {
+                const [refund, ...others] = await listAllRefunds()
+                expect(others).toEqual([])
+
+                return refund
+              }
+
+              beforeEach(async () => {
+                await capture()
+              })
+
+              it.each([
+                [
+                  "a refusal",
+                  refused(),
+                  { type: "conflict", code: "invalid_state" },
+                ],
+                [
+                  "no answer, from the network",
+                  Object.assign(new Error("no answer for ana@example.com"), {
+                    code: "ETIMEDOUT",
+                    config: { data: "ana@example.com" },
+                  }),
+                  { type: null, code: "ETIMEDOUT" },
+                ],
+                [
+                  "an error with only its words",
+                  new Error("no answer for ana@example.com"),
+                  { type: null, code: null },
+                ],
+                [
+                  "words where a name should be",
+                  Object.assign(new Error("no"), {
+                    type: "ana@example.com",
+                    code: "The card of Ana was refused",
+                  }),
+                  { type: null, code: null },
+                ],
+                [
+                  "something else where a name should be",
+                  Object.assign(new Error("no"), {
+                    type: { email: "ana@example.com" },
+                    code: 409,
+                  }),
+                  { type: null, code: null },
+                ],
+                [
+                  "a name too long",
+                  { type: "a".repeat(65) },
+                  { type: null, code: null },
+                ],
+                ["not an error", "ana@example.com", { type: null, code: null }],
+                ["nothing", undefined, { type: null, code: null }],
+              ])("keeps it: %s", async (_, error, refund_error) => {
+                failWith(error)
+
+                const thrown = await refund().then(
+                  () => "it went",
+                  (e) => e
+                )
+
+                expect(thrown).toBe(error)
+                const failed = await readRefund()
+                expect(failed).toEqual(
+                  expect.objectContaining({
+                    status: "failed",
+                    deleted_at: expect.any(Date),
+                    metadata: { refund_error },
+                  })
+                )
+                expect(JSON.stringify(failed)).not.toMatch(/ana/i)
+              })
+
+              it("keeps the metadata the refund had", async () => {
+                failWith(refused())
+
+                await refund({ metadata: { rma: 42 } }).catch(() => {})
+
+                expect((await readRefund()).metadata).toEqual({
+                  rma: 42,
+                  refund_error: { type: "conflict", code: "invalid_state" },
+                })
+              })
+
+              it("is gone once the refund is tried again and goes", async () => {
+                failWith(refused())
+                await refund({ metadata: { rma: 42 } }).catch(() => {})
+                let meanwhile
+                spyOnProviderRefund().mockImplementationOnce(async () => {
+                  meanwhile = (await readRefund()).metadata
+                  return { data: {} }
+                })
+
+                await refund()
+
+                expect(meanwhile).toEqual({ rma: 42 })
+                expect(await readRefund()).toEqual(
+                  expect.objectContaining({
+                    status: "succeeded",
+                    deleted_at: null,
+                    metadata: { rma: 42 },
+                  })
+                )
+              })
+
+              it("is the last one when it is tried again and fails", async () => {
+                failWith(refused())
+                await refund().catch(() => {})
+                failWith(new Error("provider timed out"))
+
+                await refund().catch(() => {})
+
+                expect((await readRefund()).metadata).toEqual({
+                  refund_error: { type: null, code: null },
+                })
+              })
+
+              it("can't be said by whoever asks for the refund", async () => {
+                const metadata = {
+                  rma: 42,
+                  refund_error: { type: "conflict", code: "invalid_state" },
+                }
+                let meanwhile
+                spyOnProviderRefund().mockImplementationOnce(async () => {
+                  meanwhile = (await readRefund()).metadata
+                  return { data: {} }
+                })
+
+                await refund({ metadata })
+
+                expect(meanwhile).toEqual({ rma: 42 })
+                expect((await readRefund()).metadata).toEqual({ rma: 42 })
+                expect(metadata.refund_error.code).toEqual("invalid_state")
+              })
+
+              describe("when it can't be written", () => {
+                beforeEach(async () => {
+                  await MikroOrmWrapper.forkManager().execute(`
+                    create function refuse_reason() returns trigger as $$
+                    begin
+                      if jsonb_exists(new.metadata, 'refund_error') then
+                        raise exception 'the reason could not be written';
+                      end if;
+                      return new;
+                    end $$ language plpgsql;
+                    create trigger refuse_reason before update on "refund"
+                      for each row execute function refuse_reason();
+                  `)
+                })
+
+                afterEach(async () => {
+                  await MikroOrmWrapper.forkManager().execute(
+                    `drop function refuse_reason cascade;`
+                  )
+                })
+
+                it.each([
+                  ["on its own", (input) => refund(input)],
+                  [
+                    "in the caller's transaction",
+                    (input) => refundInOne(input),
+                  ],
+                ])(
+                  "the refund's own error comes out and the row is failed, %s",
+                  async (_, refundThere) => {
+                    const error = refused()
+                    failWith(error)
+
+                    const thrown = await refundThere({
+                      metadata: { rma: 42 },
+                    }).catch((e) => e)
+
+                    expect(thrown).toBe(error)
+                    expect(await readRefund()).toEqual(
+                      expect.objectContaining({
+                        status: "failed",
+                        deleted_at: expect.any(Date),
+                        metadata: { rma: 42 },
+                      })
+                    )
+                  }
+                )
+              })
+
+              it("is kept in the caller's transaction, and gone once it goes", async () => {
+                const error = refused()
+                failWith(error)
+
+                expect(await refundInOne().catch((e) => e)).toBe(error)
+
+                expect(await readRefund()).toEqual(
+                  expect.objectContaining({
+                    status: "failed",
+                    deleted_at: expect.any(Date),
+                    metadata: {
+                      refund_error: { type: "conflict", code: "invalid_state" },
+                    },
+                  })
+                )
+
+                await refund()
+
+                expect(await readRefund()).toEqual(
+                  expect.objectContaining({
+                    status: "succeeded",
+                    deleted_at: null,
+                    metadata: {},
+                  })
+                )
+              })
             })
           })
         })

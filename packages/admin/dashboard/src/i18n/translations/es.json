@@ -1597,7 +1597,15 @@
       "kinds": {
         "giftCard": "Tarjeta de regalo",
         "storeCredit": "Saldo",
-        "refund": "Devuelto como saldo"
+        "refund": "Devuelto como saldo",
+        "refunded": "Reembolsado",
+        "refundedApart": "Reembolsado sin devolución",
+        "shippingRefunded": "Envío reembolsado",
+        "storePaid": "Lo pagó la tienda",
+        "notRefunded": "No reembolsado",
+        "refundedByHand": "Reembolsado a mano",
+        "cancellation": "Ajuste por la cancelación",
+        "other": "Ajuste del pedido"
       }
     },
     "balanceSettlement": {
@@ -1843,6 +1851,12 @@
           "title": "No se encontraron opciones de envío para salida",
           "hint": "No se crearon opciones de envío para salida para la ubicación. Podés crear una en <LinkComponent>Ubicaciones y envío</LinkComponent>."
         }
+      },
+      "close": {
+        "action": "Cerrar devolución",
+        "actionOf": "Cerrar devolución {{id}}",
+        "warning": "Lo que no llegó sale de la devolución y no se reintegra.",
+        "success": "Devolución cerrada"
       },
       "receive": {
         "action": "Recibir artículos",
@@ -2156,11 +2170,19 @@
       },
       "receive": {
         "title": "Devolución en camino",
-        "detail": "Recibí los productos cuando lleguen"
+        "detail": "Recibí los productos cuando lleguen",
+        "partTitle": "Llegó una parte de la devolución",
+        "partDetail": "Recibí el resto cuando llegue, o cerrá la devolución si no va a llegar"
       }
     },
     "products": {
       "title": "Productos"
+    },
+    "reversal": {
+      "create": "Devolver o cambiar",
+      "nothingSent": "Todavía no se envió nada",
+      "nothingLeft": "No queda nada para devolver",
+      "orderCanceled": "El pedido está cancelado"
     },
     "lineState": {
       "toPrepare": "Por preparar",
@@ -2170,7 +2192,10 @@
       "shippedIn": "Enviado · envío {{n}}",
       "delivered": "Entregado",
       "returnRequested": "Devolución pedida",
-      "returned": "Devuelto"
+      "returned": "Devuelto",
+      "partlyReturned": "{{done}} de {{total}} devueltas",
+      "partlyReturning": "{{done}} de {{total}} en devolución",
+      "onItsWayBack": "{{n}} en camino"
     },
     "shipping": {
       "title": "Envío",

@@ -13,7 +13,6 @@ import {
   Tooltip,
   usePrompt,
 } from "@medusajs/ui"
-import { format } from "date-fns"
 import { Trans, useTranslation } from "react-i18next"
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import DisplayId from "../../../../../components/common/display-id/display-id"
@@ -21,24 +20,28 @@ import {
   useCapturePayment,
   useAuthorizePaymentSession,
 } from "../../../../../hooks/api"
+import { useDate } from "../../../../../hooks/use-date"
 import { formatCurrency } from "../../../../../lib/format-currency"
 import { formatProvider } from "../../../../../lib/format-provider"
 import { useExtension } from "../../../../../providers/extension-provider"
-import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
+import {
+  getLocaleAmount,
+  getSignedAmount,
+} from "../../../../../lib/money-amount-helpers"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
-import { getLoyaltyPlugin } from "../../../../../lib/plugins"
 import { seededRefundReason } from "../../../../../lib/seeded-names"
 import { ExtendedOrder, ExtendedRefund } from "../../constants"
+import {
+  getCreditKind,
+  getCreditsGivenBack,
+  OTHER_CREDIT_LABEL,
+} from "../order-summary-section/credit-kinds"
 
 type OrderPaymentSectionProps = {
   order: ExtendedOrder
-  plugins: HttpTypes.AdminPlugin[]
 }
 
-export const OrderPaymentSection = ({
-  order,
-  plugins,
-}: OrderPaymentSectionProps) => {
+export const OrderPaymentSection = ({ order }: OrderPaymentSectionProps) => {
   const payments = getPaymentsFromOrder(order)
 
   const refunds = payments
@@ -52,7 +55,6 @@ export const OrderPaymentSection = ({
 
       <PaymentBreakdown
         order={order}
-        plugins={plugins}
         payments={payments}
         refunds={refunds}
         currencyCode={order.currency_code}
@@ -108,11 +110,12 @@ const Refund = ({
   currencyCode: string
 }) => {
   const { t } = useTranslation()
+  const { getFullDate } = useDate()
   const RefundReasonBadge = refund?.refund_reason && (
     <Badge
       size="2xsmall"
-      // Pagly: no capitalize; reasons read in sentence case.
-      className="cursor-default select-none"
+      // Pagly: no capitalize; reasons read in sentence case. A long one wraps, and the badge grows with it.
+      className="h-auto min-w-0 max-w-full cursor-default select-none whitespace-normal rounded-[10px] leading-[18px] [overflow-wrap:anywhere]"
       rounded="full"
     >
       {/* Pagly: the reasons core seeds read in the admin's language (F-254). */}
@@ -127,7 +130,8 @@ const Refund = ({
   )
 
   return (
-    <div className="bg-ui-bg-subtle text-ui-fg-subtle grid grid-cols-[1fr_1fr_1fr_20px] items-center gap-x-4 px-6 py-4">
+    // Pagly: on a phone the reason goes under the date, which has the room the amount leaves.
+    <div className="bg-ui-bg-subtle text-ui-fg-subtle grid grid-cols-[1fr_auto_20px] items-center gap-x-4 px-6 py-4 sm:grid-cols-[1fr_1fr_1fr_20px]">
       <div className="flex flex-row">
         <div className="self-center pr-3">
           <ArrowDownRightMini className="text-ui-fg-muted" />
@@ -137,14 +141,16 @@ const Refund = ({
             {t("orders.payment.refund")} {RefundNoteIndicator}
           </Text>
           <Text size="small" leading="compact">
-            {format(new Date(refund.created_at), "dd MMM, yyyy, HH:mm:ss")}
+            {getFullDate({ date: refund.created_at, includeTime: true })}
           </Text>
         </div>
       </div>
-      <div className="flex items-center justify-end">{RefundReasonBadge}</div>
+      <div className="col-span-2 col-start-1 row-start-2 flex min-w-0 items-center pl-[27px] sm:col-span-1 sm:col-start-auto sm:row-start-auto sm:justify-end sm:pl-0">
+        {RefundReasonBadge}
+      </div>
       <div className="flex items-center justify-end">
-        <Text size="small" leading="compact">
-          - {getLocaleAmount(refund.amount as number, currencyCode)}
+        <Text size="small" leading="compact" className="whitespace-nowrap">
+          {getSignedAmount(-(refund.amount as number), currencyCode)}
         </Text>
       </div>
     </div>
@@ -163,6 +169,7 @@ const Payment = ({
   currencyCode: string
 }) => {
   const { t } = useTranslation()
+  const { getFullDate } = useDate()
   const prompt = usePrompt()
   const { mutateAsync } = useCapturePayment(order.id, payment.id)
 
@@ -234,10 +241,10 @@ const Payment = ({
             <DisplayId id={payment.id} />
           </Text>
           <Text size="small" leading="compact">
-            {format(
-              new Date(payment.created_at as string),
-              "dd MMM, yyyy, HH:mm:ss"
-            )}
+            {getFullDate({
+              date: payment.created_at as string,
+              includeTime: true,
+            })}
           </Text>
         </div>
         <div className="hidden items-center justify-end sm:flex">
@@ -307,67 +314,39 @@ const Payment = ({
   )
 }
 
+/** Pagly: money that went back outside the payments, named by its kind: never by the line's own reference. */
 const CreditLine = ({
   creditLine,
   currencyCode,
-  plugins,
 }: {
   creditLine: OrderCreditLineDTO
   currencyCode: string
-  plugins: HttpTypes.AdminPlugin[]
 }) => {
   const { t } = useTranslation()
-  const loyaltyPlugin = getLoyaltyPlugin(plugins)
-
-  if (!loyaltyPlugin) {
-    return null
-  }
-
-  const prettyReference = creditLine.reference
-    ?.split("_")
-    .join(" ")
-    .split("-")
-    .join(" ")
-
-  const prettyReferenceId = creditLine.reference_id ? (
-    <DisplayId id={creditLine.reference_id} />
-  ) : null
+  const { getFullDate } = useDate()
+  const labelKey =
+    getCreditKind(creditLine.reference)?.labelKey ?? OTHER_CREDIT_LABEL
 
   return (
-    <div className="divide-y divide-dashed">
-      <div className="text-ui-fg-subtle grid grid-cols-[1fr_1fr_20px] items-center gap-x-4 px-6 py-4 sm:grid-cols-[1fr_1fr_1fr_20px]">
-        <div className="w-full min-w-[60px] overflow-hidden">
-          <Text
-            size="small"
-            leading="compact"
-            weight="plus"
-            className="truncate"
-          >
-            {loyaltyPlugin ? (
-              <Text size="small" leading="compact" weight="plus">
-                {t("orders.payment.storeCreditRefund")}
-              </Text>
-            ) : (
-              <DisplayId id={creditLine.id} />
-            )}
-          </Text>
-          <Text size="small" leading="compact">
-            {format(
-              new Date(creditLine.created_at as unknown as string),
-              "dd MMM, yyyy, HH:mm:ss"
-            )}
-          </Text>
-        </div>
-        <div className="hidden items-center justify-end sm:flex">
-          <Text size="small" leading="compact" className="capitalize">
-            {prettyReference} ({prettyReferenceId})
-          </Text>
-        </div>
-        <div className="flex items-center justify-end">
-          <Text size="small" leading="compact">
-            {getLocaleAmount(creditLine.amount as number, currencyCode)}
-          </Text>
-        </div>
+    <div
+      data-testid="order-credit-line-refund"
+      className="text-ui-fg-subtle grid grid-cols-[1fr_auto_20px] items-center gap-x-4 px-6 py-4"
+    >
+      <div>
+        <Text size="small" leading="compact" weight="plus">
+          {t(labelKey as any)}
+        </Text>
+        <Text size="small" leading="compact">
+          {getFullDate({
+            date: creditLine.created_at as unknown as string,
+            includeTime: true,
+          })}
+        </Text>
+      </div>
+      <div className="flex items-center justify-end">
+        <Text size="small" leading="compact" className="whitespace-nowrap">
+          {getSignedAmount(creditLine.amount as number, currencyCode)}
+        </Text>
       </div>
     </div>
   )
@@ -428,13 +407,11 @@ const PaymentBreakdown = ({
   payments,
   refunds,
   currencyCode,
-  plugins,
 }: {
   order: ExtendedOrder
   payments: HttpTypes.AdminPayment[]
   refunds: ExtendedRefund[]
   currencyCode: string
-  plugins: HttpTypes.AdminPlugin[]
 }) => {
   const pendingAuthSessions = (order.payment_collections ?? []).flatMap((pc) =>
     ((pc as any).payment_sessions ?? [])
@@ -446,10 +423,8 @@ const PaymentBreakdown = ({
    * Refunds that are not associated with a payment.
    */
   const orderRefunds = refunds.filter((refund) => refund.payment_id === null)
-  const creditLines = order.credit_lines ?? []
-  const creditLineRefunds = creditLines.filter(
-    (creditLine) => (creditLine.amount as number) < 0
-  )
+  // Pagly: only the lines that say money went back.
+  const creditLineRefunds = getCreditsGivenBack(order.credit_lines ?? [])
 
   const entries = [...orderRefunds, ...payments, ...creditLineRefunds]
     .sort((a, b) => {
@@ -512,7 +487,6 @@ const PaymentBreakdown = ({
                 key={event.id}
                 creditLine={event}
                 currencyCode={currencyCode}
-                plugins={plugins}
               />
             )
         }

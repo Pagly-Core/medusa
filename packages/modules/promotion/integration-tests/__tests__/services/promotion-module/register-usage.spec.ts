@@ -707,6 +707,200 @@ moduleIntegrationTestRunner({
           )
         })
       })
+
+      describe("registerPaidUsage", () => {
+        const context = { customer_email: "buyer@test.com", customer_id: null }
+        const budget = async (id = "campaign-id-1") =>
+          (
+            await service.retrieveCampaign(id, {
+              relations: ["budget", "budget.usages"],
+            })
+          ).budget!
+
+        it("should record a use over the promotion's limit", async () => {
+          const promotion = await createDefaultPromotion(service, {
+            campaign_id: null,
+            limit: 1,
+          } as any)
+          const actions = [{ amount: 100, code: promotion.code! }]
+          await service.registerUsage(actions, context)
+
+          await service.registerPaidUsage(actions, context)
+
+          expect((await service.retrievePromotion(promotion.id)).used).toEqual(
+            2
+          )
+          await expect(service.registerUsage(actions, context)).rejects.toThrow(
+            "Promotion usage exceeds the limit."
+          )
+        })
+
+        it("should record a use over the campaign's spend and usage budgets", async () => {
+          const spend = await createDefaultPromotion(service, {})
+          const usage = await createDefaultPromotion(service, {
+            code: "TEST_2",
+            campaign_id: "campaign-id-2",
+          })
+          await service.updateCampaigns([
+            { id: "campaign-id-1", budget: { used: 1000, limit: 1000 } },
+            { id: "campaign-id-2", budget: { used: 1000, limit: 1000 } },
+          ])
+
+          await service.registerPaidUsage(
+            [
+              { amount: 300, code: spend.code! },
+              { amount: 50, code: usage.code! },
+            ],
+            context
+          )
+
+          expect((await budget()).used).toEqual(1300)
+          expect((await budget("campaign-id-2")).used).toEqual(1001)
+        })
+
+        it.each([
+          [CampaignBudgetType.USE_BY_ATTRIBUTE, 1, 1, 2],
+          [CampaignBudgetType.SPEND_BY_ATTRIBUTE, 100, 100, 200],
+        ])(
+          "should record a use over what the customer has left of a %s budget",
+          async (type, limit, once, twice) => {
+            const [campaign] = await service.createCampaigns([
+              {
+                name: "by attribute",
+                campaign_identifier: "by-attribute",
+                budget: {
+                  type,
+                  limit,
+                  attribute: "customer_email",
+                  currency_code: "USD",
+                } as any,
+              },
+            ])
+            const promotion = await createDefaultPromotion(service, {
+              campaign_id: campaign.id,
+            })
+            const actions = [{ amount: 100, code: promotion.code! }]
+            await service.registerUsage(actions, context)
+            expect((await budget(campaign.id)).usages![0].used).toEqual(once)
+
+            await service.registerPaidUsage(actions, context)
+
+            expect((await budget(campaign.id)).usages).toEqual([
+              expect.objectContaining({
+                attribute_value: "buyer@test.com",
+                used: twice,
+              }),
+            ])
+          }
+        )
+
+        it("should record the use of a promotion that was switched off or whose campaign ended", async () => {
+          const off = await createDefaultPromotion(service, {
+            campaign_id: null,
+            limit: 5,
+          } as any)
+          const ended = await createDefaultPromotion(service, { code: "ENDED" })
+          await service.updatePromotions({
+            id: off.id,
+            status: PromotionStatus.INACTIVE,
+          })
+          await service.updateCampaigns({
+            id: "campaign-id-1",
+            ends_at: new Date("2020-01-01"),
+          })
+
+          await service.registerPaidUsage(
+            [
+              { amount: 100, code: off.code! },
+              { amount: 200, code: ended.code! },
+            ],
+            context
+          )
+
+          expect((await service.retrievePromotion(off.id)).used).toEqual(1)
+          expect((await budget()).used).toEqual(200)
+        })
+
+        it("should skip a deleted promotion and record the others", async () => {
+          const deleted = await createDefaultPromotion(service, {
+            campaign_id: null,
+          } as any)
+          const other = await createDefaultPromotion(service, {
+            code: "OTHER",
+            campaign_id: null,
+            limit: 5,
+          } as any)
+          await service.deletePromotions([deleted.id])
+
+          await service.registerPaidUsage(
+            [
+              { amount: 100, code: deleted.code! },
+              { amount: 100, code: other.code! },
+            ],
+            context
+          )
+
+          expect((await service.retrievePromotion(other.id)).used).toEqual(1)
+        })
+
+        it("should count both of two registrations at once", async () => {
+          const promotion = await createDefaultPromotion(service, {
+            limit: 1,
+          } as any)
+          const actions = [{ amount: 100, code: promotion.code! }]
+
+          await Promise.all([
+            service.registerPaidUsage(actions, context),
+            service.registerPaidUsage(actions, context),
+          ])
+
+          expect((await service.retrievePromotion(promotion.id)).used).toEqual(
+            2
+          )
+          expect((await budget()).used).toEqual(200)
+        })
+
+        it("should let one more in for the paid one only, when a paid and an unpaid cart take the last use at once", async () => {
+          const promotion = await createDefaultPromotion(service, {
+            campaign_id: null,
+            limit: 1,
+          } as any)
+          const actions = [{ amount: 100, code: promotion.code! }]
+
+          const [paid, unpaid] = await Promise.all([
+            service.registerPaidUsage(actions, context).then(() => "ok"),
+            service.registerUsage(actions, context).then(
+              () => "ok",
+              (e) => e.message
+            ),
+          ])
+
+          expect(paid).toEqual("ok")
+          expect((await service.retrievePromotion(promotion.id)).used).toEqual(
+            unpaid === "ok" ? 2 : 1
+          )
+        })
+
+        it("should keep the limit editable once a paid cart went over it", async () => {
+          const promotion = await createDefaultPromotion(service, {
+            campaign_id: null,
+            limit: 1,
+          } as any)
+          const actions = [{ amount: 100, code: promotion.code! }]
+          await service.registerPaidUsage(actions, context)
+          await service.registerPaidUsage(actions, context)
+
+          // The admin sends the whole promotion, its limit included.
+          await service.updatePromotions({
+            id: promotion.id,
+            limit: 1,
+            status: PromotionStatus.INACTIVE,
+          })
+          await expect(
+            service.updatePromotions({ id: promotion.id, limit: 0 })
+          ).rejects.toThrow("cannot be less than current usage")
+        })
+      })
     })
   },
 })

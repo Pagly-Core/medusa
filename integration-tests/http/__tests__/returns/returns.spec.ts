@@ -11,6 +11,7 @@ import {
   generatePublishableKey,
   generateStoreHeaders,
 } from "../../../helpers/create-admin-user"
+import { sendOrderItems } from "../fixtures/order"
 
 jest.setTimeout(60000)
 
@@ -305,31 +306,19 @@ medusaIntegrationTestRunner({
 
       const item = order.items[0]
 
-      await api.post(
-        `/admin/orders/${order.id}/fulfillments`,
-        {
-          items: [
-            {
-              id: item.id,
-              quantity: 2,
-            },
-          ],
-        },
-        adminHeaders
-      )
+      await sendOrderItems({
+        api,
+        orderId: order.id,
+        items: [{ id: item.id, quantity: 2 }],
+        shippingOptionId: returnShippingOption.id,
+      })
 
-      await api.post(
-        `/admin/orders/${order2.id}/fulfillments`,
-        {
-          items: [
-            {
-              id: order2.items[0].id,
-              quantity: 1,
-            },
-          ],
-        },
-        adminHeaders
-      )
+      await sendOrderItems({
+        api,
+        orderId: order2.id,
+        items: [{ id: order2.items[0].id, quantity: 1 }],
+        shippingOptionId: returnShippingOption.id,
+      })
 
       await dbUtils.snapshot()
     })

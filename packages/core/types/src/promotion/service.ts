@@ -56,6 +56,25 @@ export interface IPromotionModuleService extends IModuleService {
   ): Promise<void>
 
   /**
+   * This method records the usage of promotions by a cart whose payment was already taken. Unlike `registerUsage`,
+   * it doesn't fail when a promotion or a campaign's budget goes over its limit, or when a promotion is no longer active.
+   *
+   * @param {UsageComputedActions[]} computedActions - The computed actions to adjust their promotion's campaign budget.
+   * @param {CampaignBudgetUsageContext} registrationContext - The context of the campaign budget usage.
+   * @returns {Promise<void>} Resolves when the usage has been recorded successfully.
+   *
+   * @example
+   * await promotionModuleService.registerPaidUsage(
+   *   [{ amount: 50, code: "50OFF" }],
+   *   { customer_id: "cus_123", customer_email: null }
+   * )
+   */
+  registerPaidUsage(
+    computedActions: UsageComputedActions[],
+    registrationContext: CampaignBudgetUsageContext
+  ): Promise<void>
+
+  /**
    * This method is used to revert the changes made by registerUsage action
    *
    * @param {UsageComputedActions[]} computedActions - The computed actions to adjust their promotion's campaign budget.

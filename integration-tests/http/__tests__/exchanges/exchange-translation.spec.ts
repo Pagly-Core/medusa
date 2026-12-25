@@ -8,6 +8,7 @@ import {
   generateStoreHeaders,
 } from "../../../helpers/create-admin-user"
 import { setupTaxStructure } from "../../../modules/__tests__/fixtures"
+import { sendOrderItems } from "../fixtures/order"
 
 jest.setTimeout(300000)
 
@@ -423,14 +424,13 @@ medusaIntegrationTestRunner({
         it("should translate new items in exchange using order locale", async () => {
           const order = await createOrderFromCart("fr-FR")
 
-          await api.post(
-            `/admin/orders/${order.id}/fulfillments`,
-            {
-              location_id: stockLocation.id,
-              items: [{ id: order.items[0].id, quantity: 1 }],
-            },
-            adminHeaders
-          )
+          await sendOrderItems({
+            api,
+            orderId: order.id,
+            locationId: stockLocation.id,
+            items: [{ id: order.items[0].id, quantity: 1 }],
+            shippingOptionId: outboundShippingOption.id,
+          })
 
           const exchange = (
             await api.post(
@@ -504,14 +504,13 @@ medusaIntegrationTestRunner({
         it("should have original values when order has no locale", async () => {
           const order = await createOrderFromCart()
 
-          await api.post(
-            `/admin/orders/${order.id}/fulfillments`,
-            {
-              location_id: stockLocation.id,
-              items: [{ id: order.items[0].id, quantity: 1 }],
-            },
-            adminHeaders
-          )
+          await sendOrderItems({
+            api,
+            orderId: order.id,
+            locationId: stockLocation.id,
+            items: [{ id: order.items[0].id, quantity: 1 }],
+            shippingOptionId: outboundShippingOption.id,
+          })
 
           const exchange = (
             await api.post(
@@ -587,14 +586,13 @@ medusaIntegrationTestRunner({
         it("should translate outbound and inbound shipping methods added during exchange using order locale", async () => {
           const order = await createOrderFromCart("fr-FR")
 
-          await api.post(
-            `/admin/orders/${order.id}/fulfillments`,
-            {
-              location_id: stockLocation.id,
-              items: [{ id: order.items[0].id, quantity: 1 }],
-            },
-            adminHeaders
-          )
+          await sendOrderItems({
+            api,
+            orderId: order.id,
+            locationId: stockLocation.id,
+            items: [{ id: order.items[0].id, quantity: 1 }],
+            shippingOptionId: outboundShippingOption.id,
+          })
 
           const exchange = (
             await api.post(
@@ -677,14 +675,13 @@ medusaIntegrationTestRunner({
         it("should translate outbound and inbound shipping methods using German locale", async () => {
           const order = await createOrderFromCart("de-DE")
 
-          await api.post(
-            `/admin/orders/${order.id}/fulfillments`,
-            {
-              location_id: stockLocation.id,
-              items: [{ id: order.items[0].id, quantity: 1 }],
-            },
-            adminHeaders
-          )
+          await sendOrderItems({
+            api,
+            orderId: order.id,
+            locationId: stockLocation.id,
+            items: [{ id: order.items[0].id, quantity: 1 }],
+            shippingOptionId: outboundShippingOption.id,
+          })
 
           const exchange = (
             await api.post(
@@ -767,14 +764,13 @@ medusaIntegrationTestRunner({
         it("should have original shipping method names when order has no locale", async () => {
           const order = await createOrderFromCart()
 
-          await api.post(
-            `/admin/orders/${order.id}/fulfillments`,
-            {
-              location_id: stockLocation.id,
-              items: [{ id: order.items[0].id, quantity: 1 }],
-            },
-            adminHeaders
-          )
+          await sendOrderItems({
+            api,
+            orderId: order.id,
+            locationId: stockLocation.id,
+            items: [{ id: order.items[0].id, quantity: 1 }],
+            shippingOptionId: outboundShippingOption.id,
+          })
 
           const exchange = (
             await api.post(

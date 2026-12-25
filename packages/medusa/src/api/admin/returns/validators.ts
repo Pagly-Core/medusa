@@ -99,6 +99,14 @@ export type AdminPostCancelReturnReqSchemaType = z.infer<
   typeof AdminPostCancelReturnReqSchema
 >
 
+export const AdminPostCloseReturnReqSchema = z.object({
+  no_notification: z.boolean().optional(),
+})
+
+export type AdminPostCloseReturnReqSchemaType = z.infer<
+  typeof AdminPostCloseReturnReqSchema
+>
+
 export const AdminPostReturnsShippingReqSchema = z.object({
   shipping_option_id: z.string(),
   custom_amount: z.number().optional(),

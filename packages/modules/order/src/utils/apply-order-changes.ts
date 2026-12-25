@@ -1,4 +1,5 @@
 import {
+  BigNumberInput,
   CreateOrderLineItemAdjustmentDTO,
   CreateOrderShippingMethodAdjustmentDTO,
   InferEntityType,
@@ -27,6 +28,7 @@ export async function applyChangesToOrder(
   actionsMap: Record<string, any[]>,
   options?: {
     addActionReferenceToObject?: boolean
+    unitsKeptByClaims?: Record<string, BigNumberInput>
     includeTaxLinesAndAdjustmentsToPreview?: (...args) => void
   }
 ) {

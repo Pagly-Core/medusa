@@ -56,9 +56,12 @@ const items = [
 const ItemsTable = ({
   useColumns,
 }: {
-  useColumns: (currencyCode: string) => ColumnDef<any, any>[]
+  useColumns: (
+    currencyCode: string,
+    unitsKept: Record<string, number>
+  ) => ColumnDef<any, any>[]
 }) => {
-  const columns = useColumns("uyu")
+  const columns = useColumns("uyu", {})
   const table = useReactTable({
     data: items,
     columns,

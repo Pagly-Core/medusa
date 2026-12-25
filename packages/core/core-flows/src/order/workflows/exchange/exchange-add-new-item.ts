@@ -16,6 +16,7 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 import { useRemoteQueryStep } from "../../../common"
 import { previewOrderChangeStep } from "../../steps/preview-order-change"
+import { validateOutboundStockStep } from "../../steps/validate-outbound-stock"
 import {
   throwIfIsCancelled,
   throwIfOrderChangeIsNotActive,
@@ -163,6 +164,11 @@ export const orderExchangeAddNewItemWorkflow = createWorkflow(
       orderChange,
     })
 
+    validateOutboundStockStep({
+      order_change_id: orderChange.id,
+      added: input.items,
+    })
+
     const lineItems = addOrderLineItemsWorkflow.runAsStep({
       input: {
         order_id: order.id,
@@ -198,6 +204,7 @@ export const orderExchangeAddNewItemWorkflow = createWorkflow(
             quantity: item.quantity,
             unit_price: item.unit_price ?? lineItems[index].unit_price,
             metadata: item.metadata,
+            allow_backorder: item.allow_backorder,
           },
         }))
       }

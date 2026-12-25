@@ -12,7 +12,9 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 import { useRemoteQueryStep } from "../../../common"
 import { cancelOrderReturnStep } from "../../steps"
+import { acquireOrderLockOf, releaseOrderLock } from "../../utils/order-lock"
 import { throwIfIsCancelled } from "../../utils/order-validation"
+import { createOrUpdateOrderPaymentCollectionWorkflow } from "../create-or-update-order-payment-collection"
 
 /**
  * The data to validate that a return can be canceled.
@@ -113,6 +115,8 @@ export const cancelReturnWorkflow = createWorkflow(
   (
     input: WorkflowData<OrderWorkflow.CancelReturnWorkflowInput>
   ): WorkflowData<void> => {
+    const orderLock = acquireOrderLockOf("return", input.return_id)
+
     const orderReturn: ReturnDTO & { fulfillments: FulfillmentDTO[] } =
       useRemoteQueryStep({
         entry_point: "return",
@@ -136,5 +140,12 @@ export const cancelReturnWorkflow = createWorkflow(
       order_id: orderReturn.order_id,
       canceled_by: input.canceled_by,
     })
+
+    // Pagly: what it credited is owed again.
+    createOrUpdateOrderPaymentCollectionWorkflow.runAsStep({
+      input: { order_id: orderReturn.order_id },
+    })
+
+    releaseOrderLock(orderLock)
   }
 )

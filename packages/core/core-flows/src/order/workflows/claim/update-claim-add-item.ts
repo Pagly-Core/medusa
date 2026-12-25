@@ -19,6 +19,7 @@ import { useRemoteQueryStep } from "../../../common"
 import {
   previewOrderChangeStep,
   updateOrderChangeActionsStep,
+  validateOutboundStockStep,
 } from "../../steps"
 import {
   throwIfIsCancelled,
@@ -183,6 +184,11 @@ export const updateClaimAddItemWorkflow = createWorkflow(
     }).config({ name: "order-change-query" })
 
     updateClaimAddItemValidationStep({ order, input, orderClaim, orderChange })
+
+    validateOutboundStockStep({
+      order_change_id: orderChange.id,
+      updated: { action_id: input.action_id, quantity: input.data.quantity },
+    })
 
     const updateData = transform(
       { orderChange, input },

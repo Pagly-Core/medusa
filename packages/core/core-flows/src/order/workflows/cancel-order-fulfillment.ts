@@ -2,6 +2,7 @@ import {
   AdditionalData,
   BigNumberInput,
   FulfillmentDTO,
+  FulfillmentItemDTO,
   InventoryItemDTO,
   OrderDTO,
   OrderLineItemDTO,
@@ -33,15 +34,13 @@ import {
 } from "../../common"
 import { cancelFulfillmentWorkflow } from "../../fulfillment"
 import { adjustInventoryLevelsStep } from "../../inventory"
+import { acquireLockStep, releaseLockStep } from "../../locking"
 import { cancelOrderFulfillmentStep } from "../steps/cancel-fulfillment"
 import {
   throwIfItemsDoesNotExistsInOrder,
   throwIfOrderIsCancelled,
 } from "../utils/order-validation"
-import {
-  createReservationsStep,
-  updateReservationsStep,
-} from "../../reservation"
+import { returnToReservationsStep } from "../../reservation"
 
 type OrderItemWithVariantDTO = OrderLineItemDTO & {
   variant?: ProductVariantDTO & {
@@ -52,6 +51,38 @@ type OrderItemWithVariantDTO = OrderLineItemDTO & {
       required_quantity: number
     }[]
   }
+}
+
+/** Pagly: how many units of a line a fulfillment holds, whatever each is made of. */
+function getLineQuantity(
+  orderItem: OrderItemWithVariantDTO,
+  items: FulfillmentItemDTO[]
+): BigNumberInput {
+  // find inventory items
+  const iitems = orderItem.variant?.manage_inventory
+    ? orderItem.variant?.inventory_items
+    : undefined
+  // find fulfillment item
+  const fitem = items.find((i) => i.line_item_id === orderItem.id)!
+
+  let quantity: BigNumberInput = fitem.quantity
+
+  // NOTE: if the order item has an inventory kit or `required_qunatity` > 1, fulfillment items wont't match 1:1 with order items.
+  // - for each inventory item in the kit, a fulfillment item will be created i.e. one line item could have multiple fulfillment items
+  // - the quantity of the fulfillment item will be the quantity of the order item multiplied by the required quantity of the inventory item
+  //
+  //   We need to take this into account when canceling the fulfillment to compute quantity of line items not being fulfilled based on fulfillment items and qunatities.
+  //   NOTE: for now we only need to find one inventory item of a line item to compute this since when a fulfillment is created all inventory items are fulfilled together.
+  //   If we allow to cancel partial fulfillments for an order item, we need to change this.
+
+  if (iitems?.length) {
+    const iitem = iitems.find((i) => i.inventory.id === fitem.inventory_item_id)
+
+    // Pagly: an item fulfilled without managed inventory has no inventory item, so its quantity stays
+    if (iitem) quantity = MathBN.div(quantity, iitem.required_quantity)
+  }
+
+  return quantity
 }
 
 /**
@@ -131,6 +162,34 @@ export const cancelOrderFulfillmentValidateOrder = createStep(
       )
     }
 
+    // Pagly: a line that doesn't ship is sent once prepared, so its units may
+    // be back, or on their way.
+    const isReturned = fulfillment.items.some(({ line_item_id }) => {
+      const item = order.items?.find((i) => i.id === line_item_id)
+      if (!item || item.requires_shipping) {
+        return false
+      }
+      const { detail } = item
+
+      return MathBN.lt(
+        MathBN.sub(
+          detail.fulfilled_quantity,
+          getLineQuantity(item as OrderItemWithVariantDTO, fulfillment.items)
+        ),
+        MathBN.add(
+          detail.return_requested_quantity,
+          detail.return_received_quantity,
+          detail.return_dismissed_quantity
+        )
+      )
+    })
+    if (isReturned) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "Cannot cancel a fulfillment whose items were returned"
+      )
+    }
+
     throwIfItemsDoesNotExistsInOrder({
       order,
       inputItems: fulfillment.items.map((i) => ({
@@ -161,37 +220,10 @@ function prepareCancelOrderFulfillmentData({
       const orderItem = order.items!.find(
         (i) => i.id === lineItemId
       ) as OrderItemWithVariantDTO
-      // find inventory items
-      const iitems = orderItem!.variant?.manage_inventory
-        ? orderItem!.variant?.inventory_items
-        : undefined
-      // find fulfillment item
-      const fitem = fulfillment.items.find(
-        (i) => i.line_item_id === lineItemId
-      )!
-
-      let quantity: BigNumberInput = fitem.quantity
-
-      // NOTE: if the order item has an inventory kit or `required_qunatity` > 1, fulfillment items wont't match 1:1 with order items.
-      // - for each inventory item in the kit, a fulfillment item will be created i.e. one line item could have multiple fulfillment items
-      // - the quantity of the fulfillment item will be the quantity of the order item multiplied by the required quantity of the inventory item
-      //
-      //   We need to take this into account when canceling the fulfillment to compute quantity of line items not being fulfilled based on fulfillment items and qunatities.
-      //   NOTE: for now we only need to find one inventory item of a line item to compute this since when a fulfillment is created all inventory items are fulfilled together.
-      //   If we allow to cancel partial fulfillments for an order item, we need to change this.
-
-      if (iitems?.length) {
-        const iitem = iitems.find(
-          (i) => i.inventory.id === fitem.inventory_item_id
-        )
-
-        // Pagly: an item fulfilled without managed inventory has no inventory item, so its quantity stays
-        if (iitem) quantity = MathBN.div(quantity, iitem.required_quantity)
-      }
 
       return {
         id: lineItemId as string,
-        quantity,
+        quantity: getLineQuantity(orderItem, fulfillment.items),
       }
     }),
   }
@@ -318,14 +350,21 @@ export const cancelOrderFulfillmentWorkflowId = "cancel-order-fulfillment"
 export const cancelOrderFulfillmentWorkflow = createWorkflow(
   cancelOrderFulfillmentWorkflowId,
   (input: WorkflowData<CancelOrderFulfillmentWorkflowInput>) => {
+    // Pagly: what is prepared of an order, or undone, is written one request at
+    // a time. The next one waits, and reads what the first left.
+    acquireLockStep({
+      key: input.order_id,
+      timeout: 10,
+      ttl: 60,
+    })
+
     const { data: order } = useQueryGraphStep({
       entity: "order",
       filters: { id: input.order_id },
       fields: [
         "id",
         "status",
-        "items.id",
-        "items.quantity",
+        "items.*",
         "items.variant.allow_backorder",
         "items.variant.manage_inventory",
         "items.variant.inventory_items.inventory.id",
@@ -378,7 +417,14 @@ export const cancelOrderFulfillmentWorkflow = createWorkflow(
       prepareInventoryUpdate
     )
 
-    const adjustedLevels = adjustInventoryLevelsStep(inventoryAdjustment)
+    const toReturn = transform(
+      { fulfillment, toCreate, toUpdate },
+      ({ fulfillment, toCreate, toUpdate }) => ({
+        location_id: fulfillment.location_id,
+        create: toCreate,
+        update: toUpdate,
+      })
+    )
 
     const eventData = transform({ order, fulfillment, input }, (data) => {
       return {
@@ -390,13 +436,15 @@ export const cancelOrderFulfillmentWorkflow = createWorkflow(
 
     const [, createdReservations] = parallelize(
       cancelOrderFulfillmentStep(cancelOrderFulfillmentData),
-      createReservationsStep(toCreate),
-      updateReservationsStep(toUpdate),
+      returnToReservationsStep(toReturn),
       emitEventStep({
         eventName: OrderWorkflowEvents.FULFILLMENT_CANCELED,
         data: eventData,
       })
     )
+
+    // Pagly: stocked once they are reserved again, so nobody else takes them.
+    const adjustedLevels = adjustInventoryLevelsStep(inventoryAdjustment)
 
     const {
       levelUpdatedEvents,
@@ -447,6 +495,10 @@ export const cancelOrderFulfillmentWorkflow = createWorkflow(
     const orderFulfillmentCanceled = createHook("orderFulfillmentCanceled", {
       fulfillment,
       additional_data: input.additional_data,
+    })
+
+    releaseLockStep({
+      key: input.order_id,
     })
 
     return new WorkflowResponse(void 0, {
