@@ -46,7 +46,7 @@ const renderPayment = (order = makeOrder()) =>
   render(
     <MemoryRouter>
       <TooltipProvider>
-        <OrderPaymentSection order={order} plugins={[]} />
+        <OrderPaymentSection order={order} />
       </TooltipProvider>
     </MemoryRouter>
   )
@@ -82,5 +82,74 @@ describe("OrderPaymentSection as Pago", () => {
 
     expect(screen.getByTestId("receipts")).toBeTruthy()
     expect(seen[0]).toBe("order_1")
+  })
+})
+
+describe("credit lines among the payments", () => {
+  const line = (reference: string, amount: number) => ({
+    id: `ordcl_${reference}`,
+    reference,
+    reference_id: "ref_01K9ABCDEFG",
+    amount,
+    created_at: "2026-11-20T13:19:00.000Z",
+  })
+  const rows = () =>
+    screen
+      .queryAllByTestId("order-credit-line-refund")
+      .map(({ textContent }) => textContent)
+
+  it("says store credit only of what went to store credit, with no reference of ours", () => {
+    renderPayment(
+      makeOrder({ credit_lines: [line("refund", -150)] })
+    )
+
+    expect(rows()).toEqual([
+      expect.stringMatching(/^orders\.creditLines\.kinds\.refund20 nov 2026, 10:19.*150/),
+    ])
+    expect(document.body.textContent).not.toMatch(/BCDEFG|Refund \(/)
+  })
+
+  it("leaves out the lines of returns that moved no money", () => {
+    renderPayment(
+      makeOrder({
+        credit_lines: [
+          line("payment_collection", 500),
+          line("pagly_return_taken_off", -500),
+          line("pagly_return_kept", -100),
+        ],
+      })
+    )
+
+    expect(rows()).toEqual([])
+    expect(document.body.textContent).not.toMatch(/pagly return/i)
+  })
+
+  it("shows what was given by hand", () => {
+    renderPayment(
+      makeOrder({ credit_lines: [line("pagly_return_by_hand", -300)] })
+    )
+
+    expect(rows()).toEqual([
+      expect.stringMatching(/^orders\.creditLines\.kinds\.refundedByHand.*300/),
+    ])
+  })
+
+  it("gives one it doesn't know a neutral name", () => {
+    renderPayment(
+      makeOrder({ credit_lines: [line("loyalty-points", -10)] })
+    )
+
+    expect(rows()).toEqual([
+      expect.stringMatching(/^orders\.creditLines\.kinds\.other.*10/),
+    ])
+  })
+})
+
+describe("the dates of the payments", () => {
+  it("are in the admin's language", () => {
+    renderPayment()
+
+    expect(screen.getByText("20 nov 2026, 10:19")).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/20 Nov, 2026/)
   })
 })

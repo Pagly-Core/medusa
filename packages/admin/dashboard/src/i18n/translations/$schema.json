@@ -6111,9 +6111,45 @@
                 },
                 "refund": {
                   "type": "string"
+                },
+                "refunded": {
+                  "type": "string"
+                },
+                "refundedApart": {
+                  "type": "string"
+                },
+                "shippingRefunded": {
+                  "type": "string"
+                },
+                "storePaid": {
+                  "type": "string"
+                },
+                "notRefunded": {
+                  "type": "string"
+                },
+                "refundedByHand": {
+                  "type": "string"
+                },
+                "cancellation": {
+                  "type": "string"
+                },
+                "other": {
+                  "type": "string"
                 }
               },
-              "required": ["giftCard", "storeCredit", "refund"],
+              "required": [
+                "giftCard",
+                "storeCredit",
+                "refund",
+                "refunded",
+                "refundedApart",
+                "shippingRefunded",
+                "storePaid",
+                "notRefunded",
+                "refundedByHand",
+                "cancellation",
+                "other"
+              ],
               "additionalProperties": false
             }
           },

@@ -1529,7 +1529,15 @@
       "kinds": {
         "giftCard": "Gift card",
         "storeCredit": "Store credit",
-        "refund": "Refunded as store credit"
+        "refund": "Refunded as store credit",
+        "refunded": "Refunded",
+        "refundedApart": "Refunded without a return",
+        "shippingRefunded": "Shipping refunded",
+        "storePaid": "Paid by the store",
+        "notRefunded": "Not refunded",
+        "refundedByHand": "Refunded by hand",
+        "cancellation": "Cancellation adjustment",
+        "other": "Order adjustment"
       }
     },
     "balanceSettlement": {

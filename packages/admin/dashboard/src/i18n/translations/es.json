@@ -1597,7 +1597,15 @@
       "kinds": {
         "giftCard": "Tarjeta de regalo",
         "storeCredit": "Saldo",
-        "refund": "Devuelto como saldo"
+        "refund": "Devuelto como saldo",
+        "refunded": "Reembolsado",
+        "refundedApart": "Reembolsado sin devolución",
+        "shippingRefunded": "Envío reembolsado",
+        "storePaid": "Lo pagó la tienda",
+        "notRefunded": "No reembolsado",
+        "refundedByHand": "Reembolsado a mano",
+        "cancellation": "Ajuste por la cancelación",
+        "other": "Ajuste del pedido"
       }
     },
     "balanceSettlement": {

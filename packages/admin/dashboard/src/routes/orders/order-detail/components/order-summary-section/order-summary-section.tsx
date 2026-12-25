@@ -41,7 +41,6 @@ import {
   Action,
   ActionMenu,
 } from "../../../../../components/common/action-menu"
-import DisplayId from "../../../../../components/common/display-id/display-id"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
 import { useClaims } from "../../../../../hooks/api/claims"
 import { useExchanges } from "../../../../../hooks/api/exchanges"
@@ -61,7 +60,12 @@ import { getTotalCaptured, getTotalPending } from "../../../../../lib/payment"
 import { getLoyaltyPlugin } from "../../../../../lib/plugins"
 import { useUnitsKeptByClaims } from "../../../../../hooks/use-units-kept-by-claims"
 import { getReturnableQuantity, getSentQuantity } from "../../../../../lib/rma"
-import { getCreditKind } from "./credit-kinds"
+import {
+  getAdjustments,
+  getCreditKind,
+  getLoyaltyCredits,
+  OTHER_CREDIT_LABEL,
+} from "./credit-kinds"
 import ReturnInfoPopover from "./return-info-popover"
 import ShippingInfoPopover from "./shipping-info-popover"
 import {
@@ -506,6 +510,10 @@ const ItemBreakdown = ({
   )
 }
 
+/** Pagly: what lowers the total carries a minus, as a discount does. */
+const getSignedAmount = (amount: number, currencyCode: string) =>
+  `${amount < 0 ? "−" : ""}${getLocaleAmount(Math.abs(amount), currencyCode)}`
+
 const Cost = ({
   label,
   value,
@@ -557,7 +565,9 @@ const CostBreakdown = ({
   const [isShippingOpen, setIsShippingOpen] = useState(false)
   const [isCreditLinesOpen, setIsCreditLinesOpen] = useState(false)
 
-  const creditLines = order.credit_lines ?? []
+  // Pagly: gift cards and store credit in their own row; whatever else changed the total, each under its name.
+  const creditLines = getLoyaltyCredits(order.credit_lines ?? [])
+  const adjustments = getAdjustments(order)
   const loyaltyPlugin = getLoyaltyPlugin(plugins)
   const discountLabels = useOrderDiscountLabels(order.id)
   const { getWidgets } = useExtension()
@@ -863,8 +873,8 @@ const CostBreakdown = ({
                 />
               </div>
             }
-            value={getLocaleAmount(
-              order.credit_line_total,
+            value={getSignedAmount(
+              -getTotalCreditLines(creditLines),
               order.currency_code
             )}
           />
@@ -872,12 +882,7 @@ const CostBreakdown = ({
           {isCreditLinesOpen && (
             <div className="flex flex-col gap-1 pl-5">
               {creditLines.map((creditLine) => {
-                const prettyReference = creditLine.reference
-                  ?.split("_")
-                  .join(" ")
-                  .split("-")
-                  .join(" ")
-                // Pagly: a known kind names the line ("Gift card •••• 7KQ2", "Store credit") instead of its ID and reference.
+                // Pagly: named by its kind ("Gift card •••• 7KQ2", "Store credit") instead of its ID and reference.
                 const kind = getCreditKind(creditLine.reference)
                 const detail = kind?.detail?.(creditLine)
 
@@ -887,53 +892,30 @@ const CostBreakdown = ({
                     data-testid="order-credit-line-row"
                     className="flex items-center justify-between gap-x-2"
                   >
-                    {kind ? (
-                      <div className="flex items-center gap-x-1">
+                    <div className="flex items-center gap-x-1">
+                      <Text
+                        size="small"
+                        leading="compact"
+                        className="txt-small text-ui-fg-subtle"
+                      >
+                        {t((kind?.labelKey ?? OTHER_CREDIT_LABEL) as any)}
+                      </Text>
+                      {detail && (
                         <Text
                           size="small"
                           leading="compact"
-                          className="txt-small text-ui-fg-subtle"
+                          className="txt-small text-ui-fg-muted font-mono"
                         >
-                          {t(kind.labelKey as any)}
+                          {detail}
                         </Text>
-                        {detail && (
-                          <Text
-                            size="small"
-                            leading="compact"
-                            className="txt-small text-ui-fg-muted font-mono"
-                          >
-                            {detail}
-                          </Text>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex items-center">
-                        <Text
-                          size="small"
-                          leading="compact"
-                          weight="plus"
-                          className="txt-small text-ui-fg-subtle font-medium"
-                        >
-                          <DisplayId id={creditLine.id} />
-                        </Text>
-                        <span className="txt-small text-ui-fg-subtle mx-1">
-                          -
-                        </span>
-                        <Text
-                          size="small"
-                          leading="compact"
-                          className="txt-small text-ui-fg-subtle capitalize"
-                        >
-                          ({prettyReference})
-                        </Text>
-                      </div>
-                    )}
+                      )}
+                    </div>
                     <div className="relative flex-1">
                       <div className="bottom-[calc(50% - 2px)] absolute h-[1px] w-full border-b border-dashed" />
                     </div>
                     <span className="txt-small text-ui-fg-muted">
-                      {getLocaleAmount(
-                        creditLine.amount as number,
+                      {getSignedAmount(
+                        -(creditLine.amount as number),
                         order.currency_code
                       )}
                     </span>
@@ -944,6 +926,21 @@ const CostBreakdown = ({
           )}
         </>
       )}
+
+      {adjustments.map(({ labelKey, amount }) => (
+        <div
+          key={labelKey}
+          data-testid="order-adjustment-row"
+          className="flex items-center justify-between gap-x-2"
+        >
+          <Text size="small" leading="compact">
+            {t(labelKey as any)}
+          </Text>
+          <Text size="small" leading="compact" className="shrink-0">
+            {getSignedAmount(amount, order.currency_code)}
+          </Text>
+        </div>
+      ))}
 
       <div className="flex items-center justify-between pt-1">
         <Text
@@ -1257,6 +1254,10 @@ const Total = ({ order }: { order: AdminOrder }) => {
     pending,
     order.currency_code
   )
+  // Pagly: what gift cards and store credit paid, not what returns put right.
+  const credits = getTotalCreditLines(
+    getLoyaltyCredits(order.credit_lines ?? [])
+  )
   // Authorized but not captured yet: the payment card's old "Total pending".
   const toCapture =
     order.status === "canceled"
@@ -1277,16 +1278,13 @@ const Total = ({ order }: { order: AdminOrder }) => {
         </Text>
       </div>
 
-      {getTotalCreditLines(order.credit_lines ?? []) > 0 && (
+      {credits > 0 && (
         <div className="flex items-center justify-between">
           <Text size="small" leading="compact">
             {t("fields.creditTotal")}
           </Text>
           <Text size="small" leading="compact" className="tabular-nums">
-            {getStylizedAmount(
-              getTotalCreditLines(order.credit_lines ?? []),
-              order.currency_code
-            )}
+            {getLocaleAmount(credits, order.currency_code)}
           </Text>
         </div>
       )}

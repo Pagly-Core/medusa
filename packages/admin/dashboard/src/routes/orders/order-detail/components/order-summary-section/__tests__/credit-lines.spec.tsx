@@ -100,14 +100,14 @@ const order = {
   refunded_total: 0,
 }
 
-const renderSummary = (plugins: { name: string }[] = []) =>
+const renderSummary = (plugins: { name: string }[] = [], data: any = order) =>
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <MemoryRouter>
         <TooltipProvider>
-          <OrderSummarySection order={order as any} plugins={plugins as any} />
+          <OrderSummarySection order={data} plugins={plugins as any} />
         </TooltipProvider>
       </MemoryRouter>
     </QueryClientProvider>
@@ -134,10 +134,44 @@ describe("the order's gift cards and store credit", () => {
     expect(rows).toEqual([
       expect.stringMatching(/^orders\.creditLines\.kinds\.giftCard•••• 7KQ2.*500/),
       expect.stringMatching(/^orders\.creditLines\.kinds\.storeCredit.*200/),
-      expect.stringMatching(/^orders\.creditLines\.kinds\.refund.*150/),
-      // a reference no kind knows keeps upstream's prettified reference
-      expect.stringMatching(/\(loyalty points\).*50/),
     ])
+  })
+
+  it("adds up: what lowers the total is taken off, each under its own name", () => {
+    renderSummary()
+
+    const total = (label: string) =>
+      screen.getByText(label).closest("div.grid, div.justify-between")!.textContent
+
+    // 500 + 200 of gift cards and store credit, 150 given back as store credit, and 50 of something else.
+    expect(total("orders.creditLines.title")).toMatch(/−\$\s?700/)
+    expect(total("orders.creditLines.kinds.refund")).toMatch(/[^−]\$\s?150/)
+    expect(total("orders.creditLines.kinds.other")).toMatch(/−\$\s?50/)
+    expect(total("fields.creditTotal")).toMatch(/[^−]\$\s?700[^U]*$/)
+    expect(document.body.textContent).not.toMatch(/loyalty points/i)
+  })
+
+  it("never calls a return's lines gift cards or store credit", () => {
+    renderSummary([{ name: "@medusajs/loyalty-plugin" }], {
+      ...order,
+      credit_lines: [
+        creditLine("cl_1", "payment_collection", 500),
+        creditLine("cl_2", "pagly_return_taken_off", -500),
+        creditLine("cl_3", "pagly_return_covered", 1690),
+      ],
+      credit_line_total: 1690,
+    })
+
+    expect(screen.queryByText("orders.giftCardsStoreCreditLines")).toBeNull()
+    expect(screen.queryByText("fields.creditTotal")).toBeNull()
+    expect(
+      screen
+        .getAllByTestId("order-adjustment-row")
+        .map(({ textContent }) => textContent)
+    ).toEqual([
+      expect.stringMatching(/^orders\.creditLines\.kinds\.storePaid−\$\s?1[.,]690/),
+    ])
+    expect(document.body.textContent).not.toMatch(/pagly/i)
   })
 
   it("never shows a known credit line's internal ID", () => {

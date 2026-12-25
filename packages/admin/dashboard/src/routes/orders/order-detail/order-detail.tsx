@@ -111,7 +111,7 @@ export const OrderDetail = () => {
         <TwoColumnPage.Main>
           <OrderActivitySection order={order as ExtendedOrder} />
           <OrderFulfillmentSection order={order as ExtendedOrder} />
-          <OrderPaymentSection order={order as ExtendedOrder} plugins={plugins} />
+          <OrderPaymentSection order={order as ExtendedOrder} />
           <OrderSummarySection
             order={order}
             plugins={plugins}
