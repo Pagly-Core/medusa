@@ -61,6 +61,30 @@ const orderIdOf = async (
   }
 };
 
+/** A refund whose reason was deleted since still says which one it was. */
+const withDeletedReasons = async (container: MedusaContainer, order: any) => {
+  const refunds: any[] = (order?.payment_collections ?? [])
+    .flatMap((collection) => collection?.payments ?? [])
+    .flatMap((payment) => payment?.refunds ?? [])
+    .filter((refund) => refund?.refund_reason_id && !refund.refund_reason);
+
+  if (refunds.length) {
+    const reasons = await container
+      .resolve(Modules.PAYMENT)
+      .listRefundReasons(
+        { id: refunds.map((refund) => refund.refund_reason_id) },
+        { withDeleted: true }
+      );
+    for (const refund of refunds) {
+      refund.refund_reason = reasons.find(
+        (reason) => reason.id === refund.refund_reason_id
+      );
+    }
+  }
+
+  return order;
+};
+
 const readOrder = async (container: MedusaContainer, orderId: string) => {
   const {
     data: [order],
@@ -73,30 +97,57 @@ const readOrder = async (container: MedusaContainer, orderId: string) => {
       "canceled_at",
       "is_draft_order",
       "currency_code",
-      "summary",
-      // The items have a subtotal only when the order's totals are read.
+      // The items have theirs only when the order's totals are read.
       "total",
       "subtotal",
       "tax_total",
+      "credit_line_total",
+      "credit_lines.amount",
+      "credit_lines.reference",
+      "credit_lines.reference_id",
       "items.*",
       "items.detail.*",
       "items.subtotal",
-      "items.product.is_giftcard",
+      "items.total",
       "payment_collections.payments.id",
       "payment_collections.payments.provider_id",
       "payment_collections.payments.amount",
       "payment_collections.payments.canceled_at",
       "payment_collections.payments.captures.amount",
+      "payment_collections.payments.refunds.amount",
+      "payment_collections.payments.refunds.refund_reason_id",
+      "payment_collections.payments.refunds.refund_reason.label",
+      "payment_collections.payments.refunds.refund_reason.code",
     ],
   });
 
-  return order;
+  return withDeletedReasons(container, order);
 };
 
+/** By what the line was sold as: its product can be changed or deleted since. */
 const giftCardItemsOf = (order: any): any[] =>
-  (order?.items ?? []).filter((item) => !!item?.product?.is_giftcard);
+  (order?.items ?? []).filter((item) => !!item?.is_giftcard);
 
-/** The units of a line the customer keeps: one given back before it was paid issues nothing. */
+/**
+ * Every payment of every order comes here, and an order's totals are slow to
+ * read: without a gift card on it, its lines are all that is read.
+ */
+const buysGiftCards = async (container: MedusaContainer, orderId: string) => {
+  const {
+    data: [order],
+  } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    filters: { id: orderId },
+    fields: ["id", "items.is_giftcard"],
+  });
+
+  return giftCardItemsOf(order).length > 0;
+};
+
+/**
+ * The units of a line the customer keeps: one given back before it was paid
+ * issues nothing. The line's subtotal is of these units only.
+ */
 const unitsToIssue = ({ quantity, detail }: any) =>
   MathBN.sub(
     quantity,
@@ -115,7 +166,7 @@ export default async function createGiftCardHandler({
 }: SubscriberArgs<{ id?: string; order_id?: string }>) {
   const orderId = await orderIdOf(container, name, data);
 
-  if (!orderId || !giftCardItemsOf(await readOrder(container, orderId)).length) {
+  if (!orderId || !(await buysGiftCards(container, orderId))) {
     return;
   }
 
@@ -154,14 +205,18 @@ const issueGiftCards = async (container: MedusaContainer, order: any) => {
   }
 
   for (const giftCardLineItem of giftCardLineItems) {
+    const units = unitsToIssue(giftCardLineItem);
+
     // For each gift card line item quantity, create a gift card using for const giftCard of giftCardLineItem.quantity
     for (
       let i = issuedPerLineItem[giftCardLineItem.id] ?? 0;
-      i < unitsToIssue(giftCardLineItem);
+      i < units;
       i++
     ) {
-      const giftCardValue =
-        giftCardLineItem.subtotal / giftCardLineItem.quantity;
+      const giftCardValue = MathBN.div(
+        giftCardLineItem.subtotal,
+        units
+      ).toNumber();
 
       await createGiftCardsWorkflow.run({
         input: [
@@ -184,6 +239,8 @@ export const config: SubscriberConfig = {
   event: [
     OrderWorkflowEvents.PLACED,
     OrderEditWorkflowEvents.CONFIRMED,
+    // What nobody paid for can come back, and leave the rest paid.
+    OrderWorkflowEvents.RETURN_RECEIVED,
     PAYMENT_CREATED,
     TRANSACTION_CREATED,
     CREDIT_LINE_CREATED,

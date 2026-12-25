@@ -8,11 +8,22 @@ import {
 /** Authorizes every order with no money moved: a bank transfer or cash. */
 export const MANUAL_PAYMENT_PROVIDER_ID = "pp_system_default";
 
-type PaidOrderPayment = {
+type Amount = { amount?: BigNumberInput | null };
+
+type PaidOrderRefund = Amount & {
+  refund_reason?: { label?: string | null; code?: string | null } | null;
+};
+
+type PaidOrderPayment = Amount & {
   provider_id?: string | null;
-  amount?: BigNumberInput | null;
   canceled_at?: string | Date | null;
-  captures?: ({ amount?: BigNumberInput | null } | null)[] | null;
+  captures?: (Amount | null)[] | null;
+  refunds?: (PaidOrderRefund | null)[] | null;
+};
+
+type PaidOrderCreditLine = Amount & {
+  reference?: string | null;
+  reference_id?: string | null;
 };
 
 export type PaidOrder = {
@@ -20,36 +31,84 @@ export type PaidOrder = {
   canceled_at?: string | Date | null;
   is_draft_order?: boolean | null;
   currency_code?: string | null;
-  summary?: { pending_difference?: BigNumberInput | null } | null;
+  total?: BigNumberInput | null;
+  credit_line_total?: BigNumberInput | null;
+  credit_lines?: (PaidOrderCreditLine | null)[] | null;
+  items?:
+    | ({
+        total?: BigNumberInput | null;
+        is_giftcard?: boolean | null;
+      } | null)[]
+    | null;
   payment_collections?:
     | ({ payments?: (PaidOrderPayment | null)[] | null } | null)[]
     | null;
 };
 
-/** What a payment holds and nobody captured yet. The manual provider holds nothing. */
-const heldBy = (payment: PaidOrderPayment | null) => {
-  if (
-    !payment ||
-    payment.canceled_at ||
-    payment.provider_id === MANUAL_PAYMENT_PROVIDER_ID
-  ) {
-    return MathBN.convert(0);
-  }
+/** Credit lines that only put an order's total right after a refund, a return or a cancel: no money. */
+const NOT_MONEY = [
+  "payment_collection",
+  "pagly_return_taken_off",
+  "pagly_return_kept",
+  "pagly_order_cancelled",
+];
 
-  const captured = (payment.captures ?? []).reduce(
-    (total, capture) => MathBN.add(total, capture?.amount ?? 0),
-    MathBN.convert(0)
+/** What a return leaves the customer not owing: its shipping, or a product the store covers. */
+const NOT_OWED = ["pagly_return_shipping", "pagly_return_covered"];
+
+/** Money given back outside the payments: in store credit, or by hand. */
+const GIVEN_BACK = ["refund", "pagly_return_by_hand"];
+
+/** Money used before the order was placed. */
+const SPENT = ["gift-card", "store-credit"];
+
+const sum = (amounts: (BigNumberInput | null | undefined)[]) =>
+  amounts.reduce<BigNumberInput>(
+    (total, amount) => MathBN.add(total, amount ?? 0),
+    0
   );
 
-  return MathBN.max(MathBN.sub(payment.amount ?? 0, captured), 0);
+/** What a payment brought and kept, with what it holds and nobody captured yet. The manual provider holds nothing. */
+const stayedOf = (payment: PaidOrderPayment) => {
+  const captured = sum((payment.captures ?? []).map((one) => one?.amount));
+  const refunded = sum((payment.refunds ?? []).map((one) => one?.amount));
+  const holds =
+    !payment.canceled_at && payment.provider_id !== MANUAL_PAYMENT_PROVIDER_ID;
+
+  return MathBN.sub(
+    holds ? MathBN.max(payment.amount ?? 0, captured) : captured,
+    refunded
+  );
 };
 
 /**
- * Checks whether an order is paid in full: nothing is left to pay once what
- * its payments hold is counted. An order its gift cards and store credit
- * cover is paid from the start. A canceled order and a draft never are.
+ * Whether core wrote this line for a refund with a reason: it names it by the
+ * reason's label and code in place of its own reference. Either can change
+ * later, and a label can also name another kind of credit.
+ */
+const isRefundLine = (
+  { amount, reference, reference_id }: PaidOrderCreditLine,
+  refunds: (PaidOrderRefund | null)[]
+) =>
+  MathBN.gt(amount ?? 0, 0) &&
+  refunds.some((refund) => {
+    const { label, code } = refund?.refund_reason ?? {};
+    const isLabel = !!label && label === reference;
+    const isCode = !!code && code === reference_id;
+
+    return [...NOT_OWED, ...GIVEN_BACK, ...SPENT].includes(reference ?? "")
+      ? isLabel && isCode
+      : isLabel || isCode;
+  });
+
+/**
+ * Checks whether an order is paid in full by money that came in and stayed:
+ * its payments less their refunds, what they hold, and the credit on it. An
+ * order its gift cards and store credit cover is paid from the start. What
+ * core or a return writes on the order for a refund lowers its total, and
+ * pays for nothing. A canceled order and a draft never are paid.
  *
- * @param order - The order to check, with its summary and payments.
+ * @param order - The order to check, with its totals, credit lines and payments.
  * @returns Whether the order is paid.
  */
 export function isOrderPaid(order: PaidOrder): boolean {
@@ -57,24 +116,60 @@ export function isOrderPaid(order: PaidOrder): boolean {
     return false;
   }
 
-  const pending = order.summary?.pending_difference;
+  const { total, credit_line_total } = order;
   // What nobody could read isn't 0.
-  if (pending === undefined || pending === null) {
+  if (total == null || credit_line_total == null) {
     return false;
   }
 
-  const held = (order.payment_collections ?? [])
+  const payments = (order.payment_collections ?? [])
     .flatMap((collection) => collection?.payments ?? [])
-    .reduce(
-      (total, payment) => MathBN.add(total, heldBy(payment)),
-      MathBN.convert(0)
+    .filter((payment): payment is PaidOrderPayment => !!payment);
+  const refunds = payments.flatMap((payment) => payment.refunds ?? []);
+
+  const lines = (order.credit_lines ?? []).filter(
+    (line): line is PaidOrderCreditLine =>
+      !!line &&
+      !NOT_MONEY.includes(line.reference ?? "") &&
+      !isRefundLine(line, refunds)
+  );
+  const sumOf = (matches: (reference: string) => boolean) =>
+    sum(
+      lines
+        .filter((line) => matches(line.reference ?? ""))
+        .map((line) => line.amount)
     );
+  const notOwed = MathBN.max(
+    sumOf((reference) => NOT_OWED.includes(reference)),
+    0
+  );
+  // Never above 0, whatever a line that undoes another says.
+  const givenBack = MathBN.min(
+    sumOf((reference) => GIVEN_BACK.includes(reference)),
+    0
+  );
+  const credit = sumOf(
+    (reference) => ![...NOT_OWED, ...GIVEN_BACK].includes(reference)
+  );
+
+  const stayed = sum([...payments.map(stayedOf), credit, givenBack]);
+
+  const giftCards = sum(
+    (order.items ?? [])
+      .filter((item) => item?.is_giftcard)
+      .map((item) => item?.total)
+  );
+  // The store can let the rest go, never the money on a gift card.
+  const owed = MathBN.max(
+    MathBN.sub(MathBN.add(total, credit_line_total), notOwed),
+    giftCards
+  );
 
   const currency = defaultCurrencies[order.currency_code?.toUpperCase() ?? ""];
 
   // A total keeps fractions of a cent that no payment can take.
   return MathBN.lt(
-    MathBN.sub(pending, held),
+    MathBN.sub(owed, stayed),
     getEpsilonFromDecimalPrecision(currency?.decimal_digits)
   );
 }
