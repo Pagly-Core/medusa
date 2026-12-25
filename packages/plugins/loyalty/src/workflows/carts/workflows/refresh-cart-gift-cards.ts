@@ -22,6 +22,7 @@ import {
   mayBeCharging,
   openSessionIds,
   paymentTaken,
+  withoutMovedSessions,
 } from "../../../utils/own-charge";
 import { retrieveGiftCardsBalanceStep } from "../../gift-cards/steps/retrieve-gift-card-balance";
 import { retrieveStoreCreditAccountsStatsStep } from "../../store-credit/steps/retrieve-store-credit-accounts-stats";
@@ -87,11 +88,12 @@ export const findForeignCreditsStep = createStep(
       .filter(isForeign)
       .map(({ id }) => id);
 
-    if (!foreign.length || paymentTaken(cart)) {
+    const staying = withoutMovedSessions(cart);
+    if (!foreign.length || paymentTaken(staying)) {
       return new StepResponse([] as string[]);
     }
 
-    const sessionIds = openSessionIds(cart);
+    const sessionIds = openSessionIds(staying);
     const debits: Parameters<typeof mayBeCharging>[0][] =
       await storeCredit.listAccountTransactions(
         { reference: "cart", reference_id: cart.id, type: TransactionType.DEBIT },

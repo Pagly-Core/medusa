@@ -17,6 +17,7 @@ import {
   CART_PAYMENT_FIELDS,
   heldForOneOf,
   openSessionIds,
+  REUSED_AT_KEY,
 } from "../../../utils/own-charge";
 import {
   DebitAccountsWorkflowInput,
@@ -170,7 +171,7 @@ type CartDebitRow = {
  * account, same amount), so no part is taken twice: one held for a charge with
  * no final answer, which a late success or a retry places the order with, or
  * one an undo couldn't release (it failed, or the process died). A reused
- * debit is no longer held. Live cart debits no line calls for are released,
+ * debit is no longer held, and says when it was used again. Live cart debits no line calls for are released,
  * except one still held for a charge: only that charge's answer (a success,
  * releaseHeldCartDebitsWorkflow or the sweep) lets it go, so a retry that
  * asks for another amount never frees credit a pending charge still owns.
@@ -235,14 +236,18 @@ export const reuseCartDebitsStep = createStep(
       }
     }
 
-    const unheld = reused.filter((row) => !!row.metadata?.[HELD_FOR_KEY]);
-    if (unheld.length) {
+    if (reused.length) {
+      const reusedAt = new Date().toISOString();
       await storeCredit.updateAccountTransactions(
         // Metadata merges key by key: a key left out stays, and one written
         // as "" is dropped.
-        unheld.map((row) => ({
+        reused.map((row) => ({
           id: row.id,
-          metadata: { ...(row.metadata ?? {}), [HELD_FOR_KEY]: "" },
+          metadata: {
+            ...(row.metadata ?? {}),
+            [HELD_FOR_KEY]: "",
+            [REUSED_AT_KEY]: reusedAt,
+          },
         }))
       );
     }
@@ -258,7 +263,10 @@ export const reuseCartDebitsStep = createStep(
       { reused, to_debit: toDebit },
       {
         released,
-        unheld: unheld.map((row) => ({ id: row.id, metadata: row.metadata })),
+        reused: reused.map((row) => ({
+          id: row.id,
+          metadata: { [REUSED_AT_KEY]: "", ...(row.metadata ?? {}) },
+        })),
       }
     );
   },
@@ -271,8 +279,8 @@ export const reuseCartDebitsStep = createStep(
     if (undo.released.length) {
       await storeCredit.restoreAccountTransactions(undo.released);
     }
-    if (undo.unheld.length) {
-      await storeCredit.updateAccountTransactions(undo.unheld);
+    if (undo.reused.length) {
+      await storeCredit.updateAccountTransactions(undo.reused);
     }
   }
 );
