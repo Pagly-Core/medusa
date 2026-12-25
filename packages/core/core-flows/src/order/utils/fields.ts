@@ -18,6 +18,8 @@ export const productVariantsFields = [
   "product.collection.title",
   "product.handle",
   "product.discountable",
+  // Pagly: `prepareLineItemData` writes it on the line, as the cart's does.
+  "product.is_giftcard",
   "product.shipping_profile.id",
   "inventory_items.inventory_item_id",
   "inventory_items.inventory.id",
