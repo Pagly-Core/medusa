@@ -2,9 +2,9 @@ import { ExclamationCircle } from "@medusajs/icons"
 import { FetchError } from "@medusajs/js-sdk"
 import { AdminOrder } from "@medusajs/types"
 import { Text, toast } from "@medusajs/ui"
-import { useEffect, useRef, useState } from "react"
+import { useContext, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { useNavigation } from "react-router-dom"
+import { UNSAFE_DataRouterContext } from "react-router-dom"
 
 import { useRouteModal } from "../../../components/modals"
 import { orderNumber } from "../../../lib/order-number"
@@ -50,16 +50,16 @@ export const useExtraRefund = (order: AdminOrder, press: string) => {
   const question = asked?.press === press ? asked : undefined
 
   const isSending = useRef(false)
-  // A form that was closed is still there while the order's page is read again.
-  const isLeaving = useNavigation().state !== "idle"
+  // Asked of the router itself: useNavigation says it only once the page is drawn again.
+  const router = useContext(UNSAFE_DataRouterContext)?.router
   /** What the form says now; undefined once it is closed. */
   const shown = useRef<string>()
   useEffect(() => {
-    shown.current = isLeaving ? undefined : press
+    shown.current = press
     return () => {
       shown.current = undefined
     }
-  }, [press, isLeaving])
+  }, [press])
 
   const send = async (
     give: (confirm?: string) => Promise<unknown>,
@@ -75,7 +75,10 @@ export const useExtraRefund = (order: AdminOrder, press: string) => {
     isSending.current = true
 
     const number = orderNumber(order) ?? ""
-    const isClosed = () => shown.current === undefined
+    // A form that was closed is still there while the order's page is read.
+    const isClosed = () =>
+      shown.current === undefined ||
+      (!!router && router.state.navigation.state !== "idle")
     // Nothing else says which order it was by then.
     const ofOrder = () =>
       isClosed()
@@ -87,7 +90,7 @@ export const useExtraRefund = (order: AdminOrder, press: string) => {
     } catch (e) {
       const error = e as FetchError
       const asks = questionOf(error, press)
-      const isShown = shown.current === press
+      const isShown = !isClosed() && shown.current === press
       isSending.current = false
 
       // A yes nobody heard the end of is said again: the server knows whether it went.
