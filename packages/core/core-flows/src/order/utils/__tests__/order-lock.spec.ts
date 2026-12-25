@@ -61,6 +61,7 @@ const setUp = () => {
   const container = createContainer() as unknown as MedusaContainer
   container.register({
     [Modules.LOCKING]: asValue(locking),
+    [ContainerRegistrationKeys.LOGGER]: asValue({ warn: jest.fn() }),
     [ContainerRegistrationKeys.REMOTE_QUERY]: asValue(async () => [
       { id: "ret_1", order_id: "order_1" },
     ]),
@@ -129,6 +130,19 @@ describe("the order's lock", () => {
     const { errors } = await end(new Error("no database"))
 
     expect(errors).toHaveLength(1)
+    await jest.advanceTimersByTimeAsync(MINUTE)
+    expect(await isFree()).toBe(true)
+  })
+
+  it("doesn't fail a run that ended when it can't be let go, and runs out", async () => {
+    const { locking, isFree, start } = setUp()
+    const { end } = await start()
+    locking.release.mockRejectedValueOnce(new Error("no connection"))
+
+    const { errors } = await end()
+
+    expect(errors).toEqual([])
+    expect(await isFree()).toBe(false)
     await jest.advanceTimersByTimeAsync(MINUTE)
     expect(await isFree()).toBe(true)
   })
