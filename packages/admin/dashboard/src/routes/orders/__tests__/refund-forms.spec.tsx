@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { ReactNode } from "react"
-import { MemoryRouter } from "react-router-dom"
+import { createMemoryRouter, RouterProvider } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 // Radix measures the radio group and select with ResizeObserver, which jsdom lacks.
@@ -72,7 +72,7 @@ const order = {
 } as any
 
 const renderAt = (element: JSX.Element, search = "") =>
-  render(<MemoryRouter initialEntries={[`/orders/order_1/refund${search}`]}>{element}</MemoryRouter>)
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element }], { initialEntries: [`/orders/order_1/refund${search}`] })} />)
 
 const save = () => fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
 

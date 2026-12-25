@@ -11,7 +11,11 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { ReactNode } from "react"
-import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom"
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useNavigate,
+} from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 globalThis.ResizeObserver ??= class {
@@ -146,18 +150,31 @@ const owes = (owed?: { now: number; coming: number } | Error) =>
     return { reversals: [], money: { ...(owed && { owed }) } }
   })
 
-const show = (element: JSX.Element, at = "/orders/order_1/refund") =>
-  render(
+let router: ReturnType<typeof createMemoryRouter>
+const show = (element: JSX.Element, at = "/orders/order_1/refund") => {
+  router = createMemoryRouter(
+    [
+      // The order's page, which a form is left for: it reads the order again first.
+      { path: "/orders/:id", loader: () => new Promise(() => {}), element: null },
+      { path: "/orders/:id/*", element },
+    ],
+    { initialEntries: [at] }
+  )
+
+  return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[at]}>
-        <TooltipProvider>
-          <Routes>
-            <Route path="/orders/:id/*" element={element} />
-          </Routes>
-        </TooltipProvider>
-      </MemoryRouter>
+      <TooltipProvider>
+        <RouterProvider router={router} />
+      </TooltipProvider>
     </QueryClientProvider>
   )
+}
+
+/** How a form is closed: it is gone, or on its way out while the order's page is read. */
+const CLOSED: [string, () => void][] = [
+  ["gone", cleanup],
+  ["still leaving", () => act(() => void router.navigate("/orders/order_1"))],
+]
 
 /** An answer that comes when the test says so. */
 const later = () => {
@@ -577,7 +594,7 @@ describe.each([
     expect(mocks.toast.error).not.toHaveBeenCalled()
   })
 
-  describe("closed before the answer", () => {
+  describe.each(CLOSED)("closed before the answer, %s", (_, close) => {
     const closed = async () => {
       owes({ now: 0, coming: 1290 })
       await open()
@@ -586,7 +603,7 @@ describe.each([
       type("800")
       press()
       await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
-      cleanup()
+      close()
       return sent
     }
     const ORDER = { description: "orders.refundClosed.order #1042" }
@@ -951,14 +968,14 @@ describe("saldo in place of money", () => {
     expect(amount().value).toMatch(/^321/)
   })
 
-  it("closed before the answer, says that none was given when it was asked about", async () => {
+  it.each(CLOSED)("closed before the answer, %s, says that none was given when it was asked about", async (_, close) => {
     await open({ now: 0, coming: 1290 })
     const sent = later()
     mocks.credit.mockReturnValueOnce(sent.promise)
     fireEvent.change(amount(), { target: { value: "800" } })
     fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
     await waitFor(() => expect(mocks.credit).toHaveBeenCalledTimes(1))
-    cleanup()
+    close()
     sent.refuse(question("yes-saldo"))
 
     await waitFor(() =>
