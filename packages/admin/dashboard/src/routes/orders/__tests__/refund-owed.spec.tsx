@@ -11,7 +11,7 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { ReactNode } from "react"
-import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 globalThis.ResizeObserver ??= class {
@@ -28,8 +28,9 @@ const mocks = vi.hoisted(() => ({
   refund: vi.fn(),
   credit: vi.fn(),
   left: vi.fn(),
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
   order: { current: {} as any },
+  other: { current: undefined as any },
   plugins: { current: [] as any[] },
   parts: { current: true },
   returns: { current: [] as any[] },
@@ -37,9 +38,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, values?: { amount?: string; count?: number }) =>
-      values?.amount
-        ? `${key} ${values.amount}`
+    t: (
+      key: string,
+      values?: { amount?: string; count?: number; order?: string }
+    ) =>
+      values?.amount || values?.order
+        ? `${key} ${values.amount ?? values.order}`
         : values?.count
         ? `${key}_${values.count === 1 ? "one" : "other"}`
         : key,
@@ -55,7 +59,9 @@ vi.mock("../../../lib/client", () => ({
     client: { fetch: mocks.fetch },
     admin: {
       order: {
-        retrieve: async () => ({ order: mocks.order.current }),
+        retrieve: async (id: string) => ({
+          order: id === "order_2" ? mocks.other.current : mocks.order.current,
+        }),
         retrievePreview: async () => ({ order: mocks.order.current }),
         createCreditLine: mocks.credit,
       },
@@ -106,6 +112,7 @@ const LOYALTY = [{ name: "@medusajs/loyalty-plugin" }]
 
 const orderOf = (pending: number) => ({
   id: "order_1",
+  display_id: 1042,
   status: "pending",
   currency_code: "usd",
   summary: { pending_difference: pending },
@@ -180,6 +187,7 @@ beforeEach(() => {
     mocks.credit,
     mocks.left,
     mocks.toast.success,
+    mocks.toast.warning,
     mocks.toast.error,
   ]) {
     mock.mockReset()
@@ -494,12 +502,28 @@ describe.each([
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
-  it("opens empty when nothing is owed and nothing is on its way", async () => {
+  it("opens empty when a return on its way will give nothing", async () => {
+    mocks.order.current = {
+      ...orderOf(0),
+      items: [{ detail: { return_requested_quantity: 1 } }],
+    }
     owes({ now: 0, coming: 0 })
     await open()
     await settled()
 
     expect(amount().value).toBe("")
+  })
+
+  it("opens with the whole payment when nothing is owed and no return is on its way, as it did", async () => {
+    mocks.order.current = {
+      ...orderOf(0),
+      items: [{ detail: { return_requested_quantity: 0 } }],
+    }
+    owes({ now: 0, coming: 0 })
+    await open()
+    await settled()
+
+    await waitFor(() => expect(amount().value).toMatch(/^2[.,]?000/))
   })
 
   it("opens with the whole payment when core owes nothing and no plugin answers, as it did", async () => {
@@ -553,30 +577,135 @@ describe.each([
     expect(mocks.toast.error).not.toHaveBeenCalled()
   })
 
-  it("says what came of one after the form is closed, and takes nobody anywhere", async () => {
-    owes({ now: 500, coming: 1290 })
-    await open()
-    await waitFor(() => expect(amount().value).toMatch(/^500/))
-    const sent = later()
-    mocks.refund.mockReturnValueOnce(sent.promise)
-    press()
-    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
-    cleanup()
-    sent.answer({ payment: {} })
+  describe("closed before the answer", () => {
+    const closed = async () => {
+      owes({ now: 0, coming: 1290 })
+      await open()
+      const sent = later()
+      mocks.refund.mockReturnValueOnce(sent.promise)
+      type("800")
+      press()
+      await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
+      cleanup()
+      return sent
+    }
+    const ORDER = { description: "orders.refundClosed.order #1042" }
 
-    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledTimes(1))
-    expect(mocks.left).not.toHaveBeenCalled()
+    it("says that it went and of which order, and takes nobody anywhere", async () => {
+      const sent = await closed()
+      sent.answer({ payment: {} })
 
-    await open()
-    const refused = later()
-    mocks.refund.mockReturnValueOnce(refused.promise)
-    type("800")
-    press()
-    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(2))
-    cleanup()
-    refused.refuse(question("yes-1"))
+      await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledTimes(1))
+      expect(mocks.toast.success.mock.calls[0]).toEqual([
+        expect.stringContaining("orders.payment.refundPaymentSuccess"),
+        ORDER,
+      ])
+      expect(mocks.left).not.toHaveBeenCalled()
+    })
 
-    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(EXTRA))
+    it.each([
+      ["refund_is_extra", "extra"],
+      ["order_changed", "given"],
+    ])(
+      "says that nothing went when it was asked about (%s)",
+      async (code, key) => {
+        const sent = await closed()
+        sent.refuse(question("yes-1", code, key))
+
+        await waitFor(() =>
+          expect(mocks.toast.warning.mock.calls).toEqual([
+            [
+              "orders.refundClosed.notRefunded #1042",
+              { description: "orders.refundClosed.unconfirmed" },
+            ],
+          ])
+        )
+        expect(mocks.toast.error).not.toHaveBeenCalled()
+      }
+    )
+
+    it.each([
+      [
+        "a refusal",
+        () => new FetchError("No se puede", "Bad Request", 400, "order_busy"),
+      ],
+      ["an answer that got lost", () => new TypeError("No se puede")],
+    ])("says %s with its order, and not that nothing went", async (_, error) => {
+      const sent = await closed()
+      sent.refuse(error())
+
+      await waitFor(() =>
+        expect(mocks.toast.error.mock.calls).toEqual([["No se puede", ORDER]])
+      )
+      expect(mocks.toast.warning).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("going straight to another order", () => {
+    const OTHER = "pay_02JABCDEFGHIJKLMNOPQRSTUVW"
+    let go!: (to: string) => void
+    const Drawer = () => {
+      go = useNavigate()
+      return <OrderCreateRefund />
+    }
+    /** The second order was looked at before, so its form is there at once. */
+    const both = async () => {
+      const other = orderOf(-1290)
+      other.payment_collections[0].payments[0].id = OTHER
+      mocks.other.current = { ...other, id: "order_2", display_id: 1043 }
+      mocks.fetch.mockResolvedValue({ money: { owed: { now: 0, coming: 1 } } })
+      mocks.plugins.current = plugins
+      for (const at of [
+        `/orders/order_2/refund?paymentId=${OTHER}`,
+        `/orders/order_1/refund?paymentId=${PAYMENT}`,
+      ]) {
+        cleanup()
+        show(<Drawer />, at)
+        await screen.findByRole("textbox", { name: "fields.amount" })
+        await settled()
+      }
+    }
+    const move = () =>
+      act(async () => go(`/orders/order_2/refund?paymentId=${OTHER}`))
+
+    it("takes no question, amount nor yes along", async () => {
+      await both()
+      mocks.refund.mockRejectedValueOnce(question("yes-1"))
+      type("800")
+      press()
+      await screen.findByRole("alert")
+      await move()
+
+      expect(screen.queryByRole("alert")).toBeNull()
+      expect(amount().value).toBe("")
+
+      mocks.refund.mockResolvedValueOnce({ payment: {} })
+      type("800")
+      press()
+      await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(2))
+      expect(mocks.refund.mock.calls[1][0]).toBe(OTHER)
+      expect(mocks.refund.mock.calls[1][3]).toBeUndefined()
+    })
+
+    it("says what came of the first one's, and leaves the second one's form alone", async () => {
+      await both()
+      const sent = later()
+      mocks.refund.mockReturnValueOnce(sent.promise)
+      type("800")
+      press()
+      await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
+      await move()
+      type("55")
+      await act(async () => sent.answer({ payment: {} }))
+
+      await waitFor(() =>
+        expect(mocks.toast.success.mock.calls[0]?.[1]).toEqual({
+          description: "orders.refundClosed.order #1042",
+        })
+      )
+      expect(mocks.left).not.toHaveBeenCalled()
+      expect(amount().value).toMatch(/^55/)
+    })
   })
 
   it("holds the amount while it is being answered, and says the refusal if it changed all the same", async () => {
@@ -817,6 +946,62 @@ describe("saldo in place of money", () => {
     fireEvent.click(screen.getByRole("radio", { name: /paymentMethod$/ }))
     fireEvent.click(screen.getByRole("radio", { name: /creditLine$/ }))
     expect(amount().value).toMatch(/^321/)
+  })
+
+  it("closed before the answer, says that none was given when it was asked about", async () => {
+    await open({ now: 0, coming: 1290 })
+    const sent = later()
+    mocks.credit.mockReturnValueOnce(sent.promise)
+    fireEvent.change(amount(), { target: { value: "800" } })
+    fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+    await waitFor(() => expect(mocks.credit).toHaveBeenCalledTimes(1))
+    cleanup()
+    sent.refuse(question("yes-saldo"))
+
+    await waitFor(() =>
+      expect(mocks.toast.warning.mock.calls).toEqual([
+        [
+          "orders.refundClosed.notGiven #1042",
+          { description: "orders.refundClosed.unconfirmed" },
+        ],
+      ])
+    )
+    expect(mocks.toast.error).not.toHaveBeenCalled()
+  })
+
+  it("takes no question nor yes to another order", async () => {
+    const other = orderOf(-1290)
+    mocks.other.current = { ...other, id: "order_2", display_id: 1043 }
+    mocks.fetch.mockResolvedValue({ money: { owed: { now: 0, coming: 1 } } })
+    let go!: (to: string) => void
+    const Drawer = () => {
+      go = useNavigate()
+      return <OrderCreateRefund />
+    }
+    for (const id of ["order_2", "order_1"]) {
+      cleanup()
+      show(<Drawer />, `/orders/${id}/refund?paymentId=${PAYMENT}`)
+      await screen.findByRole("textbox", { name: "fields.amount" })
+      await settled()
+    }
+    const give = () => {
+      fireEvent.click(screen.getByRole("radio", { name: /creditLine$/ }))
+      fireEvent.change(amount(), { target: { value: "800" } })
+      fireEvent.click(
+        screen.getByRole("button", { name: /actions.save|giveAnyway/ })
+      )
+    }
+    mocks.credit.mockRejectedValueOnce(question("yes-saldo"))
+    give()
+    await screen.findByRole("alert")
+    await act(async () => go(`/orders/order_2/refund?paymentId=${PAYMENT}`))
+    expect(screen.queryByRole("alert")).toBeNull()
+
+    mocks.credit.mockResolvedValueOnce({ order: {} })
+    give()
+    await waitFor(() => expect(mocks.credit).toHaveBeenCalledTimes(2))
+    expect(mocks.credit.mock.calls[1][0]).toBe("order_2")
+    expect(mocks.credit.mock.calls[1][3]).toBeUndefined()
   })
 
   it("isn't offered when nothing is owed and nothing is on its way", async () => {
