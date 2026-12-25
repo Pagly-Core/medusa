@@ -7,7 +7,6 @@ import {
   Select,
   Text,
   Textarea,
-  toast,
 } from "@medusajs/ui"
 import { BaseSyntheticEvent, useEffect, useMemo, useRef, useState } from "react"
 import { formatValue } from "react-currency-input-field"
@@ -16,7 +15,7 @@ import { useTranslation } from "react-i18next"
 import { useSearchParams } from "react-router-dom"
 import * as zod from "zod"
 import { Form } from "../../../../../components/common/form"
-import { RouteDrawer, useRouteModal } from "../../../../../components/modals"
+import { RouteDrawer } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useRefundPayment } from "../../../../../hooks/api"
 import { currencies } from "../../../../../lib/data/currencies"
@@ -26,7 +25,11 @@ import {
   getLocaleAmount,
 } from "../../../../../lib/money-amount-helpers"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
-import { OrderOwed, orderOwed } from "../../../../../lib/order-owed"
+import {
+  OrderOwed,
+  orderOwed,
+  owesNothingNow,
+} from "../../../../../lib/order-owed"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
 import { formatProvider } from "../../../../../lib/format-provider.ts"
 import {
@@ -58,7 +61,6 @@ const CreateRefundSchema = refundSchemaOf("")
 
 export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
   const { t } = useTranslation()
-  const { handleSuccess } = useRouteModal()
 
   const [searchParams] = useSearchParams()
   const payments = getPaymentsFromOrder(order)
@@ -95,14 +97,14 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
       useGrouping: false,
     })
 
-  const { now, coming } = orderOwed(order, owed)
-  // Pagly: nothing is owed until a return comes in, so nothing is offered:
-  // the amount is the one typed.
-  const isOnItsWay = !now && coming > 0
+  const { now } = orderOwed(order, owed)
+  const isNothingOwed = owesNothingNow(order.currency_code, owed)
+  // Pagly: the amount somebody typed, or already pressed with, is never written over.
+  const isTheirs = useRef(false)
 
   const form = useForm<zod.infer<typeof CreateRefundSchema>>({
     defaultValues: {
-      amount: isOnItsWay
+      amount: isNothingOwed
         ? { value: "", float: null }
         : { value: getRoundedAmount(paymentAmount), float: paymentAmount },
     },
@@ -112,7 +114,7 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
   })
 
   useEffect(() => {
-    if (isOnItsWay) {
+    if (isTheirs.current) {
       return
     }
 
@@ -121,12 +123,14 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
 
     form.setValue(
       "amount",
-      { value: getRoundedAmount(amount), float: amount },
+      isNothingOwed
+        ? { value: "", float: null }
+        : { value: getRoundedAmount(amount), float: amount },
       // Pagly: after a first Guardar, choosing the payment checks the amount
       // it brings again, or its old error stays.
       { shouldValidate: form.formState.isSubmitted }
     )
-  }, [payment?.id || ""])
+  }, [payment?.id || "", now, isNothingOwed])
 
   const { mutateAsync, isPending } = useRefundPayment(order.id, payment?.id!)
   const extra = useExtraRefund(`${payment?.id} ${form.watch("amount").float}`)
@@ -136,32 +140,15 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
       return
     }
 
-    await mutateAsync(
-      {
-        amount: data.amount.float!,
-        note: data.note,
-        confirm: extra.question?.confirm,
-      },
-      {
-        onSuccess: () => {
-          toast.success(
-            t("orders.payment.refundPaymentSuccess", {
-              amount: formatCurrency(
-                data.amount.float!,
-                payment?.currency_code!
-              ),
-            })
-          )
+    isTheirs.current = true
 
-          handleSuccess()
-        },
-        onError: (error) => {
-          if (!extra.ask(error)) {
-            toast.error(error.message)
-          }
-        },
-      }
-    ).catch(() => undefined) // said by onError
+    await extra.send(
+      (confirm) =>
+        mutateAsync({ amount: data.amount.float!, note: data.note, confirm }),
+      t("orders.payment.refundPaymentSuccess", {
+        amount: formatCurrency(data.amount.float!, payment.currency_code),
+      })
+    )
   })
 
   const paymentTrigger = useRef<HTMLButtonElement>(null)
@@ -279,12 +266,12 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
                         symbol={currency.symbol_native}
                         code={currency.code}
                         value={field.value.value}
-                        onValueChange={(_value, _name, values) =>
-                          onChange({
-                            value: values?.value ?? "",
-                            float: values?.float ?? null,
-                          })
-                        }
+                        onValueChange={(_value, _name, values) => {
+                          const float = values?.float ?? null
+                          isTheirs.current ||= float !== field.value.float
+                          onChange({ value: values?.value ?? "", float })
+                        }}
+                        readOnly={isPending}
                         autoFocus
                       />
                     </Form.Control>

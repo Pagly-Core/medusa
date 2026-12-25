@@ -10,7 +10,6 @@ import {
   Select,
   Text,
   Textarea,
-  toast,
 } from "@medusajs/ui"
 import { BaseSyntheticEvent, useEffect, useMemo, useRef, useState } from "react"
 import { formatValue } from "react-currency-input-field"
@@ -20,7 +19,7 @@ import { useTranslation } from "react-i18next"
 import * as zod from "zod"
 
 import { Form } from "../../../../../components/common/form"
-import { RouteDrawer, useRouteModal } from "../../../../../components/modals"
+import { RouteDrawer } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import {
   useCreateOrderCreditLine,
@@ -30,7 +29,11 @@ import { currencies } from "../../../../../lib/data/currencies"
 import { formatCurrency } from "../../../../../lib/format-currency"
 import { formatProvider } from "../../../../../lib/format-provider"
 import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
-import { OrderOwed, orderOwed } from "../../../../../lib/order-owed"
+import {
+  OrderOwed,
+  orderOwed,
+  owesNothingNow,
+} from "../../../../../lib/order-owed"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import {
   ExtraRefundQuestion,
@@ -79,17 +82,14 @@ export const OrderBalanceSettlementForm = ({
 }) => {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
-  const { handleSuccess } = useRouteModal()
   const paymentId = searchParams.get("paymentId")
   const payments = getPaymentsFromOrder(order)
   const { now, coming } = orderOwed(order, owed)
   const hasOutstandingAmount = now > 0
-  // Pagly: nothing is owed until a return comes in, so nothing is offered:
-  // the amount is the one typed.
-  const isOnItsWay = !hasOutstandingAmount && coming > 0
+  const isNothingOwed = owesNothingNow(order.currency_code, owed)
+  // Pagly: the amounts somebody typed, or already pressed with, are never written over.
+  const isTheirs = useRef({ refund: false, credit_line: false })
   const isRegisteredCustomer = !!order.customer?.has_account
-  const canSettleWithCreditLine =
-    (hasOutstandingAmount || isOnItsWay) && isRegisteredCustomer
 
   const [activePayment, setActivePayment] = useState<AdminPayment | null>(
     paymentId ? payments.find((p) => p.id === paymentId) || null : null
@@ -126,6 +126,10 @@ export const OrderBalanceSettlementForm = ({
     useRefundPayment(order.id, activePayment?.id!)
 
   const settlementType = form.watch("settlement_type")
+  // Pagly: once chosen it stays, though what is owed is read again meanwhile.
+  const canSettleWithCreditLine =
+    (hasOutstandingAmount || coming > 0 || settlementType === "credit_line") &&
+    isRegisteredCustomer
   const extra = useExtraRefund(
     [
       settlementType,
@@ -133,61 +137,46 @@ export const OrderBalanceSettlementForm = ({
       form.watch(`${settlementType}.amount`)?.float,
     ].join(" ")
   )
-  const onError = (error: Error) => {
-    if (!extra.ask(error)) {
-      toast.error(error.message)
-    }
-  }
 
   const submitSettlement = form.handleSubmit(async (data) => {
     if (data.settlement_type === "credit_line") {
       if (!canSettleWithCreditLine || data.credit_line?.amount.float === null) {
         return
       }
-      await createCreditLine(
-        {
-          amount: data.credit_line!.amount.float! * -1,
-          reference: "refund",
-          reference_id: order.id,
-          confirm: extra.question?.confirm,
-        },
-        {
-          onSuccess: () => {
-            toast.success(t("orders.creditLines.createCreditLineSuccess"))
+      isTheirs.current.credit_line = true
 
-            handleSuccess()
-          },
-          onError,
-        }
-      ).catch(() => undefined) // said by onError
+      await extra.send(
+        (confirm) =>
+          createCreditLine({
+            amount: data.credit_line!.amount.float! * -1,
+            reference: "refund",
+            reference_id: order.id,
+            confirm,
+          }),
+        t("orders.creditLines.createCreditLineSuccess")
+      )
     }
 
     if (data.settlement_type === "refund") {
       if (!activePayment || data.refund?.amount.float === null) {
         return
       }
-      await createRefund(
-        {
-          amount: data.refund!.amount!.float!,
-          note: data.refund!.note,
-          confirm: extra.question?.confirm,
-        },
-        {
-          onSuccess: () => {
-            toast.success(
-              t("orders.payment.refundPaymentSuccess", {
-                amount: formatCurrency(
-                  data.refund!.amount!.float!,
-                  order.currency_code!
-                ),
-              })
-            )
+      isTheirs.current.refund = true
 
-            handleSuccess()
-          },
-          onError,
-        }
-      ).catch(() => undefined) // said by onError
+      await extra.send(
+        (confirm) =>
+          createRefund({
+            amount: data.refund!.amount!.float!,
+            note: data.refund!.note,
+            confirm,
+          }),
+        t("orders.payment.refundPaymentSuccess", {
+          amount: formatCurrency(
+            data.refund!.amount!.float!,
+            order.currency_code!
+          ),
+        })
+      )
     }
   })
 
@@ -211,16 +200,16 @@ export const OrderBalanceSettlementForm = ({
   )
 
   useEffect(() => {
-    if (isOnItsWay) {
+    if (isTheirs.current[settlementType]) {
       return
     }
 
     form.clearErrors()
 
-    const toAmount = (value: number) => ({
-      value: value.toFixed(currency.decimal_digits),
-      float: value,
-    })
+    const toAmount = (value: number) =>
+      isNothingOwed
+        ? { value: "", float: null }
+        : { value: value.toFixed(currency.decimal_digits), float: value }
 
     if (settlementType === "refund") {
       const paymentAmount = activePayment?.amount ?? 0
@@ -241,7 +230,7 @@ export const OrderBalanceSettlementForm = ({
     activePayment,
     now,
     hasOutstandingAmount,
-    isOnItsWay,
+    isNothingOwed,
     form,
     currency,
   ])
@@ -375,12 +364,13 @@ export const OrderBalanceSettlementForm = ({
                             symbol={currency.symbol_native}
                             code={currency.code}
                             value={field.value?.value}
-                            onValueChange={(_value, _name, values) =>
-                              onChange({
-                                value: values?.value ?? "",
-                                float: values?.float ?? null,
-                              })
-                            }
+                            onValueChange={(_value, _name, values) => {
+                              const float = values?.float ?? null
+                              isTheirs.current.refund ||=
+                                float !== field.value?.float
+                              onChange({ value: values?.value ?? "", float })
+                            }}
+                            readOnly={isRefundPending}
                             autoFocus
                           />
                         </Form.Control>
@@ -434,11 +424,12 @@ export const OrderBalanceSettlementForm = ({
                             code={currency.code}
                             value={field.value?.value}
                             onValueChange={(_value, _name, values) => {
-                              onChange({
-                                value: values?.value ?? "",
-                                float: values?.float ?? null,
-                              })
+                              const float = values?.float ?? null
+                              isTheirs.current.credit_line ||=
+                                float !== field.value?.float
+                              onChange({ value: values?.value ?? "", float })
                             }}
+                            readOnly={isCreditLinePending}
                             autoFocus
                           />
                         </Form.Control>

@@ -1,7 +1,10 @@
 import { ExclamationCircle } from "@medusajs/icons"
 import { FetchError } from "@medusajs/js-sdk"
-import { Text } from "@medusajs/ui"
-import { useState } from "react"
+import { Text, toast } from "@medusajs/ui"
+import { useEffect, useRef, useState } from "react"
+
+import { useRouteModal } from "../../../components/modals"
+import { queryClient } from "../../../lib/query-client"
 
 /** Where each answer that asks keeps what the yes is said with. */
 const ASKED_IN: Record<string, string> = {
@@ -16,25 +19,78 @@ type Question = {
   confirm: string
 }
 
+/** Nobody knows whether it went: the answer got lost, or the server broke. */
+const isUnheard = ({ status }: FetchError) => !status || status >= 500
+
+const questionOf = (
+  { code, body, message }: FetchError,
+  press: string
+): Question | undefined => {
+  const { confirm } = Object(body?.[ASKED_IN[code ?? ""]])
+
+  return typeof confirm === "string" && confirm
+    ? { press, message, confirm }
+    : undefined
+}
+
 /**
- * Pagly: money over what an order owes is asked about before it goes. The
- * server says the question and what the yes is said with, good for that press only.
+ * Pagly: gives money back from an order's form, one press at a time, and says
+ * what came of it even if the form was closed meanwhile. Money over what the
+ * order owes is asked about before it goes: the server says the question and
+ * what the yes is said with, good for that press only.
  */
 export const useExtraRefund = (press: string) => {
+  const { handleSuccess } = useRouteModal()
   const [asked, setAsked] = useState<Question>()
+  const question = asked?.press === press ? asked : undefined
 
-  return {
-    question: asked?.press === press ? asked : undefined,
-    /** Keeps the question of a refused press. False for any other refusal. */
-    ask: (error: Error) => {
-      const { code, body, message } = error as FetchError
-      const { confirm } = Object(body?.[ASKED_IN[code ?? ""]])
-      const asks = typeof confirm === "string" && !!confirm
+  const isSending = useRef(false)
+  /** What the form says now; undefined once it is closed. */
+  const shown = useRef<string>()
+  useEffect(() => {
+    shown.current = press
+    return () => {
+      shown.current = undefined
+    }
+  }, [press])
 
-      setAsked(asks ? { press, message, confirm } : undefined)
-      return asks
-    },
+  const send = async (
+    give: (confirm?: string) => Promise<unknown>,
+    success: string
+  ) => {
+    if (isSending.current) {
+      return
+    }
+    isSending.current = true
+
+    try {
+      await give(question?.confirm)
+    } catch (e) {
+      const error = e as FetchError
+      const asks = questionOf(error, press)
+      const isShown = shown.current === press
+      isSending.current = false
+
+      // A yes nobody heard the end of is said again: the server knows whether it went.
+      if (!isUnheard(error)) {
+        setAsked(asks)
+      }
+      if (!asks || !isShown) {
+        toast.error(error.message)
+      }
+      // What it owes may have changed.
+      queryClient.invalidateQueries({ queryKey: ["orders", "detail"] })
+      return
+    }
+
+    toast.success(success)
+    // Nothing else is sent while the form closes.
+    if (shown.current !== undefined) {
+      handleSuccess()
+    }
   }
+
+  return { question, send }
 }
 
 export const ExtraRefundQuestion = ({ children }: { children: string }) => (

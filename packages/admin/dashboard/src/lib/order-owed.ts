@@ -1,5 +1,7 @@
 import type { AdminOrder } from "@medusajs/types"
 
+import { isAmountLessThenRoundingError } from "./money-amount-helpers"
+
 /** Pagly: what an order owes its customer, in its currency and never below zero. */
 export type OrderOwed = {
   /** For what is already back. */
@@ -20,6 +22,10 @@ export const orderOwed = (
     now: Math.max(-(order.summary?.pending_difference || 0), 0),
     coming: 0,
   }
+
+/** Pagly: whether the plugin says that nothing is owed yet, so no form offers an amount: it is the one typed. */
+export const owesNothingNow = (currencyCode: string, owed?: OrderOwed) =>
+  !!owed && isAmountLessThenRoundingError(owed.now, currencyCode)
 
 /** Pagly: `confirm` is the yes to money over what the order owes, from the answer that asked. */
 export type WithExtraConfirm<T> = T & { confirm?: string }
