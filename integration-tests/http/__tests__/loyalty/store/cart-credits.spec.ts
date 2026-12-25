@@ -1,3 +1,4 @@
+import { confirmCartCreditLinesWorkflow } from "@medusajs/loyalty-plugin/workflows"
 import { processPaymentWorkflow } from "@medusajs/core-flows"
 import { Modules, ProductStatus } from "@medusajs/framework/utils"
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
@@ -439,9 +440,8 @@ medusaIntegrationTestRunner({
         expect(await saldo()).toEqual(900)
       }
 
-      afterEach(() => jest.restoreAllMocks())
-
-      it("come off as the cart's region moves it, and it can be paid", async () => {
+      /** Where the cart is paid in euros: 700 for what is 800 here. */
+      const eurosRegion = async () => {
         const euros = (
           await api.post(
             "/admin/regions",
@@ -454,6 +454,25 @@ medusaIntegrationTestRunner({
           { prices: [{ amount: 800, currency_code: "usd" }, { amount: 700, currency_code: "eur" }] },
           adminHeaders
         )
+        return euros
+      }
+      /** What an attempt whose process died leaves: a debit no charge holds. */
+      const leaveDebit = async (cartId) =>
+        (
+          await (getContainer().resolve("store_credit") as any).debitAccounts([
+            { account_id: ownerAccount.id, amount: 100, reference: "cart", reference_id: cartId, note: "Store credit usage" },
+          ])
+        )[0].id
+      const anHourAgo = (debitId) =>
+        dbConnection.raw(
+          `update store_credit_account_transaction set created_at = now() - interval '1 hour' where id = ?`,
+          [debitId]
+        )
+
+      afterEach(() => jest.restoreAllMocks())
+
+      it("come off as the cart's region moves it, and it can be paid", async () => {
+        const euros = await eurosRegion()
         const cart = await createCart(ownerHeaders, [{ variant_id: expensiveVariant.id, quantity: 1 }])
         await api.post(`/store/carts/${cart.id}/store-credits`, { amount: 100 }, ownerHeaders)
         const giftCard = await createGiftCard("MOVES-0001", 300)
@@ -468,6 +487,24 @@ medusaIntegrationTestRunner({
         await pay(cart.id)
         expect((await complete(cart.id)).type).toEqual("order")
         expect(await saldo()).toEqual(1000)
+      })
+
+      // The charge was in the old currency: core closes its session as the cart moves.
+      it.each([
+        ["a charge with no final answer holds them", chargeTimesOut],
+        ["an attempt that died left its debit", (cartId, _sessionId) => leaveDebit(cartId)],
+      ])("come off as the cart's region moves it when %s, and it can be paid", async (_label, before) => {
+        const euros = await eurosRegion()
+        const { id, sessionId } = await payingCart()
+        await before(id, sessionId)
+
+        await api.post(`/store/carts/${id}`, { region_id: euros.id }, ownerHeaders)
+
+        expect(await getCart(id, ownerHeaders)).toEqual(
+          expect.objectContaining({ currency_code: "eur", total: 700, credit_line_total: 0, credit_lines: [] })
+        )
+        await pay(id)
+        expect((await complete(id)).type).toEqual("order")
       })
 
       it("stay while the cart's own charge holds them, and come off once it isn't its charge", async () => {
@@ -486,17 +523,20 @@ medusaIntegrationTestRunner({
 
       it("stay while an attempt is charging, and come off once it's long over", async () => {
         const { id } = await payingCart()
-        const [{ id: debitId }] = await (getContainer().resolve("store_credit") as any).debitAccounts([
-          { account_id: ownerAccount.id, amount: 100, reference: "cart", reference_id: id, note: "Store credit usage" },
-        ])
+        const debitId = await leaveDebit(id)
         await inAnother()
         expect((await addCheap(id)).credit_lines.map((line) => line.amount)).toEqual([100])
 
-        await dbConnection.raw(
-          `update store_credit_account_transaction set created_at = now() - interval '1 hour' where id = ?`,
-          [debitId]
-        )
+        await anHourAgo(debitId)
         expect((await addCheap(id)).credit_lines).toEqual([])
+      })
+
+      it("stay while an attempt is charging with the debit an old one left", async () => {
+        const { id } = await payingCart()
+        await anHourAgo(await leaveDebit(id))
+        await confirmCartCreditLinesWorkflow(getContainer()).run({ input: { cart_id: id } })
+        await inAnother()
+        expect((await addCheap(id)).credit_lines.map((line) => line.amount)).toEqual([100])
       })
 
       it("stay once the payment was taken", async () => {
