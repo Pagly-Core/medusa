@@ -4,6 +4,7 @@ import { AdminOrder } from "@medusajs/types"
 import { Text, toast } from "@medusajs/ui"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { useNavigation } from "react-router-dom"
 
 import { useRouteModal } from "../../../components/modals"
 import { orderNumber } from "../../../lib/order-number"
@@ -49,14 +50,16 @@ export const useExtraRefund = (order: AdminOrder, press: string) => {
   const question = asked?.press === press ? asked : undefined
 
   const isSending = useRef(false)
+  // A form that was closed is still there while the order's page is read again.
+  const isLeaving = useNavigation().state !== "idle"
   /** What the form says now; undefined once it is closed. */
   const shown = useRef<string>()
   useEffect(() => {
-    shown.current = press
+    shown.current = isLeaving ? undefined : press
     return () => {
       shown.current = undefined
     }
-  }, [press])
+  }, [press, isLeaving])
 
   const send = async (
     give: (confirm?: string) => Promise<unknown>,
