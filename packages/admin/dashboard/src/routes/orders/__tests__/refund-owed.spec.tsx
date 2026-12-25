@@ -294,7 +294,14 @@ describe("what the order's page says it owes", () => {
 
   it("asks once more when the answer gets lost, before taking core's amount", async () => {
     owes({ now: 500, coming: 1290 })
-    mocks.fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    const answer = mocks.fetch.getMockImplementation()!
+    let reads = 0
+    mocks.fetch.mockImplementation(async (url: string) => {
+      if (url.endsWith("/reversals") && !reads++) {
+        throw new TypeError("Failed to fetch")
+      }
+      return answer(url)
+    })
     show(<OrderSummarySection order={mocks.order.current} plugins={[]} />)
 
     await waitFor(() => expect(button()).not.toBeNull(), { timeout: 4000 })
