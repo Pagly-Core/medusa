@@ -3,6 +3,7 @@ import { TooltipProvider } from "@medusajs/ui"
 import { FetchError } from "@medusajs/js-sdk"
 import { QueryClientProvider } from "@tanstack/react-query"
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -151,6 +152,19 @@ const show = (element: JSX.Element, at = "/orders/order_1/refund") =>
     </QueryClientProvider>
   )
 
+/** An answer that comes when the test says so. */
+const later = () => {
+  let answer!: (value: unknown) => void
+  let refuse!: (error: Error) => void
+  const promise = new Promise((resolve, reject) => {
+    answer = resolve
+    refuse = reject
+  })
+  return { promise, answer, refuse }
+}
+const readAgain = () =>
+  act(() => queryClient.invalidateQueries({ queryKey: ["orders", "detail"] }))
+
 const settled = () => waitFor(() => expect(queryClient.isFetching()).toBe(0))
 
 beforeEach(() => {
@@ -171,7 +185,10 @@ beforeEach(() => {
     mock.mockReset()
   }
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 describe("what the order's page says it owes", () => {
   const button = () => screen.queryByRole("link", { name: /refundAmount/ })
@@ -259,6 +276,44 @@ describe("what the order's page says it owes", () => {
 
     expect(button()?.textContent).toMatch(/1[.,]?290/)
     expect(row("orders.summary.pending")).toMatch(/1[.,]?290/)
+  })
+
+  it("keeps the last answer when reading it again fails", async () => {
+    mocks.order.current = orderOf(-1790)
+    owes({ now: 500, coming: 1290 })
+    await page()
+
+    owes(new Error())
+    await readAgain()
+    await settled()
+
+    expect(button()?.textContent).toMatch(/500/)
+    expect(row("orders.summary.pending")).toMatch(/-500/)
+    expect(row("orders.summary.coming_one")).toMatch(/1[.,]?290/)
+  })
+
+  it("asks once more when the answer gets lost, before taking core's amount", async () => {
+    owes({ now: 500, coming: 1290 })
+    mocks.fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    show(<OrderSummarySection order={mocks.order.current} plugins={[]} />)
+
+    await waitFor(() => expect(button()).not.toBeNull(), { timeout: 4000 })
+    expect(button()?.textContent).toMatch(/500/)
+  })
+
+  it("shows core's amount when the plugin takes too long, and its own once it answers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const slow = later()
+    mocks.fetch.mockReturnValue(slow.promise)
+    show(<OrderSummarySection order={mocks.order.current} plugins={[]} />)
+    await act(() => vi.advanceTimersByTimeAsync(3000))
+    expect(button()).toBeNull()
+
+    await act(() => vi.advanceTimersByTimeAsync(3000))
+    expect(button()?.textContent).toMatch(/1[.,]?290/)
+
+    slow.answer({ money: { owed: { now: 500, coming: 1290 } } })
+    await waitFor(() => expect(button()?.textContent).toMatch(/500/))
   })
 })
 
@@ -432,6 +487,182 @@ describe.each([
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
+  it("opens empty when nothing is owed and nothing is on its way", async () => {
+    owes({ now: 0, coming: 0 })
+    await open()
+    await settled()
+
+    expect(amount().value).toBe("")
+  })
+
+  it("opens with the whole payment when core owes nothing and no plugin answers, as it did", async () => {
+    mocks.order.current = orderOf(0)
+    owes(new Error())
+    await open()
+
+    await waitFor(() => expect(amount().value).toMatch(/^2[.,]?000/))
+  })
+
+  it.each([
+    ["the connection", () => new TypeError("Failed to fetch")],
+    ["the server", () => new FetchError("Bad Gateway", "Bad Gateway", 502)],
+  ])("keeps the yes when its answer is lost by %s", async (_name, error) => {
+    await asked()
+
+    mocks.refund.mockRejectedValueOnce(error())
+    press("orders.payment.refundAnyway")
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole("alert").textContent).toBe(EXTRA)
+
+    mocks.refund.mockRejectedValueOnce(
+      question("yes-2", "order_changed", "given")
+    )
+    press("orders.payment.refundAnyway")
+    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(3))
+    expect(mocks.refund.mock.calls[2][1]).toMatchObject({ amount: 800 })
+    expect(mocks.refund.mock.calls[2][3]).toEqual({
+      "x-pagly-extra-refund": "yes-1",
+    })
+  })
+
+  it("sends one at a time, and says that it went", async () => {
+    await asked()
+    const first = later()
+    mocks.refund.mockReturnValueOnce(first.promise)
+    const enter = () =>
+      fireEvent.keyDown(amount(), { key: "Enter", ctrlKey: true })
+    enter()
+    enter()
+    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(2))
+    enter()
+    await act(async () => first.answer({ payment: {} }))
+
+    await waitFor(() => expect(mocks.left).toHaveBeenCalledTimes(1))
+    expect(mocks.toast.success).toHaveBeenCalledTimes(1)
+    // Nor while it closes.
+    enter()
+    await act(() => new Promise((done) => setTimeout(done, 50)))
+    expect(mocks.refund).toHaveBeenCalledTimes(2)
+    expect(mocks.toast.error).not.toHaveBeenCalled()
+  })
+
+  it("says what came of one after the form is closed, and takes nobody anywhere", async () => {
+    owes({ now: 500, coming: 1290 })
+    await open()
+    await waitFor(() => expect(amount().value).toMatch(/^500/))
+    const sent = later()
+    mocks.refund.mockReturnValueOnce(sent.promise)
+    press()
+    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
+    cleanup()
+    sent.answer({ payment: {} })
+
+    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledTimes(1))
+    expect(mocks.left).not.toHaveBeenCalled()
+
+    await open()
+    const refused = later()
+    mocks.refund.mockReturnValueOnce(refused.promise)
+    type("800")
+    press()
+    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(2))
+    cleanup()
+    refused.refuse(question("yes-1"))
+
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(EXTRA))
+  })
+
+  it("holds the amount while it is being answered, and says the refusal if it changed all the same", async () => {
+    owes({ now: 0, coming: 1290 })
+    await open()
+    const sent = later()
+    mocks.refund.mockReturnValueOnce(sent.promise)
+    type("800")
+    press()
+    await waitFor(() => expect(amount().readOnly).toBe(true))
+
+    type("900")
+    await act(async () => sent.refuse(question("yes-800")))
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(EXTRA))
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(amount().readOnly).toBe(false)
+
+    mocks.refund.mockResolvedValueOnce({ payment: {} })
+    press()
+    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(2))
+    expect(mocks.refund.mock.calls[1][3]).toBeUndefined()
+  })
+
+  it("never writes over what was typed", async () => {
+    owes({ now: 500, coming: 1290 })
+    await open("")
+    type("321")
+
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" })
+    fireEvent.click(await screen.findByRole("option"))
+    await waitFor(() => expect(screen.queryByRole("option")).toBeNull())
+    expect(amount().value).toMatch(/^321/)
+
+    for (const next of [new Error(), { now: 700, coming: 1090 }]) {
+      owes(next)
+      await readAgain()
+      await settled()
+      expect(amount().value).toMatch(/^321/)
+    }
+  })
+
+  it("follows what is owed while nobody typed", async () => {
+    owes({ now: 500, coming: 1290 })
+    await open()
+    await waitFor(() => expect(amount().value).toMatch(/^500/))
+
+    owes(new Error())
+    await readAgain()
+    await settled()
+    expect(amount().value).toMatch(/^500/)
+
+    owes({ now: 0, coming: 1290 })
+    await readAgain()
+    await waitFor(() => expect(amount().value).toBe(""))
+  })
+
+  it("reads what is owed again after the order changed, and leaves the question as it was asked", async () => {
+    owes({ now: 500, coming: 0 })
+    await open()
+    await waitFor(() => expect(amount().value).toMatch(/^500/))
+    owes({ now: 0, coming: 0 })
+    const reads = mocks.fetch.mock.calls.length
+    mocks.refund.mockRejectedValueOnce(
+      question("yes-1", "order_changed", "given")
+    )
+    press()
+
+    await screen.findByRole("alert")
+    await waitFor(() =>
+      expect(mocks.fetch.mock.calls.length).toBeGreaterThan(reads)
+    )
+    await settled()
+    expect(amount().value).toMatch(/^500/)
+    expect(screen.getByRole("alert").textContent).toBe(EXTRA)
+  })
+
+  it("opens with core's amount when the plugin takes too long, and keeps what is typed when it answers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const slow = later()
+    mocks.fetch.mockReturnValue(slow.promise)
+    mocks.plugins.current = plugins
+    show(<OrderCreateRefund />, `/orders/order_1/refund?paymentId=${PAYMENT}`)
+    await act(() => vi.advanceTimersByTimeAsync(6000))
+    expect(amount().value).toMatch(/^1[.,]?290/)
+
+    type("321")
+    await act(async () =>
+      slow.answer({ money: { owed: { now: 500, coming: 1290 } } })
+    )
+    await settled()
+    expect(amount().value).toMatch(/^321/)
+  })
+
   it("drops the question after another refusal", async () => {
     await asked()
 
@@ -505,6 +736,66 @@ describe("saldo in place of money", () => {
 
     await waitFor(() => expect(mocks.credit).toHaveBeenCalledTimes(1))
     expect(mocks.credit.mock.calls[0][3]).toBeUndefined()
+  })
+
+  const askedInSaldo = async () => {
+    await open({ now: 500, coming: 0 })
+    await waitFor(() => expect(amount().value).toMatch(/^500/))
+    fireEvent.change(amount(), { target: { value: "800" } })
+    mocks.credit.mockRejectedValueOnce(question("yes-saldo"))
+    fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+    await screen.findByRole("alert")
+  }
+  const giveAnyway = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "orders.creditLines.giveAnyway" })
+    )
+
+  it("keeps the yes when its answer is lost, though nothing is owed by then", async () => {
+    await askedInSaldo()
+    owes({ now: 0, coming: 0 })
+    mocks.credit.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    giveAnyway()
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledTimes(1))
+    await settled()
+    expect(amount().value).toMatch(/^800/)
+
+    giveAnyway()
+    await waitFor(() => expect(mocks.credit).toHaveBeenCalledTimes(3))
+    expect(mocks.credit.mock.calls[2][3]).toEqual({
+      "x-pagly-extra-refund": "yes-saldo",
+    })
+  })
+
+  it("is given one at a time, and says that it went", async () => {
+    await askedInSaldo()
+    const first = later()
+    mocks.credit.mockReturnValueOnce(first.promise)
+    fireEvent.keyDown(amount(), { key: "Enter", ctrlKey: true })
+    fireEvent.keyDown(amount(), { key: "Enter", ctrlKey: true })
+    await waitFor(() => expect(amount().readOnly).toBe(true))
+    fireEvent.keyDown(amount(), { key: "Enter", ctrlKey: true })
+    await act(async () => first.answer({ order: {} }))
+
+    await waitFor(() => expect(mocks.left).toHaveBeenCalledTimes(1))
+    expect(mocks.credit).toHaveBeenCalledTimes(2)
+    expect(mocks.toast.success).toHaveBeenCalledTimes(1)
+  })
+
+  it("never writes over what was typed", async () => {
+    await open({ now: 500, coming: 1290 })
+    await waitFor(() => expect(amount().value).toMatch(/^500/))
+    fireEvent.change(amount(), { target: { value: "321" } })
+
+    for (const next of [new Error(), { now: 700, coming: 1090 }]) {
+      owes(next)
+      await readAgain()
+      await settled()
+      expect(amount().value).toMatch(/^321/)
+    }
+    fireEvent.click(screen.getByRole("radio", { name: /paymentMethod$/ }))
+    fireEvent.click(screen.getByRole("radio", { name: /creditLine$/ }))
+    expect(amount().value).toMatch(/^321/)
   })
 
   it("isn't offered when nothing is owed and nothing is on its way", async () => {
