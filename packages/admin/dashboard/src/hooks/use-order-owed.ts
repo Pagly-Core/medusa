@@ -19,7 +19,7 @@ export const useOrderOwed = (orderId?: string) => {
   const { getWidgets } = useExtension()
   const [isLate, setIsLate] = useState(false)
 
-  const { data, isLoading } = useQuery({
+  const { data, isFetched, isLoading } = useQuery({
     queryKey: ["orders", "detail", orderId, "owed"],
     queryFn: () =>
       sdk.client.fetch<{ money?: { owed?: OrderOwed } }>(
@@ -49,6 +49,7 @@ export const useOrderOwed = (orderId?: string) => {
       typeof owed?.now === "number" && typeof owed.coming === "number"
         ? owed
         : undefined,
-    isLoading: isLoading && !isLate,
+    // Only the first read is waited for: reading again after one that failed closes no form.
+    isLoading: isLoading && !isFetched && !isLate,
   }
 }
