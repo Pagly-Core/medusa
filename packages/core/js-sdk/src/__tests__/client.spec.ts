@@ -278,6 +278,18 @@ describe("Client", () => {
       expect(err.code).toBeUndefined()
     })
 
+    // Pagly: what an answer asks (whether to refund on top of what is owed) is in fields of its own
+    it("should keep the whole error body on the exception", async () => {
+      const err: FetchError = await client
+        .fetch<any>("throw-with-code")
+        .catch((e) => e)
+      expect(err.body).toEqual({
+        code: "password_too_weak",
+        type: "invalid_data",
+        message: "La contraseña tiene que incluir números.",
+      })
+    })
+
     // Pagly: the backend says an error in the admin's language and keeps its own words beside it
     it("should keep the error body's original message on the exception", async () => {
       const err: FetchError = await client

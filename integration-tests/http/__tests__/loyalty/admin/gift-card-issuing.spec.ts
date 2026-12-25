@@ -576,6 +576,23 @@ medusaIntegrationTestRunner({
         await issuedAfterAll(order.id, 1)
       })
 
+      it("issues none for a line of the storefront plugin that nobody listed", async () => {
+        const order = await buyGiftCards(1)
+        await capture(order.id, 400)
+
+        await api.post(
+          `/admin/orders/${order.id}/credit-lines`,
+          {
+            amount: 600,
+            reference: "pagly_one_nobody_listed",
+            reference_id: order.id,
+          },
+          adminHeaders
+        )
+
+        await issuedAfterAll(order.id, 0)
+      })
+
       it("issues a card added to a paid order once the difference is paid", async () => {
         const order = await buyGiftCards(1, { provider: CARD })
         await capture(order.id)

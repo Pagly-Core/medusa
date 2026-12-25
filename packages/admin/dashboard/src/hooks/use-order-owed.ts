@@ -1,0 +1,55 @@
+import { FetchError } from "@medusajs/js-sdk"
+import { useQuery } from "@tanstack/react-query"
+import { useEffect, useState } from "react"
+
+import { sdk } from "../lib/client"
+import { OrderOwed } from "../lib/order-owed"
+import { useExtension } from "../providers/extension-provider"
+
+/** How long the page waits for the plugin before showing core's own amount. */
+const WAIT_MS = 5000
+
+/**
+ * What an order owes its customer, from the plugin that keeps its returns
+ * (`GET /admin/orders/:id/reversals`). Undefined while it is read, and when no
+ * plugin draws them, it never answered or it doesn't say it. A later read that
+ * fails keeps the last answer.
+ */
+export const useOrderOwed = (orderId?: string) => {
+  const { getWidgets } = useExtension()
+  const [isLate, setIsLate] = useState(false)
+
+  const { data, isFetched, isLoading } = useQuery({
+    queryKey: ["orders", "detail", orderId, "owed"],
+    queryFn: () =>
+      sdk.client.fetch<{ money?: { owed?: OrderOwed } }>(
+        `/admin/orders/${orderId}/reversals`
+      ),
+    enabled: !!orderId && !!getWidgets("order.reversals").length,
+    retry: (failed, error) =>
+      failed < 1 && (error as FetchError).status !== 404,
+  })
+
+  useEffect(() => {
+    if (!isLoading) {
+      return
+    }
+
+    const timer = setTimeout(() => setIsLate(true), WAIT_MS)
+    return () => {
+      clearTimeout(timer)
+      setIsLate(false)
+    }
+  }, [isLoading, orderId])
+
+  const owed = data?.money?.owed
+
+  return {
+    owed:
+      typeof owed?.now === "number" && typeof owed.coming === "number"
+        ? owed
+        : undefined,
+    // Only the first read is waited for: reading again after one that failed closes no form.
+    isLoading: isLoading && !isFetched && !isLate,
+  }
+}

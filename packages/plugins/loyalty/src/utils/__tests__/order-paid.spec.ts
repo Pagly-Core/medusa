@@ -119,6 +119,16 @@ describe("isOrderPaid", () => {
       }
     });
 
+    it("counts none it doesn't know as a payment, and takes off what one gives back", () => {
+      expect(isOrderPaid(withLines(100, [[100, "pagly_new"]]))).toBe(false);
+      const payment_collections = captured(100);
+      expect(isOrderPaid(withLines(100, [[100, "pagly_new"], [-100, "pagly_new"]], { payment_collections }))).toBe(true);
+      expect(isOrderPaid(withLines(61, [[-40, "pagly_new"]], { payment_collections }))).toBe(false);
+      // One doesn't make up for what another gave back.
+      expect(isOrderPaid(withLines(61, [[-40, "refund"], [40, "pagly_new"]], { payment_collections }))).toBe(false);
+      expect(isOrderPaid(withLines(61, [[-40, "pagly_new"], [40, "pagly_newer"]], { payment_collections }))).toBe(false);
+    });
+
     it("asks nothing for the shipping given back, nor for what the store covers", () => {
       const payment_collections = captured(100);
       for (const reference of ["pagly_return_shipping", "pagly_return_covered"]) {

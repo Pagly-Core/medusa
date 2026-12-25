@@ -109,7 +109,8 @@ const normalizeResponse = async (resp: Response, reqHeaders: Headers) => {
       // Pagly: the server's own words, when `message` is said in the admin's language
       typeof jsonError.original_message === "string"
         ? jsonError.original_message
-        : undefined
+        : undefined,
+      jsonError
     )
   }
 
@@ -128,19 +129,23 @@ export class FetchError extends Error {
   code: string | undefined
   // Pagly: what the server said before its message was put in the admin's language, to be read by code and never shown
   original_message: string | undefined
+  // Pagly: the whole error body, for what an answer says in fields of its own
+  body: Record<string, unknown> | undefined
 
   constructor(
     message: string,
     statusText?: string,
     status?: number,
     code?: string,
-    originalMessage?: string
+    originalMessage?: string,
+    body?: Record<string, unknown>
   ) {
     super(message)
     this.statusText = statusText
     this.status = status
     this.code = code
     this.original_message = originalMessage
+    this.body = body
   }
 }
 
