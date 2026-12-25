@@ -145,6 +145,36 @@ describe("credit lines among the payments", () => {
   })
 })
 
+describe("what went back, among the payments", () => {
+  it("carries the same minus as in the totals", () => {
+    const order = makeOrder({
+      credit_lines: [
+        {
+          id: "ordcl_1",
+          reference: "refund",
+          reference_id: "ref_1",
+          amount: -150,
+          created_at: "2026-11-20T13:19:00.000Z",
+        },
+      ],
+    }) as any
+    const [payment] = order.payment_collections[0].payments
+    payment.refunds = [
+      {
+        id: "ref_1",
+        payment_id: payment.id,
+        amount: 40,
+        created_at: "2026-11-20T13:19:00.000Z",
+      },
+    ]
+    renderPayment(order)
+
+    expect(screen.getByText(/^−\$\s?40/)).toBeTruthy()
+    expect(screen.getByText(/^−\$\s?150/)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/- \$/)
+  })
+})
+
 describe("the dates of the payments", () => {
   it("are in the admin's language", () => {
     renderPayment()

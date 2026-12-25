@@ -53,6 +53,7 @@ import { getOptionValues } from "../../../../../lib/default-names"
 import { getReservationsLimitCount } from "../../../../../lib/orders"
 import {
   getLocaleAmount,
+  getSignedAmount,
   getStylizedAmount,
   isAmountLessThenRoundingError,
 } from "../../../../../lib/money-amount-helpers"
@@ -509,10 +510,6 @@ const ItemBreakdown = ({
     </div>
   )
 }
-
-/** Pagly: what lowers the total carries a minus, as a discount does. */
-const getSignedAmount = (amount: number, currencyCode: string) =>
-  `${amount < 0 ? "−" : ""}${getLocaleAmount(Math.abs(amount), currencyCode)}`
 
 const Cost = ({
   label,

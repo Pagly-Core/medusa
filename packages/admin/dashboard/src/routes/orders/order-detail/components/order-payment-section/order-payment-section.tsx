@@ -24,7 +24,10 @@ import { useDate } from "../../../../../hooks/use-date"
 import { formatCurrency } from "../../../../../lib/format-currency"
 import { formatProvider } from "../../../../../lib/format-provider"
 import { useExtension } from "../../../../../providers/extension-provider"
-import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
+import {
+  getLocaleAmount,
+  getSignedAmount,
+} from "../../../../../lib/money-amount-helpers"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import { seededRefundReason } from "../../../../../lib/seeded-names"
 import { ExtendedOrder, ExtendedRefund } from "../../constants"
@@ -127,7 +130,8 @@ const Refund = ({
   )
 
   return (
-    <div className="bg-ui-bg-subtle text-ui-fg-subtle grid grid-cols-[1fr_1fr_1fr_20px] items-center gap-x-4 px-6 py-4">
+    // Pagly: on a phone the reason goes under the date, which has the room the amount leaves.
+    <div className="bg-ui-bg-subtle text-ui-fg-subtle grid grid-cols-[1fr_auto_20px] items-center gap-x-4 px-6 py-4 sm:grid-cols-[1fr_1fr_1fr_20px]">
       <div className="flex flex-row">
         <div className="self-center pr-3">
           <ArrowDownRightMini className="text-ui-fg-muted" />
@@ -141,10 +145,12 @@ const Refund = ({
           </Text>
         </div>
       </div>
-      <div className="flex items-center justify-end">{RefundReasonBadge}</div>
+      <div className="col-start-1 row-start-2 flex items-center pl-[27px] sm:col-start-auto sm:row-start-auto sm:justify-end sm:pl-0">
+        {RefundReasonBadge}
+      </div>
       <div className="flex items-center justify-end">
         <Text size="small" leading="compact" className="whitespace-nowrap">
-          - {getLocaleAmount(refund.amount as number, currencyCode)}
+          {getSignedAmount(-(refund.amount as number), currencyCode)}
         </Text>
       </div>
     </div>
@@ -339,7 +345,7 @@ const CreditLine = ({
       </div>
       <div className="flex items-center justify-end">
         <Text size="small" leading="compact" className="whitespace-nowrap">
-          - {getLocaleAmount(-(creditLine.amount as number), currencyCode)}
+          {getSignedAmount(creditLine.amount as number, currencyCode)}
         </Text>
       </div>
     </div>
