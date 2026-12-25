@@ -42,9 +42,11 @@ describe("debiting an account in a currency", () => {
   })
 
   it("takes nothing in another", async () => {
-    await expect(debit("sca_uyu", "usd")).rejects.toThrow(
-      "Store credit in uyu can't pay an amount in usd"
-    )
+    await expect(debit("sca_uyu", "usd")).rejects.toMatchObject({
+      code: "credits_changed",
+      message:
+        "Store credit in uyu can't pay an amount in usd (payment.credits:credits_changed)",
+    })
     expect(created).toEqual([])
   })
 

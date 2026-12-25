@@ -23,23 +23,35 @@ describe("the debits a cart's credit lines call for", () => {
 })
 
 describe("a debit left from an earlier attempt", () => {
-  const listAccountTransactions = jest.fn(async () => [
-    { id: "sctx_1", account_id: "sca_uyu", amount: 100, metadata: null },
-  ])
+  let runs = 0
+  beforeEach(() => jest.clearAllMocks())
+
+  const left = (id: string, held?: string) => ({
+    id,
+    account_id: "sca_uyu",
+    amount: 100,
+    metadata: held ? { held_for_payment_session: held } : null,
+  })
+  const listAccountTransactions = jest.fn(async () => [left("sctx_1")])
+  const updateAccountTransactions = jest.fn(async () => undefined)
+  const softDeleteAccountTransactions = jest.fn(async () => undefined)
   const reuse = async (currency_code: string) => {
     const container = createContainer() as any
     container.register("store_credit", {
       resolve: () => ({
         listAccountTransactions,
+        updateAccountTransactions,
+        softDeleteAccountTransactions,
         listStoreCreditAccounts: async () => [
           { id: "sca_uyu", currency_code: "uyu" },
         ],
       }),
     })
-    const workflow = createWorkflow(`reuse-${currency_code}`, () =>
+    const workflow = createWorkflow(`reuse-${currency_code}-${++runs}`, () =>
       new WorkflowResponse(
         reuseCartDebitsStep({
           cart_id: "cart_1",
+          payment_session_ids: ["payses_now"],
           debits: [
             { account_id: "sca_uyu", amount: 100, currency_code, reference: "cart", reference_id: "cart_1", note: "Store credit usage" },
           ],
@@ -53,9 +65,23 @@ describe("a debit left from an earlier attempt", () => {
     expect((await reuse("uyu")).reused).toHaveLength(1)
   })
 
-  it("never pays the same number in another", async () => {
-    await expect(reuse("usd")).rejects.toMatchObject({
-      message: "Store credit in uyu can't pay an amount in usd",
-    })
+  it.each([
+    ["left by an attempt that ended", undefined],
+    ["held for a payment that isn't the cart's now", "payses_before"],
+  ])("never pays the same number in another when it was %s", async (_label, held) => {
+    listAccountTransactions.mockResolvedValueOnce([left("sctx_1", held)])
+    await expect(reuse("usd")).rejects.toMatchObject({ code: "credits_changed" })
+    expect(updateAccountTransactions).not.toHaveBeenCalled()
+    expect(softDeleteAccountTransactions).not.toHaveBeenCalled()
+  })
+
+  it("pays when the cart's own payment holds it: its shopper paid already", async () => {
+    listAccountTransactions.mockResolvedValueOnce([
+      left("sctx_1", "payses_before"),
+      left("sctx_2", "payses_now"),
+    ])
+    const { reused, to_debit } = await reuse("usd")
+    expect(reused.map(({ id }) => id)).toEqual(["sctx_2"])
+    expect(to_debit).toEqual([])
   })
 })
