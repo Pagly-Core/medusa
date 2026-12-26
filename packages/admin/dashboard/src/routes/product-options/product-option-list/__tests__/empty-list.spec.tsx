@@ -16,7 +16,25 @@ vi.hoisted(() => {
   })
 })
 
-const store = vi.hoisted(() => ({ exclusive: 0 as number | undefined }))
+const store = vi.hoisted(() => ({
+  exclusive: 0 as number | undefined,
+  /** What the table was given on each render, in order. */
+  drawn: [] as { isLoading?: boolean; blank?: boolean }[],
+  /** The last answer stands in for one still on its way. */
+  placeholder: false,
+}))
+
+vi.mock("../../../../components/data-table", async (original) => {
+  const real =
+    await original<typeof import("../../../../components/data-table")>()
+  return {
+    ...real,
+    DataTable: (props: Parameters<typeof real.DataTable>[0]) => {
+      store.drawn.push({ isLoading: props.isLoading, blank: props.blank })
+      return <real.DataTable {...props} />
+    },
+  }
+})
 
 vi.mock("../../../../providers/feature-flag-provider", () => ({
   useFeatureFlag: () => false,
@@ -32,6 +50,7 @@ vi.mock("../../../../hooks/api/product-options", async (original) => ({
           count: query.is_exclusive === false ? 0 : store.exclusive,
           isLoading: query.is_exclusive !== false && store.exclusive === undefined,
           isError: false,
+          isPlaceholderData: query.is_exclusive === false && store.placeholder,
         },
 }))
 
@@ -41,7 +60,11 @@ import { ProductOptionListTable } from "../components/product-option-list-table/
 beforeAll(() => {
   Element.prototype.scroll = () => {}
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  store.drawn = []
+  store.placeholder = false
+})
 
 const renderList = async () => {
   const i18n = createInstance()
@@ -83,6 +106,29 @@ describe("an empty Opciones", () => {
     )
     expect(screen.queryByRole("searchbox")).toBeNull()
     expect(screen.queryByText(es.emptyStates.productOptions.action)).toBeNull()
+  })
+
+  it("is loading from its first draw, before the page has set its filter", async () => {
+    store.exclusive = 3
+    await renderList()
+    expect(store.drawn[0].isLoading).toBe(true)
+  })
+
+  it("does not take an answer that stands in for another as an empty store", async () => {
+    store.exclusive = undefined
+    store.placeholder = true
+    const i18n = createInstance()
+    await i18n.init({ lng: "es", resources: { es: { translation: es } } })
+    render(
+      <I18nextProvider i18n={i18n as never}>
+        <MemoryRouter>
+          <TooltipProvider>
+            <ProductOptionListTable />
+          </TooltipProvider>
+        </MemoryRouter>
+      </I18nextProvider>
+    )
+    expect(store.drawn.at(-1)).toEqual({ isLoading: false, blank: false })
   })
 
   it("keeps the filter when there are options of one product to find with it", async () => {

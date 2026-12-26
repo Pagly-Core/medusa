@@ -178,6 +178,23 @@ describe("the search row of a list", () => {
       expect(box.isConnected).toBe(true)
     })
 
+    it("takes a plain id in the address for a list of one, as the filter keeps it", async () => {
+      const options = [
+        { label: "Abierto", value: "open" },
+        { label: "Borrador", value: "draft" },
+      ]
+      await renderIn(
+        table({ filters: [{ id: "status", label: "Estado", type: "select", options } as never] }),
+        "/?status=draft"
+      )
+      const chip = screen.getByText("Borrador")
+      fireEvent.click(chip.closest("button") ?? chip)
+      // Opening the list of a plain string threw as soon as a choice was changed.
+      const open = await screen.findByText("Abierto")
+      fireEvent.click(open.closest("button") ?? open)
+      await waitFor(() => expect(document.body.textContent).toMatch(/Borrador, Abierto|2/))
+    })
+
     it("has none either when the page says a filter it always sets is the only one", async () => {
       const url = "/?status=%22draft%22"
       await renderIn(table({ data: [], rowCount: 0 }), url)

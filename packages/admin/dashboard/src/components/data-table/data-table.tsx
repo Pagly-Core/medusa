@@ -243,8 +243,8 @@ export const DataTable = <TData,>({
   }
 
   const filtering: DataTableFilteringState = useMemo(
-    () => parseFilterState(filterIds, filterParams),
-    [filterIds, filterParams]
+    () => parseFilterState(filters ?? [], filterParams),
+    [filters, filterParams]
   )
 
   const handleFilteringChange = (value: DataTableFilteringState) => {
@@ -529,7 +529,7 @@ function parsePaginationState(value: string, pageSize: number) {
 }
 
 function parseFilterState(
-  filterIds: string[],
+  known: { id: string; type?: string }[],
   value: Record<string, string | undefined>
 ) {
   if (!value) {
@@ -538,11 +538,14 @@ function parseFilterState(
 
   const filters: DataTableFilteringState = {}
 
-  for (const id of filterIds) {
+  for (const { id, type } of known) {
     const filterValue = value[id]
 
     if (filterValue !== undefined) {
-      filters[id] = parseFilterValue(filterValue)
+      const parsed = parseFilterValue(filterValue)
+      // Pagly: these two hold a list; a link written by hand may carry one id.
+      const holdsList = type === "select" || type === "multiselect"
+      filters[id] = holdsList && !Array.isArray(parsed) ? [filterValue] : parsed
     }
   }
 
