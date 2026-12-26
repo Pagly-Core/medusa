@@ -243,7 +243,6 @@ async function prepareDataFixtures({ container }) {
 async function createOrderFixture({
   container,
   product,
-  withShippingMethodAdjustment = true,
 }) {
   const orderService: IOrderModuleService = container.resolve(Modules.ORDER)
   let order = await orderService.createOrders({
@@ -304,18 +303,14 @@ async function createOrderFixture({
             rate: 10,
           },
         ],
-        ...(withShippingMethodAdjustment
-          ? {
-              adjustments: [
-                {
-                  code: "VIP_10",
-                  amount: 1,
-                  description: "VIP discount",
-                  promotion_id: "prom_123",
-                },
-              ],
-            }
-          : {}),
+        adjustments: [
+          {
+            code: "VIP_10",
+            amount: 1,
+            description: "VIP discount",
+            promotion_id: "prom_123",
+          },
+        ],
       },
     ],
     currency_code: "usd",
@@ -546,15 +541,7 @@ medusaIntegrationTestRunner({
       })
 
       it("should emit RETURN_RECEIVED when receive_now is true", async () => {
-        // Uses an order without a shipping-method adjustment: receiving an
-        // order that has one currently triggers a pre-existing versioning bug
-        // (duplicate order_shipping_method_adjustment version), tracked in
-        // medusajs/medusa#15959.
-        const order = await createOrderFixture({
-          container,
-          product,
-          withShippingMethodAdjustment: false,
-        })
+        const order = await createOrderFixture({ container, product })
         const reasons = await orderService.listReturnReasons({})
         const testReason = reasons.find(
           (r) => r.value.toLowerCase() === "test child reason"
@@ -585,6 +572,12 @@ medusaIntegrationTestRunner({
           OrderWorkflowEvents.RETURN_REQUESTED
         )
         expect(emittedEventNames).toContain(OrderWorkflowEvents.RETURN_RECEIVED)
+
+        const adjustments =
+          await orderService.listOrderShippingMethodAdjustments({
+            shipping_method_id: order.shipping_methods![0].id,
+          })
+        expect(adjustments.map((a: any) => a.version).sort()).toEqual([1, 2, 3])
 
         emitSpy.mockRestore()
       })

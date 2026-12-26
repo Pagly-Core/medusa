@@ -1313,6 +1313,175 @@ moduleIntegrationTestRunner<IOrderModuleService>({
         ).toHaveLength(1)
       })
 
+      describe("several discounts on the same shipping method", () => {
+        const discount = (promotion_id: string | undefined, amount: number) => ({
+          code: promotion_id ?? "MANUAL",
+          promotion_id,
+          amount,
+        })
+
+        const createDiscountedOrder = async (
+          adjustments: ReturnType<typeof discount>[]
+        ) =>
+          await service.createOrders({
+            ...input,
+            shipping_methods: [
+              { name: "Test shipping method", amount: 10, adjustments },
+            ],
+          } as CreateOrderDTO)
+
+        const editOrder = async (order) => {
+          const change = await service.createOrderChange({
+            order_id: order.id,
+            actions: [
+              {
+                action: ChangeActionType.ITEM_ADD,
+                reference: "order_line_item",
+                reference_id: order.items[0].id,
+                amount: 5,
+                details: { reference_id: order.items[0].id, quantity: 1 },
+              },
+            ],
+          })
+          await service.confirmOrderChange({ id: change.id })
+
+          return change
+        }
+
+        /** The amounts kept for each version, and what the order shows now. */
+        const getDiscounts = async (orderId: string) => {
+          const order = await service.retrieveOrder(orderId, {
+            select: ["id", "version", "shipping_total"],
+            relations: ["shipping_methods.adjustments"],
+          })
+          const method = order.shipping_methods!.find(
+            (m) => m.name === "Test shipping method"
+          )!
+          const rows = await service.listOrderShippingMethodAdjustments(
+            { shipping_method_id: method.id },
+            { take: null as any }
+          )
+          const kept: Record<number, number[]> = {}
+          for (const row of rows as any[]) {
+            kept[row.version] = [
+              ...(kept[row.version] ?? []),
+              Number(row.amount),
+            ].sort()
+          }
+
+          return {
+            version: order.version,
+            shipping: Number(order.shipping_total),
+            kept,
+          }
+        }
+
+        const two = [discount("prom_1", 1), discount("prom_2", 2)]
+
+        it("should keep both through an order change, its undo and its revert", async () => {
+          const order = await createDiscountedOrder(two)
+          const first = { version: 1, shipping: 7, kept: { 1: [1, 2] } }
+          const second = {
+            version: 2,
+            shipping: 7,
+            kept: { 1: [1, 2], 2: [1, 2] },
+          }
+          expect(await getDiscounts(order.id)).toEqual(first)
+
+          const change = await editOrder(order)
+          expect(await getDiscounts(order.id)).toEqual(second)
+
+          await service.undoLastChange(order.id, change)
+          expect(await getDiscounts(order.id)).toEqual(first)
+
+          await service.confirmOrderChange({ id: change.id })
+          expect(await getDiscounts(order.id)).toEqual(second)
+
+          await service.revertLastVersion(order.id)
+          expect(await getDiscounts(order.id)).toEqual(first)
+        })
+
+        it("should delete an order with both", async () => {
+          const order = await createDiscountedOrder(two)
+          await editOrder(order)
+
+          await service.deleteOrders([order.id])
+
+          expect(
+            await service.listOrderShippingMethodAdjustments({
+              shipping_method_id: order.shipping_methods![0].id,
+            })
+          ).toEqual([])
+        })
+
+        it("should accept several discounts without a promotion", async () => {
+          const order = await createDiscountedOrder([
+            discount(undefined, 1),
+            discount(undefined, 2),
+          ])
+
+          expect(await getDiscounts(order.id)).toEqual({
+            version: 1,
+            shipping: 7,
+            kept: { 1: [1, 2] },
+          })
+        })
+
+        it("should refuse the same promotion twice in a version", async () => {
+          const order = await createDiscountedOrder(two)
+
+          await expect(
+            service.createOrderShippingMethodAdjustments(order.id, [
+              {
+                ...discount("prom_1", 1),
+                shipping_method_id: order.shipping_methods![0].id,
+              },
+            ])
+          ).rejects.toThrow("already exists")
+        })
+
+        it.each([
+          ["one discount", [discount("prom_1", 1)]],
+          ["two discounts", two],
+          ["discounts without a promotion", [discount(undefined, 3)]],
+        ])(
+          "should copy only the current version of %s when a return is received or canceled",
+          async (_, adjustments) => {
+            const order = await createDiscountedOrder(adjustments)
+            const [item] = order.items!.filter((i) => i.title === "Item 2")
+            const amounts = adjustments.map((a) => a.amount)
+            const expected = (version: number) => ({
+              version,
+              shipping: 10 - amounts.reduce((sum, amount) => sum + amount, 0),
+              kept: Object.fromEntries(
+                Array.from({ length: version }, (_, i) => [i + 1, amounts])
+              ),
+            })
+            const sent = [{ id: item.id, quantity: 2 }]
+            await service.registerFulfillment({
+              order_id: order.id,
+              items: sent,
+            })
+            await service.registerShipment({ order_id: order.id, items: sent })
+
+            const items = [{ id: item.id, quantity: 1 }]
+            const requestReturn = async () =>
+              await service.createReturn({ order_id: order.id, items } as any)
+
+            const received = await requestReturn()
+            await service.receiveReturn({ return_id: received.id, items })
+            expect(await getDiscounts(order.id)).toEqual(expected(5))
+
+            const canceled = await requestReturn()
+            await service.cancelReturn({
+              return_id: canceled.id,
+              order_id: order.id,
+            })
+            expect(await getDiscounts(order.id)).toEqual(expected(7))
+          }
+        )
+      })
+
       it("should correctly preview an order change when unit_price is set to 0", async function () {
         const createdOrder = await service.createOrders({
           email: "foo@bar.com",
