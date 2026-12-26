@@ -30,8 +30,9 @@ const _OrderShippingMethodAdjustment = model
       unique: false,
     },
     {
-      name: "IDX_order_shipping_method_adjustment_version_shipping_method",
-      on: ["version", "shipping_method_id"],
+      // Pagly: one row per promotion, so a delivery can have several discounts.
+      name: "IDX_order_shipping_method_adjustment_version_method_promotion",
+      on: ["version", "shipping_method_id", "promotion_id"],
       unique: true,
       where: "deleted_at IS NULL",
     },

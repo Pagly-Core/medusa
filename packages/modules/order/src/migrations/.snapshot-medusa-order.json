@@ -2305,6 +2305,24 @@
           "nullable": true,
           "length": 6,
           "mappedType": "datetime"
+        },
+        "data": {
+          "name": "data",
+          "type": "jsonb",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "mappedType": "json"
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "mappedType": "json"
         }
       },
       "name": "order_line_item_tax_line",
@@ -2651,13 +2669,13 @@
           "expression": "CREATE INDEX IF NOT EXISTS \"IDX_order_shipping_method_adjustment_deleted_at\" ON \"order_shipping_method_adjustment\" (\"deleted_at\") WHERE deleted_at IS NULL"
         },
         {
-          "keyName": "IDX_order_shipping_method_adjustment_version_shipping_method",
+          "keyName": "IDX_order_shipping_method_adjustment_version_method_promotion",
           "columnNames": [],
           "composite": false,
           "constraint": false,
           "primary": false,
           "unique": false,
-          "expression": "CREATE UNIQUE INDEX IF NOT EXISTS \"IDX_order_shipping_method_adjustment_version_shipping_method\" ON \"order_shipping_method_adjustment\" (\"version\", \"shipping_method_id\") WHERE deleted_at IS NULL"
+          "expression": "CREATE UNIQUE INDEX IF NOT EXISTS \"IDX_order_shipping_method_adjustment_version_method_promotion\" ON \"order_shipping_method_adjustment\" (\"version\", \"shipping_method_id\", \"promotion_id\") WHERE deleted_at IS NULL"
         },
         {
           "keyName": "order_shipping_method_adjustment_pkey",
@@ -2787,6 +2805,24 @@
           "nullable": true,
           "length": 6,
           "mappedType": "datetime"
+        },
+        "data": {
+          "name": "data",
+          "type": "jsonb",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "mappedType": "json"
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "mappedType": "json"
         }
       },
       "name": "order_shipping_method_tax_line",

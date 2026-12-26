@@ -535,11 +535,6 @@ async function loadShippingAdjustments(manager, orders) {
   }
 
   const params = shippingMethods.map((s) => {
-    // preinitialise all shipping methods so an empty array is returned for ones without adjustments
-    if (!s.shipping_method.adjustments.isInitialized()) {
-      s.shipping_method.adjustments.initialized = true
-    }
-
     if (!s.version) {
       throw new Error("Shipping method version is required to load adjustments")
     }
@@ -553,13 +548,23 @@ async function loadShippingAdjustments(manager, orders) {
     $or: params,
   })
 
+  const adjustmentsByMethodId = new Map<string, any[]>()
   for (const adjustment of adjustments) {
-    const shippingMethod = shippingMethodsIdMap.get(
-      adjustment.shipping_method_id
+    const methodId = adjustment.shipping_method_id
+    adjustmentsByMethodId.set(methodId, [
+      ...(adjustmentsByMethodId.get(methodId) ?? []),
+      adjustment,
+    ])
+  }
+
+  // Pagly: replace what the collection holds, never add to it. Reading a
+  // return, claim or exchange earlier in the same transaction leaves the
+  // adjustments of every past version there, and an order change would copy
+  // them all to the new version.
+  for (const [methodId, shippingMethod] of shippingMethodsIdMap) {
+    shippingMethod.adjustments.hydrate(
+      adjustmentsByMethodId.get(methodId) ?? []
     )
-    if (shippingMethod) {
-      shippingMethod.adjustments.add(adjustment)
-    }
   }
 }
 
