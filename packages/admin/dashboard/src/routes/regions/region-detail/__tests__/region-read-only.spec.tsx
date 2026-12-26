@@ -90,6 +90,8 @@ vi.mock("../../../../components/layout-composer", async () => {
   }
 })
 
+import en from "../../../../i18n/translations/en.json"
+import es from "../../../../i18n/translations/es.json"
 import { createRegionTableAdapter } from "../../region-list/components/region-list-table/region-table-adapter"
 import { RegionListTable } from "../../region-list/components/region-list-table"
 import { RegionDetail } from "../region-detail"
@@ -175,6 +177,20 @@ describe("a region's page", () => {
     uruguay.payment_providers.pop()
 
     expect(screen.getByText("Pagly, Stripe (BYOK)")).toBeTruthy()
+  })
+})
+
+describe("the region's taxes", () => {
+  it("answers yes or no, in words the menus already have", () => {
+    who.data = STORE
+    show("/settings/regions/reg_1")
+
+    expect(screen.getByText("filters.radio.yes")).toBeTruthy()
+    expect(screen.getByText("filters.radio.no")).toBeTruthy()
+    expect([es, en].map(({ filters }) => filters.radio)).toMatchObject([
+      { yes: "Sí", no: "No" },
+      { yes: "Yes", no: "No" },
+    ])
   })
 })
 
