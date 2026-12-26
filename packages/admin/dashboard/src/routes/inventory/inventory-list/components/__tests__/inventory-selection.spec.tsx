@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TooltipProvider } from "@medusajs/ui"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -78,8 +79,10 @@ const Address = () => {
 const draw = (at = "/inventory") =>
   render(
     <MemoryRouter initialEntries={[at]}>
-      <Address />
-      <InventoryListTable />
+      <TooltipProvider>
+        <Address />
+        <InventoryListTable />
+      </TooltipProvider>
     </MemoryRouter>
   )
 
