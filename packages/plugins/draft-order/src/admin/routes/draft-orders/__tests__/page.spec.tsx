@@ -12,10 +12,11 @@ vi.mock("@medusajs/dashboard/components", async () =>
   (await import("../../../__tests__/fixtures/dashboard")).dashboardMock()
 )
 
-const list = vi.hoisted(() => ({ empty: false }))
+const list = vi.hoisted(() => ({ empty: false, asked: undefined as Record<string, unknown> | undefined }))
 
 vi.mock("../../../hooks/api/draft-orders", () => ({
-  useDraftOrders: () => ({
+  useDraftOrders: (query: Record<string, unknown>) => ({
+    ...((list.asked = query), {}),
     draft_orders: list.empty ? [] : [
       {
         id: "order_draft",
@@ -54,9 +55,9 @@ afterEach(() => {
   list.empty = false
 })
 
-const renderList = () =>
+const renderList = (url = "/") =>
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <TooltipProvider>
         <List />
       </TooltipProvider>
@@ -93,6 +94,21 @@ describe("Draft orders list in Spanish", () => {
     expect(screen.getByTestId("empty-draftOrders")).toBeTruthy()
     expect(screen.queryByRole("searchbox")).toBeNull()
     expect(screen.queryByText(/resultados/)).toBeNull()
+  })
+
+  it("asks for the customer, channel and region picked, as ids", () => {
+    const picked = (id: string) => encodeURIComponent(JSON.stringify([id]))
+    renderList(
+      `/?customer_id=${picked("cus_1")}&sales_channel_id=${picked("sc_1")}&region_id=${picked("reg_1")}`
+    )
+
+    expect(list.asked).toEqual(
+      expect.objectContaining({
+        customer_id: ["cus_1"],
+        sales_channel_id: ["sc_1"],
+        region_id: ["reg_1"],
+      })
+    )
   })
 
   it("names the table's columns", () => {

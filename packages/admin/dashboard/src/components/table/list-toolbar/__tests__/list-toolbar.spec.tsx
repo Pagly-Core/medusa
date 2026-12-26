@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createDataTableColumnHelper, TooltipProvider } from "@medusajs/ui"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { createInstance } from "i18next"
 import { ReactNode } from "react"
 import { I18nextProvider } from "react-i18next"
@@ -169,10 +169,34 @@ describe("the search row of a list", () => {
       expect(container.textContent).not.toContain(es.general.next)
     })
 
-    it("keeps the search when it is the search that found nothing", async () => {
+    it("keeps the search when it is the search that found nothing, and once it is cleared", async () => {
       await renderIn(table({ data: [], rowCount: 0 }), "/?q=zzz")
       expect(screen.getByText("Sin resultados")).toBeTruthy()
+      const box = screen.getByRole("searchbox")
+      fireEvent.change(box, { target: { value: "" } })
+      await waitFor(() => expect(screen.getByText("Todavía nada")).toBeTruthy())
+      expect(box.isConnected).toBe(true)
+    })
+
+    it("has none either when the page says a filter it always sets is the only one", async () => {
+      const url = "/?status=%22draft%22"
+      await renderIn(table({ data: [], rowCount: 0 }), url)
       expect(screen.getByRole("searchbox")).toBeTruthy()
+      cleanup()
+
+      const { container } = await renderIn(table({ data: [], rowCount: 0, blank: true }), url)
+      expect(screen.queryByRole("searchbox")).toBeNull()
+      expect(container.textContent).not.toContain(es.general.next)
+    })
+
+    it("draws one line under a card's name, not two, when no search row follows it", async () => {
+      const row = () => screen.getByRole("heading", { name: "Productos" }).parentElement!.parentElement!
+      await renderIn(table({ heading: "Productos" }))
+      expect(row().className).toContain("border-b")
+      cleanup()
+
+      await renderIn(table({ heading: "Productos", data: [], rowCount: 0 }))
+      expect(row().className).not.toContain("border-b")
     })
   })
 })
