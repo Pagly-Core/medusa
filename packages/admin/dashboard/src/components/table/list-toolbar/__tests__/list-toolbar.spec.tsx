@@ -178,14 +178,14 @@ describe("the search row of a list", () => {
       expect(box.isConnected).toBe(true)
     })
 
-    it("takes a plain id in the address for a list of one, as the filter keeps it", async () => {
+    it.each(["draft", "%22draft%22"])("takes one id in the address (%s) for a list of one, as the filter keeps it", async (id) => {
       const options = [
         { label: "Abierto", value: "open" },
         { label: "Borrador", value: "draft" },
       ]
       await renderIn(
         table({ filters: [{ id: "status", label: "Estado", type: "select", options } as never] }),
-        "/?status=draft"
+        `/?status=${id}`
       )
       const chip = screen.getByText("Borrador")
       fireEvent.click(chip.closest("button") ?? chip)

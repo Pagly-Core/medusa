@@ -545,7 +545,10 @@ function parseFilterState(
       const parsed = parseFilterValue(filterValue)
       // Pagly: these two hold a list; a link written by hand may carry one id.
       const holdsList = type === "select" || type === "multiselect"
-      filters[id] = holdsList && !Array.isArray(parsed) ? [filterValue] : parsed
+      filters[id] =
+        holdsList && !Array.isArray(parsed)
+          ? [typeof parsed === "string" ? parsed : filterValue]
+          : parsed
     }
   }
 
