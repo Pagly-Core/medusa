@@ -6552,6 +6552,24 @@
             },
             "coming_other": {
               "type": "string"
+            },
+            "exchanged_zero": {
+              "type": "string"
+            },
+            "exchanged_one": {
+              "type": "string"
+            },
+            "exchanged_two": {
+              "type": "string"
+            },
+            "exchanged_few": {
+              "type": "string"
+            },
+            "exchanged_many": {
+              "type": "string"
+            },
+            "exchanged_other": {
+              "type": "string"
             }
           },
           "required": [

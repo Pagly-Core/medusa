@@ -58,6 +58,7 @@ import {
   isAmountLessThenRoundingError,
 } from "../../../../../lib/money-amount-helpers"
 import { OrderOwed, orderOwed } from "../../../../../lib/order-owed"
+import { exchangeOnItsWay } from "../../../../../lib/exchange-on-its-way"
 import { getTotalCaptured, getTotalPending } from "../../../../../lib/payment"
 import { getLoyaltyPlugin } from "../../../../../lib/plugins"
 import { useOrderOwed } from "../../../../../hooks/use-order-owed"
@@ -567,6 +568,12 @@ const CostBreakdown = ({
   const adjustments = getAdjustments(order)
   const loyaltyPlugin = getLoyaltyPlugin(plugins)
   const discountLabels = useOrderDiscountLabels(order.id)
+  // The same read as the products' list above.
+  const { returns = [] } = useReturns({
+    order_id: order.id,
+    fields: "*items,*items.reason",
+  })
+  const exchanged = exchangeOnItsWay(order, returns)
   const { getWidgets } = useExtension()
   const discountParts = getWidgets(
     "order.details.discount" as any
@@ -957,6 +964,25 @@ const CostBreakdown = ({
           {getLocaleAmount(order.total, order.currency_code)}
         </Text>
       </div>
+
+      {/* Pagly: the total counts both products until the exchanged one is back. */}
+      {!isAmountLessThenRoundingError(
+        exchanged.amount,
+        order.currency_code
+      ) && (
+        <div className="flex items-center justify-between gap-x-4">
+          <Text size="small" leading="compact">
+            {t("orders.summary.exchanged", { count: exchanged.count })}
+          </Text>
+          <Text
+            size="small"
+            leading="compact"
+            className="shrink-0 tabular-nums"
+          >
+            {getSignedAmount(-exchanged.amount, order.currency_code)}
+          </Text>
+        </div>
+      )}
 
       {showTaxes && taxIncluded && taxRow}
     </div>

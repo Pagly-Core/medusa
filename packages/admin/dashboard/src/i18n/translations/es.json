@@ -1721,7 +1721,9 @@
       "pending": "Pendiente",
       "toCapture": "Por cobrar",
       "coming_one": "Cuando llegue la devolución",
-      "coming_other": "Cuando lleguen las devoluciones"
+      "coming_other": "Cuando lleguen las devoluciones",
+      "exchanged_one": "Vuelve con el cambio",
+      "exchanged_other": "Vuelve con los cambios"
     },
     "transfer": {
       "title": "Transferir propiedad",
