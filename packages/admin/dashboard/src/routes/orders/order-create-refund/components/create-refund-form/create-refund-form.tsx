@@ -31,7 +31,7 @@ import {
   owesNothingYet,
 } from "../../../../../lib/order-owed"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
-import { formatProvider } from "../../../../../lib/format-provider.ts"
+import { paymentMethodLabel } from "../../../../../lib/payment-method-label.ts"
 import {
   ExtraRefundQuestion,
   useExtraRefund,
@@ -219,7 +219,12 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
                           )}
                           {" - "}
                         </span>
-                        <span>{formatProvider(payment.provider_id)}</span>
+                        <span>
+                          {paymentMethodLabel(
+                            t("orders.payment.manualProvider"),
+                            payment.provider_id
+                          )}
+                        </span>
                         <span> - (#{payment.id.substring(23)})</span>
                       </Select.Item>
                     )

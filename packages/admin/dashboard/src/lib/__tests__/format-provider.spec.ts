@@ -7,6 +7,13 @@ describe("formatProvider", () => {
     expect(formatProvider("pp_system_default")).toBe("System (DEFAULT)")
   })
 
+  // Pagly: a provider registered under its own name said it twice, "Pagly
+  // (PAGLY)" (F-1124).
+  it("says once a name its type repeats", () => {
+    expect(formatProvider("pp_pagly_pagly")).toBe("Pagly")
+    expect(formatProvider("pp_stripe-blik_stripe-blik")).toBe("Stripe Blik")
+  })
+
   it("formats a provider without a type", () => {
     expect(formatProvider("manual_manual")).toBe("Manual")
   })

@@ -6,6 +6,7 @@ import { ListSummary } from "../../../../../components/common/list-summary/index
 import { currencyName } from "../../../../../lib/currency-name.ts"
 import { currencies } from "../../../../../lib/data/currencies.ts"
 import { formatProvider } from "../../../../../lib/format-provider.ts"
+import { useShownPaymentProviders } from "../../../common/hooks/use-shown-payment-providers.ts"
 import { SectionRow } from "../../../../../components/common/section/section-row.tsx"
 import { regionPricePreference } from "../../../../../lib/price-preferences.ts"
 
@@ -24,6 +25,8 @@ export const RegionGeneralSection = ({
     pricePreferences,
     region
   )
+
+  const paymentProviders = useShownPaymentProviders(region.payment_providers)
 
   return (
     <Container className="divide-y p-0">
@@ -48,15 +51,15 @@ export const RegionGeneralSection = ({
 
       <SectionRow
         title={t("fields.automaticTaxes")}
-        value={region.automatic_taxes ? t("fields.true") : t("fields.false")}
+        value={region.automatic_taxes ? t("filters.radio.yes") : t("filters.radio.no")}
       />
 
       <SectionRow
         title={t("fields.taxInclusivePricing")}
         value={
           pricePreferenceForRegion?.is_tax_inclusive
-            ? t("fields.true")
-            : t("fields.false")
+            ? t("filters.radio.yes")
+            : t("filters.radio.no")
         }
       />
 
@@ -64,9 +67,9 @@ export const RegionGeneralSection = ({
         title={t("fields.paymentProviders")}
         value={
           <div className="inline-flex">
-            {region.payment_providers?.length ? (
+            {paymentProviders.length ? (
               <ListSummary
-                list={region.payment_providers.map((p) => formatProvider(p.id))}
+                list={paymentProviders.map((p) => formatProvider(p.id))}
               />
             ) : (
               "-"

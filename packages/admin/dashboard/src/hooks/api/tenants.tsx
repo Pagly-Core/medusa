@@ -49,6 +49,14 @@ export const useMyStores = () => useQuery<MyStores, FetchError>(myStoresQuery)
  * `regionCreate`: the host refuses a new region to anyone acting in a store
  * (`createRefusal`), so Create on Regions is offered with no store open only
  * (Pagly-Core/pagly-admin-app#139, F-254).
+ * `regionEdit`: every store of a country shares its region's row, and the host
+ * refuses a change to one: with a store open (`changeRefusal`) and with none
+ * (it needs a store). So nobody is offered an edit, its countries, its
+ * metadata or Delete; turn it on for whoever the host starts taking one from.
+ * The one it takes, a store's payment providers from a platform admin, is an
+ * API call with no screen (pagly-admin-app `docs/tenancy-byok-payments.md`).
+ * `regionSystemProvider`: whether a region shows core's own payment provider,
+ * which takes no shopper's payment.
  */
 export const platformPagesOf = (data: MyStores | undefined) => {
   const isPlatformAdmin = data?.is_platform_admin === true
@@ -59,6 +67,8 @@ export const platformPagesOf = (data: MyStores | undefined) => {
     workflows: isPlatformAdmin,
     searchIndexes: noStoreOpen,
     regionCreate: noStoreOpen,
+    regionEdit: false as boolean,
+    regionSystemProvider: noStoreOpen,
   }
 }
 

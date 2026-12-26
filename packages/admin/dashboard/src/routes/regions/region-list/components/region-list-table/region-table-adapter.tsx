@@ -3,6 +3,7 @@ import { TFunction } from "i18next"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { useRegions } from "../../../../../hooks/api/regions"
+import { usePlatformPages } from "../../../../../hooks/api/tenants"
 import {
   createTableAdapter,
   TableAdapter,
@@ -12,8 +13,11 @@ import "./region-list-table-renderers"
 
 export function createRegionTableAdapter({
   t,
+  canEdit,
 }: {
   t: TFunction<"translation", undefined>
+  /** Pagly: whether the host takes a change to a region from this person. */
+  canEdit: boolean
 }): TableAdapter<HttpTypes.AdminRegion> {
   return createTableAdapter<HttpTypes.AdminRegion>({
     entity: "regions",
@@ -55,7 +59,9 @@ export function createRegionTableAdapter({
       }
     },
     getRowHref: (row) => `/settings/regions/${row.id}`,
-    renderRowActions: (row) => <RegionListTableActions region={row} />,
+    renderRowActions: canEdit
+      ? (row) => <RegionListTableActions region={row} />
+      : undefined,
     transformColumns: (columns) => {
       const ALLOWED_FILTERS = [
         "id",
@@ -83,5 +89,9 @@ export function createRegionTableAdapter({
 // eslint-disable-next-line max-len
 export function useRegionTableAdapter(): TableAdapter<HttpTypes.AdminRegion> {
   const { t } = useTranslation()
-  return useMemo(() => createRegionTableAdapter({ t }), [t])
+  const { regionEdit } = usePlatformPages()
+  return useMemo(
+    () => createRegionTableAdapter({ t, canEdit: regionEdit }),
+    [t, regionEdit]
+  )
 }

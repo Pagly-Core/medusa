@@ -17,6 +17,7 @@ import {
   PageHeader,
 } from "../../../components/layout/pagly-page"
 import { usePricePreferences } from "../../../hooks/api/price-preferences"
+import { usePlatformPages } from "../../../hooks/api/tenants"
 import { REGION_DETAIL_FIELDS } from "./constants"
 
 export const RegionDetail = () => {
@@ -25,6 +26,8 @@ export const RegionDetail = () => {
   >
 
   const { id } = useParams()
+  // Pagly: the host takes no change to a region (`regionEdit`), so nothing here offers one.
+  const { regionEdit } = usePlatformPages()
   const {
     region,
     isPending: isLoading,
@@ -69,7 +72,7 @@ export const RegionDetail = () => {
     <div className={PAGE_HEADER_CLASSES.page}>
       <PageHeader
         title={region.name}
-        menu={<RegionHeaderMenu region={region} />}
+        menu={regionEdit && <RegionHeaderMenu region={region} />}
       />
       <LayoutComposer
         widgetsZonePrefix="region.details"
@@ -87,7 +90,10 @@ export const RegionDetail = () => {
               <LayoutComposer.Entry id="RegionCountrySection">
                 <RegionCountrySection region={region} />
               </LayoutComposer.Entry>
-              {detailPageDefaultEntries(region, { permissions: false })}
+              {detailPageDefaultEntries(region, {
+                metadata: regionEdit,
+                permissions: false,
+              })}
             </>
           ),
         }}

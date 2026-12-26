@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next"
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import { _DataTable } from "../../../../../components/table/data-table"
 import { useUpdateRegion } from "../../../../../hooks/api/regions"
+import { usePlatformPages } from "../../../../../hooks/api/tenants"
 import { useDataTable } from "../../../../../hooks/use-data-table"
 import { useCountries } from "../../../common/hooks/use-countries"
 import { useCountryTableColumns } from "../../../common/hooks/use-country-table-columns"
@@ -39,14 +40,18 @@ export const RegionCountrySection = ({ region }: RegionCountrySectionProps) => {
     ...searchParams,
   })
 
-  const columns = useColumns()
+  // Pagly: the host takes no change to a region, its countries included.
+  const { regionEdit } = usePlatformPages()
+  const editColumns = useColumns()
+  const readColumns = useCountryTableColumns() as ColumnDef<StaticCountry>[]
+  const columns = regionEdit ? editColumns : readColumns
 
   const { table } = useDataTable({
     data: countries || [],
     columns,
     count,
     enablePagination: true,
-    enableRowSelection: true,
+    enableRowSelection: regionEdit,
     getRowId: (row) => row.iso_2,
     pageSize: PAGE_SIZE,
     rowSelection: {
@@ -102,19 +107,21 @@ export const RegionCountrySection = ({ region }: RegionCountrySectionProps) => {
     <Container className="divide-y p-0">
       <div className="flex items-center justify-between px-6 py-4">
         <Heading level="h2">{t("fields.countries")}</Heading>
-        <ActionMenu
-          groups={[
-            {
-              actions: [
-                {
-                  label: t("regions.addCountries"),
-                  icon: <PlusMini />,
-                  to: "countries/add",
-                },
-              ],
-            },
-          ]}
-        />
+        {regionEdit && (
+          <ActionMenu
+            groups={[
+              {
+                actions: [
+                  {
+                    label: t("regions.addCountries"),
+                    icon: <PlusMini />,
+                    to: "countries/add",
+                  },
+                ],
+              },
+            ]}
+          />
+        )}
       </div>
       <_DataTable
         table={table}
@@ -129,13 +136,17 @@ export const RegionCountrySection = ({ region }: RegionCountrySectionProps) => {
         pagination
         queryObject={raw}
         prefix={PREFIX}
-        commands={[
-          {
-            action: handleRemoveCountries,
-            label: t("actions.remove"),
-            shortcut: "r",
-          },
-        ]}
+        commands={
+          regionEdit
+            ? [
+                {
+                  action: handleRemoveCountries,
+                  label: t("actions.remove"),
+                  shortcut: "r",
+                },
+              ]
+            : undefined
+        }
       />
     </Container>
   )

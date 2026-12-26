@@ -36,7 +36,8 @@ export const formatProvider = (id: string) => {
     .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
     .join(" ")
 
-  if (!rest.length) {
+  // Pagly: a provider registered under its own name ("pp_pagly_pagly") says it once.
+  if (!rest.length || (rest.length === 1 && rest[0] === name)) {
     return formattedName
   }
 

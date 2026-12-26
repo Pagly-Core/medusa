@@ -22,7 +22,7 @@ import {
 } from "../../../../../hooks/api"
 import { useDate } from "../../../../../hooks/use-date"
 import { formatCurrency } from "../../../../../lib/format-currency"
-import { formatProvider } from "../../../../../lib/format-provider"
+import { paymentMethodLabel } from "../../../../../lib/payment-method-label"
 import { useExtension } from "../../../../../providers/extension-provider"
 import {
   getLocaleAmount,
@@ -94,13 +94,6 @@ const Header = ({ order: _order }: { order: ExtendedOrder }) => {
     </div>
   )
 }
-
-/** Pagly: a payment made by hand reads as such, never by its provider id. */
-const paymentMethodLabel = (
-  manualLabel: string,
-  providerId: string
-): string =>
-  providerId === "pp_system_default" ? manualLabel : formatProvider(providerId)
 
 const Refund = ({
   refund,
