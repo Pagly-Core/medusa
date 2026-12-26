@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import { cleanup, render, screen } from "@testing-library/react"
+import {
+  cleanup,
+  render,
+  renderHook,
+  screen,
+} from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -8,9 +13,11 @@ import { afterEach, describe, expect, it, vi } from "vitest"
  * Pagly: a region is one row every store of its country shares, so the host
  * takes no change to one: not from a store (pagly-admin-app
  * `route-registry.ts`, `changeRefusal`), nor from a platform admin with none
- * open, who is told to open one. The page still offered the edit, the
- * countries, the metadata and Delete, and each of them could only fail. A
- * store reads the region here, with the payment providers it can offer.
+ * open, who is told to open one. (With a store open, the payment providers
+ * alone are theirs to set, over the API: it has no screen.) The page still
+ * offered the edit, the countries, the metadata and Delete, and each of them
+ * could only fail. A store reads the region here, with the payment providers
+ * it can offer.
  */
 
 vi.mock("../../../../lib/client", () => ({ sdk: {} }))
@@ -92,7 +99,11 @@ vi.mock("../../../../components/layout-composer", async () => {
 
 import en from "../../../../i18n/translations/en.json"
 import es from "../../../../i18n/translations/es.json"
-import { createRegionTableAdapter } from "../../region-list/components/region-list-table/region-table-adapter"
+import { PaymentProvidersCell } from "../../../../components/table/table-cells/region/payment-providers-cell"
+import {
+  createRegionTableAdapter,
+  useRegionTableAdapter,
+} from "../../region-list/components/region-list-table/region-table-adapter"
 import { RegionListTable } from "../../region-list/components/region-list-table"
 import { RegionDetail } from "../region-detail"
 
@@ -155,8 +166,11 @@ describe("a region's page", () => {
     expect(waysToChange(container)).toEqual(NONE)
   })
 
-  it("shows a store only the provider it offers, by its name", () => {
-    who.data = STORE
+  it.each([
+    ["a store", STORE],
+    ["a platform admin with a store open", PLATFORM_IN_STORE],
+  ])("shows %s only the provider it offers, by its name", (_who, data) => {
+    who.data = data
     const { container } = show("/settings/regions/reg_1")
 
     expect(screen.getByText("Pagly")).toBeTruthy()
@@ -211,15 +225,40 @@ describe("the regions list", () => {
     expect(container.querySelectorAll("tbody button")).toHaveLength(0)
   })
 
-  it("shows a store only the provider it offers, by its name", () => {
-    who.data = STORE
+  it.each([
+    ["a store", STORE],
+    ["a platform admin with a store open", PLATFORM_IN_STORE],
+  ])("shows %s only the provider it offers, by its name", (_who, data) => {
+    who.data = data
     const { container } = show("/settings/regions")
 
     expect(screen.getByText("Pagly")).toBeTruthy()
     expect(container.textContent).not.toMatch(/system|default|\(pagly\)/i)
   })
 
-  it("has no row menu in the configurable list either", () => {
+  it("shows a dash where only the system provider is left", () => {
+    who.data = STORE
+    const { container } = render(
+      <PaymentProvidersCell paymentProviders={[{ id: "pp_system_default" }] as any} />
+    )
+
+    expect(container.textContent).toBe("-")
+  })
+
+  it.each([
+    ["a store's owner or staff", STORE],
+    ["a platform admin with a store open", PLATFORM_IN_STORE],
+    ["a platform admin with no store open", PLATFORM],
+    ["anyone before the host says who is signed in", undefined],
+  ])("has no row menu in the configurable list for %s", (_who, data) => {
+    who.data = data
+
+    expect(
+      renderHook(() => useRegionTableAdapter()).result.current.renderRowActions
+    ).toBeUndefined()
+  })
+
+  it("has a row menu there only for who can edit", () => {
     const t = ((key: string) => key) as any
 
     expect(
