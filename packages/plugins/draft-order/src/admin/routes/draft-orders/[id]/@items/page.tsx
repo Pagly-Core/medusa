@@ -906,7 +906,15 @@ const ExistingItemsForm = ({ orderId, items }: ExistingItemsFormProps) => {
   }
 
   return (
-    <StackedFocusModal.Content>
+    <StackedFocusModal.Content
+      // The window would hand the focus to its close button.
+      onOpenAutoFocus={(e) => {
+        e.preventDefault()
+        ;(e.target as HTMLElement)
+          .querySelector<HTMLInputElement>("[data-list-search] input")
+          ?.focus()
+      }}
+    >
       <StackedFocusModal.Header>
         <StackedFocusModal.Title asChild>
           <span className="sr-only">{t("draftOrders.items.variants")}</span>
