@@ -5,6 +5,7 @@ import { Link } from "react-router-dom"
 
 import { LayoutComposer } from "../../../components/layout-composer"
 import { PaglyListPage } from "../../../components/layout/pagly-page"
+import { useSectionTabs } from "../../../components/layout/section-tabs"
 import {
   CategoryListTable,
   useCategoryList,
@@ -12,6 +13,7 @@ import {
 
 export const CategoryList = () => {
   const { t } = useTranslation()
+  const tabs = useSectionTabs()
   // The table's own query, read from the cache: organizing needs categories.
   const { product_categories } = useCategoryList()
   const showRankingAction =
@@ -27,11 +29,13 @@ export const CategoryList = () => {
               <Link to="organize">{t("categories.organize.action")}</Link>
             </Button>
           )}
-          <Button size="small" variant="primary" asChild>
-            <Link to="create">{t("actions.create")}</Link>
-          </Button>
         </>
       }
+      primary={{
+        label: t("emptyStates.categories.action"),
+        to: "create",
+      }}
+      tabs={tabs}
     >
       <LayoutComposer
         widgetsZonePrefix="product_category.list"

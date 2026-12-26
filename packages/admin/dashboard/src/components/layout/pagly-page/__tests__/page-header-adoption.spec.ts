@@ -2,6 +2,8 @@ import { readdirSync, readFileSync, statSync } from "fs"
 import path from "path"
 import { describe, expect, it } from "vitest"
 
+import { TAB_GROUPS } from "../../section-tabs/tab-groups"
+
 /**
  * Pagly: every full page of the admin draws its title with PageHeader (user,
  * 2026-12-20: "We need to homogenise the headers in the admin … a universal
@@ -106,6 +108,33 @@ const ownTitles = (text: string): string[] => {
   return found
 }
 
+/** What a page puts in its header's `actions`. */
+const headerActions = (text: string): string[] => {
+  const found: string[] = []
+  for (const match of text.matchAll(/\bactions=\{/g)) {
+    let depth = 1
+    let end = match.index! + match[0].length
+    const start = end
+    while (depth > 0 && end < text.length) {
+      if (text[end] === "{") depth++
+      if (text[end] === "}") depth--
+      end++
+    }
+    found.push(text.slice(start, end - 1))
+  }
+  return found
+}
+
+/** A blue button, one left at its blue default, or a link to a create page. */
+const handMade = (actions: string): string[] => [
+  ...[...actions.matchAll(/<Button\b[^>]*>/g)]
+    .map((match) => match[0].replace(/\s+/g, " "))
+    .filter((tag) => !/variant="(secondary|transparent|danger)"/.test(tag)),
+  ...[...actions.matchAll(/<Link\b[^>]*\bto="[^"]*\bcreate"[^>]*>/g)].map((match) =>
+    match[0].replace(/\s+/g, " ")
+  ),
+]
+
 describe("one page header", () => {
   it("lists folders that exist", () => {
     const missing = Object.values(PAGES).filter((dir) => {
@@ -201,7 +230,93 @@ describe("one page header", () => {
     expect(wrong).toEqual([])
   })
 
+  // User, 2026-12-26: "I need help achieving UX/UI consistency throughout the
+  // app", over a white "Crear", a blue "Crear" and a blue "+ Crear página".
+  describe("the page's own button", () => {
+    const headers = Object.values(PAGES)
+      .flatMap((dir) => sources(path.join(ROUTES, dir)))
+      .map((file) => ({ file: rel(file), text: readFileSync(file, "utf8") }))
+      .filter(({ text }) => !OVERLAY.test(text) && DRAWS_HEADER.test(text))
+
+    it("is drawn by the header, never by the page", () => {
+      const wrong = headers.flatMap(({ file, text }) =>
+        headerActions(text)
+          .flatMap(handMade)
+          .map((found) => `${file}: ${found}`)
+      )
+      expect(wrong).toEqual([])
+    })
+
+    it("says what it creates", () => {
+      const wrong = headers
+        .filter(({ text }) => /\bprimary=[\s\S]*?label: t\("actions\./.test(text))
+        .map(({ file }) => file)
+      expect(wrong).toEqual([])
+    })
+
+    it("is on every list that can create", () => {
+      const without = headers
+        .filter(({ file }) => /-list\//.test(file) && !/\/components\//.test(file))
+        .filter(({ text }) => !/\bprimary=/.test(text))
+        .map(({ file }) => file.split("/")[1])
+        .sort()
+      expect(without).toEqual([
+        "orders",
+        "policies",
+        "search-indexes",
+        "shipping-option-types",
+        "translations",
+        "workflow-executions",
+      ])
+    })
+  })
+
+  it("draws the tabs of every page that shares a nav entry", () => {
+    const LISTS = [
+      "categories/category-list",
+      "product-options/product-option-list",
+      "product-types/product-type-list",
+      "product-tags/product-tag-list",
+      // Both kinds of key are this one page.
+      "api-key-management/api-key-management-list",
+    ]
+    expect(TAB_GROUPS.flatMap((group) => group.tabs)).toHaveLength(6)
+    const wrong = LISTS.filter((dir) => {
+      const header = sources(path.join(ROUTES, dir))
+        .map((file) => readFileSync(file, "utf8"))
+        .find((text) => DRAWS_HEADER.test(text))
+      return !header || !/tabs = useSectionTabs\(\)/.test(header) || !/\btabs=\{tabs\}/.test(header)
+    })
+    expect(wrong).toEqual([])
+  })
+
+  it("keeps a page's tabs out of its table's card", () => {
+    const lists = Object.values(PAGES).filter((dir) => /-list$/.test(dir))
+    const wrong = lists.flatMap((dir) =>
+      sources(path.join(ROUTES, dir))
+        .filter((file) => /<SegmentedTabs\b|<Tabs\b/.test(readFileSync(file, "utf8")))
+        .map(rel)
+    )
+    expect(wrong).toEqual([])
+  })
+
+  it("draws no list search or filter button outside the shared row", () => {
+    // Drawers and forms search their own things; the two tables draw every list's row.
+    const DRAWERS = ["components/table/data-table/", "components/data-table/"]
+    const wrong = sources(SRC)
+      .map((file) => ({ file: rel(file), text: readFileSync(file, "utf8") }))
+      .filter(({ file }) => !DRAWERS.some((dir) => file.startsWith(dir)))
+      .filter(({ text }) => /<(DataTableSearch|DataTableOrderBy)\b/.test(text) && !/<ListToolbar\b/.test(text))
+      .map(({ file }) => file)
+    expect(wrong).toEqual([])
+  })
+
   it("reads what it checks", () => {
+    expect(headerActions(`<PageHeader actions={<Button variant="primary">x</Button>} />`)).toHaveLength(1)
+    expect(headerActions(`<PageHeader title="a" /> <Button variant="primary" />`)).toEqual([])
+    expect(handMade(`<Button size="small" variant="secondary">`)).toEqual([])
+    expect(handMade(`<Button size="small">`)).toHaveLength(1)
+    expect(handMade(`<Button variant="secondary"><Link to="create">`)).toHaveLength(1)
     expect(ownTitles(`<Heading>A</Heading><Heading level="h2">B</Heading>`)).toEqual(["<Heading>"])
     expect(ownTitles(`<Heading\n  level="h1"\n  className="x">`)).toHaveLength(1)
     expect(ownTitles(`<Heading level={level}>`)).toEqual([])

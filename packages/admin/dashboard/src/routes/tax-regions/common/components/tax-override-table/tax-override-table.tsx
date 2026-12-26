@@ -11,6 +11,7 @@ import { TableFooterSkeleton } from "../../../../../components/common/skeleton"
 import { LocalizedTablePagination } from "../../../../../components/localization/localized-table-pagination"
 import { DataTableOrderBy } from "../../../../../components/table/data-table/data-table-order-by"
 import { DataTableSearch } from "../../../../../components/table/data-table/data-table-search"
+import { ListToolbar } from "../../../../../components/table/list-toolbar"
 import { TaxOverrideCard } from "../tax-override-card"
 
 type TaxOverrideTableProps = {
@@ -57,29 +58,20 @@ export const TaxOverrideTable = ({
 
   return (
     <div className="flex flex-col divide-y">
-      <div className="flex flex-col justify-between gap-x-4 gap-y-3 px-6 py-4 md:flex-row md:items-center">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-6 py-4">
         <div>{children}</div>
-        <div className="flex items-center gap-x-2">
-          {!noRecords && (
-            <div className="flex w-full items-center gap-x-2 md:w-fit">
-              <div className="w-full md:w-fit">
-                <DataTableSearch prefix={prefix} />
-              </div>
-              <DataTableOrderBy
-                keys={
-                  ["name", "rate", "code", "updated_at", "created_at"] as any
-                }
-                prefix={prefix}
-              />
-            </div>
-          )}
-          <Link to={action.to}>
-            <Button size="small" variant="secondary">
-              {action.label}
-            </Button>
-          </Link>
-        </div>
+        <Button size="small" variant="secondary" asChild>
+          <Link to={action.to}>{action.label}</Link>
+        </Button>
       </div>
+      {!noRecords && (
+        <ListToolbar search={<DataTableSearch prefix={prefix} />}>
+          <DataTableOrderBy
+            keys={["name", "rate", "code", "updated_at", "created_at"] as any}
+            prefix={prefix}
+          />
+        </ListToolbar>
+      )}
       {noResults && <NoResults />}
       {noRecords && <NoRecords />}
       {!noRecords && !noResults

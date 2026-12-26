@@ -1,7 +1,5 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
-import { Button } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 
 import { LayoutComposer } from "../../../components/layout-composer"
 import {
@@ -21,13 +19,10 @@ export const SalesChannelList = () => {
       <PageHeader
         title={t("salesChannels.domain")}
         subtitle={isViewConfigEnabled ? t("salesChannels.subtitle") : undefined}
-        actions={
-          <Button size="small" variant="primary" asChild>
-            <Link to="/settings/sales-channels/create">
-              {t("actions.create")}
-            </Link>
-          </Button>
-        }
+        primary={{
+          label: t("emptyStates.salesChannels.action"),
+          to: "/settings/sales-channels/create",
+        }}
       />
       <LayoutComposer
         widgetsZonePrefix="sales_channel.list"

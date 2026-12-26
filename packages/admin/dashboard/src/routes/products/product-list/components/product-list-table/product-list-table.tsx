@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next"
 import { Outlet } from "react-router-dom"
 
 import { HttpTypes } from "@medusajs/types"
-import { SegmentedTabs } from "../../../../../components/layout/pagly-page"
+import { SegmentTab } from "../../../../../components/layout/pagly-page"
 import { _DataTable } from "../../../../../components/table/data-table"
 import { SelectionBar } from "../../../../../components/table/selection-bar"
 import { useProducts } from "../../../../../hooks/api/products"
@@ -22,13 +22,25 @@ const PAGE_SIZE = 20
 /** The status tabs, in the Figma's order. Each count is one light read. */
 const TABS = ["all", "published", "draft"] as const
 
-/** The status counts: the tabs' and the page header's. */
+/** The status counts: the tabs' and the ones under the page's name. */
 export const useStatusCounts = () => {
   const base = { limit: 1, fields: "id", is_giftcard: false }
   const all = useProducts(base)
   const published = useProducts({ ...base, status: ["published"] } as any)
   const draft = useProducts({ ...base, status: ["draft"] } as any)
   return { all: all.count, published: published.count, draft: draft.count }
+}
+
+/** The page header's tabs. */
+export const useProductListTabs = (
+  counts: ReturnType<typeof useStatusCounts>
+): SegmentTab[] => {
+  const { t } = useTranslation()
+  return TABS.map((value) => ({
+    value,
+    label: t(`products.list.tabs.${value}`),
+    count: counts[value],
+  }))
 }
 
 export const ProductListTable = () => {
@@ -45,14 +57,13 @@ export const ProductListTable = () => {
     { placeholderData: keepPreviousData }
   )
 
-  const counts = useStatusCounts()
   const { store } = useStore()
   const currency =
     store?.supported_currencies?.find((c) => c.is_default)?.currency_code ??
     store?.supported_currencies?.[0]?.currency_code ??
     ""
 
-  // The tabs stand for the status filter, so it leaves the filter menu.
+  // The page header's tabs stand for the status filter, so it leaves the filter menu.
   const filters = useProductTableFilters().filter((f) => f.key !== "status")
   // The plugin's bulk actions: without them there is nothing to tick rows for.
   const bulk = registeredListBulk()
@@ -84,7 +95,7 @@ export const ProductListTable = () => {
     throw error
   }
 
-  // Pagly: the page header (product-list.tsx) holds the title and the actions.
+  // Pagly: the page header (product-list.tsx) holds the title, the actions and the tabs.
   return (
     <>
       {bulk && <bulk.Progress resource="product" />}
@@ -126,16 +137,6 @@ export const ProductListTable = () => {
             ) : undefined
           }
           navigateTo={(row) => `${row.original.id}`}
-          tabs={
-            <SegmentedTabs
-              param="status"
-              tabs={TABS.map((value) => ({
-                value,
-                label: t(`products.list.tabs.${value}`),
-                count: counts[value],
-              }))}
-            />
-          }
           orderBy={[
             { key: "title", label: t("fields.title") },
             { key: "created_at", label: t("fields.createdAt") },

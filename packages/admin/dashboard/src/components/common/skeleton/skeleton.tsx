@@ -1,5 +1,6 @@
 import { Container, Heading, Text, clx } from "@medusajs/ui"
 import { CSSProperties, ComponentPropsWithoutRef } from "react"
+import { ListToolbar } from "../../table/list-toolbar"
 import { SHOW_DETAIL_PAGE_JSON_VIEW } from "../json-view-section/show-detail-page-json-view"
 
 type SkeletonProps = {
@@ -185,15 +186,14 @@ export const TableSkeleton = ({
       })}
     >
       {hasToolbar && (
-        <div className="flex items-center justify-between px-6 py-4">
-          {filters && <Skeleton className="h-7 w-full max-w-[135px]" />}
-          {(search || orderBy) && (
-            <div className="flex items-center gap-x-2">
-              {search && <Skeleton className="h-7 w-[160px]" />}
+        <ListToolbar search={search && <Skeleton className="h-7 w-full" />}>
+          {(filters || orderBy) && (
+            <>
+              {filters && <Skeleton className="h-7 w-7" />}
               {orderBy && <Skeleton className="h-7 w-7" />}
-            </div>
+            </>
           )}
-        </div>
+        </ListToolbar>
       )}
       <div className="flex flex-col divide-y border-y">
         {rows.map((row) => (

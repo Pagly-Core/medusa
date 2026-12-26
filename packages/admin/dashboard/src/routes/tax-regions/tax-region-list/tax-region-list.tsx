@@ -1,7 +1,5 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
-import { Button } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 
 import { LayoutComposer } from "../../../components/layout-composer"
 import {
@@ -18,11 +16,10 @@ export const TaxRegionsList = () => {
       <PageHeader
         title={t("taxes.domain")}
         subtitle={t("taxRegions.list.hint")}
-        actions={
-          <Button size="small" variant="primary" asChild>
-            <Link to="create">{t("actions.create")}</Link>
-          </Button>
-        }
+        primary={{
+          label: t("emptyStates.taxRegions.action"),
+          to: "create",
+        }}
       />
       <LayoutComposer
         widgetsZonePrefix="tax.list"

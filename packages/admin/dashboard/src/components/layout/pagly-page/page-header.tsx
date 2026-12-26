@@ -1,5 +1,5 @@
-import { ArrowLeft } from "@medusajs/icons"
-import { IconButton } from "@medusajs/ui"
+import { ArrowLeft, Plus } from "@medusajs/icons"
+import { Button, IconButton } from "@medusajs/ui"
 import { Fragment, ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useSearchParams } from "react-router-dom"
@@ -49,7 +49,28 @@ export type HeldTabs = {
   value: string
   onChange: (value: string) => void
 }
-export type PageHeaderTabs = AddressTabs | HeldTabs
+/** Tabs that are pages of their own, as the pages that share one nav entry are. */
+export type PageTabs = {
+  items: { label: string; to: string }[]
+  /** The `to` of the page being shown. */
+  current: string
+}
+export type PageHeaderTabs = AddressTabs | HeldTabs | PageTabs
+
+/**
+ * The one thing the page is for ("Crear cliente"). The page says what it does
+ * and the header draws it, so it is the same blue button with a plus on every
+ * page and nobody picks a color again.
+ */
+export type PagePrimaryAction = {
+  /** What it does and to what: "Crear cliente", never "Crear" alone. */
+  label: string
+  /** Instead of the plus, for a button that doesn't create. */
+  icon?: ReactNode
+} & (
+  | { to: string; state?: unknown }
+  | { onClick: () => void; isLoading?: boolean }
+)
 
 export type PageHeaderProps = {
   /** The page's name: its only h1. */
@@ -66,8 +87,10 @@ export type PageHeaderProps = {
   leading?: ReactNode
   /** The page's "…" menu, first of the actions. */
   menu?: ReactNode
-  /** The page's buttons; the blue one, if any, goes last. Never a Save: that is the save bar's. */
+  /** The page's other buttons, all white. Never a Save: that is the save bar's. */
   actions?: ReactNode
+  /** The page's blue button, always last. False for someone who can't use it. */
+  primary?: PagePrimaryAction | false | null
   /** Tabs under the title that switch what the page shows. */
   tabs?: PageHeaderTabs
 }
@@ -81,6 +104,7 @@ export const PageHeader = ({
   leading,
   menu,
   actions,
+  primary,
   tabs,
 }: PageHeaderProps) => {
   const shown = facts?.filter(
@@ -126,16 +150,22 @@ export const PageHeader = ({
             )}
           </div>
         </div>
-        {(menu || actions) && (
+        {(menu || actions || primary) && (
           <div className={C.actions} data-page-header-actions="">
             {menu}
             {actions}
+            {primary && <PrimaryAction {...primary} />}
           </div>
         )}
       </div>
       {tabs &&
         ("param" in tabs ? (
           <AddressTabStrip
+            tabs={tabs}
+            label={typeof title === "string" ? title : undefined}
+          />
+        ) : "current" in tabs ? (
+          <PageTabStrip
             tabs={tabs}
             label={typeof title === "string" ? title : undefined}
           />
@@ -148,6 +178,33 @@ export const PageHeader = ({
           />
         ))}
     </div>
+  )
+}
+
+const PrimaryAction = ({ label, icon, ...action }: PagePrimaryAction) => {
+  const content = (
+    <>
+      {icon ?? <Plus />}
+      {label}
+    </>
+  )
+
+  return "to" in action ? (
+    <Button size="small" variant="primary" asChild>
+      <Link to={action.to} state={action.state}>
+        {content}
+      </Link>
+    </Button>
+  ) : (
+    <Button
+      size="small"
+      variant="primary"
+      type="button"
+      onClick={action.onClick}
+      isLoading={action.isLoading}
+    >
+      {content}
+    </Button>
   )
 }
 
@@ -195,6 +252,25 @@ export const AddressTabStrip = ({
     <TabStrip items={items} value={value} onChange={select} label={label} />
   )
 }
+
+/** The same pills as links: each tab is a page, so it opens in a browser tab too. */
+const PageTabStrip = ({ tabs, label }: { tabs: PageTabs; label?: string }) => (
+  <nav aria-label={label} className={C.tabs}>
+    {tabs.items.map((tab) => {
+      const active = tab.to === tabs.current
+      return (
+        <Link
+          key={tab.to}
+          to={tab.to}
+          aria-current={active ? "page" : undefined}
+          className={`${C.tab} ${active ? C.tabOn : C.tabOff}`}
+        >
+          {tab.label}
+        </Link>
+      )
+    })}
+  </nav>
+)
 
 /** The grey pills with their counts; one is always chosen. */
 export const TabStrip = ({

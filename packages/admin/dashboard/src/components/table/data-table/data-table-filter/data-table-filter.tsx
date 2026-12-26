@@ -1,7 +1,7 @@
 import { Funnel } from "@medusajs/icons"
-import { Button, clx } from "@medusajs/ui"
+import { clx, IconButton, Tooltip } from "@medusajs/ui"
 import { Popover as RadixPopover } from "radix-ui"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 
 import { useTranslation } from "react-i18next"
@@ -44,16 +44,34 @@ type DataTableFilterProps = {
   filters: Filter[]
   readonly?: boolean
   prefix?: string
-  /** Pagly: a "Filtros" button with a funnel, for toolbars with tabs. */
-  compact?: boolean
 }
 
-export const DataTableFilter = ({
-  filters,
+const NO_FILTERS: Filter[] = []
+
+/** The filters in use and the button that adds one, side by side. */
+export const DataTableFilter = (props: DataTableFilterProps) => {
+  const { menu, chips } = useDataTableFilter(props)
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {chips}
+      {menu}
+    </div>
+  )
+}
+
+/**
+ * Pagly: a list draws its filters in two places: the button beside the search
+ * box, and the filters in use on a row under it (components/table/list-toolbar).
+ */
+export const useDataTableFilter = ({
+  filters = NO_FILTERS,
   readonly,
   prefix,
-  compact,
-}: DataTableFilterProps) => {
+}: Partial<DataTableFilterProps>): {
+  menu: ReactNode
+  chips: ReactNode
+} => {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
   const [open, setOpen] = useState(false)
@@ -74,6 +92,11 @@ export const DataTableFilter = ({
   const initialMount = useRef(true)
 
   useEffect(() => {
+    // A list can learn its filters after its first render.
+    if (!filters.length) {
+      return
+    }
+
     if (initialMount.current) {
       const params = new URLSearchParams(searchParams)
 
@@ -117,122 +140,118 @@ export const DataTableFilter = ({
     setActiveFilters([])
   }, [])
 
-  return (
-    <DataTableFilterContext.Provider
-      value={useMemo(
-        () => ({
-          removeFilter,
-          removeAllFilters,
-        }),
-        [removeAllFilters, removeFilter]
-      )}
-    >
-      <div
-        className={clx("flex flex-wrap items-center gap-2", {
-          "max-w-2/3": !compact,
-          "justify-end": compact,
-        })}
-      >
-        {activeFilters.map((filter) => {
-          switch (filter.type) {
-            case "select":
-              return (
-                <SelectFilter
-                  key={filter.key}
-                  filter={filter}
-                  prefix={prefix}
-                  readonly={readonly}
-                  options={filter.options}
-                  multiple={filter.multiple}
-                  searchable={filter.searchable}
-                  openOnMount={filter.openOnMount}
-                />
-              )
-            case "date":
-              return (
-                <DateFilter
-                  key={filter.key}
-                  filter={filter}
-                  prefix={prefix}
-                  readonly={readonly}
-                  openOnMount={filter.openOnMount}
-                />
-              )
-            case "string":
-              return (
-                <StringFilter
-                  key={filter.key}
-                  filter={filter}
-                  prefix={prefix}
-                  readonly={readonly}
-                  openOnMount={filter.openOnMount}
-                />
-              )
-            case "number":
-              return (
-                <NumberFilter
-                  key={filter.key}
-                  filter={filter}
-                  prefix={prefix}
-                  readonly={readonly}
-                  openOnMount={filter.openOnMount}
-                />
-              )
-            default:
-              break
-          }
-        })}
-        {!readonly && availableFilters.length > 0 && (
-          <RadixPopover.Root modal open={open} onOpenChange={setOpen}>
-            <RadixPopover.Trigger asChild id="filters_menu_trigger">
-              <Button size="small" variant="secondary">
-                {compact && <Funnel />}
-                {compact ? t("filters.filters") : t("filters.addFilter")}
-              </Button>
-            </RadixPopover.Trigger>
-            <RadixPopover.Portal>
-              <RadixPopover.Content
-                className={clx(
-                  "bg-ui-bg-base text-ui-fg-base shadow-elevation-flyout z-[1] h-full max-h-[200px] w-[300px] overflow-auto rounded-lg p-1 outline-none"
-                )}
-                data-name="filters_menu_content"
-                align="start"
-                sideOffset={8}
-                collisionPadding={8}
-                onCloseAutoFocus={(e) => {
-                  const hasOpenFilter = activeFilters.find(
-                    (filter) => filter.openOnMount
-                  )
+  const context = useMemo(
+    () => ({ removeFilter, removeAllFilters }),
+    [removeAllFilters, removeFilter]
+  )
 
-                  if (hasOpenFilter) {
-                    e.preventDefault()
-                  }
+  const menu = !readonly && availableFilters.length > 0 && (
+    <RadixPopover.Root modal open={open} onOpenChange={setOpen}>
+      <Tooltip content={t("filters.filterLabel")}>
+        <RadixPopover.Trigger asChild id="filters_menu_trigger">
+          <IconButton
+            size="small"
+            type="button"
+            aria-label={t("filters.filterLabel")}
+          >
+            <Funnel />
+          </IconButton>
+        </RadixPopover.Trigger>
+      </Tooltip>
+      <RadixPopover.Portal>
+        <RadixPopover.Content
+          className={clx(
+            "bg-ui-bg-base text-ui-fg-base shadow-elevation-flyout z-[1] h-full max-h-[200px] w-[300px] overflow-auto rounded-lg p-1 outline-none"
+          )}
+          data-name="filters_menu_content"
+          align="end"
+          sideOffset={8}
+          collisionPadding={8}
+          onCloseAutoFocus={(e) => {
+            const hasOpenFilter = activeFilters.find(
+              (filter) => filter.openOnMount
+            )
+
+            if (hasOpenFilter) {
+              e.preventDefault()
+            }
+          }}
+        >
+          {availableFilters.map((filter) => {
+            return (
+              <div
+                className="bg-ui-bg-base hover:bg-ui-bg-base-hover focus-visible:bg-ui-bg-base-pressed text-ui-fg-base data-[disabled]:text-ui-fg-disabled txt-compact-small relative flex cursor-pointer select-none items-center rounded-md px-2 py-1.5 outline-none transition-colors data-[disabled]:pointer-events-none"
+                role="menuitem"
+                key={filter.key}
+                onClick={() => {
+                  addFilter(filter)
                 }}
               >
-                {availableFilters.map((filter) => {
-                  return (
-                    <div
-                      className="bg-ui-bg-base hover:bg-ui-bg-base-hover focus-visible:bg-ui-bg-base-pressed text-ui-fg-base data-[disabled]:text-ui-fg-disabled txt-compact-small relative flex cursor-pointer select-none items-center rounded-md px-2 py-1.5 outline-none transition-colors data-[disabled]:pointer-events-none"
-                      role="menuitem"
-                      key={filter.key}
-                      onClick={() => {
-                        addFilter(filter)
-                      }}
-                    >
-                      {filter.label}
-                    </div>
-                  )
-                })}
-              </RadixPopover.Content>
-            </RadixPopover.Portal>
-          </RadixPopover.Root>
-        )}
-        {!readonly && activeFilters.length > 0 && (
-          <ClearAllFilters filters={filters} prefix={prefix} />
-        )}
-      </div>
+                {filter.label}
+              </div>
+            )
+          })}
+        </RadixPopover.Content>
+      </RadixPopover.Portal>
+    </RadixPopover.Root>
+  )
+
+  const chips = activeFilters.length > 0 && (
+    <DataTableFilterContext.Provider value={context}>
+      {activeFilters.map((filter) => {
+        switch (filter.type) {
+          case "select":
+            return (
+              <SelectFilter
+                key={filter.key}
+                filter={filter}
+                prefix={prefix}
+                readonly={readonly}
+                options={filter.options}
+                multiple={filter.multiple}
+                searchable={filter.searchable}
+                openOnMount={filter.openOnMount}
+              />
+            )
+          case "date":
+            return (
+              <DateFilter
+                key={filter.key}
+                filter={filter}
+                prefix={prefix}
+                readonly={readonly}
+                openOnMount={filter.openOnMount}
+              />
+            )
+          case "string":
+            return (
+              <StringFilter
+                key={filter.key}
+                filter={filter}
+                prefix={prefix}
+                readonly={readonly}
+                openOnMount={filter.openOnMount}
+              />
+            )
+          case "number":
+            return (
+              <NumberFilter
+                key={filter.key}
+                filter={filter}
+                prefix={prefix}
+                readonly={readonly}
+                openOnMount={filter.openOnMount}
+              />
+            )
+          default:
+            break
+        }
+      })}
+      {!readonly && <ClearAllFilters filters={filters} prefix={prefix} />}
     </DataTableFilterContext.Provider>
   )
+
+  return { menu, chips }
 }
 
 type ClearAllFiltersProps = {

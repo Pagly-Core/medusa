@@ -1,6 +1,9 @@
 import { LoaderFunctionArgs, UIMatch, useParams } from "react-router-dom"
 
-import { LayoutComposer } from "@medusajs/dashboard/components"
+import {
+  LayoutComposer,
+  PAGE_HEADER_CLASSES,
+} from "@medusajs/dashboard/components"
 import { HttpTypes } from "@medusajs/types"
 import { PageSkeleton } from "../../../components/common/page-skeleton"
 import { ActiveOrderChange } from "../../../components/draft-orders/active-order-changes"
@@ -73,45 +76,45 @@ const ID = () => {
   }
 
   return (
-    <LayoutComposer
-      widgetsZonePrefix="draft_order.details"
-      preferredLayoutId="core:two-column"
-      data={order}
-      sections={{
-        main: (
-          <>
-            <LayoutComposer.Entry id="ActiveOrderChange">
-              <ActiveOrderChange orderId={order.id} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="GeneralSection">
-              <GeneralSection order={order} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="SummarySection">
-              <SummarySection order={order as AdminDraftOrderSummary} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="ShippingSection">
-              <ShippingSection order={order} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="MetadataSection">
-              <MetadataSection order={order} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="JsonViewSection">
-              <JsonViewSection data={order} />
-            </LayoutComposer.Entry>
-          </>
-        ),
-        side: (
-          <>
-            <LayoutComposer.Entry id="CustomerSection">
-              <CustomerSection order={order} />
-            </LayoutComposer.Entry>
-            <LayoutComposer.Entry id="ActivitySection">
-              <ActivitySection order={order} changes={order_changes} />
-            </LayoutComposer.Entry>
-          </>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <GeneralSection order={order} />
+      <LayoutComposer
+        widgetsZonePrefix="draft_order.details"
+        preferredLayoutId="core:two-column"
+        data={order}
+        sections={{
+          main: (
+            <>
+              <LayoutComposer.Entry id="ActiveOrderChange">
+                <ActiveOrderChange orderId={order.id} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="SummarySection">
+                <SummarySection order={order as AdminDraftOrderSummary} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="ShippingSection">
+                <ShippingSection order={order} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="MetadataSection">
+                <MetadataSection order={order} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="JsonViewSection">
+                <JsonViewSection data={order} />
+              </LayoutComposer.Entry>
+            </>
+          ),
+          side: (
+            <>
+              <LayoutComposer.Entry id="CustomerSection">
+                <CustomerSection order={order} />
+              </LayoutComposer.Entry>
+              <LayoutComposer.Entry id="ActivitySection">
+                <ActivitySection order={order} changes={order_changes} />
+              </LayoutComposer.Entry>
+            </>
+          ),
+        }}
+      />
+    </div>
   )
 }
 

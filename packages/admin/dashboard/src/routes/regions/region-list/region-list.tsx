@@ -1,7 +1,5 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
-import { Button } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 
 import { LayoutComposer } from "../../../components/layout-composer"
 import {
@@ -25,12 +23,11 @@ export const RegionList = () => {
       <PageHeader
         title={t("regions.domain")}
         subtitle={isViewConfigEnabled ? t("regions.subtitle") : undefined}
-        actions={
-          regionCreate && (
-            <Button size="small" variant="primary" asChild>
-              <Link to="/settings/regions/create">{t("actions.create")}</Link>
-            </Button>
-          )
+        primary={
+          regionCreate && {
+            label: t("emptyStates.regions.action"),
+            to: "/settings/regions/create",
+          }
         }
       />
       <LayoutComposer

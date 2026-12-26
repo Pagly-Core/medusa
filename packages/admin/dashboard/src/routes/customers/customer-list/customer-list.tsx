@@ -3,15 +3,16 @@ import { Button } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { Link, useLocation } from "react-router-dom"
 
-import { PermissionGuard } from "../../../components/common/permission-guard"
 import { LayoutComposer } from "../../../components/layout-composer"
 import { PaglyListPage } from "../../../components/layout/pagly-page"
+import { usePermissions } from "../../../providers/permissions-provider"
 import { useFeatureFlag } from "../../../providers/feature-flag-provider"
 import { CustomerListTable } from "./components/customer-list-table"
 import { ConfigurableCustomerListTable } from "./components/customer-list-table/configurable-customer-list-table"
 
 export const CustomersList = () => {
   const { t } = useTranslation()
+  const { hasPermission } = usePermissions()
   const location = useLocation()
   const isViewConfigEnabled = useFeatureFlag("view_configurations")
 
@@ -23,12 +24,13 @@ export const CustomersList = () => {
           <Button size="small" variant="secondary" asChild>
             <Link to={`export${location.search}`}>{t("actions.export")}</Link>
           </Button>
-          <PermissionGuard resource="customer" operation="create">
-            <Button size="small" variant="primary" asChild>
-              <Link to="/customers/create">{t("actions.create")}</Link>
-            </Button>
-          </PermissionGuard>
         </>
+      }
+      primary={
+        hasPermission("customer:create") && {
+          label: t("emptyStates.customers.action"),
+          to: "/customers/create",
+        }
       }
     >
       <LayoutComposer

@@ -1,7 +1,6 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
-import { Button } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { Link, useLocation } from "react-router-dom"
+import { useLocation } from "react-router-dom"
 import { getApiKeyTypeFromPathname } from "../common/utils"
 import { ApiKeyManagementListTable } from "./components/api-key-management-list-table"
 import { ConfigurableApiKeyManagementListTable } from "./components/api-key-management-list-table/configurable-api-key-management-list-table"
@@ -11,10 +10,12 @@ import {
   PAGE_HEADER_CLASSES,
   PageHeader,
 } from "../../../components/layout/pagly-page"
+import { useSectionTabs } from "../../../components/layout/section-tabs"
 import { useFeatureFlag } from "../../../providers/feature-flag-provider"
 
 export const ApiKeyManagementList = () => {
   const { t } = useTranslation()
+  const tabs = useSectionTabs()
   const { pathname } = useLocation()
   const isViewConfigEnabled = useFeatureFlag("view_configurations")
 
@@ -35,11 +36,11 @@ export const ApiKeyManagementList = () => {
               : t("apiKeyManagement.subtitle.secret")
             : undefined
         }
-        actions={
-          <Button size="small" variant="primary" asChild>
-            <Link to="create">{t("actions.create")}</Link>
-          </Button>
-        }
+        primary={{
+          label: t("emptyStates.apiKeys.action"),
+          to: "create",
+        }}
+        tabs={tabs}
       />
       <LayoutComposer
         widgetsZonePrefix="api_key.list"

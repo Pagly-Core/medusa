@@ -1,5 +1,11 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk"
-import { EmptyState, LayoutComposer } from "@medusajs/dashboard/components"
+import {
+  DataTable,
+  EmptyState,
+  LayoutComposer,
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+} from "@medusajs/dashboard/components"
 import type { HttpTypes } from "@medusajs/types"
 import {
   Button,
@@ -12,7 +18,6 @@ import { keepPreviousData } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { Link } from "react-router-dom"
 
-import { DataTable } from "../../components/common/data-table"
 import { useCustomers } from "../../hooks/api/customers"
 import { useDraftOrders } from "../../hooks/api/draft-orders"
 import { useRegions } from "../../hooks/api/regions"
@@ -55,53 +60,54 @@ const List = () => {
   }
 
   return (
-    <LayoutComposer
-      widgetsZonePrefix="draft_order.list"
-      preferredLayoutId="core:single-column"
-      sections={{
-        main: (
-          <LayoutComposer.Entry id="DraftOrderListTable">
-            <Container className="p-0">
-              <DataTable
-                data={draft_orders}
-                getRowId={(row) => row.id}
-                columns={columns}
-                filters={filters}
-                isLoading={isPending}
-                pageSize={PAGE_SIZE}
-                rowCount={count}
-                heading={t("draftOrders.domain")}
-                action={{
-                  label: t("actions.create"),
-                  to: "create",
-                }}
-                rowHref={(row) => `${row.id}`}
-                emptyState={{
-                  empty: {
-                    custom: (
-                      <EmptyState
-                        kind="draftOrders"
-                        action={
-                          <Button size="small" variant="secondary" asChild>
-                            <Link to="create">
-                              {t("emptyStates.draftOrders.action")}
-                            </Link>
-                          </Button>
-                        }
-                      />
-                    ),
-                  },
-                  filtered: {
-                    heading: t("draftOrders.list.filtered.heading"),
-                    description: t("draftOrders.list.filtered.description"),
-                  },
-                }}
-              />
-            </Container>
-          </LayoutComposer.Entry>
-        ),
-      }}
-    />
+    <div className={PAGE_HEADER_CLASSES.page}>
+      <PageHeader
+        title={t("draftOrders.domain")}
+        primary={{ label: t("emptyStates.draftOrders.action"), to: "create" }}
+      />
+      <LayoutComposer
+        widgetsZonePrefix="draft_order.list"
+        preferredLayoutId="core:single-column"
+        sections={{
+          main: (
+            <LayoutComposer.Entry id="DraftOrderListTable">
+              <Container className="overflow-hidden p-0">
+                <DataTable
+                  data={draft_orders}
+                  getRowId={(row) => row.id}
+                  columns={columns}
+                  filters={filters}
+                  isLoading={isPending}
+                  pageSize={PAGE_SIZE}
+                  rowCount={count}
+                  rowHref={(row) => `${row.id}`}
+                  emptyState={{
+                    empty: {
+                      custom: (
+                        <EmptyState
+                          kind="draftOrders"
+                          action={
+                            <Button size="small" variant="secondary" asChild>
+                              <Link to="create">
+                                {t("emptyStates.draftOrders.action")}
+                              </Link>
+                            </Button>
+                          }
+                        />
+                      ),
+                    },
+                    filtered: {
+                      heading: t("draftOrders.list.filtered.heading"),
+                      description: t("draftOrders.list.filtered.description"),
+                    },
+                  }}
+                />
+              </Container>
+            </LayoutComposer.Entry>
+          ),
+        }}
+      />
+    </div>
   )
 }
 

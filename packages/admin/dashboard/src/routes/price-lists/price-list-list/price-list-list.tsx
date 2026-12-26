@@ -1,7 +1,5 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
-import { Button } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 
 import { LayoutComposer } from "../../../components/layout-composer"
 import { PaglyListPage } from "../../../components/layout/pagly-page"
@@ -17,11 +15,10 @@ export const PriceListList = () => {
     <PaglyListPage
       title={t("priceLists.domain")}
       subtitle={isViewConfigEnabled ? t("priceLists.subtitle") : undefined}
-      actions={
-        <Button size="small" variant="primary" asChild>
-          <Link to="create">{t("actions.create")}</Link>
-        </Button>
-      }
+      primary={{
+        label: t("emptyStates.priceLists.action"),
+        to: "create",
+      }}
     >
       <LayoutComposer
         widgetsZonePrefix="price_list.list"

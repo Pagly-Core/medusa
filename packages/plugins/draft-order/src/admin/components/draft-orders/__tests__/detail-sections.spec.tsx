@@ -109,14 +109,11 @@ describe("Draft order page sections in Spanish", () => {
       expect(screen.getByText("Tienda online")).toBeTruthy()
     })
 
-    it("is the page's header, with its way back to the list", () => {
+    it("is the page's header", () => {
       const { container } = renderInRouter(<GeneralSection order={order} />)
       const header = container.querySelector("[data-page-header]")!
 
       expect(header.querySelector("h1")!.textContent).toBe("Pedido borrador #4")
-      expect(
-        screen.getByRole("link", { name: "Volver" }).getAttribute("href")
-      ).toBe("/draft-orders")
       expect(screen.getByRole("link", { name: "Uruguay" })).toBeTruthy()
     })
 
@@ -131,7 +128,9 @@ describe("Draft order page sections in Spanish", () => {
       expect(screen.getByText(/pedido borrador #4/)).toBeTruthy()
       fireEvent.click(screen.getByRole("button", { name: "Cancelar" }))
 
-      await waitFor(() => expect(screen.queryByText("¿Estás seguro?")).toBeNull())
+      await waitFor(() =>
+        expect(screen.queryByText("¿Estás seguro?")).toBeNull()
+      )
       expect(deleteDraftOrder).not.toHaveBeenCalled()
     })
 

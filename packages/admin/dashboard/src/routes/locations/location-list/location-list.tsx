@@ -1,7 +1,5 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
-import { Button } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 
 import { LayoutComposer } from "../../../components/layout-composer"
 import {
@@ -23,11 +21,10 @@ export function LocationList() {
         subtitle={
           isViewConfigEnabled ? t("stockLocations.list.description") : undefined
         }
-        actions={
-          <Button size="small" variant="primary" asChild>
-            <Link to="create">{t("stockLocations.list.create")}</Link>
-          </Button>
-        }
+        primary={{
+          label: t("stockLocations.list.create"),
+          to: "create",
+        }}
       />
       <LayoutComposer
         widgetsZonePrefix="location.list"

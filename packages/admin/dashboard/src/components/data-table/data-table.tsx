@@ -15,12 +15,14 @@ import {
   DataTableSortingState,
   Tooltip,
 } from "@medusajs/ui"
-import React, { ReactNode, useCallback, useMemo } from "react"
+import React, { ReactNode, useCallback, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 
 import { useQueryParams } from "../../hooks/use-query-params"
 import { ActionMenu } from "../common/action-menu"
+import { Skeleton } from "../common/skeleton"
+import { LIST_TOOLBAR_CLASSES } from "../table/list-toolbar"
 import { ViewPills } from "../table/view-selector"
 import { useFeatureFlag } from "../../providers/feature-flag-provider"
 
@@ -148,12 +150,9 @@ export const DataTable = <TData,>({
   const enableCommands = commands && commands.length > 0
   const enableSorting = columns.some((column) => column.enableSorting)
 
-  // Reserve the filter bar row whenever it can gain content — active filter
-  // chips, or the view-config save controls that appear on sort/column changes
-  // — so toggling those doesn't shift the layout.
-  const alwaysShowFilterBar = Boolean(
-    enableFiltering || effectiveEnableColumnVisibility
-  )
+  // Pagly: the row under the search is there only while filters are in use, not
+  // held empty; the view-config save controls still keep theirs.
+  const alwaysShowFilterBar = effectiveEnableColumnVisibility
 
   const [columnVisibility, setColumnVisibility] =
     React.useState<VisibilityState>(initialColumnVisibility)
@@ -375,7 +374,36 @@ export const DataTable = <TData,>({
         : undefined,
   })
 
-  const shouldRenderHeading = heading || subHeading
+  const hasHeading = Boolean(heading || subHeading)
+  const hasViewSelector = Boolean(effectiveEnableViewSelector && entity)
+  const hasHeadingRow = hasHeading || hasViewSelector
+
+  // Pagly: nothing to look for in a list that has nothing yet. Once someone has
+  // searched, the row stays, or clearing the box would take it away mid-typing.
+  const hasAsked = useRef(false)
+  if (search || Object.keys(filtering).length > 0) {
+    hasAsked.current = true
+  }
+  const isBlank =
+    !isLoading &&
+    rowCount === 0 &&
+    data.length === 0 &&
+    !hasAsked.current
+  const hasTools =
+    enableSearch ||
+    enableFiltering ||
+    enableSorting ||
+    effectiveEnableColumnVisibility
+
+  const buttons = (actionMenu || actions?.length || action) && (
+    <div className="flex shrink-0 items-center gap-x-2">
+      {actionMenu && <ActionMenu variant="primary" {...actionMenu} />}
+      {actions && actions.length > 0 && <DataTableActions actions={actions} />}
+      {!actions && action && <DataTableAction {...action} />}
+    </div>
+  )
+  // Without a heading to sit beside, the buttons end the search row.
+  const buttonsInRow = !hasHeadingRow && buttons
 
   return (
     <UiDataTable
@@ -384,67 +412,76 @@ export const DataTable = <TData,>({
         layout === "fill" ? "h-full [&_tr]:last-of-type:!border-b" : undefined
       }
     >
-      <UiDataTable.Toolbar
-        className="flex flex-col items-start justify-between gap-2 md:flex-row md:items-center"
-        translations={toolbarTranslations}
-        filterBarContent={filterBarContent}
-        alwaysShowFilterBar={alwaysShowFilterBar}
-      >
-        <div className="flex w-full items-center justify-between gap-2">
-          <div className="flex items-center gap-x-4">
-            {shouldRenderHeading && (
-              <div>
-                {heading && <Heading level={headingLevel}>{heading}</Heading>}
-                {subHeading && (
-                  <Text size="small" className="text-ui-fg-subtle">
-                    {subHeading}
-                  </Text>
+      {hasHeadingRow && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-6 py-4">
+          {hasHeading && (
+            <div>
+              {heading && <Heading level={headingLevel}>{heading}</Heading>}
+              {subHeading && (
+                <Text size="small" className="text-ui-fg-subtle">
+                  {subHeading}
+                </Text>
+              )}
+            </div>
+          )}
+          {hasViewSelector && (
+            <ViewPills
+              entity={entity!}
+              currentColumns={currentColumns}
+              currentConfiguration={currentConfiguration}
+            />
+          )}
+          {buttons}
+        </div>
+      )}
+      {((hasTools && !isBlank) || buttonsInRow) && (
+        <UiDataTable.Toolbar
+          className="p-0"
+          translations={toolbarTranslations}
+          filterBarContent={filterBarContent}
+          alwaysShowFilterBar={alwaysShowFilterBar}
+        >
+          <div className={LIST_TOOLBAR_CLASSES.root} data-list-toolbar="">
+            {enableSearch && !isBlank ? (
+              <div className={LIST_TOOLBAR_CLASSES.search} data-list-search="">
+                {instance.showSkeleton ? (
+                  <Skeleton className="h-7 w-full" />
+                ) : (
+                  <UiDataTable.Search
+                    placeholder={t("filters.searchLabel")}
+                    autoFocus={autoFocusSearch}
+                  />
                 )}
               </div>
+            ) : (
+              <div className={LIST_TOOLBAR_CLASSES.search} />
             )}
-            {effectiveEnableViewSelector && entity && (
-              <ViewPills
-                entity={entity}
-                currentColumns={currentColumns}
-                currentConfiguration={currentConfiguration}
-              />
+            {!isBlank && (
+              <>
+                {enableFiltering && (
+                  <UiDataTable.FilterMenu tooltip={toolbarTranslations.filter} />
+                )}
+                {enableSorting && (
+                  <UiDataTable.SortingMenu tooltip={toolbarTranslations.sort} />
+                )}
+                {effectiveEnableColumnVisibility && (
+                  <UiDataTable.ColumnVisibilityMenu
+                    tooltip={toolbarTranslations.columns}
+                  />
+                )}
+              </>
             )}
+            {buttonsInRow}
           </div>
-          <div className="flex items-center gap-x-2">
-            {enableFiltering && (
-              <UiDataTable.FilterMenu tooltip={toolbarTranslations.filter} />
-            )}
-            {enableSorting && (
-              <UiDataTable.SortingMenu tooltip={toolbarTranslations.sort} />
-            )}
-            {effectiveEnableColumnVisibility && (
-              <UiDataTable.ColumnVisibilityMenu
-                tooltip={toolbarTranslations.columns}
-              />
-            )}
-            {enableSearch && (
-              <div className="w-full md:w-auto">
-                <UiDataTable.Search
-                  placeholder={t("filters.searchLabel")}
-                  autoFocus={autoFocusSearch}
-                />
-              </div>
-            )}
-            {actionMenu && <ActionMenu variant="primary" {...actionMenu} />}
-            {actions && actions.length > 0 && (
-              <DataTableActions actions={actions} />
-            )}
-            {!actions && action && <DataTableAction {...action} />}
-          </div>
-        </div>
-      </UiDataTable.Toolbar>
+        </UiDataTable.Toolbar>
+      )}
       <UiDataTable.Table emptyState={emptyState} />
-      {enablePagination && (
+      {enablePagination && !isBlank && (
         <UiDataTable.Pagination translations={paginationTranslations} />
       )}
       {enableCommands && (
         <UiDataTable.CommandBar
-          selectedLabel={(count) => `${count} selected`}
+          selectedLabel={(count) => t("general.countSelected", { count })}
         />
       )}
     </UiDataTable>

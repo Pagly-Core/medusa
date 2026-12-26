@@ -1,6 +1,7 @@
 import { ReactNode } from "react"
 import { Filter } from ".."
-import { DataTableFilter } from "../data-table-filter"
+import { ListChips, ListToolbar } from "../../list-toolbar"
+import { useDataTableFilter } from "../data-table-filter"
 import { DataTableOrderBy, DataTableOrderByKey } from "../data-table-order-by"
 import { DataTableSearch } from "../data-table-search"
 
@@ -11,7 +12,7 @@ export interface DataTableQueryProps<TData> {
   orderBy?: DataTableOrderByKey<TData>[]
   filters?: Filter[]
   prefix?: string
-  /** Pagly: segmented tabs on the left; search, Filtros and sort move right. */
+  /** Pagly: tabs of a list inside a card, before the search. */
   tabs?: ReactNode
 }
 
@@ -23,50 +24,35 @@ export const DataTableQuery = <TData,>({
   prefix,
   tabs,
 }: DataTableQueryProps<TData>) => {
-  if (tabs) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-3">
-        {tabs}
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-x-2.5">
-          {search && (
-            <div className="w-full max-w-[200px]">
-              <DataTableSearch
-                prefix={prefix}
-                placeholder={searchPlaceholder}
-                autofocus={search === "autofocus"}
-              />
-            </div>
-          )}
-          {filters && filters.length > 0 && (
-            <DataTableFilter filters={filters} prefix={prefix} compact />
-          )}
-          {orderBy && (
-            <DataTableOrderBy keys={orderBy} prefix={prefix} compact />
-          )}
-        </div>
-      </div>
-    )
+  const { menu, chips } = useDataTableFilter({ filters, prefix })
+  const hasButtons = Boolean(menu || orderBy)
+
+  if (!search && !tabs && !hasButtons && !chips) {
+    return null
   }
 
   return (
-    (search || orderBy || filters || prefix) && (
-      <div className="flex items-start justify-between gap-x-4 px-6 py-4">
-        <div className="w-full max-w-[60%]">
-          {filters && filters.length > 0 && (
-            <DataTableFilter filters={filters} prefix={prefix} />
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-x-2">
-          {search && (
+    <>
+      <ListToolbar
+        lead={tabs}
+        search={
+          search && (
             <DataTableSearch
               prefix={prefix}
               placeholder={searchPlaceholder}
               autofocus={search === "autofocus"}
             />
-          )}
-          {orderBy && <DataTableOrderBy keys={orderBy} prefix={prefix} />}
-        </div>
-      </div>
-    )
+          )
+        }
+      >
+        {hasButtons && (
+          <>
+            {menu}
+            {orderBy && <DataTableOrderBy keys={orderBy} prefix={prefix} />}
+          </>
+        )}
+      </ListToolbar>
+      {chips && <ListChips>{chips}</ListChips>}
+    </>
   )
 }

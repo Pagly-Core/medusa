@@ -1,7 +1,5 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
-import { Button } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 
 import { LayoutComposer } from "../../../components/layout-composer"
 import {
@@ -26,12 +24,11 @@ export const RoleList = () => {
       <PageHeader
         title={t("roles.domain")}
         subtitle={t("roles.subtitle")}
-        actions={
-          hasPermission("rbac_role:create") && (
-            <Button size="small" variant="primary" asChild>
-              <Link to="create">{t("actions.create")}</Link>
-            </Button>
-          )
+        primary={
+          hasPermission("rbac_role:create") && {
+            label: t("roles.create.header"),
+            to: "create",
+          }
         }
       />
       <LayoutComposer
