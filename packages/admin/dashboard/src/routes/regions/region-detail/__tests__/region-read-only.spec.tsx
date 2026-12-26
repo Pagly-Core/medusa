@@ -90,7 +90,6 @@ vi.mock("../../../../components/layout-composer", async () => {
   }
 })
 
-import { platformPagesOf } from "../../../../hooks/api/tenants"
 import { createRegionTableAdapter } from "../../region-list/components/region-list-table/region-table-adapter"
 import { RegionListTable } from "../../region-list/components/region-list-table"
 import { RegionDetail } from "../region-detail"
