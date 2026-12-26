@@ -6,10 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 /**
  * Pagly: a region is one row every store of its country shares, so the host
- * refuses any change to one from a store (pagly-admin-app `route-registry.ts`,
- * `changeRefusal`). The page still offered the edit, the countries, the
- * metadata and Delete, and each of them could only fail. A store reads the
- * region here, with the payment providers it can offer.
+ * takes no change to one: not from a store (pagly-admin-app
+ * `route-registry.ts`, `changeRefusal`), nor from a platform admin with none
+ * open, who is told to open one. The page still offered the edit, the
+ * countries, the metadata and Delete, and each of them could only fail. A
+ * store reads the region here, with the payment providers it can offer.
  */
 
 vi.mock("../../../../lib/client", () => ({ sdk: {} }))
@@ -143,6 +144,7 @@ describe("a region's page", () => {
   it.each([
     ["a store's owner or staff", STORE],
     ["a platform admin with a store open", PLATFORM_IN_STORE],
+    ["a platform admin with no store open", PLATFORM],
     ["anyone before the host says who is signed in", undefined],
   ])("offers no change to %s", (_who, data) => {
     who.data = data
@@ -181,12 +183,13 @@ describe("the regions list", () => {
   it.each([
     ["a store's owner or staff", STORE],
     ["a platform admin with a store open", PLATFORM_IN_STORE],
+    ["a platform admin with no store open", PLATFORM],
     ["anyone before the host says who is signed in", undefined],
   ])("has no row menu for %s", (_who, data) => {
     who.data = data
     const { container } = show("/settings/regions")
 
-    expect(screen.getByText("Uruguay")).toBeTruthy()
+    expect(screen.getAllByText("Uruguay").length).toBeGreaterThan(0)
     expect(container.querySelectorAll("tbody td")).toHaveLength(
       container.querySelectorAll("thead th").length
     )

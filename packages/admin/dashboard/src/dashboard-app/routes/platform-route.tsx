@@ -16,7 +16,8 @@ import { queryClient } from "../../lib/query-client"
  * Nothing shows until `/admin/tenants` answers, so a platform admin opening
  * the address is never sent away, and a failed answer sends anyone away.
  * `fallback`: where anyone else lands, Settings unless the page says (a new
- * region's form sends them back to Regions).
+ * region's form sends them back to Regions; a region's drawers, with ".", to
+ * the region under them).
  */
 export const PlatformRoute = ({
   page,

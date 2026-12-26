@@ -279,8 +279,8 @@ describe("opening a new region's form by its address", () => {
   })
 })
 
-// The host refuses a store's change to a region, so the drawers over it send
-// anyone acting in a store back to the region they are on.
+// The host takes no change to a region, so the drawers over it send whoever
+// types the address back to the region they are on.
 describe("opening a region's edit by its address", () => {
   const drawer = () => {
     const router = createMemoryRouter(
@@ -321,10 +321,11 @@ describe("opening a region's edit by its address", () => {
   }
 
   it.each([
-    ["a store's owner or staff", false],
-    ["a platform admin with a store open", true],
-  ])("sends %s back to the region", async (_who, is_platform_admin) => {
-    signedIn({ is_platform_admin, active_tenant_id: "tnt_1" })
+    ["a store's owner or staff", false, "tnt_1"],
+    ["a platform admin with a store open", true, "tnt_1"],
+    ["a platform admin with no store open", true, null],
+  ])("sends %s back to the region", async (_who, is_platform_admin, active_tenant_id) => {
+    signedIn({ is_platform_admin, active_tenant_id })
     const router = drawer()
 
     await waitFor(() =>

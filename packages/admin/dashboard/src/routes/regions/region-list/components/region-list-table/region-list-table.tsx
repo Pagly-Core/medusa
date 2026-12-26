@@ -37,10 +37,13 @@ export const RegionListTable = () => {
   )
 
   const filters = useRegionTableFilters()
-  const columns = useColumns()
   // Pagly: the host refuses a new region to a store, so only the platform with no store open is
-  // offered Create on the empty state (F-254); the page header offers it the same way.
-  const { regionCreate } = usePlatformPages()
+  // offered Create on the empty state (F-254); the page header offers it the same way. It takes
+  // no change to one, so the row's "…" menu goes with `regionEdit`.
+  const { regionCreate, regionEdit } = usePlatformPages()
+  const editColumns = useColumns()
+  const readColumns = useRegionTableColumns()
+  const columns = regionEdit ? editColumns : readColumns
 
   const { table } = useDataTable({
     data: (regions ?? []) as HttpTypes.AdminRegion[],

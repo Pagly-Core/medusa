@@ -1248,18 +1248,25 @@ export function getRouteMap({
                   },
                   children: [
                     {
-                      path: "edit",
-                      lazy: () => import("../../routes/regions/region-edit"),
-                    },
-                    {
-                      path: "countries/add",
-                      lazy: () =>
-                        import("../../routes/regions/region-add-countries"),
-                    },
-                    {
-                      path: "metadata/edit",
-                      lazy: () =>
-                        import("../../routes/regions/region-metadata"),
+                      // Pagly: the host takes no change to a region: these
+                      // addresses lead back to it.
+                      element: <PlatformRoute page="regionEdit" fallback="." />,
+                      children: [
+                        {
+                          path: "edit",
+                          lazy: () => import("../../routes/regions/region-edit"),
+                        },
+                        {
+                          path: "countries/add",
+                          lazy: () =>
+                            import("../../routes/regions/region-add-countries"),
+                        },
+                        {
+                          path: "metadata/edit",
+                          lazy: () =>
+                            import("../../routes/regions/region-metadata"),
+                        },
+                      ],
                     },
                   ],
                 },

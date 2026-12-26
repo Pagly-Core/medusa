@@ -27,7 +27,7 @@ import {
 } from "../../../../../hooks/api"
 import { currencies } from "../../../../../lib/data/currencies"
 import { formatCurrency } from "../../../../../lib/format-currency"
-import { formatProvider } from "../../../../../lib/format-provider"
+import { paymentMethodLabel } from "../../../../../lib/payment-method-label"
 import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
 import {
   OrderOwed,
@@ -333,7 +333,12 @@ export const OrderBalanceSettlementForm = ({
                               )}
                               {" - "}
                             </span>
-                            <span>{formatProvider(payment.provider_id)}</span>
+                            <span>
+                              {paymentMethodLabel(
+                                t("orders.payment.manualProvider"),
+                                payment.provider_id
+                              )}
+                            </span>
                             <span> - ({payment.id.replace("pay_", "")})</span>
                           </Select.Item>
                         )
