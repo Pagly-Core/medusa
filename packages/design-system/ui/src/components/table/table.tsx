@@ -180,7 +180,7 @@ const Pagination = React.forwardRef<HTMLDivElement, TablePaginationProps>(
       <div
         ref={ref}
         className={clx(
-          "text-ui-fg-subtle txt-compact-small-plus flex w-full items-center justify-between px-3 py-4",
+          "text-ui-fg-subtle txt-compact-small-plus flex w-full flex-wrap items-center justify-between px-3 py-4",
           className
         )}
         {...props}

@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form"
 import { z } from "zod"
 
 import { Check, Component, PencilSquare, Plus } from "@medusajs/icons"
+import { DataTable } from "@medusajs/dashboard/components"
 import { HttpTypes } from "@medusajs/types"
 import {
   Button,
@@ -27,7 +28,6 @@ import { useTranslation } from "react-i18next"
 import { useParams } from "react-router-dom"
 
 import type { AdminOrderPreviewLineItem } from "../../../../../types/http/orders/entity"
-import { DataTable } from "../../../../components/common/data-table"
 import { Form } from "../../../../components/common/form"
 import { KeyboundForm } from "../../../../components/common/keybound-form"
 import { Thumbnail } from "../../../../components/common/thumbnail"
@@ -907,16 +907,12 @@ const ExistingItemsForm = ({ orderId, items }: ExistingItemsFormProps) => {
 
   return (
     <StackedFocusModal.Content
+      // The window would hand the focus to its close button.
       onOpenAutoFocus={(e) => {
         e.preventDefault()
-
-        const searchInput = document.querySelector(
-          "[data-modal-id='modal-search-input']"
-        )
-
-        if (searchInput) {
-          ;(searchInput as HTMLInputElement).focus()
-        }
+        ;(e.target as HTMLElement)
+          .querySelector<HTMLInputElement>("[data-list-search] input")
+          ?.focus()
       }}
     >
       <StackedFocusModal.Header>
@@ -1167,7 +1163,9 @@ const CustomItemForm = ({ orderId, currencyCode }: CustomItemFormProps) => {
                       <div className="grid grid-cols-2 gap-x-3">
                         <div>
                           <Form.Label>{t("fields.title")}</Form.Label>
-                          <Form.Hint>{t("draftOrders.items.titleHint")}</Form.Hint>
+                          <Form.Hint>
+                            {t("draftOrders.items.titleHint")}
+                          </Form.Hint>
                         </div>
                         <div>
                           <Form.Control>

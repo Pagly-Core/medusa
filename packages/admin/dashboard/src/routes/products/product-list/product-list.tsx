@@ -9,6 +9,7 @@ import { useVariants } from "../../../hooks/api/product-variants"
 import { useFeatureFlag } from "../../../providers/feature-flag-provider"
 import {
   ProductListTable,
+  useProductListTabs,
   useStatusCounts,
 } from "./components/product-list-table"
 import { ConfigurableProductListTable } from "./components/product-list-table/configurable-product-list-table"
@@ -18,8 +19,8 @@ export const ProductList = () => {
   const location = useLocation()
   const isViewConfigEnabled = useFeatureFlag("view_configurations")
 
-  // The table's tabs read the same counts: one cached query each.
   const counts = useStatusCounts()
+  const tabs = useProductListTabs(counts)
   const { count: variantCount } = useVariants({ limit: 1, fields: "id" })
 
   const facts = [
@@ -41,11 +42,14 @@ export const ProductList = () => {
           <Button size="small" variant="secondary" asChild>
             <Link to={`import${location.search}`}>{t("actions.import")}</Link>
           </Button>
-          <Button size="small" variant="primary" asChild>
-            <Link to="create">{t("products.list.create")}</Link>
-          </Button>
         </>
       }
+      primary={{
+        label: t("emptyStates.products.action"),
+        to: "create",
+      }}
+      // The configurable table keeps status among its filters.
+      tabs={isViewConfigEnabled ? undefined : { items: tabs, param: "status" }}
     >
       <LayoutComposer
         widgetsZonePrefix="product.list"

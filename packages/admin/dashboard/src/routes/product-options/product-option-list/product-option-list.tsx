@@ -1,16 +1,17 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
-import { Button } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { Link, useSearchParams } from "react-router-dom"
+import { useSearchParams } from "react-router-dom"
 
 import { LayoutComposer } from "../../../components/layout-composer"
 import { PaglyListPage } from "../../../components/layout/pagly-page"
+import { useSectionTabs } from "../../../components/layout/section-tabs"
 import { useFeatureFlag } from "../../../providers/feature-flag-provider"
 import { ProductOptionListTable } from "./components/product-option-list-table"
 import { ConfigurableProductOptionListTable } from "./components/product-option-list-table/configurable-product-option-list-table"
 
 export const ProductOptionList = () => {
   const { t } = useTranslation()
+  const tabs = useSectionTabs()
   const [searchParams] = useSearchParams()
   const isViewConfigEnabled = useFeatureFlag("view_configurations")
 
@@ -21,16 +22,12 @@ export const ProductOptionList = () => {
     <PaglyListPage
       title={t("productOptions.domain")}
       subtitle={isViewConfigEnabled ? t("productOptions.subtitle") : undefined}
-      actions={
-        <Button size="small" variant="primary" asChild>
-          <Link
-            to="create"
-            state={params ? { restore_params: params } : undefined}
-          >
-            {t("actions.create")}
-          </Link>
-        </Button>
-      }
+      primary={{
+        label: t("emptyStates.productOptions.action"),
+        to: "create",
+        state: params ? { restore_params: params } : undefined,
+      }}
+      tabs={tabs}
     >
       <LayoutComposer
         widgetsZonePrefix="product_option.list"

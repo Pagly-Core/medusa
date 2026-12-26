@@ -106,7 +106,7 @@ describe("the plugin's catalogs", () => {
 describe("the draft order screens", () => {
   it("are read by the key finder", () => {
     expect(uses.map(({ key }) => key)).toContain(
-      "draftOrders.list.noRecordsMessage"
+      "draftOrders.list.filtered.heading"
     )
   })
 

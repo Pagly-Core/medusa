@@ -1,7 +1,5 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
-import { Button } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 
 import { LayoutComposer } from "../../../components/layout-composer"
 import { PaglyListPage } from "../../../components/layout/pagly-page"
@@ -16,11 +14,10 @@ export const CustomerGroupsList = () => {
   return (
     <PaglyListPage
       title={t("customerGroups.domain")}
-      actions={
-        <Button size="small" variant="primary" asChild>
-          <Link to="/customer-groups/create">{t("actions.create")}</Link>
-        </Button>
-      }
+      primary={{
+        label: t("emptyStates.customerGroups.action"),
+        to: "/customer-groups/create",
+      }}
     >
       <LayoutComposer
         widgetsZonePrefix="customer_group.list"

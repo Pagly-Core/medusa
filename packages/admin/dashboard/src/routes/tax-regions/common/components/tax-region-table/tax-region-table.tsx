@@ -10,6 +10,7 @@ import {
 import { TableFooterSkeleton } from "../../../../../components/common/skeleton"
 import { LocalizedTablePagination } from "../../../../../components/localization/localized-table-pagination"
 import { DataTableOrderBy } from "../../../../../components/table/data-table/data-table-order-by"
+import { ListToolbar } from "../../../../../components/table/list-toolbar"
 import { TaxRegionCard } from "../tax-region-card"
 
 type TaxRegionTableProps = {
@@ -59,37 +60,30 @@ export const TaxRegionTable = ({
   const noRecords = !isPending && count === 0 && noQuery
 
   const { pageIndex, pageSize } = table.getState().pagination
-  // Pagly: with no regions and Create in the page header, the toolbar would be
-  // an empty strip over the empty state.
-  const hasToolbar = Boolean(children) || !noRecords || Boolean(action)
+  // Pagly: the list page has its name and its button in the page header.
+  const hasHeading = Boolean(children) || Boolean(action)
 
   return (
     <div className="flex flex-col divide-y">
-      {hasToolbar && (
-        <div className="flex flex-col justify-between gap-x-4 gap-y-3 px-6 py-4 md:flex-row md:items-center">
+      {hasHeading && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-6 py-4">
           <div>{children}</div>
-          <div className="flex items-center gap-x-2">
-            {!noRecords && (
-              <div className="flex w-full items-center gap-x-2 md:w-fit">
-                {/* Re-enable when we allow searching tax regions by country name rather than country_code */}
-                {/* <div className="w-full md:w-fit">
-                <DataTableSearch prefix={prefix} />
-              </div> */}
-                <DataTableOrderBy
-                  keys={["updated_at", "created_at"] as any}
-                  prefix={prefix}
-                />
-              </div>
-            )}
-            {action && (
-              <Link to={action.to}>
-                <Button size="small" variant="secondary">
-                  {action.label}
-                </Button>
-              </Link>
-            )}
-          </div>
+          {action && (
+            <Button size="small" variant="secondary" asChild>
+              <Link to={action.to}>{action.label}</Link>
+            </Button>
+          )}
         </div>
+      )}
+      {/* No search box yet: tax regions are found by country_code, not by the
+          country's name. */}
+      {!noRecords && (
+        <ListToolbar>
+          <DataTableOrderBy
+            keys={["updated_at", "created_at"] as any}
+            prefix={prefix}
+          />
+        </ListToolbar>
       )}
       {noResults && <NoResults />}
       {noRecords && <NoRecords {...noRecordsProps} />}

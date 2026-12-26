@@ -1,27 +1,23 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import i18n from "i18next"
-import type { ReactNode } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { inSpanish } from "../../../__tests__/fixtures/i18n"
 import List, { config, handle } from "../page"
 
-vi.mock("@medusajs/dashboard/components", () => {
-  const LayoutComposer = ({ sections }: { sections: { main: ReactNode } }) => (
-    <>{sections.main}</>
-  )
-  LayoutComposer.Entry = ({ children }: { children: ReactNode }) => (
-    <>{children}</>
-  )
-  return { LayoutComposer }
-})
+vi.mock("@medusajs/dashboard/components", async () =>
+  (await import("../../../__tests__/fixtures/dashboard")).dashboardMock()
+)
+
+const list = vi.hoisted(() => ({ empty: false, asked: undefined as Record<string, unknown> | undefined }))
 
 vi.mock("../../../hooks/api/draft-orders", () => ({
-  useDraftOrders: () => ({
-    draft_orders: [
+  useDraftOrders: (query: Record<string, unknown>) => ({
+    ...((list.asked = query), {}),
+    draft_orders: list.empty ? [] : [
       {
         id: "order_draft",
         display_id: 4,
@@ -31,7 +27,7 @@ vi.mock("../../../hooks/api/draft-orders", () => ({
         region: { name: "Uruguay" },
       },
     ],
-    count: 1,
+    count: list.empty ? 0 : 1,
     isPending: false,
     isError: false,
   }),
@@ -56,11 +52,12 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup()
+  list.empty = false
 })
 
-const renderList = () =>
+const renderList = (url = "/") =>
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <TooltipProvider>
         <List />
       </TooltipProvider>
@@ -69,6 +66,58 @@ const renderList = () =>
 
 describe("Draft orders list in Spanish", () => {
   inSpanish()
+
+  // User, 2026-12-26, over this page: "Old header".
+  it("has the page header every other list has", () => {
+    const { container } = renderList()
+    const header = container.querySelector<HTMLElement>("[data-page-header]")!
+
+    expect(
+      within(header).getByRole("heading", { level: 1 }).textContent
+    ).toBe("Pedidos borrador")
+    const create = within(header).getByRole("link", { name: "Crear borrador" })
+    expect(create.getAttribute("href")).toBe("/create")
+    expect(create.className).toContain("bg-ui-button-inverted")
+  })
+
+  it("says its name and offers its button once, not again over the table", () => {
+    renderList()
+
+    expect(screen.getAllByText("Pedidos borrador")).toHaveLength(1)
+    expect(screen.getAllByRole("link", { name: /^Crear/ })).toHaveLength(1)
+  })
+
+  it("shows only its empty state while there are no drafts", () => {
+    list.empty = true
+    renderList()
+
+    expect(screen.getByTestId("empty-draftOrders")).toBeTruthy()
+    expect(screen.queryByRole("searchbox")).toBeNull()
+    expect(screen.queryByText(/resultados/)).toBeNull()
+  })
+
+  it("asks for the customer, channel and region picked, as ids", () => {
+    const picked = (id: string) => encodeURIComponent(JSON.stringify([id]))
+    renderList(
+      `/?customer_id=${picked("cus_1")}&sales_channel_id=${picked("sc_1")}&region_id=${picked("reg_1")}`
+    )
+
+    expect(list.asked).toEqual(
+      expect.objectContaining({
+        customer_id: ["cus_1"],
+        sales_channel_id: ["sc_1"],
+        region_id: ["reg_1"],
+      })
+    )
+  })
+
+  it("takes a plain id in the address too, as a link written by hand has", () => {
+    renderList("/?customer_id=cus_1")
+
+    expect(list.asked).toEqual(
+      expect.objectContaining({ customer_id: ["cus_1"] })
+    )
+  })
 
   it("names the table's columns", () => {
     renderList()

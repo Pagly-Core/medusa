@@ -9,6 +9,11 @@ interface DataTableToolbarTranslations {
    */
   clearAll?: string
   /**
+   * The word between a filter in use and its value, as in "Status is Draft"
+   * @default "is"
+   */
+  is?: string
+  /**
    * The tooltip for the sorting menu
    */
   sort?: string
@@ -54,6 +59,7 @@ const DataTableToolbar = (props: DataTableToolbarProps) => {
       </div>
       <DataTableFilterBar
         clearAllFiltersLabel={props.translations?.clearAll}
+        isLabel={props.translations?.is}
         alwaysShow={props.alwaysShowFilterBar}
       >
         {props.filterBarContent}

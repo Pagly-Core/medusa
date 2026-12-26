@@ -24,6 +24,10 @@ const mutation = vi.hoisted(() => () => ({
   isPending: false,
 }))
 
+vi.mock("@medusajs/dashboard/components", async () =>
+  (await import("../../../../../__tests__/fixtures/dashboard")).dashboardMock()
+)
+
 vi.mock("../../../../../components/modals", async () =>
   (await import("../../../../../__tests__/fixtures/modals")).modalsMock()
 )

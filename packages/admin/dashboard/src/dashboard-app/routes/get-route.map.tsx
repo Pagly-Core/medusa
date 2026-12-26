@@ -11,7 +11,6 @@ import { HydrateFallback } from "../../components/utilities/hydrate-fallback"
 import { watchEarlyKeys } from "../../lib/scan"
 import { MovedRoute } from "./moved-route"
 import { PlatformRoute, whenLoaded, whenPlatformPage } from "./platform-route"
-import { withSectionTabs } from "./with-section-tabs"
 
 export function getRouteMap({
   settingsRoutes,
@@ -20,7 +19,7 @@ export function getRouteMap({
   settingsRoutes: RouteObject[]
   coreRoutes: RouteObject[]
 }) {
-  return withSectionTabs([
+  return [
     {
       element: <ProtectedRoute />,
       errorElement: <ErrorBoundary />,
@@ -2220,5 +2219,5 @@ export function getRouteMap({
         },
       ],
     },
-  ])
+  ]
 }

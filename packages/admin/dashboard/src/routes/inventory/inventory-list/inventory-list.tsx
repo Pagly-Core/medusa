@@ -31,11 +31,12 @@ export const InventoryItemListTable = () => {
           <Button size="small" variant="secondary" asChild>
             <Link to={`export${location.search}`}>{t("actions.export")}</Link>
           </Button>
-          <Button size="small" variant="primary" asChild>
-            <Link to="create">{t("inventory.list.create")}</Link>
-          </Button>
         </>
       }
+      primary={{
+        label: t("emptyStates.inventory.action"),
+        to: "create",
+      }}
       tabs={tabs ? { items: tabs, param: "stock" } : undefined}
     >
       <LayoutComposer

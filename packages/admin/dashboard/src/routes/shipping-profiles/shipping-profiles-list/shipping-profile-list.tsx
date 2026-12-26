@@ -1,7 +1,5 @@
 import { CORE_LAYOUT_IDS } from "@medusajs/admin-shared"
-import { Button } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
 
 import { LayoutComposer } from "../../../components/layout-composer"
 import {
@@ -23,11 +21,10 @@ export const ShippingProfileList = () => {
         subtitle={
           isViewConfigEnabled ? t("shippingProfile.subtitle") : undefined
         }
-        actions={
-          <Button size="small" variant="primary" asChild>
-            <Link to="create">{t("actions.create")}</Link>
-          </Button>
-        }
+        primary={{
+          label: t("emptyStates.shippingProfiles.action"),
+          to: "create",
+        }}
       />
       <LayoutComposer
         widgetsZonePrefix="shipping_profile.list"

@@ -1,7 +1,7 @@
 import { Button, Container, createDataTableColumnHelper } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { keepPreviousData } from "@tanstack/react-query"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { HttpTypes } from "@medusajs/types"
 import { Link, useSearchParams } from "react-router-dom"
 
@@ -41,11 +41,12 @@ export const ProductOptionListTable = () => {
     pageSize: PAGE_SIZE,
   })
 
-  const { product_options, count, isError, error, isLoading } =
+  const { product_options, count, isError, error, isLoading, isPlaceholderData } =
     useProductOptions(searchParams, {
       placeholderData: keepPreviousData,
       enabled: hasInitialized,
     })
+  const hasAnswered = useRef(false)
 
   const filters = useProductOptionTableFilters()
   const columns = useColumns()
@@ -59,6 +60,21 @@ export const ProductOptionListTable = () => {
   const onlyDefaultFilter = [...urlSearchParams.keys()].every(
     (key) => key === "is_exclusive"
   )
+  // It may still have options of one product, which that filter leaves out and
+  // the merchant finds by taking it off: only without those is the list blank.
+  const nothingShared =
+    onlyDefaultFilter && !isLoading && !isPlaceholderData && count === 0
+  const { count: allCount, isLoading: isCounting } = useProductOptions(
+    { limit: 1, fields: "id" },
+    { enabled: nothingShared }
+  )
+  // The skeleton is for the first answer. Later it would take the search and
+  // the filter away from whoever is using them.
+  const stillAsking =
+    !hasInitialized || isLoading || (nothingShared && isCounting)
+  if (!stillAsking) {
+    hasAnswered.current = true
+  }
   const empty = {
     custom: (
       <EmptyState
@@ -91,7 +107,8 @@ export const ProductOptionListTable = () => {
                 description: t("general.noRecordsMessageFiltered"),
               },
         }}
-        isLoading={isLoading}
+        isLoading={stillAsking && (isLoading || !hasAnswered.current)}
+        blank={nothingShared && allCount === 0}
         enableSearch={true}
         rowHref={(row) => `/product-options/${row.id}`}
       />

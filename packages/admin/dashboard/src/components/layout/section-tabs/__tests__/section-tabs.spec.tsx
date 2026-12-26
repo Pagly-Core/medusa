@@ -1,89 +1,58 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
+import { cleanup, render, screen } from "@testing-library/react"
+import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
-import { SectionTabsLayout } from "../section-tabs"
+import { useSectionTabs } from "../use-section-tabs"
+
+/**
+ * Pagly: pages that share one nav entry carry their tabs in the page header,
+ * under the title (user, 2026-12-26: the bar over Categorías' title is "old
+ * tabs"; Páginas y blogs' are good).
+ */
 
 afterEach(cleanup)
 
-const Where = () => <p data-testid="where">{useLocation().pathname}</p>
+const Show = () => <pre>{JSON.stringify(useSectionTabs() ?? null)}</pre>
 
-const renderAt = (pathname: string) =>
-  render(
+const at = (pathname: string) => {
+  const { container } = render(
     <MemoryRouter initialEntries={[pathname]}>
-      <Routes>
-        <Route path="*" element={<SectionTabsLayout />}>
-          <Route path="*" element={<Where />} />
-        </Route>
-      </Routes>
+      <Show />
     </MemoryRouter>
   )
+  return JSON.parse(container.textContent!)
+}
 
-const tabLabels = () => screen.getAllByRole("tab").map((tab) => tab.textContent)
-
-describe("the section tabs", () => {
-  test("show every tab of the page's group, in order", () => {
-    renderAt("/product-tags")
-    expect(tabLabels()).toEqual([
-      "categories.domain",
-      "productOptions.domain",
-      "app.nav.tabs.types",
-      "app.nav.tabs.tags",
-    ])
+describe("the section tabs of a page", () => {
+  test("are every tab of its group, in order, with its own current", () => {
+    expect(at("/product-tags")).toEqual({
+      current: "/product-tags",
+      items: [
+        { label: "categories.domain", to: "/categories" },
+        { label: "productOptions.domain", to: "/product-options" },
+        { label: "app.nav.tabs.types", to: "/product-types" },
+        { label: "app.nav.tabs.tags", to: "/product-tags" },
+      ],
+    })
   })
 
-  test("select the current page's tab", () => {
-    renderAt("/product-tags")
-    const selected = screen
-      .getAllByRole("tab")
-      .filter((tab) => tab.getAttribute("aria-selected") === "true")
-    expect(selected.map((tab) => tab.textContent)).toEqual([
-      "app.nav.tabs.tags",
-    ])
+  test("stay while a modal of the list is open", () => {
+    expect(at("/categories/create").current).toBe("/categories")
   })
 
-  test("render the page under them", () => {
-    renderAt("/settings/secret-api-keys")
-    expect(screen.getByTestId("where").textContent).toBe(
+  test("are found under settings too", () => {
+    expect(at("/settings/secret-api-keys").current).toBe(
       "/settings/secret-api-keys"
     )
-    expect(tabLabels()).toEqual([
-      "app.nav.tabs.publishable",
-      "app.nav.tabs.secret",
-    ])
   })
 
-  test("are tabs that go to their page", () => {
-    renderAt("/categories")
-    const types = screen.getByRole("tab", { name: "app.nav.tabs.types" })
-    fireEvent.mouseDown(types, { button: 0 })
-    fireEvent.click(types)
-    expect(screen.getByTestId("where").textContent).toBe("/product-types")
-  })
-
-  test("are absent outside every group", () => {
-    renderAt("/collections")
-    expect(screen.queryAllByRole("tab")).toHaveLength(0)
-    expect(screen.getByTestId("where").textContent).toBe("/collections")
-  })
-
-  test("are links, so a tab opens in a new browser tab", () => {
-    renderAt("/categories")
-    const types = screen.getByRole("tab", { name: "app.nav.tabs.types" })
-    expect(types.tagName).toBe("A")
-    expect(types.getAttribute("href")).toBe("/product-types")
-  })
-
-  test("stay on the page while the arrow keys move between them", () => {
-    renderAt("/categories")
-    const categories = screen.getByRole("tab", { name: "categories.domain" })
-    categories.focus()
-    fireEvent.keyDown(categories, { key: "ArrowRight" })
-    expect(screen.getByTestId("where").textContent).toBe("/categories")
+  test("are none outside every group", () => {
+    expect(at("/collections")).toBeNull()
+    expect(screen.queryByRole("navigation")).toBeNull()
   })
 })

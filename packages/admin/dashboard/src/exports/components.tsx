@@ -54,6 +54,14 @@ export type {
   ActionMenuProps,
 } from "../components/common/action-menu"
 
+// Pagly: the page header, so a plugin's page has the same one.
+export {
+  PAGE_HEADER_CLASSES,
+  PageHeader,
+  type PageHeaderProps,
+  type PagePrimaryAction,
+} from "../components/layout/pagly-page/page-header"
+
 export { ConditionalTooltip } from "../components/common/conditional-tooltip"
 export { EmptyState } from "../components/common/empty-state"
 export { default as DisplayId } from "../components/common/display-id/display-id"

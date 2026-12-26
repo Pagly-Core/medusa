@@ -14,6 +14,11 @@ interface DataTableFilterBarProps {
    * @default "Clear all"
    */
   clearAllFiltersLabel?: string
+  /**
+   * The word between a filter in use and its value, as in "Status is Draft".
+   * @default "is"
+   */
+  isLabel?: string
   alwaysShow?: boolean
   children?: React.ReactNode
 }
@@ -32,6 +37,7 @@ const isEmptyFilterValue = (value: unknown) =>
 
 const DataTableFilterBar = ({
   clearAllFiltersLabel = "Clear all",
+  isLabel,
   alwaysShow = false,
   children,
 }: DataTableFilterBarProps) => {
@@ -162,6 +168,7 @@ const DataTableFilterBar = ({
             id={localFilter.id}
             filter={localFilter.value}
             isNew={localFilter.isNew}
+            isLabel={isLabel}
             onUpdate={(value) => updateLocalFilter(localFilter.id, value)}
             onRemove={() => removeLocalFilter(localFilter.id)}
           />
