@@ -261,6 +261,85 @@ describe("PageHeader", () => {
     ])
   })
 
+  describe("the page's own button", () => {
+    // User, 2026-12-26, on Páginas y blogs ("+ Crear página"): "Header, CTA and
+    // tabs GOOD"; on Redirecciones: "CTA is white instead of blue".
+    it("is blue, says what it creates after a plus, and goes last", async () => {
+      const { container } = await renderIn(
+        <PageHeader
+          title="Clientes"
+          menu={<button type="button">Más</button>}
+          actions={<button type="button">Exportar</button>}
+          primary={{ label: "Crear cliente", to: "/customers/create" }}
+        />
+      )
+      const link = screen.getByRole("link", { name: "Crear cliente" })
+      expect(link.getAttribute("href")).toBe("/customers/create")
+      expect(link.className).toContain("bg-ui-button-inverted")
+      expect(link.querySelectorAll("svg")).toHaveLength(1)
+      const actions = container.querySelector("[data-page-header-actions]")!
+      expect(actions.lastElementChild).toBe(link)
+    })
+
+    it("can act in place, with an icon of its own", async () => {
+      const pressed: string[] = []
+      await renderIn(
+        <PageHeader
+          title="Archivos"
+          primary={{
+            label: "Subir archivos",
+            icon: <svg data-testid="own" />,
+            onClick: () => pressed.push("upload"),
+          }}
+        />
+      )
+      const button = screen.getByRole("button", { name: "Subir archivos" })
+      expect(button.querySelectorAll("svg")).toHaveLength(1)
+      expect(screen.getByTestId("own")).toBeTruthy()
+      fireEvent.click(button)
+      expect(pressed).toEqual(["upload"])
+    })
+
+    it("is left out for someone who can't create", async () => {
+      const { container } = await renderIn(
+        <PageHeader title="Regiones" primary={false} />
+      )
+      expect(container.querySelector("[data-page-header-actions]")).toBeNull()
+    })
+  })
+
+  describe("tabs that are pages", () => {
+    const tabs = {
+      current: "/product-tags",
+      items: [
+        { label: "Categorías", to: "/categories" },
+        { label: "Etiquetas", to: "/product-tags" },
+      ],
+    }
+
+    it("draws them under the title in the same strip as every other tab", async () => {
+      await renderIn(<PageHeader title="Etiquetas" tabs={tabs} />)
+      const strip = screen.getByRole("navigation", { name: "Etiquetas" })
+      expect(strip.className).toBe(GOLDEN.tabs)
+      const title = screen.getByRole("heading", { level: 1 })
+      expect(
+        title.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
+      const [off, on] = within(strip).getAllByRole("link")
+      expect(on.getAttribute("aria-current")).toBe("page")
+      expect(on.className).toBe(`${GOLDEN.tab} ${GOLDEN.tabOn}`)
+      expect(off.hasAttribute("aria-current")).toBe(false)
+      expect(off.className).toBe(`${GOLDEN.tab} ${GOLDEN.tabOff}`)
+    })
+
+    it("are links, so each opens in a browser tab of its own", async () => {
+      await renderIn(<PageHeader title="Etiquetas" tabs={tabs} />)
+      expect(
+        screen.getByRole("link", { name: "Categorías" }).getAttribute("href")
+      ).toBe("/categories")
+    })
+  })
+
   describe("tabs", () => {
     const tabs = {
       param: "status",
