@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, within } from "@testing-library/react"
-import { PropsWithChildren, ReactNode } from "react"
+import { PropsWithChildren, ReactNode, useLayoutEffect } from "react"
 import { RouterProvider, createMemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -57,7 +57,7 @@ vi.mock("../../../layout-composer", () => ({
 
 import { SidebarCollapseButton } from "../../sidebar-collapse-button"
 import { SIDEBAR_STATUS_HOOK_KEY } from "../../../../lib/sidebar-status"
-import { Shell } from "../shell"
+import { SHELL_ASIDE_ATTRIBUTE, Shell } from "../shell"
 
 const renderShell = (
   sidebar: ReactNode = <aside data-testid="sidebar" />,
@@ -476,5 +476,44 @@ describe("the hide button and the phone's sheet", () => {
     expect(classes).toContain("start-0")
     expect(classes).toContain("max-w-[316px]")
     expect(classes).toContain("bg-[#151A2E]")
+  })
+})
+
+/**
+ * Pagly: the room beside the page (the assistant's panel on a wide window).
+ * The sheet and what stands there share one row, so the sheet's edge moves
+ * with the width of what is put in it.
+ */
+describe("the room beside the page", () => {
+  const aside = () =>
+    document.querySelector(`[${SHELL_ASIDE_ATTRIBUTE}]`) as HTMLElement
+
+  it("comes right after the sheet, in the same row, and is empty", () => {
+    renderShell()
+    expect(aside().previousElementSibling).toBe(sheet())
+    expect(aside().parentElement).toBe(frame())
+    expect(aside().childElementCount).toBe(0)
+  })
+
+  // A height or a width of its own would take room from the page with nothing
+  // in it: on a phone the row is a column.
+  it("is only as big as what it holds, and the sheet gives way to it", () => {
+    renderShell()
+    expect(aside().className).toBe("flex-none")
+    expect(sheet().classList).toContain("flex-1")
+    expect(sheet().classList).toContain("min-w-0")
+  })
+
+  it("is there for a page to find as it mounts", () => {
+    let found: Element | null = null
+    const Page = () => {
+      useLayoutEffect(() => {
+        found = document.querySelector(`[${SHELL_ASIDE_ATTRIBUTE}]`)
+      }, [])
+      return null
+    }
+    renderShell(undefined, <Page />)
+    expect(found).toBeTruthy()
+    expect(found).toBe(aside())
   })
 })

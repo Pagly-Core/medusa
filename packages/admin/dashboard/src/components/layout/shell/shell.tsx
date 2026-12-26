@@ -77,6 +77,13 @@ const isFocusLost = (isGone: (active: Element) => boolean) => {
 const SHELL_ROOT_KEY = "__paglyAssistantRoot"
 
 /**
+ * Pagly: where a plugin puts what stands beside the page, by portal into the
+ * element with this attribute: the Pagly assistant's panel, on a window with
+ * room for both. It comes right after the page's sheet, on the same frame.
+ */
+export const SHELL_ASIDE_ATTRIBUTE = "data-shell-aside"
+
+/**
  * Pagly: the plugin's wrapper when one is registered, and nothing otherwise.
  */
 const PluginRoot = ({ children }: PropsWithChildren) => {
@@ -134,6 +141,8 @@ export const Shell = ({ children }: PropsWithChildren) => {
               </Gutter>
             </main>
           </div>
+          {/* Pagly: only as big as what a plugin puts in it, and the sheet gives it the room. */}
+          <div {...{ [SHELL_ASIDE_ATTRIBUTE]: "" }} className="flex-none" />
         </div>
       </LayoutCustomizerHostProvider>
     </>
