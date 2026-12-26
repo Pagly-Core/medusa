@@ -6,7 +6,11 @@ import {
   generatePublishableKey,
   generateStoreHeaders,
 } from "../../../../helpers/create-admin-user"
-import { createOrderSeeder, createSentOrder } from "../../fixtures/order"
+import {
+  createOrderSeeder,
+  createSentOrder,
+  sendOrderItems,
+} from "../../fixtures/order"
 
 jest.setTimeout(300000)
 
@@ -25,7 +29,8 @@ medusaIntegrationTestRunner({
     const createShippingPromotion = async (
       code: string,
       value: number,
-      is_automatic = true
+      is_automatic = true,
+      shippingOptionTypeId?: string
     ) =>
       (
         await post("promotions", {
@@ -40,6 +45,16 @@ medusaIntegrationTestRunner({
             value,
             max_quantity: 1,
             currency_code: "usd",
+            ...(shippingOptionTypeId && {
+              target_rules: [
+                {
+                  attribute:
+                    "shipping_methods.shipping_option.shipping_option_type_id",
+                  operator: "eq",
+                  values: [shippingOptionTypeId],
+                },
+              ],
+            }),
           },
         })
       ).promotion
@@ -315,6 +330,183 @@ medusaIntegrationTestRunner({
 
         await post(`draft-orders/${draft_order.id}/convert-to-order`)
         await expectEachDiscountOnce(draft_order.id, codes, { items: 100 })
+      })
+    })
+
+    describe("an order with two deliveries and different discounts", () => {
+      const discounts = {
+        Standard: { BOTH_50: 50, STANDARD_100: 100 },
+        Express: { BOTH_50: 50, EXPRESS_200: 200 },
+      }
+
+      const expectOwnDiscounts = async (orderId: string, items: number) => {
+        const order = await getOrder(orderId)
+
+        const now = {}
+        for (const { id, name, adjustments } of order.shipping_methods) {
+          const byCode = (rows) =>
+            Object.fromEntries(rows.map((r) => [r.code, Number(r.amount)]))
+          now[name] = byCode(adjustments)
+          expect(adjustments).toHaveLength(2)
+
+          const rows = await container
+            .resolve(Modules.ORDER)
+            .listOrderShippingMethodAdjustments(
+              { shipping_method_id: id },
+              { take: null }
+            )
+          const versions = [...new Set(rows.map((r) => r.version))]
+          expect(versions).toContain(order.version)
+          for (const version of versions) {
+            const kept = rows.filter((r) => r.version === version)
+            expect(kept).toHaveLength(2)
+            expect(byCode(kept)).toEqual(discounts[name])
+          }
+        }
+
+        expect(now).toEqual(discounts)
+        // 1100 + 700, less 150 and 250.
+        expect(order).toEqual(
+          expect.objectContaining({
+            shipping_total: 1400,
+            discount_total: 400,
+            total: items + 1400,
+          })
+        )
+      }
+
+      it("keeps each once, on its own delivery, through an edit and returns", async () => {
+        const seeder = await createOrderSeeder({ api, container })
+        const { region, salesChannel, product, shippingOption } = seeder
+        const storeHeaders = generateStoreHeaders({
+          publishableKey: await generatePublishableKey(container),
+        })
+        const store = async (path: string, body = {}) =>
+          (await api.post(`/store/${path}`, body, storeHeaders)).data
+
+        // A cart takes one delivery for each shipping profile of its products.
+        await post(`shipping-options/${shippingOption.id}`, {
+          name: "Standard",
+        })
+        const { shipping_profile } = await post("shipping-profiles", {
+          name: "Fragile",
+          type: "fragile",
+        })
+        const fragile = (
+          await post("products", {
+            title: "Vase",
+            status: "published",
+            shipping_profile_id: shipping_profile.id,
+            options: [{ title: "size", values: ["one"] }],
+            variants: [
+              {
+                title: "One",
+                manage_inventory: false,
+                options: { size: "one" },
+                prices: [{ currency_code: "usd", amount: 100 }],
+              },
+            ],
+          })
+        ).product
+        const express = (
+          await post("shipping-options", {
+            name: "Express",
+            service_zone_id: seeder.fulfillmentSet.service_zones[0].id,
+            shipping_profile_id: shipping_profile.id,
+            provider_id: "manual_test-provider",
+            price_type: "flat",
+            type: { label: "Express", description: "Fast", code: "express" },
+            prices: [{ currency_code: "usd", amount: 700 }],
+            rules: [],
+          })
+        ).shipping_option
+
+        await createShippingPromotion("BOTH_50", 50)
+        await createShippingPromotion(
+          "STANDARD_100",
+          100,
+          true,
+          shippingOption.type.id
+        )
+        await createShippingPromotion("EXPRESS_200", 200, true, express.type.id)
+
+        const address = {
+          address_1: "test address 1",
+          city: "ny",
+          country_code: "us",
+          province: "ny",
+          postal_code: "94016",
+        }
+        const { cart } = await store("carts", {
+          email: "tony@stark-industries.com",
+          region_id: region.id,
+          sales_channel_id: salesChannel.id,
+          shipping_address: address,
+          billing_address: address,
+          items: [
+            { quantity: 3, variant_id: product.variants[0].id },
+            { quantity: 1, variant_id: fragile.variants[0].id },
+          ],
+        })
+        for (const option of [shippingOption, express]) {
+          await store(`carts/${cart.id}/shipping-methods`, {
+            option_id: option.id,
+          })
+        }
+        const { payment_collection } = await store("payment-collections", {
+          cart_id: cart.id,
+        })
+        await store(
+          `payment-collections/${payment_collection.id}/payment-sessions`,
+          { provider_id: "pp_system_default" }
+        )
+        const completed = await api
+          .post(`/store/carts/${cart.id}/complete`, {}, storeHeaders)
+          .catch((e) => e.response)
+        expect(completed.data).toEqual(
+          expect.objectContaining({ type: "order" })
+        )
+        const { order } = completed.data
+        await expectOwnDiscounts(order.id, 400)
+
+        const line = order.items.find(
+          (i) => i.variant_id === product.variants[0].id
+        )
+        await sendOrderItems({
+          api,
+          orderId: order.id,
+          items: [{ id: line.id, quantity: 3 }],
+        })
+
+        await post("order-edits", { order_id: order.id })
+        await post(`order-edits/${order.id}/items`, {
+          items: [{ variant_id: fragile.variants[0].id, quantity: 1 }],
+        })
+        await post(`order-edits/${order.id}/confirm`)
+        await expectOwnDiscounts(order.id, 500)
+
+        const items = [{ id: line.id, quantity: 1 }]
+        const requestReturn = async () => {
+          const { id } = (
+            await post("returns", {
+              order_id: order.id,
+              location_id: seeder.stockLocation.id,
+            })
+          ).return
+          await post(`returns/${id}/request-items`, { items })
+          await post(`returns/${id}/request`)
+
+          return id
+        }
+
+        const received = await requestReturn()
+        await post(`returns/${received}/receive`)
+        await post(`returns/${received}/receive-items`, { items })
+        await post(`returns/${received}/receive/confirm`)
+        await expectOwnDiscounts(order.id, 400)
+
+        await post(`returns/${await requestReturn()}/cancel`)
+        await expectOwnDiscounts(order.id, 400)
       })
     })
   },
