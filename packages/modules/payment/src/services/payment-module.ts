@@ -572,16 +572,27 @@ export default class PaymentModuleService
     )
     const payment = session.payment
 
-    const refunded = (payment?.refunds ?? []).reduce(
-      (total, refund) =>
-        MathBN.add(total, refund.raw_amount as BigNumberInput),
-      MathBN.convert(0)
-    )
+    const isAllRefundedBy = (...statuses: RefundStatus[]) => {
+      const refunded = (payment?.refunds ?? [])
+        .filter((refund) => statuses.includes(refund.status))
+        .reduce(
+          (total, refund) =>
+            MathBN.add(total, refund.raw_amount as BigNumberInput),
+          MathBN.convert(0)
+        )
+      return (
+        MathBN.gt(refunded, 0) &&
+        MathBN.gte(refunded, payment!.raw_amount as BigNumberInput)
+      )
+    }
     let givenBack =
       !!payment &&
-      (!!payment.canceled_at ||
-        (MathBN.gt(refunded, 0) &&
-          MathBN.gte(refunded, payment.raw_amount as BigNumberInput)))
+      (!!payment.canceled_at || isAllRefundedBy(RefundStatus.SUCCEEDED))
+    // Until a refund is answered the money may be on its way back, so nothing can be
+    // ordered with it. It may also fail, so the shopper isn't asked to pay again.
+    const isRefundWaiting =
+      !givenBack &&
+      isAllRefundedBy(RefundStatus.SUCCEEDED, RefundStatus.PENDING)
     let paid = !givenBack
 
     if (!givenBack) {
@@ -591,8 +602,9 @@ export default class PaymentModuleService
           { data: payment?.data ?? session.data }
         )
         paid =
-          status === PaymentSessionStatus.AUTHORIZED ||
-          status === PaymentSessionStatus.CAPTURED
+          !isRefundWaiting &&
+          (status === PaymentSessionStatus.AUTHORIZED ||
+            status === PaymentSessionStatus.CAPTURED)
         // Pagly's provider answers error for a payment refunded in full: nothing is
         // held, and the shopper may pay again.
         givenBack =
@@ -601,7 +613,7 @@ export default class PaymentModuleService
             status === PaymentSessionStatus.ERROR)
       } catch {
         // No answer: what core recorded stands.
-        paid = !!payment
+        paid = !!payment && !isRefundWaiting
       }
     }
 

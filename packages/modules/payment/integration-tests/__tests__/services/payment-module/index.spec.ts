@@ -969,6 +969,122 @@ moduleIntegrationTestRunner<IPaymentModuleService>({
             expect(await service.confirmPaymentSession(session.id)).toBe(false)
             expect(await statusOf(session.id)).toEqual("canceled")
           })
+
+          describe("while a refund waits for the provider", () => {
+            const paidSession = async () => {
+              const session = await open()
+              const payment = await service.authorizePaymentSession(
+                session.id,
+                {}
+              )
+              await service.capturePayment({
+                payment_id: payment!.id,
+                amount: 200,
+              })
+              return { session, payment_id: payment!.id }
+            }
+            const startRefund = async (payment_id: string, amount: number) => {
+              let answer!: (error?: Error) => void
+              const asked = new Promise<void>((isAsked) => {
+                jest
+                  .spyOn(
+                    (service as any).paymentProviderService_,
+                    "refundPayment"
+                  )
+                  .mockImplementationOnce(
+                    () =>
+                      new Promise((resolve, reject) => {
+                        answer = (error) =>
+                          error ? reject(error) : resolve({ data: {} })
+                        isAsked()
+                      })
+                  )
+              })
+              const refund = service
+                .refundPayment({ payment_id, amount })
+                .then(
+                  () => "refunded",
+                  (error: Error) => error.message
+                )
+              await asked
+              return async (error?: Error) => {
+                answer(error)
+                return await refund
+              }
+            }
+
+            it.each([["captured"], [new Error("no answer")]])(
+              "a full one doesn't count as paid nor cancel the session, and the payment stands if it fails (the provider says %s)",
+              async (status) => {
+                const { session, payment_id } = await paidSession()
+                providerSays(status)
+                const finish = await startRefund(payment_id, 200)
+
+                expect(await service.confirmPaymentSession(session.id)).toBe(
+                  false
+                )
+                expect(await statusOf(session.id)).toEqual("authorized")
+
+                expect(await finish(new Error("refused"))).toEqual("refused")
+                expect(await service.confirmPaymentSession(session.id)).toBe(
+                  true
+                )
+                expect(await statusOf(session.id)).toEqual("authorized")
+              }
+            )
+
+            it("a full one cancels the session once it goes through", async () => {
+              const { session, payment_id } = await paidSession()
+              providerSays("captured")
+              const finish = await startRefund(payment_id, 200)
+
+              expect(await service.confirmPaymentSession(session.id)).toBe(
+                false
+              )
+              expect(await statusOf(session.id)).toEqual("authorized")
+
+              expect(await finish()).toEqual("refunded")
+              expect(await service.confirmPaymentSession(session.id)).toBe(
+                false
+              )
+              expect(await statusOf(session.id)).toEqual("canceled")
+            })
+
+            it("a full one cancels the session if the provider already gave the money back", async () => {
+              const { session, payment_id } = await paidSession()
+              providerSays("error")
+              const finish = await startRefund(payment_id, 200)
+
+              expect(await service.confirmPaymentSession(session.id)).toBe(
+                false
+              )
+              expect(await statusOf(session.id)).toEqual("canceled")
+              await finish()
+            })
+
+            it("the rest of the payment, after a refund in part, counts as a full one", async () => {
+              const { session, payment_id } = await paidSession()
+              providerSays("captured")
+              await service.refundPayment({ payment_id, amount: 50 })
+              const finish = await startRefund(payment_id, 150)
+
+              expect(await service.confirmPaymentSession(session.id)).toBe(
+                false
+              )
+              expect(await statusOf(session.id)).toEqual("authorized")
+              await finish()
+            })
+
+            it("one in part leaves the payment as it is", async () => {
+              const { session, payment_id } = await paidSession()
+              providerSays("captured")
+              const finish = await startRefund(payment_id, 50)
+
+              expect(await service.confirmPaymentSession(session.id)).toBe(true)
+              expect(await statusOf(session.id)).toEqual("authorized")
+              await finish()
+            })
+          })
         })
 
         describe("authorize", () => {
