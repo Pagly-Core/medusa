@@ -562,6 +562,7 @@ const useDataTableTranslations = () => {
 
   const toolbarTranslations = {
     clearAll: t("actions.clearAll"),
+    is: t("general.is"),
     sort: t("filters.sortLabel"),
     filter: t("filters.filterLabel"),
     columns: t("filters.columnsLabel"),

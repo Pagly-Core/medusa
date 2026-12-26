@@ -65,7 +65,7 @@ export type PageHeaderTabs = AddressTabs | HeldTabs | PageTabs
 export type PagePrimaryAction = {
   /** What it does and to what: "Crear cliente", never "Crear" alone. */
   label: string
-  /** Instead of the plus, for a button that doesn't create. */
+  /** Instead of the plus, for a button that doesn't create; null for none. */
   icon?: ReactNode
 } & (
   | { to: string; state?: unknown }
@@ -184,7 +184,7 @@ export const PageHeader = ({
 const PrimaryAction = ({ label, icon, ...action }: PagePrimaryAction) => {
   const content = (
     <>
-      {icon ?? <Plus />}
+      {icon === undefined ? <Plus /> : icon}
       {label}
     </>
   )

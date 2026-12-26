@@ -25,6 +25,11 @@ interface DataTableFilterProps {
   id: string
   filter: unknown
   isNew?: boolean
+  /**
+   * The word between the filter and its value.
+   * @default "is"
+   */
+  isLabel?: string
   onUpdate?: (value: unknown) => void
   onRemove?: () => void
 }
@@ -39,7 +44,7 @@ const DEFAULT_RANGE_OPTION_LABEL = "Custom"
 const DEFAULT_RANGE_OPTION_START_LABEL = "Starting"
 const DEFAULT_RANGE_OPTION_END_LABEL = "Ending"
 
-const DataTableFilter = ({ id, filter, isNew = false, onUpdate, onRemove }: DataTableFilterProps) => {
+const DataTableFilter = ({ id, filter, isNew = false, isLabel = "is", onUpdate, onRemove }: DataTableFilterProps) => {
   const { instance } = useDataTableContext()
 
   // Initialize open state based on isNew prop
@@ -216,7 +221,7 @@ const DataTableFilter = ({ id, filter, isNew = false, onUpdate, onRemove }: Data
           <>
             {(type === "select" || type === "multiselect" || type === "radio") && (
               <div className="flex items-center border-r px-2 py-1 text-ui-fg-muted">
-                is
+                {isLabel}
               </div>
             )}
             <Popover.Trigger asChild>
