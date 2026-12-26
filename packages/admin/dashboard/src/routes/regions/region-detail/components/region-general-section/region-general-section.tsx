@@ -51,15 +51,15 @@ export const RegionGeneralSection = ({
 
       <SectionRow
         title={t("fields.automaticTaxes")}
-        value={region.automatic_taxes ? t("fields.true") : t("fields.false")}
+        value={region.automatic_taxes ? t("filters.radio.yes") : t("filters.radio.no")}
       />
 
       <SectionRow
         title={t("fields.taxInclusivePricing")}
         value={
           pricePreferenceForRegion?.is_tax_inclusive
-            ? t("fields.true")
-            : t("fields.false")
+            ? t("filters.radio.yes")
+            : t("filters.radio.no")
         }
       />
 
