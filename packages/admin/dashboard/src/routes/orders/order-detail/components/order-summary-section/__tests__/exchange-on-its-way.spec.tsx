@@ -8,7 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { makeOrder, orderItem } from "../../../__fixtures__/order"
 import { OrderSummarySection } from "../order-summary-section"
 
-const read = vi.hoisted(() => ({ returns: [] as any[] }))
+const read = vi.hoisted(() => ({
+  returns: [] as any[],
+  count: undefined as number | undefined,
+  queries: [] as unknown[],
+}))
 
 vi.mock("../../../../../../lib/client", () => ({
   sdk: { client: { fetch: async () => ({ labels: [] }) } },
@@ -32,7 +36,15 @@ vi.mock("../../../../../../hooks/api/orders", () => ({
   useOrderPreview: () => ({}),
 }))
 vi.mock("../../../../../../hooks/api/returns", () => ({
-  useReturns: () => ({ returns: read.returns }),
+  useReturns: (query: Record<string, unknown>) => {
+    if (!query.status) {
+      read.queries.push(query)
+    }
+    return {
+      returns: read.returns,
+      count: read.count ?? read.returns.length,
+    }
+  },
 }))
 vi.mock("../../../../../../hooks/api/claims", () => ({
   useClaims: () => ({ claims: [] }),
@@ -101,7 +113,7 @@ const amount = (label = ONE) =>
     .replace(/[^\d.,−-]/g, "")
 
 beforeEach(() => {
-  read.returns = []
+  Object.assign(read, { returns: [], count: undefined, queries: [] })
 })
 afterEach(cleanup)
 
@@ -164,6 +176,43 @@ describe("an order while an exchange is on its way", () => {
 
     expect(amount()).toBeUndefined()
     expect(amount(MANY)).toBeUndefined()
+  })
+
+  // Review of #209: with the status unread, these units would be the exchange's.
+  it.each([
+    ["canceled", { status: "canceled", canceled_at: "2026-12-24T10:00:00.000Z" }],
+    ["still being written", { status: "open" }],
+  ])("doesn't take a plain return's units for those of an exchange %s", (_, over) => {
+    read.returns = [back(over), back({ id: "ret_2", exchange_id: null })]
+    show(orderWith())
+
+    expect(amount()).toBeUndefined()
+  })
+
+  it("says nothing when it hasn't read every return of the order", () => {
+    read.returns = [back()]
+    read.count = 101
+    show(orderWith({ return_requested_quantity: 2 }))
+
+    expect(amount()).toBeUndefined()
+  })
+
+  it("reads the returns once, with the products' list, and more than a page of them", () => {
+    read.returns = [back()]
+    show(orderWith())
+
+    expect(new Set(read.queries.map((query) => JSON.stringify(query))).size).toBe(1)
+    expect(read.queries[0]).toMatchObject({ order_id: "order_1", limit: 100 })
+  })
+
+  it("goes after the taxes the total includes", () => {
+    read.returns = [back()]
+    show(orderWith())
+
+    expect(
+      screen.getByText("orders.summary.taxIncluded").compareDocumentPosition(screen.getByText(ONE)) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
   })
 
   it("says nothing on a canceled order", () => {
