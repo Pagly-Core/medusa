@@ -294,6 +294,11 @@ export type ModuleDebitAccount = {
    */
   amount: BigNumberValue;
   /**
+   * Pagly: the currency the amount is in. One that isn't the account's is
+   * refused; without it, the amount is taken as the account's.
+   */
+  currency_code?: string;
+  /**
    * An optional note describing the debit.
    */
   note?: string;

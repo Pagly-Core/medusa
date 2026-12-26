@@ -11,7 +11,14 @@ import {
 import { HELD_FOR_KEY, PluginModule, TransactionType } from "../../../types";
 import { ModuleGiftCard } from "../../../types/loyalty";
 import { ModuleAccountStats } from "../../../types/store-credit";
+import { assertAccountCurrency } from "../../../utils/account-currency";
 import { isGiftCardExpired } from "../../../utils/gift-card";
+import {
+  CART_PAYMENT_FIELDS,
+  heldForOneOf,
+  openSessionIds,
+  REUSED_AT_KEY,
+} from "../../../utils/own-charge";
 import {
   DebitAccountsWorkflowInput,
   debitAccountsWorkflow,
@@ -116,10 +123,40 @@ export const validateGiftCardsNotExpiredStep = createStep(
 type WantedDebit = {
   account_id: string;
   amount: BigNumberInput;
+  /** The cart's: the ledger refuses it on an account in another. Without it, the account's. */
+  currency_code?: string;
   reference: string;
   reference_id: string;
   note: string;
 };
+
+type CreditedCart = {
+  id: string;
+  currency_code: string;
+  credit_lines?:
+    | { reference: string; reference_id: string; amount: BigNumberInput }[]
+    | null;
+};
+
+/** The debits a cart's credit lines call for, a gift card's on its account. */
+export const wantedDebitsOf = (
+  cart: CreditedCart,
+  accountsByCard: Record<string, string>
+): WantedDebit[] =>
+  (cart.credit_lines ?? [])
+    .filter(
+      ({ reference }) =>
+        reference === "store-credit" || reference === "gift-card"
+    )
+    .map((line) => ({
+      account_id: accountsByCard[line.reference_id] || line.reference_id,
+      amount: line.amount,
+      currency_code: cart.currency_code,
+      reference: "cart",
+      reference_id: cart.id,
+      note:
+        line.reference === "gift-card" ? "Gift card usage" : "Store credit usage",
+    }));
 
 type CartDebitRow = {
   id: string;
@@ -134,26 +171,48 @@ type CartDebitRow = {
  * account, same amount), so no part is taken twice: one held for a charge with
  * no final answer, which a late success or a retry places the order with, or
  * one an undo couldn't release (it failed, or the process died). A reused
- * debit is no longer held. Live cart debits no line calls for are released,
+ * debit is no longer held, and says when it was used again. Live cart debits no line calls for are released,
  * except one still held for a charge: only that charge's answer (a success,
  * releaseHeldCartDebitsWorkflow or the sweep) lets it go, so a retry that
  * asks for another amount never frees credit a pending charge still owns.
+ * A line in another currency than its account's is refused first: the debit
+ * an earlier attempt left may be the same number in the old one. Only one the
+ * cart's own payment holds goes on: its shopper paid already.
  * Answers the debits reused and those still to take. The undo puts the
  * released ones and the holds back.
  */
 export const reuseCartDebitsStep = createStep(
   "reuse-cart-debits",
   async function (
-    { cart_id, debits }: { cart_id: string; debits: WantedDebit[] },
+    {
+      cart_id,
+      payment_session_ids = [],
+      debits,
+    }: {
+      cart_id: string;
+      /** The cart's open payments. */
+      payment_session_ids?: string[];
+      debits: WantedDebit[];
+    },
     { container }
   ) {
     const storeCredit = container.resolve(PluginModule.STORE_CREDIT) as any;
+    const accounts: { id: string; currency_code: string }[] = debits.length
+      ? await storeCredit.listStoreCreditAccounts({
+          id: [...new Set(debits.map((debit) => debit.account_id))],
+        })
+      : [];
     const live: CartDebitRow[] = await storeCredit.listAccountTransactions(
       { reference: "cart", reference_id: cart_id, type: TransactionType.DEBIT },
       { select: ["id", "account_id", "amount", "metadata"] }
     );
 
-    const pool = [...live];
+    const heldNow = (row: CartDebitRow) =>
+      heldForOneOf(row, payment_session_ids);
+    const pool = [
+      ...live.filter(heldNow),
+      ...live.filter((row) => !heldNow(row)),
+    ];
     const reused: CartDebitRow[] = [];
     const toDebit: WantedDebit[] = [];
     for (const wanted of debits) {
@@ -162,6 +221,14 @@ export const reuseCartDebitsStep = createStep(
           row.account_id === wanted.account_id &&
           MathBN.eq(row.amount, wanted.amount)
       );
+      const account = accounts.find(({ id }) => id === wanted.account_id);
+      if (
+        account &&
+        wanted.currency_code &&
+        !(at !== -1 && heldNow(pool[at]))
+      ) {
+        assertAccountCurrency(account, wanted.currency_code);
+      }
       if (at === -1) {
         toDebit.push(wanted);
       } else {
@@ -169,14 +236,18 @@ export const reuseCartDebitsStep = createStep(
       }
     }
 
-    const unheld = reused.filter((row) => !!row.metadata?.[HELD_FOR_KEY]);
-    if (unheld.length) {
+    if (reused.length) {
+      const reusedAt = new Date().toISOString();
       await storeCredit.updateAccountTransactions(
         // Metadata merges key by key: a key left out stays, and one written
         // as "" is dropped.
-        unheld.map((row) => ({
+        reused.map((row) => ({
           id: row.id,
-          metadata: { ...(row.metadata ?? {}), [HELD_FOR_KEY]: "" },
+          metadata: {
+            ...(row.metadata ?? {}),
+            [HELD_FOR_KEY]: "",
+            [REUSED_AT_KEY]: reusedAt,
+          },
         }))
       );
     }
@@ -192,7 +263,10 @@ export const reuseCartDebitsStep = createStep(
       { reused, to_debit: toDebit },
       {
         released,
-        unheld: unheld.map((row) => ({ id: row.id, metadata: row.metadata })),
+        reused: reused.map((row) => ({
+          id: row.id,
+          metadata: { [REUSED_AT_KEY]: "", ...(row.metadata ?? {}) },
+        })),
       }
     );
   },
@@ -205,8 +279,8 @@ export const reuseCartDebitsStep = createStep(
     if (undo.released.length) {
       await storeCredit.restoreAccountTransactions(undo.released);
     }
-    if (undo.unheld.length) {
-      await storeCredit.updateAccountTransactions(undo.unheld);
+    if (undo.reused.length) {
+      await storeCredit.updateAccountTransactions(undo.reused);
     }
   }
 );
@@ -259,6 +333,7 @@ export const confirmCartCreditLinesWorkflow = createWorkflow(
         "gift_cards.id",
         "gift_cards.code",
         "gift_cards.expires_at",
+        ...CART_PAYMENT_FIELDS,
       ],
       options: { throwIfKeyNotFound: true },
     }).config({ name: "get-existing-cart-query" });
@@ -289,31 +364,15 @@ export const confirmCartCreditLinesWorkflow = createWorkflow(
 
     const debitAccountsInput = transform(
       { cart, storeCreditAccountsMap },
-      ({ cart, storeCreditAccountsMap }) => {
-        return (cart.credit_lines || [])
-          .filter(
-            (cl) =>
-              cl.reference === "store-credit" || cl.reference === "gift-card"
-          )
-          .map((cl) => {
-            const storeCreditAccount = storeCreditAccountsMap[cl.reference_id];
-
-            return {
-              account_id: storeCreditAccount || cl.reference_id,
-              amount: cl.amount,
-              reference: "cart",
-              reference_id: cart.id,
-              note:
-                cl.reference === "gift-card"
-                  ? "Gift card usage"
-                  : "Store credit usage",
-            };
-          });
-      }
+      ({ cart, storeCreditAccountsMap }) =>
+        wantedDebitsOf(cart as unknown as CreditedCart, storeCreditAccountsMap)
     );
 
     const settled = reuseCartDebitsStep({
       cart_id: input.cart_id,
+      payment_session_ids: transform({ cart }, ({ cart }) =>
+        openSessionIds(cart)
+      ),
       debits: debitAccountsInput,
     });
 

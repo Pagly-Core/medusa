@@ -17,6 +17,13 @@ import {
 import { PluginModule, TransactionType } from "../../../types";
 import { isGiftCardExpired } from "../../../utils/gift-card";
 import { giftCardCreditLineMetadata } from "../../../utils/gift-card-credit-line";
+import {
+  CART_PAYMENT_FIELDS,
+  mayBeCharging,
+  openSessionIds,
+  paymentTaken,
+  withoutMovedSessions,
+} from "../../../utils/own-charge";
 import { retrieveGiftCardsBalanceStep } from "../../gift-cards/steps/retrieve-gift-card-balance";
 import { retrieveStoreCreditAccountsStatsStep } from "../../store-credit/steps/retrieve-store-credit-accounts-stats";
 
@@ -46,6 +53,56 @@ export const retrieveCartOwnDebitsStep = createStep(
     }
 
     return new StepResponse(byAccount);
+  }
+);
+
+/**
+ * Pagly: which of the accounts and gift cards on a cart are in another
+ * currency than its own: they can't pay for it. None while a charge of the
+ * cart may have been taken with them.
+ */
+export const findForeignCreditsStep = createStep(
+  "find-foreign-credits",
+  async function (
+    {
+      cart,
+      account_ids,
+    }: {
+      cart: Parameters<typeof openSessionIds>[0] & {
+        id: string;
+        currency_code: string;
+        gift_cards: { id: string; currency_code: string }[];
+      };
+      account_ids: string[];
+    },
+    { container }
+  ) {
+    const storeCredit = container.resolve(PluginModule.STORE_CREDIT) as any;
+    const isForeign = ({ currency_code }: { currency_code: string }) =>
+      currency_code.toLowerCase() !== cart.currency_code.toLowerCase();
+    const accounts: { id: string; currency_code: string }[] =
+      account_ids.length
+        ? await storeCredit.listStoreCreditAccounts({ id: account_ids })
+        : [];
+    const foreign = [...accounts, ...cart.gift_cards]
+      .filter(isForeign)
+      .map(({ id }) => id);
+
+    const staying = withoutMovedSessions(cart);
+    if (!foreign.length || paymentTaken(staying)) {
+      return new StepResponse([] as string[]);
+    }
+
+    const sessionIds = openSessionIds(staying);
+    const debits: Parameters<typeof mayBeCharging>[0][] =
+      await storeCredit.listAccountTransactions(
+        { reference: "cart", reference_id: cart.id, type: TransactionType.DEBIT },
+        { select: ["id", "metadata", "created_at"] }
+      );
+
+    return new StepResponse(
+      debits.some((debit) => mayBeCharging(debit, sessionIds)) ? [] : foreign
+    );
   }
 );
 
@@ -91,6 +148,8 @@ export const refreshCartGiftCardsWorkflow = createWorkflow(
         "total",
         "gift_cards.id",
         "gift_cards.code",
+        "gift_cards.currency_code",
+        ...CART_PAYMENT_FIELDS,
         "credit_lines.id",
         "credit_lines.amount",
         "credit_lines.reference",
@@ -107,10 +166,19 @@ export const refreshCartGiftCardsWorkflow = createWorkflow(
       }
     );
 
+    const foreignCredits = findForeignCreditsStep({
+      cart: existingCart,
+      account_ids: transform({ existingCart }, ({ existingCart }) =>
+        existingCart.credit_lines
+          .filter((line) => line.reference === "store-credit")
+          .map((line) => line.reference_id)
+      ),
+    });
+
     // Pagly: store credit lines are rebuilt too (capped to the balance left and
     // to what the cart owes), and every card on the cart is unlinked so that
     // only the usable ones are linked again below.
-    const toDismiss = transform({ existingCart }, ({ existingCart }) => {
+    const toDismiss = transform({ existingCart, foreignCredits }, ({ existingCart, foreignCredits }) => {
       const loyaltyCreditLines = existingCart.credit_lines.filter(
         (creditLine) =>
           creditLine.reference === "gift-card" ||
@@ -121,7 +189,11 @@ export const refreshCartGiftCardsWorkflow = createWorkflow(
         creditLineIds: loyaltyCreditLines.map((cl) => cl.id),
         giftCardIds: existingCart.gift_cards.map((gc) => gc.id),
         storeCreditLines: loyaltyCreditLines
-          .filter((cl) => cl.reference === "store-credit")
+          .filter(
+            (cl) =>
+              cl.reference === "store-credit" &&
+              !foreignCredits.includes(cl.reference_id)
+          )
           .map((cl) => ({
             account_id: cl.reference_id,
             amount: cl.amount,
@@ -163,11 +235,16 @@ export const refreshCartGiftCardsWorkflow = createWorkflow(
     // expired gift cards are dropped rather than rejected, so that a cart
     // holding a gift card that expired after it was applied can still be
     // refreshed. Their credit lines and links were already removed above.
-    const giftCards = transform({ giftCardQuery }, ({ giftCardQuery }) => {
-      return giftCardQuery.data.filter(
-        (giftCard) => !isGiftCardExpired(giftCard)
-      );
-    });
+    // Pagly: so is one in another currency.
+    const giftCards = transform(
+      { giftCardQuery, foreignCredits },
+      ({ giftCardQuery, foreignCredits }) => {
+        return giftCardQuery.data.filter(
+          (giftCard) =>
+            !isGiftCardExpired(giftCard) && !foreignCredits.includes(giftCard.id)
+        );
+      }
+    );
 
     const giftCardsIds = transform({ giftCards }, ({ giftCards }) => {
       return giftCards.map((gc) => gc.id);
