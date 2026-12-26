@@ -456,6 +456,13 @@ type ExtendedReturn = Omit<AdminReturn, "items"> & {
   })[]
 }
 
+/** Pagly: one read for the products' list and the totals. Without a limit it answers 15, the oldest. */
+const everyReturnOf = (orderId: string) => ({
+  order_id: orderId,
+  fields: "*items,*items.reason",
+  limit: 100,
+})
+
 const ItemBreakdown = ({
   order,
   reservations,
@@ -475,10 +482,9 @@ const ItemBreakdown = ({
     fields: "*additional_items",
   })
 
-  const { returns = [] } = useReturns({
-    order_id: order.id,
-    fields: "*items,*items.reason",
-  }) as { returns: ExtendedReturn[] | undefined }
+  const { returns = [] } = useReturns(everyReturnOf(order.id)) as {
+    returns: ExtendedReturn[] | undefined
+  }
 
   const reservationsMap = useMemo(
     () => new Map((reservations || []).map((r) => [r.line_item_id, r])),
@@ -568,12 +574,12 @@ const CostBreakdown = ({
   const adjustments = getAdjustments(order)
   const loyaltyPlugin = getLoyaltyPlugin(plugins)
   const discountLabels = useOrderDiscountLabels(order.id)
-  // The same read as the products' list above.
-  const { returns = [] } = useReturns({
-    order_id: order.id,
-    fields: "*items,*items.reason",
-  })
-  const exchanged = exchangeOnItsWay(order, returns)
+  const { returns = [], count = 0 } = useReturns(everyReturnOf(order.id))
+  // Nothing rather than a part of it.
+  const exchanged = exchangeOnItsWay(
+    order,
+    count > returns.length ? [] : returns
+  )
   const { getWidgets } = useExtension()
   const discountParts = getWidgets(
     "order.details.discount" as any
@@ -965,6 +971,8 @@ const CostBreakdown = ({
         </Text>
       </div>
 
+      {showTaxes && taxIncluded && taxRow}
+
       {/* Pagly: the total counts both products until the exchanged one is back. */}
       {!isAmountLessThenRoundingError(
         exchanged.amount,
@@ -983,8 +991,6 @@ const CostBreakdown = ({
           </Text>
         </div>
       )}
-
-      {showTaxes && taxIncluded && taxRow}
     </div>
   )
 }
