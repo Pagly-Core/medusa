@@ -59,6 +59,13 @@ export const ProductOptionListTable = () => {
   const onlyDefaultFilter = [...urlSearchParams.keys()].every(
     (key) => key === "is_exclusive"
   )
+  // It may still have options of one product, which that filter leaves out and
+  // the merchant finds by taking it off: only without those is the list blank.
+  const nothingShared = onlyDefaultFilter && !isLoading && count === 0
+  const { count: allCount } = useProductOptions(
+    { limit: 1, fields: "id" },
+    { enabled: nothingShared }
+  )
   const empty = {
     custom: (
       <EmptyState
@@ -92,6 +99,7 @@ export const ProductOptionListTable = () => {
               },
         }}
         isLoading={isLoading}
+        blank={nothingShared && allCount === 0}
         enableSearch={true}
         rowHref={(row) => `/product-options/${row.id}`}
       />

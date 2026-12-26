@@ -14,6 +14,7 @@ import {
   DataTablePaginationState,
   DataTableSortingState,
   Tooltip,
+  clx,
 } from "@medusajs/ui"
 import React, { ReactNode, useCallback, useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
@@ -103,6 +104,11 @@ export interface DataTableProps<TData> {
     order: string[]
   }
   filterBarContent?: React.ReactNode
+  /**
+   * Pagly: whether the list has nothing at all, for a page that sets a filter
+   * by itself. Left out, the table takes any filter for someone's search.
+   */
+  blank?: boolean
 }
 
 export const DataTable = <TData,>({
@@ -137,6 +143,7 @@ export const DataTable = <TData,>({
   entity,
   currentColumns,
   filterBarContent,
+  blank,
 }: DataTableProps<TData>) => {
   const { t } = useTranslation()
   const isViewConfigEnabled = useFeatureFlag("view_configurations")
@@ -388,7 +395,7 @@ export const DataTable = <TData,>({
     !isLoading &&
     rowCount === 0 &&
     data.length === 0 &&
-    !hasAsked.current
+    (blank ?? !hasAsked.current)
   const hasTools =
     enableSearch ||
     enableFiltering ||
@@ -404,16 +411,26 @@ export const DataTable = <TData,>({
   )
   // Without a heading to sit beside, the buttons end the search row.
   const buttonsInRow = !hasHeadingRow && buttons
+  const hasToolbar = (hasTools && !isBlank) || Boolean(buttonsInRow)
 
   return (
     <UiDataTable
       instance={instance}
-      className={
-        layout === "fill" ? "h-full [&_tr]:last-of-type:!border-b" : undefined
-      }
+      className={clx({
+        "h-full [&_tr]:last-of-type:!border-b": layout === "fill",
+        // Alone in its card, the empty state needs no lines beside the card's own.
+        "[&_.border-y]:border-b-0": isBlank,
+        "[&_.border-y]:border-t-0": isBlank && !hasHeadingRow && !hasToolbar,
+      })}
     >
       {hasHeadingRow && (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-6 py-4">
+        <div
+          className={clx(
+            "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4",
+            // Without a search row between them, the table's own top line is enough.
+            { "border-b": hasToolbar }
+          )}
+        >
           {hasHeading && (
             <div>
               {heading && <Heading level={headingLevel}>{heading}</Heading>}
@@ -434,7 +451,7 @@ export const DataTable = <TData,>({
           {buttons}
         </div>
       )}
-      {((hasTools && !isBlank) || buttonsInRow) && (
+      {hasToolbar && (
         <UiDataTable.Toolbar
           className="p-0"
           translations={toolbarTranslations}

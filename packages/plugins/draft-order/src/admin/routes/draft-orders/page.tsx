@@ -261,19 +261,34 @@ export const useDraftOrderTableQuery = ({
       "order",
       "customer_id",
       "region_id",
+      "sales_channel_id",
       "created_at",
       "updated_at",
     ],
     prefix
   )
 
-  const { offset, created_at, updated_at, ...rest } = queryObject
+  const {
+    offset,
+    created_at,
+    updated_at,
+    customer_id,
+    region_id,
+    sales_channel_id,
+    ...rest
+  } = queryObject
 
   const searchParams: HttpTypes.AdminDraftOrderListParams = {
     limit: pageSize,
     offset: offset ? Number(offset) : 0,
     created_at: created_at ? JSON.parse(created_at) : undefined,
     updated_at: updated_at ? JSON.parse(updated_at) : undefined,
+    // The table keeps the ids picked as a JSON list.
+    customer_id: customer_id ? JSON.parse(customer_id) : undefined,
+    region_id: region_id ? JSON.parse(region_id) : undefined,
+    sales_channel_id: sales_channel_id
+      ? JSON.parse(sales_channel_id)
+      : undefined,
     ...rest,
   }
 

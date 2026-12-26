@@ -906,19 +906,7 @@ const ExistingItemsForm = ({ orderId, items }: ExistingItemsFormProps) => {
   }
 
   return (
-    <StackedFocusModal.Content
-      onOpenAutoFocus={(e) => {
-        e.preventDefault()
-
-        const searchInput = document.querySelector(
-          "[data-modal-id='modal-search-input']"
-        )
-
-        if (searchInput) {
-          ;(searchInput as HTMLInputElement).focus()
-        }
-      }}
-    >
+    <StackedFocusModal.Content>
       <StackedFocusModal.Header>
         <StackedFocusModal.Title asChild>
           <span className="sr-only">{t("draftOrders.items.variants")}</span>
