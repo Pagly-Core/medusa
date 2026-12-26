@@ -12,8 +12,8 @@ type Row = { id: string; status: string }
 const columnHelper = createDataTableColumnHelper<Row>()
 const filterHelper = createDataTableFilterHelper<Row>()
 
-const Table = () => {
-  const [filtering, setFiltering] = React.useState({})
+const Table = ({ filters = {} }: { filters?: Record<string, unknown> }) => {
+  const [filtering, setFiltering] = React.useState<any>(filters)
   const [sorting, setSorting] = React.useState<any>(null)
   const table = useDataTable({
     data: [{ id: "1", status: "draft" }],
@@ -34,7 +34,7 @@ const Table = () => {
   return (
     <TooltipProvider>
       <DataTable instance={table}>
-        <DataTable.Toolbar>
+        <DataTable.Toolbar translations={{ is: "es" }}>
           <DataTable.FilterMenu tooltip="Filtrar" />
           <DataTable.SortingMenu tooltip="Ordenar" />
         </DataTable.Toolbar>
@@ -51,5 +51,12 @@ describe("DataTable's filter and sorting menus", () => {
 
     expect(screen.getByRole("button", { name: "Filtrar" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Ordenar" })).toBeInTheDocument()
+  })
+
+  it("join a filter in use to its value with the toolbar's own word", () => {
+    render(<Table filters={{ status: "draft" }} />)
+
+    expect(screen.getByText("es")).toBeInTheDocument()
+    expect(screen.queryByText("is")).toBeNull()
   })
 })
