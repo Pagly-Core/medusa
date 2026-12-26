@@ -21,6 +21,10 @@ import { GeneralSection } from "../general-section"
 import { JsonViewSection } from "../json-view-section"
 import { MetadataSection } from "../metadata-section"
 
+vi.mock("@medusajs/dashboard/components", async () =>
+  (await import("../../../__tests__/fixtures/dashboard")).dashboardMock()
+)
+
 const preview = vi.hoisted(() => ({ actions: [] as unknown[] }))
 const deleteDraftOrder = vi.hoisted(() => vi.fn(() => Promise.resolve()))
 
@@ -102,7 +106,18 @@ describe("Draft order page sections in Spanish", () => {
       renderInRouter(<GeneralSection order={order} />)
 
       expect(screen.getByText("Pedido borrador #4")).toBeTruthy()
-      expect(screen.getByText(/ desde Tienda online$/)).toBeTruthy()
+      expect(screen.getByText("Tienda online")).toBeTruthy()
+    })
+
+    it("is the page's header, with its way back to the list", () => {
+      const { container } = renderInRouter(<GeneralSection order={order} />)
+      const header = container.querySelector("[data-page-header]")!
+
+      expect(header.querySelector("h1")!.textContent).toBe("Pedido borrador #4")
+      expect(
+        screen.getByRole("link", { name: "Volver" }).getAttribute("href")
+      ).toBe("/draft-orders")
+      expect(screen.getByRole("link", { name: "Uruguay" })).toBeTruthy()
     })
 
     it("asks before deleting the draft", async () => {
