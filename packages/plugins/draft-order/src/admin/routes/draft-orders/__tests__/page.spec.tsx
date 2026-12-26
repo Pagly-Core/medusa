@@ -111,6 +111,14 @@ describe("Draft orders list in Spanish", () => {
     )
   })
 
+  it("takes a plain id in the address too, as a link written by hand has", () => {
+    renderList("/?customer_id=cus_1")
+
+    expect(list.asked).toEqual(
+      expect.objectContaining({ customer_id: ["cus_1"] })
+    )
+  })
+
   it("names the table's columns", () => {
     renderList()
 

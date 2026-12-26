@@ -250,6 +250,19 @@ type UseDraftOrderTableQueryProps = {
   pageSize?: number
 }
 
+/** The table keeps the ids picked as a JSON list; a link may carry a plain id. */
+const pickedIds = (value?: string): string[] | undefined => {
+  if (!value) {
+    return undefined
+  }
+  try {
+    const ids = JSON.parse(value)
+    return Array.isArray(ids) ? ids : [String(ids)]
+  } catch {
+    return [value]
+  }
+}
+
 export const useDraftOrderTableQuery = ({
   prefix,
   pageSize = 20,
@@ -283,12 +296,9 @@ export const useDraftOrderTableQuery = ({
     offset: offset ? Number(offset) : 0,
     created_at: created_at ? JSON.parse(created_at) : undefined,
     updated_at: updated_at ? JSON.parse(updated_at) : undefined,
-    // The table keeps the ids picked as a JSON list.
-    customer_id: customer_id ? JSON.parse(customer_id) : undefined,
-    region_id: region_id ? JSON.parse(region_id) : undefined,
-    sales_channel_id: sales_channel_id
-      ? JSON.parse(sales_channel_id)
-      : undefined,
+    customer_id: pickedIds(customer_id),
+    region_id: pickedIds(region_id),
+    sales_channel_id: pickedIds(sales_channel_id),
     ...rest,
   }
 

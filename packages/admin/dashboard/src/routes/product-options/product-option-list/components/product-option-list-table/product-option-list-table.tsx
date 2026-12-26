@@ -62,7 +62,7 @@ export const ProductOptionListTable = () => {
   // It may still have options of one product, which that filter leaves out and
   // the merchant finds by taking it off: only without those is the list blank.
   const nothingShared = onlyDefaultFilter && !isLoading && count === 0
-  const { count: allCount } = useProductOptions(
+  const { count: allCount, isLoading: isCounting } = useProductOptions(
     { limit: 1, fields: "id" },
     { enabled: nothingShared }
   )
@@ -98,7 +98,7 @@ export const ProductOptionListTable = () => {
                 description: t("general.noRecordsMessageFiltered"),
               },
         }}
-        isLoading={isLoading}
+        isLoading={isLoading || (nothingShared && isCounting)}
         blank={nothingShared && allCount === 0}
         enableSearch={true}
         rowHref={(row) => `/product-options/${row.id}`}
