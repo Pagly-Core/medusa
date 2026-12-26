@@ -58,6 +58,7 @@ import {
   isAmountLessThenRoundingError,
 } from "../../../../../lib/money-amount-helpers"
 import { OrderOwed, orderOwed } from "../../../../../lib/order-owed"
+import { exchangeOnItsWay } from "../../../../../lib/exchange-on-its-way"
 import { getTotalCaptured, getTotalPending } from "../../../../../lib/payment"
 import { getLoyaltyPlugin } from "../../../../../lib/plugins"
 import { useOrderOwed } from "../../../../../hooks/use-order-owed"
@@ -455,6 +456,13 @@ type ExtendedReturn = Omit<AdminReturn, "items"> & {
   })[]
 }
 
+/** Pagly: one read for the products' list and the totals. Without a limit it answers 15, the oldest. */
+const everyReturnOf = (orderId: string) => ({
+  order_id: orderId,
+  fields: "*items,*items.reason",
+  limit: 100,
+})
+
 const ItemBreakdown = ({
   order,
   reservations,
@@ -474,10 +482,9 @@ const ItemBreakdown = ({
     fields: "*additional_items",
   })
 
-  const { returns = [] } = useReturns({
-    order_id: order.id,
-    fields: "*items,*items.reason",
-  }) as { returns: ExtendedReturn[] | undefined }
+  const { returns = [] } = useReturns(everyReturnOf(order.id)) as {
+    returns: ExtendedReturn[] | undefined
+  }
 
   const reservationsMap = useMemo(
     () => new Map((reservations || []).map((r) => [r.line_item_id, r])),
@@ -567,6 +574,12 @@ const CostBreakdown = ({
   const adjustments = getAdjustments(order)
   const loyaltyPlugin = getLoyaltyPlugin(plugins)
   const discountLabels = useOrderDiscountLabels(order.id)
+  const { returns = [], count = 0 } = useReturns(everyReturnOf(order.id))
+  // Nothing rather than a part of it.
+  const exchanged = exchangeOnItsWay(
+    order,
+    count > returns.length ? [] : returns
+  )
   const { getWidgets } = useExtension()
   const discountParts = getWidgets(
     "order.details.discount" as any
@@ -959,6 +972,25 @@ const CostBreakdown = ({
       </div>
 
       {showTaxes && taxIncluded && taxRow}
+
+      {/* Pagly: the total counts both products until the exchanged one is back. */}
+      {!isAmountLessThenRoundingError(
+        exchanged.amount,
+        order.currency_code
+      ) && (
+        <div className="flex items-center justify-between gap-x-4">
+          <Text size="small" leading="compact">
+            {t("orders.summary.exchanged", { count: exchanged.count })}
+          </Text>
+          <Text
+            size="small"
+            leading="compact"
+            className="shrink-0 tabular-nums"
+          >
+            {getSignedAmount(-exchanged.amount, order.currency_code)}
+          </Text>
+        </div>
+      )}
     </div>
   )
 }

@@ -1639,7 +1639,9 @@
       "pending": "Pending",
       "toCapture": "To capture",
       "coming_one": "When the return arrives",
-      "coming_other": "When the returns arrive"
+      "coming_other": "When the returns arrive",
+      "exchanged_one": "Coming back in the exchange",
+      "exchanged_other": "Coming back in the exchanges"
     },
     "transfer": {
       "title": "Transfer ownership",
