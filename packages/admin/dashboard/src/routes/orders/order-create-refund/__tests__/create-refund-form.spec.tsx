@@ -42,6 +42,38 @@ const order = {
 
 afterEach(cleanup)
 
+// Pagly: the select said "System (DEFAULT)" of a payment recorded by hand,
+// which the order itself calls "Pago manual".
+describe("the payment to refund", () => {
+  it("reads as the order's payment does", async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    const paid = {
+      ...order,
+      payment_collections: [
+        {
+          payments: ["pp_system_default", "pp_pagly_pagly"].map(
+            (provider_id, index) => ({
+              ...order.payment_collections[0].payments[0],
+              id: `pay_${index}`,
+              provider_id,
+            })
+          ),
+        },
+      ],
+    }
+    render(<CreateRefundForm order={paid} />, { wrapper: MemoryRouter })
+
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" })
+
+    const options = (await screen.findAllByRole("option")).map((option) => option.textContent)
+    expect(options).toEqual([
+      expect.stringContaining("orders.payment.manualProvider"),
+      expect.stringContaining("pp_pagly_pagly"),
+    ])
+    expect(options.join()).not.toContain("pp_system_default")
+  })
+})
+
 describe("a refund with no payment chosen", () => {
   it("asks for the payment first, over the amount below it", async () => {
     render(<CreateRefundForm order={order} />, { wrapper: MemoryRouter })

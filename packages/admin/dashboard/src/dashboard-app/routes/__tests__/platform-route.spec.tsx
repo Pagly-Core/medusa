@@ -279,6 +279,62 @@ describe("opening a new region's form by its address", () => {
   })
 })
 
+// The host refuses a store's change to a region, so the drawers over it send
+// anyone acting in a store back to the region they are on.
+describe("opening a region's edit by its address", () => {
+  const drawer = () => {
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/settings/regions",
+          element: <Outlet />,
+          children: [
+            {
+              path: ":id",
+              element: (
+                <>
+                  <p>region page</p>
+                  <Outlet />
+                </>
+              ),
+              children: [
+                {
+                  element: <PlatformRoute page="regionEdit" fallback="." />,
+                  children: [
+                    { path: "edit", element: <p>region drawer</p> },
+                    { path: "countries/add", element: <p>region drawer</p> },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      { initialEntries: ["/settings/regions/reg_1/countries/add"] }
+    )
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    )
+    return router
+  }
+
+  it.each([
+    ["a store's owner or staff", false],
+    ["a platform admin with a store open", true],
+  ])("sends %s back to the region", async (_who, is_platform_admin) => {
+    signedIn({ is_platform_admin, active_tenant_id: "tnt_1" })
+    const router = drawer()
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/settings/regions/reg_1")
+    )
+    expect(screen.getByText("region page")).toBeTruthy()
+    expect(screen.queryByText("region drawer")).toBeNull()
+  })
+})
+
 describe("the route map", () => {
 
   const map = fs.readFileSync(
@@ -298,6 +354,12 @@ describe("the route map", () => {
   it("puts a new region's form behind the gate, falling back to Regions", () => {
     expect(map).toMatch(
       /element: \(\s*<PlatformRoute page="regionCreate" fallback="\/settings\/regions" \/>\s*\),\s*children: \[\s*\{\s*path: "create",/
+    )
+  })
+
+  it("puts every change to a region behind the gate, falling back to the region", () => {
+    expect(map).toMatch(
+      /element: <PlatformRoute page="regionEdit" fallback="\." \/>,\s*children: \[\s*\{\s*path: "edit",\s*lazy: \(\) => import\("..\/..\/routes\/regions\/region-edit"\),\s*\},\s*\{\s*path: "countries\/add",[\s\S]*?\},\s*\{\s*path: "metadata\/edit",[\s\S]*?region-metadata"\),\s*\},\s*\],\s*\},/
     )
   })
 
