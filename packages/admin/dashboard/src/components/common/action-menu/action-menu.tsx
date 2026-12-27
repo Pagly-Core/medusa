@@ -16,6 +16,8 @@ export type Action = {
   disabledTooltip?: string | ReactNode
   /** Pagly: why it is disabled, in words under its label: a phone has no hover. */
   disabledHint?: string
+  /** Pagly: it can't be undone, as canceling an order: red, and last. */
+  danger?: boolean
 } & (
   | {
       to: string
@@ -42,11 +44,13 @@ export type ActionGroup = {
 export type ActionMenuProps = PropsWithChildren<{
   groups: ActionGroup[]
   variant?: "transparent" | "primary"
+  align?: "start" | "center" | "end"
 }>
 
 export const ActionMenu = ({
   groups,
   variant = "transparent",
+  align,
   children,
 }: ActionMenuProps) => {
   const direction = useDocumentDirection()
@@ -59,7 +63,7 @@ export const ActionMenu = ({
   return (
     <DropdownMenu dir={direction}>
       <DropdownMenu.Trigger asChild>{inner}</DropdownMenu.Trigger>
-      <DropdownMenu.Content>
+      <DropdownMenu.Content align={align}>
         {groups.map((group, index) => {
           if (!group.actions.length) {
             return null
@@ -82,6 +86,24 @@ export const ActionMenu = ({
                     )
                   : "div"
 
+                // Pagly: one with its reason in words is still reached with
+                // the keyboard, so it is heard. Pressing it does nothing.
+                if (action.disabled && action.disabledHint) {
+                  return (
+                    <div key={index}>
+                      <DropdownMenu.Item
+                        aria-disabled
+                        onSelect={(e) => e.preventDefault()}
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-ui-fg-disabled focus:text-ui-fg-disabled [&_svg]:text-ui-fg-disabled flex cursor-not-allowed items-center gap-x-2"
+                      >
+                        {action.icon}
+                        <ActionLabel {...action} />
+                      </DropdownMenu.Item>
+                    </div>
+                  )
+                }
+
                 if (action.onClick) {
                   return (
                     <Wrapper key={index}>
@@ -95,6 +117,8 @@ export const ActionMenu = ({
                           "[&_svg]:text-ui-fg-subtle flex items-center gap-x-2",
                           {
                             "[&_svg]:text-ui-fg-disabled": action.disabled,
+                            "text-ui-fg-error [&_svg]:text-ui-fg-error focus:text-ui-fg-error":
+                              action.danger && !action.disabled,
                           }
                         )}
                       >
@@ -144,7 +168,10 @@ export const ActionMenu = ({
                       asChild
                       disabled={action.disabled}
                     >
-                      <Link to={action.to!} onClick={(e) => e.stopPropagation()}>
+                      <Link
+                        to={action.to!}
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         {action.icon}
                         <ActionLabel {...action} />
                       </Link>

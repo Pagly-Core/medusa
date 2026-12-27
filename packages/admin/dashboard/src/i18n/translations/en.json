@@ -454,13 +454,11 @@
     "shippingAddress": {
       "header": "Shipping Address",
       "editHeader": "Edit Shipping Address",
-      "editLabel": "Shipping address",
       "label": "Shipping address"
     },
     "billingAddress": {
       "header": "Billing Address",
       "editHeader": "Edit Billing Address",
-      "editLabel": "Billing address",
       "label": "Billing address",
       "sameAsShipping": "Same as shipping address"
     },
@@ -469,12 +467,11 @@
   },
   "email": {
     "editHeader": "Edit Email",
-    "editLabel": "Email",
     "label": "Email"
   },
   "transferOwnership": {
     "header": "Transfer Ownership",
-    "label": "Transfer ownership",
+    "label": "Move to another customer",
     "details": {
       "order": "Order details",
       "draft": "Draft details"
@@ -1520,6 +1517,8 @@
       "createCreditLine": "Create credit line",
       "createCreditLineSuccess": "Credit line created successfully",
       "giveAnyway": "Give credit anyway",
+      "give": "Give credit",
+      "giveAmount": "Give {{amount}} in credit",
       "createCreditLineError": "Error creating credit line",
       "createCreditLineDescription": "Create a credit line for amount {{amount}}",
       "operation": "Operation",
@@ -1644,7 +1643,7 @@
       "exchanged_other": "Coming back in the exchanges"
     },
     "transfer": {
-      "title": "Transfer ownership",
+      "title": "Move to another customer",
       "requestSuccess": "Order transfer request sent to: {{email}}.",
       "guestSuccess": "Order transferred to guest customer: {{email}}.",
       "ownerType": "Account type",
@@ -1669,6 +1668,7 @@
       "capture": "Capture payment",
       "capture_short": "Capture",
       "refund": "Refund",
+      "refundAction": "Refund",
       "markAsPaid": "Mark as paid",
       "statusLabel": "Payment status",
       "statusTitle": "Payment Status",
@@ -1694,7 +1694,7 @@
       "checkStatus": "Check status",
       "checkStatusSuccess": "Payment has been authorized successfully.",
       "stillPending": "Payment is still pending authorization.",
-      "createRefund": "Create Refund",
+      "createRefund": "Refund",
       "refundPaymentSuccess": "Refund of amount {{amount}} successful",
       "createRefundWrongQuantity": "Quantity should be a number between 1 and {{number}}",
       "refundAmount": "Refund {{ amount }}",
@@ -1941,6 +1941,8 @@
       "statusLabel": "Fulfillment status",
       "statusTitle": "Fulfillment Status",
       "fulfillItems": "Fulfill items",
+      "fulfillUnshipped": "Fulfill what doesn't ship",
+      "cancelAction": "Cancel fulfillment",
       "awaitingFulfillmentBadge": "Awaiting fulfillment",
       "requiresShipping": "Requires shipping",
       "number": "Fulfillment #{{number}}",
@@ -1984,7 +1986,6 @@
       "toast": {
         "created": "Fulfillment created successfully",
         "canceled": "Fulfillment successfully canceled",
-        "fulfillmentShipped": "Cannot cancel an already shipped fulfillment",
         "fulfillmentDelivered": "Fulfillment marked as delivered successfully",
         "fulfillmentPickedUp": "Fulfillment marked as picked up successfully"
       },
@@ -2130,8 +2131,7 @@
     "reversal": {
       "create": "Return or exchange",
       "nothingSent": "Nothing has been sent yet",
-      "nothingLeft": "Nothing left to return",
-      "orderCanceled": "The order is canceled"
+      "nothingLeft": "Nothing left to return"
     },
     "lineState": {
       "toPrepare": "To prepare",
@@ -2158,6 +2158,33 @@
       "title": "Order {{number}}",
       "previous": "Previous order",
       "next": "Next order"
+    },
+    "actions": {
+      "more": "More actions",
+      "moreShort": "More",
+      "transfer": "Move to another customer",
+      "cancelOrder": "Cancel order",
+      "goBack": "Go back",
+      "instead": {
+        "refundOrCancel": "You can refund or cancel the order.",
+        "refund": "You can refund the order.",
+        "cancel": "You can cancel the order."
+      },
+      "off": {
+        "nothingPaid": "Nothing has been charged yet",
+        "allRefunded": "Everything was already refunded",
+        "open": {
+          "edit": "There's an edit left unfinished",
+          "return": "There's a return left unfinished",
+          "exchange": "There's an exchange left unfinished",
+          "claim": "There's a claim left unfinished",
+          "transfer": "The order is about to move to another customer",
+          "other": "There's something left unfinished on this order"
+        },
+        "prepared": "Cancel the fulfillment first",
+        "sent": "It was already sent",
+        "completed": "The order is already completed"
+      }
     },
     "progress": {
       "placed": "Order placed",

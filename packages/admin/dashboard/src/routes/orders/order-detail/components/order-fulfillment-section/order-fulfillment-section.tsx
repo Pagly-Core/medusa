@@ -1,4 +1,4 @@
-import { Buildings, CheckCircle, TruckFast, XCircle } from "@medusajs/icons"
+import { TruckFast } from "@medusajs/icons"
 import {
   Button,
   Container,
@@ -17,7 +17,6 @@ import { format } from "date-fns"
 import { ComponentType, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
-import { ActionMenu } from "../../../../../components/common/action-menu"
 import { Skeleton } from "../../../../../components/common/skeleton"
 import { PartBoundary } from "../../../../../components/utilities/part-boundary"
 import {
@@ -37,6 +36,9 @@ import ShippingInfoPopover from "../order-summary-section/shipping-info-popover"
 type OrderFulfillmentSectionProps = {
   order: ExtendedOrder
 }
+
+/** Pagly: a button is a finger tall on a phone. */
+const TOUCH = "max-md:min-h-11"
 
 /** What a plugin part in `order.details.shipping` receives. */
 type ShippingPartProps = { data: ExtendedOrder }
@@ -71,26 +73,8 @@ export const OrderFulfillmentSection = ({
         !!item.requires_shipping === requiresShipping &&
         item.detail.fulfilled_quantity < item.quantity
     )
-  const actions = [
-    ...(toPrepare(true)
-      ? [
-          {
-            label: t("orders.fulfillment.fulfillItems"),
-            icon: <Buildings />,
-            to: `/orders/${order.id}/fulfillment?requires_shipping=true`,
-          },
-        ]
-      : []),
-    ...(toPrepare(false)
-      ? [
-          {
-            label: t("orders.fulfillment.fulfillItems"),
-            icon: <Buildings />,
-            to: `/orders/${order.id}/fulfillment?requires_shipping=false`,
-          },
-        ]
-      : []),
-  ]
+  // What ships and what doesn't are prepared apart: with both, each says which.
+  const kinds = [true, false].filter(toPrepare)
 
   // Nothing ships, nothing to prepare and no plugin to say anything: no
   // card with a lone title in the main column.
@@ -98,7 +82,7 @@ export const OrderFulfillmentSection = ({
   if (
     !methods.length &&
     !fulfillments.length &&
-    !actions.length &&
+    !kinds.length &&
     (!open || !parts.length)
   ) {
     return null
@@ -106,12 +90,34 @@ export const OrderFulfillmentSection = ({
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between gap-x-3 px-6 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-6 py-4">
         <div className="flex items-center gap-x-2">
           <TruckFast className="text-ui-fg-muted" />
           <Heading level="h2">{t("orders.shipping.title")}</Heading>
         </div>
-        {!!actions.length && <ActionMenu groups={[{ actions }]} />}
+        {!!kinds.length && (
+          <div className="flex flex-wrap items-center gap-2">
+            {kinds.map((ships) => (
+              <Button
+                key={String(ships)}
+                size="small"
+                variant="secondary"
+                className={TOUCH}
+                asChild
+              >
+                <Link
+                  to={`/orders/${order.id}/fulfillment?requires_shipping=${ships}`}
+                >
+                  {t(
+                    ships || kinds.length === 1
+                      ? "orders.fulfillment.fulfillItems"
+                      : "orders.fulfillment.fulfillUnshipped"
+                  )}
+                </Link>
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
 
       {methods.map((method) => (
@@ -158,12 +164,14 @@ const carriesWholeOrder = (
       (shipped.get(item.line_item_id!) ?? 0) + Number(item.quantity)
     )
   }
-  return order.items
-    .filter(
-      (item) => !!item.requires_shipping === !!fulfillment.requires_shipping
-    )
-    // An item an order edit removed stays with quantity 0: nothing to carry.
-    .every((item) => (shipped.get(item.id) ?? 0) === Number(item.quantity))
+  return (
+    order.items
+      .filter(
+        (item) => !!item.requires_shipping === !!fulfillment.requires_shipping
+      )
+      // An item an order edit removed stays with quantity 0: nothing to carry.
+      .every((item) => (shipped.get(item.id) ?? 0) === Number(item.quantity))
+  )
 }
 
 const LINK =
@@ -242,6 +250,14 @@ const Fulfillment = ({
   const showDeliveryButton =
     !fulfillment.canceled_at && !fulfillment.delivered_at
 
+  const deliveredLabel = t(
+    isPickUpFulfillment
+      ? "orders.fulfillment.markAsPickedUp"
+      : "orders.fulfillment.markAsDelivered"
+  )
+
+  const showCancelButton = showDeliveryButton && !fulfillment.shipped_at
+
   const [sendNotification, setSendNotification] = useState(
     !order.no_notification
   )
@@ -277,16 +293,11 @@ const Fulfillment = ({
   }
 
   const handleCancel = async () => {
-    if (fulfillment.shipped_at) {
-      toast.warning(t("orders.fulfillment.toast.fulfillmentShipped"))
-      return
-    }
-
     const res = await prompt({
       title: t("general.areYouSure"),
       description: t("orders.fulfillment.cancelWarning"),
-      confirmText: t("actions.continue"),
-      cancelText: t("actions.cancel"),
+      confirmText: t("orders.fulfillment.cancelAction"),
+      cancelText: t("orders.actions.goBack"),
     })
 
     if (res) {
@@ -325,6 +336,7 @@ const Fulfillment = ({
       key={`${i}-${label.tracking_number}`}
       size="small"
       variant="secondary"
+      className={TOUCH}
       asChild
     >
       <a href={label.label_url} target="_blank" rel="noopener noreferrer">
@@ -340,90 +352,90 @@ const Fulfillment = ({
       className="flex flex-col gap-y-3 px-6 py-4"
       data-testid={`shipment-${fulfillment.id}`}
     >
-      <div className="flex items-start justify-between gap-x-3">
-        <div className="text-ui-fg-subtle flex min-w-0 flex-col gap-y-1.5">
-          {(numbered || (listItems && showLocation)) && (
-            <Text size="small" leading="compact">
-              {numbered && (
-                <span className="text-ui-fg-base font-medium">
-                  {t("orders.shipping.shipmentOf", { n: index + 1, total })}
-                </span>
-              )}
-              {listItems && showLocation && (
-                <>
-                  {numbered ? " · " : ""}
-                  {t("orders.fulfillment.shippingFromLabel")}{" "}
-                  {isError ? (
-                    t("orders.fulfillment.locationUnavailable")
-                  ) : stock_location ? (
-                    <Link
-                      to={`/settings/locations/${stock_location.id}`}
-                      className={LINK}
-                    >
-                      {stock_location.name}
-                    </Link>
-                  ) : (
-                    <Skeleton className="inline-block w-16" />
-                  )}
-                </>
-              )}
-            </Text>
-          )}
-          {listItems && (
-            <ul>
-              {fulfillment.items.map((f_item) => (
-                <li key={f_item.line_item_id}>
-                  <Text size="small" leading="compact">
-                    {/* Pagly: the item copies the variant's title, so a one-version product shows its own. */}
-                    {f_item.quantity}x{" "}
-                    {getVariantTitle(
-                      f_item.title,
-                      order.items?.find((i) => i.id === f_item.line_item_id)
-                        ?.product_title
-                    )}
-                  </Text>
-                </li>
-              ))}
-            </ul>
-          )}
-          {guides.map((label, i) => (
-            <div
-              key={`${i}-${label.tracking_number}`}
-              className="flex items-center gap-x-1.5"
-            >
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1.5">
+          <div className="text-ui-fg-subtle flex min-w-0 flex-col gap-y-1.5">
+            {(numbered || (listItems && showLocation)) && (
               <Text size="small" leading="compact">
-                {t("orders.shipping.guide")}
+                {numbered && (
+                  <span className="text-ui-fg-base font-medium">
+                    {t("orders.shipping.shipmentOf", { n: index + 1, total })}
+                  </span>
+                )}
+                {listItems && showLocation && (
+                  <>
+                    {numbered ? " · " : ""}
+                    {t("orders.fulfillment.shippingFromLabel")}{" "}
+                    {isError ? (
+                      t("orders.fulfillment.locationUnavailable")
+                    ) : stock_location ? (
+                      <Link
+                        to={`/settings/locations/${stock_location.id}`}
+                        className={LINK}
+                      >
+                        {stock_location.name}
+                      </Link>
+                    ) : (
+                      <Skeleton className="inline-block w-16" />
+                    )}
+                  </>
+                )}
               </Text>
-              {!canceled && isValidUrl(label.tracking_url) ? (
-                <a
-                  href={label.tracking_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={LINK}
-                >
-                  <Text size="small" leading="compact" as="span">
+            )}
+            {listItems && (
+              <ul>
+                {fulfillment.items.map((f_item) => (
+                  <li key={f_item.line_item_id}>
+                    <Text size="small" leading="compact">
+                      {/* Pagly: the item copies the variant's title, so a one-version product shows its own. */}
+                      {f_item.quantity}x{" "}
+                      {getVariantTitle(
+                        f_item.title,
+                        order.items?.find((i) => i.id === f_item.line_item_id)
+                          ?.product_title
+                      )}
+                    </Text>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {guides.map((label, i) => (
+              <div
+                key={`${i}-${label.tracking_number}`}
+                className="flex items-center gap-x-1.5"
+              >
+                <Text size="small" leading="compact">
+                  {t("orders.shipping.guide")}
+                </Text>
+                {!canceled && isValidUrl(label.tracking_url) ? (
+                  <a
+                    href={label.tracking_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={LINK}
+                  >
+                    <Text size="small" leading="compact" as="span">
+                      {label.tracking_number}
+                    </Text>
+                  </a>
+                ) : (
+                  <Text
+                    size="small"
+                    leading="compact"
+                    className={canceled ? "line-through" : "text-ui-fg-base"}
+                  >
                     {label.tracking_number}
                   </Text>
-                </a>
-              ) : (
-                <Text
-                  size="small"
-                  leading="compact"
-                  className={canceled ? "line-through" : "text-ui-fg-base"}
-                >
-                  {label.tracking_number}
-                </Text>
-              )}
-              {!canceled && (
-                <Copy
-                  content={label.tracking_number}
-                  className="text-ui-fg-muted"
-                />
-              )}
-            </div>
-          ))}
-        </div>
-        <div className="flex shrink-0 items-center gap-x-2">
+                )}
+                {!canceled && (
+                  <Copy
+                    content={label.tracking_number}
+                    className="text-ui-fg-muted"
+                  />
+                )}
+              </div>
+            ))}
+          </div>
           <Tooltip
             content={format(
               new Date(statusTimestamp),
@@ -434,42 +446,19 @@ const Fulfillment = ({
               {statusText}
             </StatusBadge>
           </Tooltip>
-          <ActionMenu
-            groups={[
-              {
-                actions: [
-                  // Pagly: marking delivered is the next step's button; here it waits in the menu.
-                  ...(showDeliveryButton
-                    ? [
-                        {
-                          label: t(
-                            isPickUpFulfillment
-                              ? "orders.fulfillment.markAsPickedUp"
-                              : "orders.fulfillment.markAsDelivered"
-                          ),
-                          icon: <CheckCircle />,
-                          onClick: handleMarkAsDelivered,
-                        },
-                      ]
-                    : []),
-                  {
-                    label: t("actions.cancel"),
-                    icon: <XCircle />,
-                    onClick: handleCancel,
-                    disabled:
-                      !!fulfillment.canceled_at ||
-                      !!fulfillment.shipped_at ||
-                      !!fulfillment.delivered_at,
-                  },
-                ],
-              },
-            ]}
-          />
         </div>
-      </div>
-
-      {(!!printable.length || showShippingButton) && (
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        {/* Pagly: every button by its name, on a line of their own when there are many. On a phone they fill it. */}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden max-sm:w-full max-sm:[&>*]:grow">
+          {showCancelButton && (
+            <Button
+              size="small"
+              variant="secondary"
+              className={TOUCH}
+              onClick={handleCancel}
+            >
+              {t("orders.fulfillment.cancelAction")}
+            </Button>
+          )}
           {/* Pagly: a plugin part prints them all in the links' place. */}
           {PrintPart && !!printable.length ? (
             <PartBoundary fallback={printLinks}>
@@ -482,16 +471,27 @@ const Fulfillment = ({
           ) : (
             printLinks
           )}
+          {showDeliveryButton && (
+            <Button
+              size="small"
+              variant="secondary"
+              className={TOUCH}
+              onClick={handleMarkAsDelivered}
+            >
+              {deliveredLabel}
+            </Button>
+          )}
           {showShippingButton && (
             <Button
               size="small"
+              className={TOUCH}
               onClick={() => navigate(`./${fulfillment.id}/create-shipment`)}
             >
               {t("orders.fulfillment.markAsShipped")}
             </Button>
           )}
         </div>
-      )}
+      </div>
 
       <Prompt open={showDeliveredPrompt} variant="confirmation">
         <Prompt.Content>
@@ -518,10 +518,10 @@ const Fulfillment = ({
           </div>
           <Prompt.Footer>
             <Prompt.Cancel onClick={handleCancelDeliveredPrompt}>
-              {t("actions.cancel")}
+              {t("orders.actions.goBack")}
             </Prompt.Cancel>
             <Prompt.Action onClick={handleConfirmDelivered}>
-              {t("actions.continue")}
+              {deliveredLabel}
             </Prompt.Action>
           </Prompt.Footer>
         </Prompt.Content>

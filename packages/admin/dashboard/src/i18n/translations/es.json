@@ -517,13 +517,11 @@
     "shippingAddress": {
       "header": "Dirección de envío",
       "editHeader": "Editar dirección de envío",
-      "editLabel": "Dirección de envío",
       "label": "Dirección de envío"
     },
     "billingAddress": {
       "header": "Dirección de facturación",
       "editHeader": "Editar dirección de facturación",
-      "editLabel": "Dirección de facturación",
       "label": "Dirección de facturación",
       "sameAsShipping": "Misma que la dirección de envío"
     },
@@ -532,12 +530,11 @@
   },
   "email": {
     "editHeader": "Editar correo electrónico",
-    "editLabel": "Correo electrónico",
     "label": "Correo electrónico"
   },
   "transferOwnership": {
     "header": "Transferir propiedad",
-    "label": "Transferir propiedad",
+    "label": "Pasar a otro cliente",
     "details": {
       "order": "Detalles del pedido",
       "draft": "Detalles del borrador"
@@ -1588,6 +1585,8 @@
       "createCreditLine": "Devolver como saldo",
       "createCreditLineSuccess": "Saldo devuelto",
       "giveAnyway": "Dar saldo igual",
+      "give": "Dar saldo",
+      "giveAmount": "Dar {{amount}} de saldo",
       "createCreditLineError": "No se pudo devolver como saldo",
       "createCreditLineDescription": "Devolver {{amount}} como saldo",
       "operation": "Operación",
@@ -1726,7 +1725,7 @@
       "exchanged_other": "Vuelve con los cambios"
     },
     "transfer": {
-      "title": "Transferir propiedad",
+      "title": "Pasar a otro cliente",
       "requestSuccess": "Solicitud de transferencia de pedido enviada a: {{email}}.",
       "guestSuccess": "Pedido transferido al cliente invitado: {{email}}.",
       "ownerType": "Tipo de cuenta",
@@ -1750,6 +1749,7 @@
       "capture": "Capturar pago",
       "capture_short": "Capturar",
       "refund": "Reembolso",
+      "refundAction": "Reembolsar",
       "markAsPaid": "Marcar como pagado",
       "statusLabel": "Estado del pago",
       "statusTitle": "Estado del pago",
@@ -1775,10 +1775,10 @@
       "checkStatus": "Verificar estado",
       "checkStatusSuccess": "El pago ha sido autorizado correctamente.",
       "stillPending": "El pago sigue pendiente de autorización.",
-      "createRefund": "Crear reembolso",
+      "createRefund": "Reembolsar",
       "refundPaymentSuccess": "Reembolso de {{amount}} exitoso",
       "createRefundWrongQuantity": "La cantidad debe ser un número entre 1 y {{number}}",
-      "refundAmount": "Reembolso {{ amount }}",
+      "refundAmount": "Reembolsar {{ amount }}",
       "paymentLink": "Copiar enlace de pago para {{ amount }}",
       "selectPaymentToRefund": "Seleccioná el pago a reembolsar",
       "selectPaymentRequired": "Elegí el pago a reembolsar.",
@@ -1867,7 +1867,7 @@
       "close": {
         "action": "Cerrar devolución",
         "actionOf": "Cerrar devolución {{id}}",
-        "warning": "Lo que no llegó sale de la devolución y no se reintegra.",
+        "warning": "Lo que no llegó sale de la devolución y no se reembolsa.",
         "success": "Devolución cerrada"
       },
       "receive": {
@@ -2007,6 +2007,8 @@
       "statusLabel": "Estado de la preparación",
       "statusTitle": "Estado de la preparación",
       "fulfillItems": "Preparar pedido",
+      "fulfillUnshipped": "Preparar lo que no se envía",
+      "cancelAction": "Cancelar preparación",
       "awaitingFulfillmentBadge": "Esperando preparación",
       "requiresShipping": "Requiere envío",
       "number": "Preparación #{{number}}",
@@ -2052,7 +2054,6 @@
       "toast": {
         "created": "Preparación creada correctamente",
         "canceled": "Preparación cancelada correctamente",
-        "fulfillmentShipped": "No se puede cancelar una preparación ya enviada",
         "fulfillmentDelivered": "Preparación marcada como entregada correctamente",
         "fulfillmentPickedUp": "Preparación marcada como recogida correctamente"
       },
@@ -2193,8 +2194,7 @@
     "reversal": {
       "create": "Devolver o cambiar",
       "nothingSent": "Todavía no se envió nada",
-      "nothingLeft": "No queda nada para devolver",
-      "orderCanceled": "El pedido está cancelado"
+      "nothingLeft": "No queda nada para devolver"
     },
     "lineState": {
       "toPrepare": "Por preparar",
@@ -2221,6 +2221,33 @@
       "title": "Pedido {{number}}",
       "previous": "Pedido anterior",
       "next": "Pedido siguiente"
+    },
+    "actions": {
+      "more": "Más acciones",
+      "moreShort": "Más",
+      "transfer": "Pasar a otro cliente",
+      "cancelOrder": "Cancelar pedido",
+      "goBack": "Volver",
+      "instead": {
+        "refundOrCancel": "Podés reembolsar o cancelar el pedido.",
+        "refund": "Podés reembolsar el pedido.",
+        "cancel": "Podés cancelar el pedido."
+      },
+      "off": {
+        "nothingPaid": "Todavía no se cobró nada",
+        "allRefunded": "Ya se reembolsó todo",
+        "open": {
+          "edit": "Hay una edición sin terminar",
+          "return": "Hay una devolución sin terminar",
+          "exchange": "Hay un cambio de producto sin terminar",
+          "claim": "Hay una reclamación sin terminar",
+          "transfer": "El pedido está por pasar a otro cliente",
+          "other": "Hay algo sin terminar en este pedido"
+        },
+        "prepared": "Cancelá primero la preparación",
+        "sent": "Ya se envió",
+        "completed": "El pedido ya se completó"
+      }
     },
     "progress": {
       "placed": "Pedido realizado",

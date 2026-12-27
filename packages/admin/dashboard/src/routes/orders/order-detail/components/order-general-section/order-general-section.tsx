@@ -17,7 +17,7 @@ import {
 } from "../../../../../lib/order-helpers"
 import { ExtendedOrder } from "../../constants"
 import { orderNumber } from "../../../../../lib/order-number"
-import { OrderHeaderMenu } from "./order-header-menu"
+import { OrderHeaderActions } from "./order-header-actions"
 
 type OrderGeneralSectionProps = {
   order: ExtendedOrder
@@ -25,8 +25,8 @@ type OrderGeneralSectionProps = {
 
 /**
  * Pagly: the page's header (Companion App), drawn by PageHeader: the order's
- * number with its badges, when, where and who, arrows to the orders before
- * and after it, and its "…" menu.
+ * number with its badges, when, where and who, what can be done with it, and
+ * arrows to the orders before and after it.
  */
 export const OrderGeneralSection = ({ order }: OrderGeneralSectionProps) => {
   const { t } = useTranslation()
@@ -57,8 +57,8 @@ export const OrderGeneralSection = ({ order }: OrderGeneralSectionProps) => {
         order.sales_channel?.name,
         customer,
       ]}
-      menu={<OrderHeaderMenu order={order} />}
-      actions={<Neighbours order={order} />}
+      actions={<OrderHeaderActions order={order} />}
+      corner={<Neighbours order={order} />}
     />
   )
 }
@@ -81,13 +81,24 @@ const Neighbours = ({ order }: { order: HttpTypes.AdminOrder }) => {
   } as any)
   const arrow = (id: string | undefined, label: string, icon: JSX.Element) =>
     id ? (
-      <IconButton size="small" variant="primary" asChild>
+      <IconButton
+        size="small"
+        variant="primary"
+        className="max-sm:size-11"
+        asChild
+      >
         <Link to={`/orders/${id}`} aria-label={label}>
           {icon}
         </Link>
       </IconButton>
     ) : (
-      <IconButton size="small" variant="primary" disabled aria-label={label}>
+      <IconButton
+        size="small"
+        variant="primary"
+        className="max-sm:size-11"
+        disabled
+        aria-label={label}
+      >
         {icon}
       </IconButton>
     )

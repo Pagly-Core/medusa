@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -11,11 +12,20 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, unknown>) =>
       values ? `${key} ${JSON.stringify(values)}` : key,
+    i18n: { language: "es", dir: () => "ltr" },
   }),
 }))
 
+vi.mock("../../../../../../lib/client", () => ({ sdk: {} }))
+vi.mock("../../../../../../providers/extension-provider", () => ({
+  useExtension: () => ({ getWidgets: () => [] }),
+}))
+vi.mock("../../../../../../hooks/api/claims", () => ({
+  useClaims: () => ({ claims: [] }),
+}))
 vi.mock("../../../../../../hooks/api/orders", () => ({
   useCancelOrder: () => ({ mutateAsync: vi.fn() }),
+  useOrderPreview: () => ({ order: undefined }),
   useOrders: (query: { order?: string }) => ({
     orders: [
       { id: query.order === "created_at" ? "order_next" : "order_prev" },
@@ -41,11 +51,13 @@ const facts = (container: HTMLElement) =>
 
 const renderHeader = (order = makeOrder()) =>
   render(
-    <MemoryRouter>
-      <TooltipProvider>
-        <OrderGeneralSection order={order} />
-      </TooltipProvider>
-    </MemoryRouter>
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <TooltipProvider>
+          <OrderGeneralSection order={order} />
+        </TooltipProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
   )
 
 describe("OrderGeneralSection as the header", () => {
@@ -67,6 +79,17 @@ describe("OrderGeneralSection as the header", () => {
       actions.contains(screen.getByRole("link", { name: "orders.page.next" }))
     ).toBe(true)
     expect(actions.querySelectorAll("button").length).toBeGreaterThan(0)
+  })
+
+  it("has the arrows by the number on a phone, once, and after the buttons from there up", () => {
+    const { container } = renderHeader()
+    const corner = container.querySelector("[data-page-header-corner]")!
+    expect(
+      corner.contains(screen.getByRole("link", { name: "orders.page.next" }))
+    ).toBe(true)
+    expect(corner.className).toMatch(/\babsolute\b.*\bsm:static\b/)
+    const actions = container.querySelector("[data-page-header-actions]")!
+    expect(actions.lastElementChild).toBe(corner)
   })
 
   it("links to the orders placed before and after this one", () => {

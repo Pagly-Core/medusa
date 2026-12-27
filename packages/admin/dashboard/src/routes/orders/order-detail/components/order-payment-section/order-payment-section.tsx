@@ -1,6 +1,10 @@
 import { ComponentType } from "react"
 import { OrderCreditLineDTO } from "@medusajs/types"
-import { ArrowDownRightMini, DocumentText, XCircle } from "@medusajs/icons"
+import {
+  ArrowDownRightMini,
+  ArrowUturnLeft,
+  DocumentText,
+} from "@medusajs/icons"
 import { AdminPayment, HttpTypes } from "@medusajs/types"
 import {
   Badge,
@@ -14,7 +18,6 @@ import {
   usePrompt,
 } from "@medusajs/ui"
 import { Trans, useTranslation } from "react-i18next"
-import { ActionMenu } from "../../../../../components/common/action-menu"
 import DisplayId from "../../../../../components/common/display-id/display-id"
 import {
   useCapturePayment,
@@ -31,6 +34,7 @@ import {
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import { seededRefundReason } from "../../../../../lib/seeded-names"
 import { ExtendedOrder, ExtendedRefund } from "../../constants"
+import { OrderActionButton, useOrderRefund } from "../order-actions"
 import {
   getCreditKind,
   getCreditsGivenBack,
@@ -124,7 +128,7 @@ const Refund = ({
 
   return (
     // Pagly: on a phone the reason goes under the date, which has the room the amount leaves.
-    <div className="bg-ui-bg-subtle text-ui-fg-subtle grid grid-cols-[1fr_auto_20px] items-center gap-x-4 px-6 py-4 sm:grid-cols-[1fr_1fr_1fr_20px]">
+    <div className="bg-ui-bg-subtle text-ui-fg-subtle grid grid-cols-[1fr_auto] items-center gap-x-4 px-6 py-4 sm:grid-cols-[1fr_1fr_1fr_92px]">
       <div className="flex flex-row">
         <div className="self-center pr-3">
           <ArrowDownRightMini className="text-ui-fg-muted" />
@@ -154,11 +158,16 @@ const Payment = ({
   order,
   payment,
   refunds,
+  canRefund,
+  refundOff,
   currencyCode,
 }: {
   order: ExtendedOrder
   payment: HttpTypes.AdminPayment
   refunds: HttpTypes.AdminRefund[]
+  canRefund: boolean
+  /** Why not now, though it could be refunded. */
+  refundOff?: string
   currencyCode: string
 }) => {
   const { t } = useTranslation()
@@ -216,15 +225,11 @@ const Payment = ({
   const showCapture =
     payment.captured_at === null && payment.canceled_at === null
 
-  const totalRefunded = (payment.refunds ?? []).reduce(
-    (acc, next) => next.amount + acc,
-    0
-  )
-
   return (
     <div className="divide-y divide-dashed">
-      <div className="text-ui-fg-subtle grid grid-cols-[1fr_1fr_1fr_20px] items-center gap-x-4 px-6 py-4 sm:grid-cols-[1fr_1fr_1fr_1fr_20px]">
-        <div className="w-full min-w-[60px] overflow-hidden">
+      {/* Pagly: every row ends in a column as wide as "Reembolsar", so the amounts line up. On a phone it goes under them. */}
+      <div className="text-ui-fg-subtle grid grid-cols-[1fr_auto] items-center gap-x-4 px-6 py-4 sm:grid-cols-[1fr_1fr_1fr_1fr_92px]">
+        <div className="w-full min-w-[60px] overflow-hidden max-sm:row-span-2">
           <Text
             size="small"
             leading="compact"
@@ -242,36 +247,33 @@ const Payment = ({
         </div>
         <div className="hidden items-center justify-end sm:flex">
           <Text size="small" leading="compact">
-            {paymentMethodLabel(t("orders.payment.manualProvider"), payment.provider_id)}
+            {paymentMethodLabel(
+              t("orders.payment.manualProvider"),
+              payment.provider_id
+            )}
           </Text>
         </div>
-        <div className="flex items-center justify-end">
+        <div className="flex items-center justify-end max-sm:col-start-2 max-sm:row-start-2">
           <StatusBadge color={color} className="text-nowrap">
             {status}
           </StatusBadge>
         </div>
-        <div className="flex items-center justify-end">
+        <div className="flex items-center justify-end max-sm:col-start-2 max-sm:row-start-1">
           <Text size="small" leading="compact">
             {getLocaleAmount(payment.amount as number, payment.currency_code)}
           </Text>
         </div>
-        <ActionMenu
-          groups={[
-            {
-              actions: [
-                {
-                  label: t("orders.payment.refund"),
-                  icon: <XCircle />,
-                  to: `/orders/${order.id}/refund?paymentId=${payment.id}`,
-                  disabled:
-                    !payment.captured_at ||
-                    !!payment.canceled_at ||
-                    totalRefunded >= payment.amount,
-                },
-              ],
-            },
-          ]}
-        />
+        {canRefund && (
+          <OrderActionButton
+            action={{
+              label: t("orders.payment.refundAction"),
+              icon: <ArrowUturnLeft />,
+              to: `/orders/${order.id}/refund?paymentId=${payment.id}`,
+              off: refundOff,
+            }}
+            className="max-sm:col-span-2 max-sm:mt-3.5 max-sm:w-full sm:justify-self-end"
+          />
+        )}
       </div>
       {showCapture && (
         <div className="bg-ui-bg-subtle flex items-center justify-between px-6 py-4">
@@ -323,7 +325,7 @@ const CreditLine = ({
   return (
     <div
       data-testid="order-credit-line-refund"
-      className="text-ui-fg-subtle grid grid-cols-[1fr_auto_20px] items-center gap-x-4 px-6 py-4"
+      className="text-ui-fg-subtle grid grid-cols-[1fr_auto] items-center gap-x-4 px-6 py-4 sm:grid-cols-[1fr_auto_92px]"
     >
       <div>
         <Text size="small" leading="compact" weight="plus">
@@ -406,6 +408,8 @@ const PaymentBreakdown = ({
   refunds: ExtendedRefund[]
   currencyCode: string
 }) => {
+  const refund = useOrderRefund(order)
+  const refundable = new Set(refund.payments.map(({ id }) => id))
   const pendingAuthSessions = (order.payment_collections ?? []).flatMap((pc) =>
     ((pc as any).payment_sessions ?? [])
       .filter((s: any) => s.status === "pending_authorization")
@@ -460,6 +464,8 @@ const PaymentBreakdown = ({
                 key={event.id}
                 order={order}
                 payment={event}
+                canRefund={refundable.has(event.id)}
+                refundOff={refund.off}
                 refunds={refunds.filter(
                   (refund) => refund.payment_id === event.id
                 )}

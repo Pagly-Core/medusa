@@ -1,13 +1,15 @@
-import { ArrowPath, CurrencyDollar, Envelope, PencilSquare } from "@medusajs/icons"
+import { PencilSquare } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import { Container, Copy, Heading, IconButton, Text } from "@medusajs/ui"
 import { ComponentType } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
-import { ActionMenu } from "../../../../../components/common/action-menu"
 import { CustomerInfo } from "../../../../../components/common/customer-info"
 import { useOrders } from "../../../../../hooks/api/orders"
-import { getFormattedAddress, isSameAddress } from "../../../../../lib/addresses"
+import {
+  getFormattedAddress,
+  isSameAddress,
+} from "../../../../../lib/addresses"
 import { useExtension } from "../../../../../providers/extension-provider"
 
 type OrderCustomerSectionProps = {
@@ -24,6 +26,7 @@ type CustomerPartProps = { data: HttpTypes.AdminOrder }
  * that draws nothing leaves no empty section.
  */
 export const OrderCustomerSection = ({ order }: OrderCustomerSectionProps) => {
+  const { t } = useTranslation()
   const { getWidgets } = useExtension()
   const parts = getWidgets(
     "order.details.customer" as any
@@ -34,7 +37,10 @@ export const OrderCustomerSection = ({ order }: OrderCustomerSectionProps) => {
       <Container className="divide-y p-0">
         <Header />
         <CustomerSummary order={order} />
-        <CustomerInfo.Contact data={order} />
+        <CustomerInfo.Contact
+          data={order}
+          emailAction={<Pencil to="email" label={t("email.editHeader")} />}
+        />
         <CustomerInfo.Company data={order} />
       </Container>
       <ShippingAddress order={order} />
@@ -50,6 +56,20 @@ export const OrderCustomerSection = ({ order }: OrderCustomerSectionProps) => {
   )
 }
 
+/** Pagly: edits what it stands beside. */
+const Pencil = ({ to, label }: { to: string; label: string }) => (
+  <IconButton
+    size="small"
+    variant="transparent"
+    className="max-md:size-11"
+    asChild
+  >
+    <Link to={to} aria-label={label}>
+      <PencilSquare />
+    </Link>
+  </IconButton>
+)
+
 /** Pagly: where the order goes, moved here from Envío, with copy and edit. */
 const ShippingAddress = ({ order }: { order: HttpTypes.AdminOrder }) => {
   const { t } = useTranslation()
@@ -63,14 +83,10 @@ const ShippingAddress = ({ order }: { order: HttpTypes.AdminOrder }) => {
           {!!address.length && (
             <Copy content={address.join("\n")} className="text-ui-fg-muted" />
           )}
-          <IconButton size="small" variant="transparent" asChild>
-            <Link
-              to="shipping-address"
-              aria-label={t("addresses.shippingAddress.editLabel")}
-            >
-              <PencilSquare />
-            </Link>
-          </IconButton>
+          <Pencil
+            to="shipping-address"
+            label={t("addresses.shippingAddress.editHeader")}
+          />
         </div>
       </div>
       {address.length ? (
@@ -146,9 +162,7 @@ const CustomerSummary = ({ order }: { order: HttpTypes.AdminOrder }) => {
         </Link>
         <Text size="small" leading="compact" className="text-ui-fg-subtle">
           {[
-            count !== undefined
-              ? t("orders.list.orderCount", { count })
-              : null,
+            count !== undefined ? t("orders.list.orderCount", { count }) : null,
             sinceText ? t("orders.customer.since", { since: sinceText }) : null,
           ]
             .filter(Boolean)
@@ -170,27 +184,35 @@ const Billing = ({ order }: { order: HttpTypes.AdminOrder }) => {
       <Text size="small" leading="compact" weight="plus">
         {t("orders.customer.billing")}
       </Text>
-      {own ? (
-        <Text size="small" leading="compact">
-          {getFormattedAddress({ address: order.billing_address }).map(
-            (line, i) => (
-              <span key={i} className="break-words">
-                {line}
-                <br />
-              </span>
-            )
-          )}
-        </Text>
-      ) : (
-        <Text size="small" leading="compact" className="text-ui-fg-muted">
-          {t(
-            // Like the shipping only when there is one to be like.
-            order.shipping_address
-              ? "orders.customer.billingSameAsShipping"
-              : "orders.customer.noBillingAddress"
-          )}
-        </Text>
-      )}
+      <div className="flex items-start justify-between gap-x-2">
+        {own ? (
+          <Text size="small" leading="compact">
+            {getFormattedAddress({ address: order.billing_address }).map(
+              (line, i) => (
+                <span key={i} className="break-words">
+                  {line}
+                  <br />
+                </span>
+              )
+            )}
+          </Text>
+        ) : (
+          <Text size="small" leading="compact" className="text-ui-fg-muted">
+            {t(
+              // Like the shipping only when there is one to be like.
+              order.shipping_address
+                ? "orders.customer.billingSameAsShipping"
+                : "orders.customer.noBillingAddress"
+            )}
+          </Text>
+        )}
+        <div className="-my-1 shrink-0 max-md:-my-3">
+          <Pencil
+            to="billing-address"
+            label={t("addresses.billingAddress.editHeader")}
+          />
+        </div>
+      </div>
     </div>
   )
 }
@@ -199,35 +221,8 @@ const Header = () => {
   const { t } = useTranslation()
 
   return (
-    <div className="flex items-center justify-between px-6 py-4">
+    <div className="px-6 py-4">
       <Heading level="h2">{t("fields.customer")}</Heading>
-      <ActionMenu
-        groups={[
-          {
-            actions: [
-              {
-                label: t("transferOwnership.label"),
-                to: `transfer`,
-                icon: <ArrowPath />,
-              },
-            ],
-          },
-          {
-            actions: [
-              {
-                label: t("addresses.billingAddress.editLabel"),
-                to: "billing-address",
-                icon: <CurrencyDollar />,
-              },
-              {
-                label: t("email.editLabel"),
-                to: `email`,
-                icon: <Envelope />,
-              },
-            ],
-          },
-        ]}
-      />
     </div>
   )
 }

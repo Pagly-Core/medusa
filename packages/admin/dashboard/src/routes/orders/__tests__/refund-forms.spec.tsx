@@ -65,7 +65,7 @@ const order = {
   payment_collections: [
     {
       payments: [
-        { id: PAYMENT_ID, amount: 500, currency_code: "uyu", provider_id: "pp_system_default", refunds: [] },
+        { id: PAYMENT_ID, amount: 500, currency_code: "uyu", provider_id: "pp_system_default", captured_at: "2026-11-20T13:19:00.000Z", refunds: [] },
       ],
     },
   ],
@@ -74,7 +74,10 @@ const order = {
 const renderAt = (element: JSX.Element, search = "") =>
   render(<RouterProvider router={createMemoryRouter([{ path: "*", element }], { initialEntries: [`/orders/order_1/refund${search}`] })} />)
 
-const save = () => fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+// It says what it does, with the amount: "Reembolsar $ 100,00", or "Dar $ 100,00 de saldo".
+const SUBMIT = /^orders\.(payment\.refund(Amount|Action)|creditLines\.give(Amount)?)$/
+
+const save = () => fireEvent.click(screen.getByRole("button", { name: SUBMIT }))
 
 const typeAmount = (value: string) => {
   const input = screen.getByRole("textbox", { name: "fields.amount" }) as HTMLInputElement
@@ -107,7 +110,7 @@ describe.each([
     expect(await screen.findByText("orders.payment.refundAmountRequired")).toBeTruthy()
     expect(mocks.refund).not.toHaveBeenCalled()
     // Still there to be pressed: the error says what is wrong, not a grey button.
-    expect(screen.getByRole("button", { name: "actions.save" }).hasAttribute("disabled")).toBe(false)
+    expect(screen.getByRole("button", { name: SUBMIT }).hasAttribute("disabled")).toBe(false)
   })
 
   // The issue's own steps: Guardar with nothing chosen, then a payment.
@@ -122,12 +125,45 @@ describe.each([
     // The payment brings what is left to refund: nothing to type.
     // Guardar comes back once the form has nothing left to fix.
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "actions.save" }).hasAttribute("disabled")).toBe(false)
+      expect(screen.getByRole("button", { name: SUBMIT }).hasAttribute("disabled")).toBe(false)
     )
     save()
 
     await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
     expect(mocks.refund.mock.calls[0][0]).toBe(PAYMENT_ID)
+  })
+
+  it("names its button by what it does, with the amount once there is one", async () => {
+    open(`?paymentId=${PAYMENT_ID}`)
+    expect(screen.getByRole("button", { name: "orders.payment.refundAmount" })).toBeTruthy()
+
+    typeAmount("")
+
+    expect(await screen.findByRole("button", { name: "orders.payment.refundAction" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "actions.save" })).toBeNull()
+  })
+
+  it("offers what is left of a payment refunded in part, not all of it", async () => {
+    const [collection] = order.payment_collections
+    const part = {
+      ...order,
+      summary: { pending_difference: 0 },
+      payment_collections: [{ payments: [{ ...collection.payments[0], refunds: [{ id: "ref_1", amount: 200 }] }] }],
+    }
+    renderAt(_ === "the refund form" ? <CreateRefundForm order={part} /> : <OrderBalanceSettlementForm order={part} />, `?paymentId=${PAYMENT_ID}`)
+
+    await waitFor(() =>
+      expect((screen.getByRole("textbox", { name: "fields.amount" }) as HTMLInputElement).value).toMatch(/^300/)
+    )
+  })
+
+  it("can't choose a payment nobody was charged for", async () => {
+    const [collection] = order.payment_collections
+    const waiting = { ...order, payment_collections: [{ payments: [{ ...collection.payments[0], captured_at: null }] }] }
+    renderAt(_ === "the refund form" ? <CreateRefundForm order={waiting} /> : <OrderBalanceSettlementForm order={waiting} />)
+
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" })
+    expect((await screen.findByRole("option")).getAttribute("aria-disabled")).toBe("true")
   })
 
   it("refunds the chosen payment", async () => {
@@ -143,6 +179,16 @@ describe.each([
 })
 
 describe("the balance settlement form, as credit for the customer", () => {
+  it("names its button by what it gives", async () => {
+    renderAt(<OrderBalanceSettlementForm order={{ ...order, customer: { has_account: true } }} />)
+    fireEvent.click(screen.getAllByRole("radio")[1])
+    expect(await screen.findByRole("button", { name: "orders.creditLines.giveAmount" })).toBeTruthy()
+
+    typeAmount("")
+
+    expect(await screen.findByRole("button", { name: "orders.creditLines.give" })).toBeTruthy()
+  })
+
   it("asks for an amount above zero, and sends nothing, when it is empty", async () => {
     renderAt(<OrderBalanceSettlementForm order={{ ...order, customer: { has_account: true } }} />)
     fireEvent.click(screen.getAllByRole("radio")[1])

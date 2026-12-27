@@ -132,7 +132,7 @@ const orderOf = (pending: number) => ({
           id: PAYMENT,
           amount: 2000,
           currency_code: "usd",
-          provider_id: "pp_system_default",
+          provider_id: "pp_system_default", captured_at: "2026-11-20T13:19:00.000Z",
           refunds: [],
           captures: [{ amount: 2000 }],
         },
@@ -363,6 +363,10 @@ const question = (confirm: string, code = "refund_is_extra", key = "extra") =>
     body: { type: "not_allowed", code, message: EXTRA, [key]: { confirm } },
   })
 
+/** What gives the money, by its name: "Reembolsar $ 800,00", "Dar $ 800,00 de saldo". */
+const SUBMIT =
+  /^orders\.(payment\.refund(Amount|Action)|creditLines\.give(Amount)?)\b/
+
 describe.each([
   ["the refund form", []],
   ["the form of a store with saldo", LOYALTY],
@@ -371,7 +375,7 @@ describe.each([
     screen.getByRole("textbox", { name: "fields.amount" }) as HTMLInputElement
   const type = (value: string) =>
     fireEvent.change(amount(), { target: { value } })
-  const press = (name = "actions.save") =>
+  const press = (name: string | RegExp = SUBMIT) =>
     fireEvent.click(screen.getByRole("button", { name }))
   const open = async (search = `?paymentId=${PAYMENT}`) => {
     mocks.plugins.current = plugins
@@ -870,7 +874,7 @@ describe("saldo in place of money", () => {
     await waitFor(() => expect(amount().value).toBe(""))
     fireEvent.change(amount(), { target: { value: "800" } })
     mocks.credit.mockRejectedValueOnce(question("yes-saldo"))
-    fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+    fireEvent.click(screen.getByRole("button", { name: SUBMIT }))
 
     expect((await screen.findByRole("alert")).textContent).toBe(EXTRA)
     expect(mocks.credit.mock.calls[0]).toEqual([
@@ -902,14 +906,14 @@ describe("saldo in place of money", () => {
     await screen.findByRole("textbox", { name: "fields.amount" })
     fireEvent.change(amount(), { target: { value: "800" } })
     mocks.refund.mockRejectedValueOnce(question("yes-1"))
-    fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+    fireEvent.click(screen.getByRole("button", { name: SUBMIT }))
     await screen.findByRole("alert")
 
     fireEvent.click(screen.getByRole("radio", { name: /creditLine$/ }))
     expect(screen.queryByRole("alert")).toBeNull()
     fireEvent.change(amount(), { target: { value: "800" } })
     mocks.credit.mockResolvedValueOnce({ order: {} })
-    fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+    fireEvent.click(screen.getByRole("button", { name: SUBMIT }))
 
     await waitFor(() => expect(mocks.credit).toHaveBeenCalledTimes(1))
     expect(mocks.credit.mock.calls[0][3]).toBeUndefined()
@@ -920,7 +924,7 @@ describe("saldo in place of money", () => {
     await waitFor(() => expect(amount().value).toMatch(/^500/))
     fireEvent.change(amount(), { target: { value: "800" } })
     mocks.credit.mockRejectedValueOnce(question("yes-saldo"))
-    fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+    fireEvent.click(screen.getByRole("button", { name: SUBMIT }))
     await screen.findByRole("alert")
   }
   const giveAnyway = () =>
@@ -982,7 +986,7 @@ describe("saldo in place of money", () => {
       const sent = later()
       mocks.credit.mockReturnValueOnce(sent.promise)
       fireEvent.change(amount(), { target: { value: "800" } })
-      fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+      fireEvent.click(screen.getByRole("button", { name: SUBMIT }))
       await waitFor(() => expect(mocks.credit).toHaveBeenCalledTimes(1))
       await close()
       sent.refuse(question("yes-saldo"))
@@ -1018,7 +1022,7 @@ describe("saldo in place of money", () => {
       fireEvent.click(screen.getByRole("radio", { name: /creditLine$/ }))
       fireEvent.change(amount(), { target: { value: "800" } })
       fireEvent.click(
-        screen.getByRole("button", { name: /actions.save|giveAnyway/ })
+        screen.getByRole("button", { name: /creditLines\.give/ })
       )
     }
     mocks.credit.mockRejectedValueOnce(question("yes-saldo"))
