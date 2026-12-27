@@ -121,10 +121,16 @@ export const PageHeader = ({
   return (
     <div className={C.root} data-page-header="">
       <div className={clx(C.row, corner && "relative")}>
-        <div className={clx(C.lead, corner && "max-sm:pr-28")}>
+        <div className={C.lead}>
           {back ? <BackLink to={back} /> : leading}
           <div className="flex min-w-0 flex-col gap-y-0.5">
-            <div className={C.titleRow}>
+            {/* On a phone the corner stands at the end of this row, as tall as it. */}
+            <div
+              className={clx(
+                C.titleRow,
+                corner && "max-sm:min-h-11 max-sm:content-start max-sm:pr-28"
+              )}
+            >
               {/* A long name wraps to two lines and the buttons drop below it; past
                   two lines the whole name stays on hover. */}
               <h1
@@ -134,7 +140,12 @@ export const PageHeader = ({
                 {title}
               </h1>
               {badges && (
-                <div className="flex shrink-0 items-center gap-x-1.5">
+                <div
+                  className={clx(
+                    "flex shrink-0 items-center gap-x-1.5",
+                    corner && "max-sm:shrink max-sm:flex-wrap max-sm:gap-y-1"
+                  )}
+                >
                   {badges}
                 </div>
               )}

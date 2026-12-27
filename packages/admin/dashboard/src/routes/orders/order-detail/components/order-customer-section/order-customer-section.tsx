@@ -58,7 +58,12 @@ export const OrderCustomerSection = ({ order }: OrderCustomerSectionProps) => {
 
 /** Pagly: edits what it stands beside. */
 const Pencil = ({ to, label }: { to: string; label: string }) => (
-  <IconButton size="small" variant="transparent" asChild>
+  <IconButton
+    size="small"
+    variant="transparent"
+    className="max-md:size-11"
+    asChild
+  >
     <Link to={to} aria-label={label}>
       <PencilSquare />
     </Link>
@@ -201,7 +206,7 @@ const Billing = ({ order }: { order: HttpTypes.AdminOrder }) => {
             )}
           </Text>
         )}
-        <div className="-my-1 shrink-0">
+        <div className="-my-1 shrink-0 max-md:-my-3">
           <Pencil
             to="billing-address"
             label={t("addresses.billingAddress.editHeader")}

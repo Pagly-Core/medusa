@@ -1,4 +1,4 @@
-import { Avatar, Copy, Text } from "@medusajs/ui"
+import { Avatar, clx, Copy, Text } from "@medusajs/ui"
 import { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
@@ -86,13 +86,13 @@ const Contact = ({
             {email}
           </Text>
 
-          <div className="-my-1 flex items-center justify-end gap-x-1">
+          <div className="-my-1 flex items-center justify-end gap-x-1 max-md:-my-3">
             <Copy content={email} className="text-ui-fg-muted" />
             {emailAction}
           </div>
         </div>
         {phone && (
-          <div className="grid grid-cols-[1fr_20px] items-start gap-x-2">
+          <div className="grid grid-cols-[1fr_auto] items-start gap-x-2">
             <Text
               size="small"
               leading="compact"
@@ -101,7 +101,13 @@ const Contact = ({
               {phone}
             </Text>
 
-            <div className="flex justify-end">
+            {/* Under the email's, whose pencil takes the end of its row. */}
+            <div
+              className={clx(
+                "flex justify-end",
+                emailAction && "pr-8 max-md:pr-12"
+              )}
+            >
               <Copy content={phone} className="text-ui-fg-muted" />
             </div>
           </div>

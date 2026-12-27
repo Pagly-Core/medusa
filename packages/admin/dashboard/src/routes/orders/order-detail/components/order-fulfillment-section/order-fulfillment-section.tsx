@@ -346,91 +346,90 @@ const Fulfillment = ({
       className="flex flex-col gap-y-3 px-6 py-4"
       data-testid={`shipment-${fulfillment.id}`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="text-ui-fg-subtle flex min-w-0 flex-col gap-y-1.5">
-          {(numbered || (listItems && showLocation)) && (
-            <Text size="small" leading="compact">
-              {numbered && (
-                <span className="text-ui-fg-base font-medium">
-                  {t("orders.shipping.shipmentOf", { n: index + 1, total })}
-                </span>
-              )}
-              {listItems && showLocation && (
-                <>
-                  {numbered ? " · " : ""}
-                  {t("orders.fulfillment.shippingFromLabel")}{" "}
-                  {isError ? (
-                    t("orders.fulfillment.locationUnavailable")
-                  ) : stock_location ? (
-                    <Link
-                      to={`/settings/locations/${stock_location.id}`}
-                      className={LINK}
-                    >
-                      {stock_location.name}
-                    </Link>
-                  ) : (
-                    <Skeleton className="inline-block w-16" />
-                  )}
-                </>
-              )}
-            </Text>
-          )}
-          {listItems && (
-            <ul>
-              {fulfillment.items.map((f_item) => (
-                <li key={f_item.line_item_id}>
-                  <Text size="small" leading="compact">
-                    {/* Pagly: the item copies the variant's title, so a one-version product shows its own. */}
-                    {f_item.quantity}x{" "}
-                    {getVariantTitle(
-                      f_item.title,
-                      order.items?.find((i) => i.id === f_item.line_item_id)
-                        ?.product_title
-                    )}
-                  </Text>
-                </li>
-              ))}
-            </ul>
-          )}
-          {guides.map((label, i) => (
-            <div
-              key={`${i}-${label.tracking_number}`}
-              className="flex items-center gap-x-1.5"
-            >
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1.5">
+          <div className="text-ui-fg-subtle flex min-w-0 flex-col gap-y-1.5">
+            {(numbered || (listItems && showLocation)) && (
               <Text size="small" leading="compact">
-                {t("orders.shipping.guide")}
+                {numbered && (
+                  <span className="text-ui-fg-base font-medium">
+                    {t("orders.shipping.shipmentOf", { n: index + 1, total })}
+                  </span>
+                )}
+                {listItems && showLocation && (
+                  <>
+                    {numbered ? " · " : ""}
+                    {t("orders.fulfillment.shippingFromLabel")}{" "}
+                    {isError ? (
+                      t("orders.fulfillment.locationUnavailable")
+                    ) : stock_location ? (
+                      <Link
+                        to={`/settings/locations/${stock_location.id}`}
+                        className={LINK}
+                      >
+                        {stock_location.name}
+                      </Link>
+                    ) : (
+                      <Skeleton className="inline-block w-16" />
+                    )}
+                  </>
+                )}
               </Text>
-              {!canceled && isValidUrl(label.tracking_url) ? (
-                <a
-                  href={label.tracking_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={LINK}
-                >
-                  <Text size="small" leading="compact" as="span">
+            )}
+            {listItems && (
+              <ul>
+                {fulfillment.items.map((f_item) => (
+                  <li key={f_item.line_item_id}>
+                    <Text size="small" leading="compact">
+                      {/* Pagly: the item copies the variant's title, so a one-version product shows its own. */}
+                      {f_item.quantity}x{" "}
+                      {getVariantTitle(
+                        f_item.title,
+                        order.items?.find((i) => i.id === f_item.line_item_id)
+                          ?.product_title
+                      )}
+                    </Text>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {guides.map((label, i) => (
+              <div
+                key={`${i}-${label.tracking_number}`}
+                className="flex items-center gap-x-1.5"
+              >
+                <Text size="small" leading="compact">
+                  {t("orders.shipping.guide")}
+                </Text>
+                {!canceled && isValidUrl(label.tracking_url) ? (
+                  <a
+                    href={label.tracking_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={LINK}
+                  >
+                    <Text size="small" leading="compact" as="span">
+                      {label.tracking_number}
+                    </Text>
+                  </a>
+                ) : (
+                  <Text
+                    size="small"
+                    leading="compact"
+                    className={canceled ? "line-through" : "text-ui-fg-base"}
+                  >
                     {label.tracking_number}
                   </Text>
-                </a>
-              ) : (
-                <Text
-                  size="small"
-                  leading="compact"
-                  className={canceled ? "line-through" : "text-ui-fg-base"}
-                >
-                  {label.tracking_number}
-                </Text>
-              )}
-              {!canceled && (
-                <Copy
-                  content={label.tracking_number}
-                  className="text-ui-fg-muted"
-                />
-              )}
-            </div>
-          ))}
-        </div>
-        {/* Pagly: every button by its name; they go under the status when there are many. */}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                )}
+                {!canceled && (
+                  <Copy
+                    content={label.tracking_number}
+                    className="text-ui-fg-muted"
+                  />
+                )}
+              </div>
+            ))}
+          </div>
           <Tooltip
             content={format(
               new Date(statusTimestamp),
@@ -441,6 +440,9 @@ const Fulfillment = ({
               {statusText}
             </StatusBadge>
           </Tooltip>
+        </div>
+        {/* Pagly: every button by its name, on a line of their own when there are many. On a phone they fill it. */}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden max-sm:w-full max-sm:[&>*]:grow">
           {showCancelButton && (
             <Button
               size="small"
