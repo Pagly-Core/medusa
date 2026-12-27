@@ -122,6 +122,51 @@ medusaIntegrationTestRunner({
         expect((await read(id)).status).toBe("awaiting")
       })
 
+      const held = async () => {
+        const id = await create()
+        const session = await payments.createPaymentSession(id, {
+          provider_id: "pp_system_default",
+          amount: 100,
+          currency_code: "usd",
+          data: {},
+        })
+        const payment = await payments.authorizePaymentSession(session.id, {})
+        expect((await read(id)).status).toBe("authorized")
+        return { id, payment }
+      }
+
+      it("doesn't say that a payment is held once it was let go", async () => {
+        const { id, payment } = await held()
+        const orders: IOrderModuleService = container.resolve(Modules.ORDER)
+        const order = await orders.createOrders({
+          email: "ana@example.com",
+          currency_code: "usd",
+          items: [{ title: "Mug", quantity: 1, unit_price: 100 }],
+        } as any)
+        await container.resolve(ContainerRegistrationKeys.LINK).create({
+          [Modules.ORDER]: { order_id: order.id },
+          [Modules.PAYMENT]: { payment_collection_id: id },
+        })
+
+        await failing(cancelThenFail as any, { order_id: order.id })
+
+        expect((await orders.retrieveOrder(order.id)).status).toBe("pending")
+        const after = await payments.retrievePayment(payment.id)
+        expect(after.canceled_at).toBeTruthy()
+        expect((await read(id)).status).toBe("canceled")
+      })
+
+      it("says that a payment is held while it still is", async () => {
+        const { id } = await held()
+
+        await failing(updateThenFail, {
+          selector: { id },
+          update: { status: "canceled" },
+        })
+
+        expect((await read(id)).status).toBe("authorized")
+      })
+
       it("leaves the status alone when only the amount was changed", async () => {
         const id = await create("awaiting")
 
