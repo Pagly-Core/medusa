@@ -6082,6 +6082,12 @@
             "giveAnyway": {
               "type": "string"
             },
+            "give": {
+              "type": "string"
+            },
+            "giveAmount": {
+              "type": "string"
+            },
             "createCreditLineError": {
               "type": "string"
             },
@@ -6163,6 +6169,8 @@
             "createCreditLine",
             "createCreditLineSuccess",
             "giveAnyway",
+            "give",
+            "giveAmount",
             "createCreditLineError",
             "createCreditLineDescription",
             "operation",
@@ -6238,12 +6246,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "order",
-            "notRefunded",
-            "notGiven",
-            "unconfirmed"
-          ],
+          "required": ["order", "notRefunded", "notGiven", "unconfirmed"],
           "additionalProperties": false
         },
         "claim": {
@@ -6694,6 +6697,9 @@
             "refund": {
               "type": "string"
             },
+            "refundAction": {
+              "type": "string"
+            },
             "markAsPaid": {
               "type": "string"
             },
@@ -6823,6 +6829,7 @@
             "capture",
             "capture_short",
             "refund",
+            "refundAction",
             "markAsPaid",
             "statusLabel",
             "statusTitle",
@@ -7736,6 +7743,12 @@
             "fulfillItems": {
               "type": "string"
             },
+            "fulfillUnshipped": {
+              "type": "string"
+            },
+            "cancelAction": {
+              "type": "string"
+            },
             "awaitingFulfillmentBadge": {
               "type": "string"
             },
@@ -7938,6 +7951,8 @@
             "statusLabel",
             "statusTitle",
             "fulfillItems",
+            "fulfillUnshipped",
+            "cancelAction",
             "awaitingFulfillmentBadge",
             "requiresShipping",
             "number",
@@ -8498,12 +8513,9 @@
             },
             "nothingLeft": {
               "type": "string"
-            },
-            "orderCanceled": {
-              "type": "string"
             }
           },
-          "required": ["create", "nothingSent", "nothingLeft", "orderCanceled"],
+          "required": ["create", "nothingSent", "nothingLeft"],
           "additionalProperties": false
         },
         "lineState": {
@@ -8606,6 +8618,84 @@
           "required": ["title", "previous", "next"],
           "additionalProperties": false
         },
+        "actions": {
+          "type": "object",
+          "properties": {
+            "more": {
+              "type": "string"
+            },
+            "moreShort": {
+              "type": "string"
+            },
+            "transfer": {
+              "type": "string"
+            },
+            "cancelOrder": {
+              "type": "string"
+            },
+            "goBack": {
+              "type": "string"
+            },
+            "instead": {
+              "type": "object",
+              "properties": {
+                "refundOrCancel": {
+                  "type": "string"
+                },
+                "refund": {
+                  "type": "string"
+                },
+                "cancel": {
+                  "type": "string"
+                }
+              },
+              "required": ["refundOrCancel", "refund", "cancel"],
+              "additionalProperties": false
+            },
+            "off": {
+              "type": "object",
+              "properties": {
+                "nothingPaid": {
+                  "type": "string"
+                },
+                "allRefunded": {
+                  "type": "string"
+                },
+                "openChange": {
+                  "type": "string"
+                },
+                "prepared": {
+                  "type": "string"
+                },
+                "sent": {
+                  "type": "string"
+                },
+                "completed": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "nothingPaid",
+                "allRefunded",
+                "openChange",
+                "prepared",
+                "sent",
+                "completed"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "more",
+            "moreShort",
+            "transfer",
+            "cancelOrder",
+            "goBack",
+            "instead",
+            "off"
+          ],
+          "additionalProperties": false
+        },
         "progress": {
           "type": "object",
           "properties": {
@@ -8681,6 +8771,7 @@
         "lineState",
         "shipping",
         "page",
+        "actions",
         "progress"
       ],
       "additionalProperties": false

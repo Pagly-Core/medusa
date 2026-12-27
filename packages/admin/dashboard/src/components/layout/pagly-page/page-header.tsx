@@ -1,5 +1,5 @@
 import { ArrowLeft, Plus } from "@medusajs/icons"
-import { Button, IconButton } from "@medusajs/ui"
+import { Button, clx, IconButton } from "@medusajs/ui"
 import { Fragment, ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useSearchParams } from "react-router-dom"
@@ -91,6 +91,11 @@ export type PageHeaderProps = {
   actions?: ReactNode
   /** The page's blue button, always last. False for someone who can't use it. */
   primary?: PagePrimaryAction | false | null
+  /**
+   * Small controls that go with the title, such as the arrows to the next
+   * order: at its right on a phone, after the buttons from there up.
+   */
+  corner?: ReactNode
   /** Tabs under the title that switch what the page shows. */
   tabs?: PageHeaderTabs
 }
@@ -105,6 +110,7 @@ export const PageHeader = ({
   menu,
   actions,
   primary,
+  corner,
   tabs,
 }: PageHeaderProps) => {
   const shown = facts?.filter(
@@ -114,8 +120,8 @@ export const PageHeader = ({
 
   return (
     <div className={C.root} data-page-header="">
-      <div className={C.row}>
-        <div className={C.lead}>
+      <div className={clx(C.row, corner && "relative")}>
+        <div className={clx(C.lead, corner && "max-sm:pr-28")}>
           {back ? <BackLink to={back} /> : leading}
           <div className="flex min-w-0 flex-col gap-y-0.5">
             <div className={C.titleRow}>
@@ -150,11 +156,19 @@ export const PageHeader = ({
             )}
           </div>
         </div>
-        {(menu || actions || primary) && (
+        {(menu || actions || primary || corner) && (
           <div className={C.actions} data-page-header-actions="">
             {menu}
             {actions}
             {primary && <PrimaryAction {...primary} />}
+            {corner && (
+              <div
+                className="absolute right-0 top-0 sm:static"
+                data-page-header-corner=""
+              >
+                {corner}
+              </div>
+            )}
           </div>
         )}
       </div>

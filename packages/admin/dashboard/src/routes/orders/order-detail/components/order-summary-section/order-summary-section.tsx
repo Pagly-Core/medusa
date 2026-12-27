@@ -4,11 +4,7 @@ import { Link } from "react-router-dom"
 
 import {
   ArrowDownRightMini,
-  ArrowPath,
-  ArrowUturnLeft,
   DocumentText,
-  ExclamationCircle,
-  PencilSquare,
   ReceiptPercent,
   TriangleDownMini,
 } from "@medusajs/icons"
@@ -17,7 +13,6 @@ import {
   AdminExchange,
   AdminOrder,
   AdminOrderLineItem,
-  AdminOrderPreview,
   AdminPlugin,
   AdminRegion,
   AdminReturn,
@@ -37,14 +32,9 @@ import {
 } from "@medusajs/ui"
 
 import { AdminReservation } from "@medusajs/types/src/http"
-import {
-  Action,
-  ActionMenu,
-} from "../../../../../components/common/action-menu"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
 import { useClaims } from "../../../../../hooks/api/claims"
 import { useExchanges } from "../../../../../hooks/api/exchanges"
-import { useOrderPreview } from "../../../../../hooks/api/orders"
 import { useReservationItems } from "../../../../../hooks/api/reservations"
 import { useReturns } from "../../../../../hooks/api/returns"
 import { useDate } from "../../../../../hooks/use-date"
@@ -62,8 +52,11 @@ import { exchangeOnItsWay } from "../../../../../lib/exchange-on-its-way"
 import { getTotalCaptured, getTotalPending } from "../../../../../lib/payment"
 import { getLoyaltyPlugin } from "../../../../../lib/plugins"
 import { useOrderOwed } from "../../../../../hooks/use-order-owed"
-import { useUnitsKeptByClaims } from "../../../../../hooks/use-units-kept-by-claims"
-import { getReturnableQuantity, getSentQuantity } from "../../../../../lib/rma"
+import {
+  OrderActionButton,
+  ReturnButton,
+  useOrderActions,
+} from "../order-actions"
 import {
   getAdjustments,
   getCreditKind,
@@ -102,8 +95,6 @@ export const OrderSummarySection = ({
     },
     { enabled: Array.isArray(order?.items) }
   )
-
-  const { order: orderPreview } = useOrderPreview(order.id!)
 
   /**
    * Show Allocation button only if there are unfulfilled items that don't have reservations
@@ -144,7 +135,7 @@ export const OrderSummarySection = ({
 
   return (
     <Container className="divide-y divide-dashed p-0">
-      <Header order={order} orderPreview={orderPreview} />
+      <Header order={order} />
       <ItemBreakdown
         order={order}
         reservations={reservations!}
@@ -178,120 +169,18 @@ export const OrderSummarySection = ({
   )
 }
 
-const Header = ({
-  order,
-  orderPreview,
-}: {
-  order: AdminOrder
-  orderPreview?: AdminOrderPreview
-}) => {
+/** Pagly: the edit is a pencil, and what comes back a button by its name. */
+const Header = ({ order }: { order: AdminOrder }) => {
   const { t } = useTranslation()
-
-  const { getWidgets } = useExtension()
-
-  const unitsKept = useUnitsKeptByClaims(order.id)
-
-  // is ture if there is no shipped items ATM
-  const shouldDisableReturn = order.items.every(
-    (i) => !(getReturnableQuantity(i, unitsKept[i.id]) > 0)
-  )
-
-  const isOrderEditActive = orderPreview?.order_change?.change_type === "edit"
-  // State where creation of order edit was interrupted i.e. order edit is drafted but not confirmed
-  const isOrderEditPending =
-    orderPreview?.order_change?.change_type === "edit" &&
-    orderPreview?.order_change?.status === "pending"
-
-  // Pagly: a plugin's screen, in place of core's return form. A change left
-  // half made doesn't turn it off: the screen says which, with a way out.
-  const reversalOff =
-    order.status === "canceled"
-      ? t("orders.reversal.orderCanceled")
-      : !order.items.some((item) => getSentQuantity(item))
-      ? t("orders.reversal.nothingSent")
-      : shouldDisableReturn
-      ? t("orders.reversal.nothingLeft")
-      : undefined
-  const reversalAction: Action = {
-    label: t("orders.reversal.create"),
-    to: `/orders/${order.id}/reversal`,
-    icon: <ArrowUturnLeft />,
-    disabled: !!reversalOff,
-    disabledHint: reversalOff,
-  }
+  const actions = useOrderActions(order)
 
   return (
-    <div className="flex items-center justify-between px-6 py-4">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-6 py-4">
       <Heading level="h2">{t("orders.products.title")}</Heading>
-      <ActionMenu
-        groups={[
-          {
-            actions: [
-              {
-                label: t(
-                  isOrderEditPending
-                    ? "orders.summary.editOrderContinue"
-                    : "orders.summary.editOrder"
-                ),
-                to: `/orders/${order.id}/edits`,
-                icon: <PencilSquare />,
-                disabled:
-                  order.status === "canceled" ||
-                  (orderPreview?.order_change &&
-                    orderPreview?.order_change?.change_type !== "edit") ||
-                  (orderPreview?.order_change?.change_type === "edit" &&
-                    orderPreview?.order_change?.status === "requested"),
-              },
-            ],
-          },
-          {
-            actions: [
-              getWidgets("order.reversal").length
-                ? reversalAction
-                : {
-                    label: t("orders.returns.create"),
-                    to: `/orders/${order.id}/returns`,
-                    icon: <ArrowUturnLeft />,
-                    disabled:
-                      shouldDisableReturn ||
-                      isOrderEditActive ||
-                      !!orderPreview?.order_change?.exchange_id ||
-                      !!orderPreview?.order_change?.claim_id,
-                  },
-              {
-                label:
-                  orderPreview?.order_change?.id &&
-                  orderPreview?.order_change?.exchange_id
-                    ? t("orders.exchanges.manage")
-                    : t("orders.exchanges.create"),
-                to: `/orders/${order.id}/exchanges`,
-                icon: <ArrowPath />,
-                disabled:
-                  shouldDisableReturn ||
-                  isOrderEditActive ||
-                  (!!orderPreview?.order_change?.return_id &&
-                    !orderPreview?.order_change?.exchange_id) ||
-                  !!orderPreview?.order_change?.claim_id,
-              },
-              {
-                label:
-                  orderPreview?.order_change?.id &&
-                  orderPreview?.order_change?.claim_id
-                    ? t("orders.claims.manage")
-                    : t("orders.claims.create"),
-                to: `/orders/${order.id}/claims`,
-                icon: <ExclamationCircle />,
-                disabled:
-                  shouldDisableReturn ||
-                  isOrderEditActive ||
-                  (!!orderPreview?.order_change?.return_id &&
-                    !orderPreview?.order_change?.claim_id) ||
-                  !!orderPreview?.order_change?.exchange_id,
-              },
-            ],
-          },
-        ]}
-      />
+      <div className="flex items-center gap-x-2">
+        {actions.edit && <OrderActionButton action={actions.edit} iconOnly />}
+        <ReturnButton actions={actions} />
+      </div>
     </div>
   )
 }
@@ -421,7 +310,8 @@ const Item = ({
               {/* Pagly: on the same footing as the unit price beside it: IVA
                   included when prices include it (F29-75). */}
               {getLocaleAmount(
-                (item.is_tax_inclusive ? item.original_total : item.subtotal) || 0,
+                (item.is_tax_inclusive ? item.original_total : item.subtotal) ||
+                  0,
                 currencyCode
               )}
             </Text>
@@ -626,7 +516,11 @@ const CostBreakdown = ({
   }, [order, taxIncluded])
 
   const discounts = useMemo(() => {
-    const discounts: { type: "item" | "shipping"; total: number; codes: string[] }[] = []
+    const discounts: {
+      type: "item" | "shipping"
+      total: number
+      codes: string[]
+    }[] = []
 
     if (order.item_discount_total) {
       discounts.push({
@@ -679,7 +573,9 @@ const CostBreakdown = ({
   // it too, as each line's amount does, before discounts (the discount row
   // takes those off with their IVA). Otherwise they leave tax out, and the
   // tax row adds it before the total.
-  const itemsAmount = taxIncluded ? order.original_item_total : order.item_subtotal
+  const itemsAmount = taxIncluded
+    ? order.original_item_total
+    : order.item_subtotal
   const shippingAmount = taxIncluded
     ? order.original_shipping_total
     : order.shipping_subtotal
@@ -695,7 +591,9 @@ const CostBreakdown = ({
           })}
         >
           <span className="txt-small select-none">
-            {t(taxIncluded ? "orders.summary.taxIncluded" : "orders.summary.tax")}
+            {t(
+              taxIncluded ? "orders.summary.taxIncluded" : "orders.summary.tax"
+            )}
           </span>
           {hasTaxes && (
             <TriangleDownMini
@@ -730,9 +628,7 @@ const CostBreakdown = ({
               >
                 <div className="flex gap-1">
                   <span className="txt-small">{code}</span>
-                  <span className="txt-small">
-                    ({formatPercentage(rate)})
-                  </span>
+                  <span className="txt-small">({formatPercentage(rate)})</span>
                 </div>
                 <div className="relative flex-1">
                   <div className="bottom-[calc(50% - 2px)] absolute h-[1px] w-full border-b border-dashed" />
@@ -759,7 +655,10 @@ const CostBreakdown = ({
       {!!order.discount_total && (
         <Cost
           label={t("orders.summary.discount")}
-          value={`−${getLocaleAmount(order.discount_total, order.currency_code)}`}
+          value={`−${getLocaleAmount(
+            order.discount_total,
+            order.currency_code
+          )}`}
         />
       )}
 
@@ -793,7 +692,10 @@ const CostBreakdown = ({
       ) : discounts.length ? (
         <div className="flex flex-col gap-1 pl-5">
           {discounts.map(({ type, total, codes }) => (
-            <div key={type} className="flex items-center justify-between gap-x-2">
+            <div
+              key={type}
+              className="flex items-center justify-between gap-x-2"
+            >
               <div className="flex gap-1">
                 <span className="txt-small">{t(`fields.${type}`)}</span>
                 <span className="txt-small">({codes.join(", ")})</span>
@@ -1295,9 +1197,7 @@ const Total = ({ order, now, coming }: { order: AdminOrder } & OrderOwed) => {
     order.currency_code
   )
   // Pagly: what gift cards and store credit paid, not what returns put right.
-  const credits = getTotalCreditLines(
-    getLoyaltyCredits(order)
-  )
+  const credits = getTotalCreditLines(getLoyaltyCredits(order))
   // Authorized but not captured yet: the payment card's old "Total pending".
   const toCapture =
     order.status === "canceled"
@@ -1402,7 +1302,9 @@ const LineExtras = ({
 }) => {
   const { t } = useTranslation()
   const { getWidgets } = useExtension()
-  const parts = getWidgets("order.details.line" as any) as ComponentType<LinePartProps>[]
+  const parts = getWidgets(
+    "order.details.line" as any
+  ) as ComponentType<LinePartProps>[]
   const states = getLineStates(item, order)
 
   if (!states.length && !parts.length) {
@@ -1418,7 +1320,10 @@ const LineExtras = ({
         >
           <span
             aria-hidden
-            className={clx("size-1.5 shrink-0 rounded-[2px]", LINE_STATE_DOT[state.color])}
+            className={clx(
+              "size-1.5 shrink-0 rounded-[2px]",
+              LINE_STATE_DOT[state.color]
+            )}
           />
           {t(state.key as any, state.values as any) as string}
         </span>

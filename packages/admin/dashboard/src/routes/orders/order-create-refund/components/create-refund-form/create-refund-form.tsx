@@ -133,10 +133,8 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
   }, [payment?.id || "", now, isNothingOwed])
 
   const { mutateAsync, isPending } = useRefundPayment(order.id, payment?.id!)
-  const extra = useExtraRefund(
-    order,
-    `${payment?.id} ${form.watch("amount").float}`
-  )
+  const amount = form.watch("amount").float
+  const extra = useExtraRefund(order, `${payment?.id} ${amount}`)
 
   const submitRefund = form.handleSubmit(async (data) => {
     if (!payment) {
@@ -328,9 +326,13 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
               variant="primary"
               size="small"
             >
-              {t(
-                extra.question ? "orders.payment.refundAnyway" : "actions.save"
-              )}
+              {extra.question
+                ? t("orders.payment.refundAnyway")
+                : amount
+                ? t("orders.payment.refundAmount", {
+                    amount: formatCurrency(amount, order.currency_code),
+                  })
+                : t("orders.payment.refundAction")}
             </Button>
           </div>
         </RouteDrawer.Footer>

@@ -1,4 +1,6 @@
-import { AdminPaymentCollection } from "@medusajs/types"
+import { AdminOrder, AdminPaymentCollection } from "@medusajs/types"
+
+import { getPaymentsFromOrder } from "./orders"
 
 export const getTotalCaptured = (
   paymentCollections: AdminPaymentCollection[]
@@ -21,3 +23,15 @@ export const getTotalPending = (paymentCollections: AdminPaymentCollection[]) =>
 
       return acc
     }, 0)
+
+/** Pagly: the order's payments with money left to give back. */
+export const getRefundablePayments = (order: AdminOrder) =>
+  getPaymentsFromOrder(order).filter(
+    (payment) =>
+      !!payment.captured_at &&
+      !payment.canceled_at &&
+      (payment.refunds ?? []).reduce(
+        (sum, refund) => sum + (refund.amount as number),
+        0
+      ) < (payment.amount as number)
+  )

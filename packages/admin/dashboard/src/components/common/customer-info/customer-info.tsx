@@ -1,4 +1,5 @@
 import { Avatar, Copy, Text } from "@medusajs/ui"
+import { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 import { HttpTypes } from "@medusajs/types"
@@ -57,7 +58,14 @@ const Company = ({ data }: { data: HttpTypes.AdminOrder }) => {
   )
 }
 
-const Contact = ({ data }: { data: HttpTypes.AdminOrder }) => {
+const Contact = ({
+  data,
+  emailAction,
+}: {
+  data: HttpTypes.AdminOrder
+  /** Pagly: what edits the email, right beside it. */
+  emailAction?: ReactNode
+}) => {
   const { t } = useTranslation()
 
   const phone = data.shipping_address?.phone || data.billing_address?.phone
@@ -69,7 +77,7 @@ const Contact = ({ data }: { data: HttpTypes.AdminOrder }) => {
         {t("orders.customer.contactLabel")}
       </Text>
       <div className="flex flex-col gap-y-2">
-        <div className="grid grid-cols-[1fr_20px] items-start gap-x-2">
+        <div className="grid grid-cols-[1fr_auto] items-start gap-x-2">
           <Text
             size="small"
             leading="compact"
@@ -78,8 +86,9 @@ const Contact = ({ data }: { data: HttpTypes.AdminOrder }) => {
             {email}
           </Text>
 
-          <div className="flex justify-end">
+          <div className="-my-1 flex items-center justify-end gap-x-1">
             <Copy content={email} className="text-ui-fg-muted" />
+            {emailAction}
           </div>
         </div>
         {phone && (

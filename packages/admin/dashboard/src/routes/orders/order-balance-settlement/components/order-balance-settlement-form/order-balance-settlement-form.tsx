@@ -69,9 +69,27 @@ const settlementSchemaOf = (amountRequired: string) =>
     const kind = data.settlement_type
     const float = data[kind]?.amount.float
     if (!(typeof float === "number" && float > 0)) {
-      ctx.addIssue({ code: "custom", path: [kind, "amount"], message: amountRequired })
+      ctx.addIssue({
+        code: "custom",
+        path: [kind, "amount"],
+        message: amountRequired,
+      })
     }
   })
+
+// Pagly: the button says what it does, with the amount once there is one.
+const SUBMIT_WORDS = {
+  refund: {
+    plain: "orders.payment.refundAction",
+    amount: "orders.payment.refundAmount",
+    anyway: "orders.payment.refundAnyway",
+  },
+  credit_line: {
+    plain: "orders.creditLines.give",
+    amount: "orders.creditLines.giveAmount",
+    anyway: "orders.creditLines.giveAnyway",
+  },
+} as const
 
 export const OrderBalanceSettlementForm = ({
   order,
@@ -130,12 +148,14 @@ export const OrderBalanceSettlementForm = ({
   const canSettleWithCreditLine =
     (hasOutstandingAmount || coming > 0 || settlementType === "credit_line") &&
     isRegisteredCustomer
+  const amount = form.watch(`${settlementType}.amount`)?.float
+  const words = SUBMIT_WORDS[settlementType]
   const extra = useExtraRefund(
     order,
     [
       settlementType,
       settlementType === "refund" && activePayment?.id,
-      form.watch(`${settlementType}.amount`)?.float,
+      amount,
     ].join(" ")
   )
 
@@ -346,7 +366,11 @@ export const OrderBalanceSettlementForm = ({
                     </Select.Content>
                   </Select>
                   {paymentMissing && (
-                    <Text size="small" leading="compact" className="text-ui-fg-error">
+                    <Text
+                      size="small"
+                      leading="compact"
+                      className="text-ui-fg-error"
+                    >
                       {t("orders.payment.selectPaymentRequired")}
                     </Text>
                   )}
@@ -469,13 +493,13 @@ export const OrderBalanceSettlementForm = ({
               variant="primary"
               size="small"
             >
-              {t(
-                !extra.question
-                  ? "actions.save"
-                  : settlementType === "refund"
-                  ? "orders.payment.refundAnyway"
-                  : "orders.creditLines.giveAnyway"
-              )}
+              {extra.question
+                ? t(words.anyway)
+                : amount
+                ? t(words.amount, {
+                    amount: formatCurrency(amount, order.currency_code),
+                  })
+                : t(words.plain)}
             </Button>
           </div>
         </RouteDrawer.Footer>
