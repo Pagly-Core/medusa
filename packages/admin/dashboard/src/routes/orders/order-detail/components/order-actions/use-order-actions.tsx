@@ -76,9 +76,12 @@ export const useOrderRefund = (order: AdminOrder) => {
   return {
     payments,
     isOffered: true,
-    off: owes
-      ? undefined
-      : payments.length
+    // Saldo opens a change of its own, so it waits for the one half made too.
+    off: payments.length
+      ? owes
+        ? undefined
+        : unfinished
+      : owes
       ? unfinished
       : getPaymentsFromOrder(order).some((payment) => payment.captured_at)
       ? t("orders.actions.off.allRefunded")
@@ -175,9 +178,7 @@ export const useOrderActions = (order: AdminOrder) => {
         to: `${at}/returns`,
         off:
           nothingToReturn ??
-          (change?.return_id && !change.exchange_id && !change.claim_id
-            ? undefined
-            : unfinished),
+          (change?.change_type === "return_request" ? undefined : unfinished),
       }
 
   const exchange: OrderAction | undefined = hasReversal

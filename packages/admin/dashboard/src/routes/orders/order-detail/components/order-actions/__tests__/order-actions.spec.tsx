@@ -273,6 +273,29 @@ describe("with a change half made, which the server lets nobody refund over", ()
     expect(screen.getByRole("link", { name: REFUND })).toBeTruthy()
   })
 
+  it("saldo waits for it, when no payment can take the money back", async () => {
+    read.preview = open("edit")
+    const user = show(
+      sent({ payment_collections: [], summary: { pending_difference: -500 } })
+    )
+    await user.click(screen.getByRole("button", { name: REFUND }))
+    expect(await screen.findByText("orders.actions.off.open.edit")).toBeTruthy()
+  })
+
+  it.each([
+    ["return_request", true],
+    ["return_receive", false],
+  ])("core's own return opens over a %s: %s", (change_type, opens) => {
+    zones.current = {}
+    read.preview = {
+      order_change: { ...open(change_type).order_change, return_id: "ret_1" },
+    }
+    show(sent())
+    const name = "orders.returns.create"
+    expect(!!screen.queryByRole("link", { name })).toBe(opens)
+    expect(!!screen.queryByRole("button", { name })).toBe(!opens)
+  })
+
   it("core's own return and exchange wait for it too", async () => {
     zones.current = {}
     read.preview = open("transfer")
