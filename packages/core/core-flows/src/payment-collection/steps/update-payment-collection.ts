@@ -86,6 +86,7 @@ export const updatePaymentCollectionStep = createStep(
           id: pc.id,
           amount: pc.amount,
           currency_code: pc.currency_code,
+          status: pc.status,
           metadata: pc.metadata,
         })
       )
