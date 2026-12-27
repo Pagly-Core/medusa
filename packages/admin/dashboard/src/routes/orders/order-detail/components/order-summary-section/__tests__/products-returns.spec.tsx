@@ -167,7 +167,7 @@ describe("what can be done with the products", () => {
     expect(isOff(EDIT)).toBe(true)
     await userEvent.click(screen.getByRole("button", { name: EDIT }))
     expect(
-      await screen.findByText("orders.actions.off.openChange")
+      await screen.findByText("orders.actions.off.open.return")
     ).toBeTruthy()
   })
 

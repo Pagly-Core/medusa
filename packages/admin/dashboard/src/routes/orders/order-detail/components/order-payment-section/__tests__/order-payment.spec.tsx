@@ -6,6 +6,10 @@ import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { makeOrder, payment } from "../../../__fixtures__/order"
+import {
+  getRefundableAmount,
+  getRefundablePayments,
+} from "../../../../../../lib/payment"
 import { OrderPaymentSection } from "../order-payment-section"
 
 const zones = vi.hoisted(() => ({ current: {} as Record<string, any[]> }))
@@ -28,7 +32,10 @@ vi.mock("../../../../../../lib/client", () => ({ sdk: {} }))
 
 vi.mock("../../../../../../hooks/api", () => ({
   useCapturePayment: () => ({ mutateAsync: vi.fn() }),
-  useAuthorizePaymentSession: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useAuthorizePaymentSession: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }))
 
 vi.mock("../../../../../../hooks/use-date", () => ({
@@ -93,7 +100,14 @@ describe("OrderPaymentSection as Pago", () => {
 
 describe("Reembolsar, on each payment", () => {
   const back = (amount: number) => ({
-    refunds: [{ id: "ref_1", payment_id: "pay_1", amount, created_at: "2026-11-20T13:19:00.000Z" }],
+    refunds: [
+      {
+        id: "ref_1",
+        payment_id: "pay_1",
+        amount,
+        created_at: "2026-11-20T13:19:00.000Z",
+      },
+    ],
   })
   const paid = (payments: any[], over = {}) =>
     makeOrder({
@@ -139,6 +153,35 @@ describe("Reembolsar, on each payment", () => {
   })
 })
 
+describe("what counts as refunded", () => {
+  const refunds = (...amounts: number[]) =>
+    amounts.map((amount, i) => ({
+      id: `ref_${i}`,
+      payment_id: "pay_1",
+      amount,
+      created_at: "2026-11-20T13:19:00.000Z",
+    }))
+  const ids = (over: object) =>
+    getRefundablePayments(
+      makeOrder({
+        payment_collections: [{ id: "pc", payments: [payment(over)] }],
+      })
+    ).map(({ id }) => id)
+
+  it("is all of it, though the cents don't add up in a computer", () => {
+    expect(ids({ amount: 0.8, refunds: refunds(0.1, 0.7) })).toEqual([])
+    expect(ids({ amount: 0.8, refunds: refunds(0.1) })).toEqual(["pay_1"])
+  })
+
+  it("leaves the rest", () => {
+    expect(
+      getRefundableAmount(
+        payment({ amount: 100, refunds: refunds(40.1) }) as any
+      )
+    ).toBe(59.9)
+  })
+})
+
 describe("credit lines among the payments", () => {
   const line = (reference: string, amount: number) => ({
     id: `ordcl_${reference}`,
@@ -153,12 +196,12 @@ describe("credit lines among the payments", () => {
       .map(({ textContent }) => textContent)
 
   it("says store credit only of what went to store credit, with no reference of ours", () => {
-    renderPayment(
-      makeOrder({ credit_lines: [line("refund", -150)] })
-    )
+    renderPayment(makeOrder({ credit_lines: [line("refund", -150)] }))
 
     expect(rows()).toEqual([
-      expect.stringMatching(/^orders\.creditLines\.kinds\.refund20 nov 2026, 10:19.*150/),
+      expect.stringMatching(
+        /^orders\.creditLines\.kinds\.refund20 nov 2026, 10:19.*150/
+      ),
     ])
     expect(document.body.textContent).not.toMatch(/BCDEFG|Refund \(/)
   })
@@ -189,9 +232,7 @@ describe("credit lines among the payments", () => {
   })
 
   it("gives one it doesn't know a neutral name", () => {
-    renderPayment(
-      makeOrder({ credit_lines: [line("loyalty-points", -10)] })
-    )
+    renderPayment(makeOrder({ credit_lines: [line("loyalty-points", -10)] }))
 
     expect(rows()).toEqual([
       expect.stringMatching(/^orders\.creditLines\.kinds\.other.*10/),

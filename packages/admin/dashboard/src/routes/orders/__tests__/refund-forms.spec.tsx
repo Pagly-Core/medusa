@@ -65,7 +65,7 @@ const order = {
   payment_collections: [
     {
       payments: [
-        { id: PAYMENT_ID, amount: 500, currency_code: "uyu", provider_id: "pp_system_default", refunds: [] },
+        { id: PAYMENT_ID, amount: 500, currency_code: "uyu", provider_id: "pp_system_default", captured_at: "2026-11-20T13:19:00.000Z", refunds: [] },
       ],
     },
   ],
@@ -141,6 +141,29 @@ describe.each([
 
     expect(await screen.findByRole("button", { name: "orders.payment.refundAction" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "actions.save" })).toBeNull()
+  })
+
+  it("offers what is left of a payment refunded in part, not all of it", async () => {
+    const [collection] = order.payment_collections
+    const part = {
+      ...order,
+      summary: { pending_difference: 0 },
+      payment_collections: [{ payments: [{ ...collection.payments[0], refunds: [{ id: "ref_1", amount: 200 }] }] }],
+    }
+    renderAt(_ === "the refund form" ? <CreateRefundForm order={part} /> : <OrderBalanceSettlementForm order={part} />, `?paymentId=${PAYMENT_ID}`)
+
+    await waitFor(() =>
+      expect((screen.getByRole("textbox", { name: "fields.amount" }) as HTMLInputElement).value).toMatch(/^300/)
+    )
+  })
+
+  it("can't choose a payment nobody was charged for", async () => {
+    const [collection] = order.payment_collections
+    const waiting = { ...order, payment_collections: [{ payments: [{ ...collection.payments[0], captured_at: null }] }] }
+    renderAt(_ === "the refund form" ? <CreateRefundForm order={waiting} /> : <OrderBalanceSettlementForm order={waiting} />)
+
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" })
+    expect((await screen.findByRole("option")).getAttribute("aria-disabled")).toBe("true")
   })
 
   it("refunds the chosen payment", async () => {

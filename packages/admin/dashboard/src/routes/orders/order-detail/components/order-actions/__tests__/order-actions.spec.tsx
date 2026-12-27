@@ -109,16 +109,16 @@ afterEach(cleanup)
 describe("Reembolsar, at the top of the order", () => {
   it("opens the refund of its only payment", () => {
     show(sent())
-    expect(screen.getByRole("link", { name: REFUND }).getAttribute("href")).toBe(
-      "/orders/order_1/refund?paymentId=pay_1"
-    )
+    expect(
+      screen.getByRole("link", { name: REFUND }).getAttribute("href")
+    ).toBe("/orders/order_1/refund?paymentId=pay_1")
   })
 
   it("leaves the choice to the panel when several can be refunded", () => {
     show(sent(paidWith(payment(), payment({ id: "pay_2" }))))
-    expect(screen.getByRole("link", { name: REFUND }).getAttribute("href")).toBe(
-      "/orders/order_1/refund"
-    )
+    expect(
+      screen.getByRole("link", { name: REFUND }).getAttribute("href")
+    ).toBe("/orders/order_1/refund")
   })
 
   it("goes to the one left when the other was refunded", () => {
@@ -130,13 +130,17 @@ describe("Reembolsar, at the top of the order", () => {
         )
       )
     )
-    expect(screen.getByRole("link", { name: REFUND }).getAttribute("href")).toBe(
-      "/orders/order_1/refund?paymentId=pay_2"
-    )
+    expect(
+      screen.getByRole("link", { name: REFUND }).getAttribute("href")
+    ).toBe("/orders/order_1/refund?paymentId=pay_2")
   })
 
   it.each([
-    ["nothing was charged", paidWith(payment({ captured_at: null })), "nothingPaid"],
+    [
+      "nothing was charged",
+      paidWith(payment({ captured_at: null })),
+      "nothingPaid",
+    ],
     ["there is no payment", { payment_collections: [] }, "nothingPaid"],
     [
       "it all went back",
@@ -153,6 +157,11 @@ describe("Reembolsar, at the top of the order", () => {
     await user.click(button)
 
     expect(await screen.findByText(`orders.actions.off.${why}`)).toBeTruthy()
+    // Heard too: it is what the pop-up is about.
+    const about = screen.getByRole("dialog").getAttribute("aria-describedby")!
+    expect(document.getElementById(about)?.textContent).toContain(
+      `orders.actions.off.${why}`
+    )
     expect(where()).toBe("/orders/order_1")
   })
 })
@@ -160,9 +169,9 @@ describe("Reembolsar, at the top of the order", () => {
 describe("Devolver o cambiar, at the top of the order", () => {
   it("opens the plugin's screen", () => {
     show(sent())
-    expect(screen.getByRole("link", { name: RETURN }).getAttribute("href")).toBe(
-      "/orders/order_1/reversal"
-    )
+    expect(
+      screen.getByRole("link", { name: RETURN }).getAttribute("href")
+    ).toBe("/orders/order_1/reversal")
   })
 
   it("before anything was sent says so, and offers what can be done", async () => {
@@ -219,8 +228,80 @@ describe("Devolver o cambiar, at the top of the order", () => {
     zones.current = {}
     show(sent())
     expect(
-      screen.getByRole("link", { name: "orders.returns.create" }).getAttribute("href")
+      screen
+        .getByRole("link", { name: "orders.returns.create" })
+        .getAttribute("href")
     ).toBe("/orders/order_1/returns")
+  })
+})
+
+describe("with a change half made, which the server lets nobody refund over", () => {
+  const open = (change_type: string) => ({
+    order_change: { id: "ordch_1", change_type, status: "pending" },
+  })
+
+  it.each([
+    ["edit", "edit"],
+    ["return", "return"],
+    ["return_request", "return"],
+    ["exchange", "exchange"],
+    ["claim", "claim"],
+    ["transfer", "transfer"],
+    ["update_order", "other"],
+  ])("Reembolsar says there is one: %s", async (type, said) => {
+    read.preview = open(type)
+    const user = show(sent())
+    await user.click(screen.getByRole("button", { name: REFUND }))
+    expect(
+      await screen.findByText(`orders.actions.off.open.${said}`)
+    ).toBeTruthy()
+  })
+
+  it("nor is it offered in place of the return", async () => {
+    read.preview = open("edit")
+    const user = show(makeOrder())
+    await user.click(screen.getByRole("button", { name: RETURN }))
+    const why = within(await screen.findByRole("dialog"))
+    expect(why.getByText("orders.reversal.nothingSent")).toBeTruthy()
+    expect(why.queryByRole("link")).toBeNull()
+    expect(why.queryByRole("button")).toBeNull()
+  })
+
+  it("what the order owes can still be given back", () => {
+    read.preview = open("edit")
+    show(sent({ summary: { pending_difference: -500 } }))
+    expect(screen.getByRole("link", { name: REFUND })).toBeTruthy()
+  })
+
+  it("core's own return and exchange wait for it too", async () => {
+    zones.current = {}
+    read.preview = open("transfer")
+    const user = show(sent())
+    expect(
+      isOff(screen.getByRole("button", { name: "orders.returns.create" }))
+    ).toBe(true)
+    await user.click(screen.getByRole("button", { name: MORE }))
+    expect(isOff(menuItem("orders.exchanges.create"))).toBe(true)
+    expect(isOff(menuItem("orders.claims.create"))).toBe(true)
+  })
+})
+
+describe("an order that owes money no payment can take back", () => {
+  it.each([
+    ["paid with saldo", { payment_collections: [] }],
+    [
+      "all refunded already",
+      paidWith(payment({ refunds: [{ id: "ref_1", amount: 2833 }] })),
+    ],
+    [
+      "canceled, paid with saldo",
+      { payment_collections: [], status: "canceled" },
+    ],
+  ])("%s: opens the panel, as the button in Productos does", (_, over) => {
+    show(sent({ ...over, summary: { pending_difference: -500 } }))
+    expect(
+      screen.getByRole("link", { name: REFUND }).getAttribute("href")
+    ).toBe("/orders/order_1/refund")
   })
 })
 
@@ -264,7 +345,9 @@ describe("Más acciones", () => {
 
     const ask = within(await screen.findByRole("alertdialog"))
     expect(cancelOrder).not.toHaveBeenCalled()
-    expect(ask.getByRole("button", { name: "orders.actions.goBack" })).toBeTruthy()
+    expect(
+      ask.getByRole("button", { name: "orders.actions.goBack" })
+    ).toBeTruthy()
     await user.click(ask.getByRole("button", { name: CANCEL }))
     await waitFor(() => expect(cancelOrder).toHaveBeenCalledTimes(1))
   })
@@ -303,9 +386,15 @@ describe("Más acciones", () => {
     await user.click(screen.getByRole("button", { name: MORE }))
 
     expect(isOff(menuItem("orders.summary.editOrderContinue"))).toBe(false)
-    for (const name of ["orders.claims.create", CANCEL]) {
+    for (const name of [
+      "orders.claims.create",
+      "orders.actions.transfer",
+      CANCEL,
+    ]) {
       expect(isOff(menuItem(name)), name).toBe(true)
-      expect(menuItem(name).textContent).toContain("orders.actions.off.openChange")
+      expect(menuItem(name).textContent).toContain(
+        "orders.actions.off.open.edit"
+      )
     }
   })
 
@@ -324,7 +413,7 @@ describe("Más acciones", () => {
 
     expect(isOff(menuItem("orders.claims.manage"))).toBe(false)
     expect(menuItem("orders.summary.editOrder").textContent).toContain(
-      "orders.actions.off.openChange"
+      "orders.actions.off.open.claim"
     )
   })
 
@@ -363,6 +452,8 @@ describe("a canceled order", () => {
     zones.current["order.reversals"] = [() => null]
     read.owed = { now: 0, coming: 0 }
     show(canceled({ summary: { pending_difference: -500 } }))
-    await waitFor(() => expect(screen.queryByRole("link", { name: REFUND })).toBeNull())
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: REFUND })).toBeNull()
+    )
   })
 })
