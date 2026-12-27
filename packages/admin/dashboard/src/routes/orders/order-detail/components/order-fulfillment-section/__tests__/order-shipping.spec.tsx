@@ -189,8 +189,14 @@ describe("OrderFulfillmentSection as Envío", () => {
     expect(screen.queryByText("Taza de cerámica")).toBeNull()
   })
 
-  it("keeps preparing within reach in its menu", () => {
+  it("has preparing as a button by its name, with no menu", () => {
     renderShipping()
+    expect(
+      screen
+        .getByRole("link", { name: "orders.fulfillment.fulfillItems" })
+        .getAttribute("href")
+    ).toBe("/orders/order_1/fulfillment?requires_shipping=true")
+    expect(screen.queryByRole("button")).toBeNull()
     expect(screen.queryByText("orders.fulfillment.awaitingFulfillmentBadge")).toBeNull()
   })
 
@@ -211,11 +217,35 @@ describe("OrderFulfillmentSection as Envío", () => {
     expect(screen.queryByText(/orders\.shipping\.shipmentOf/)).toBeNull()
   })
 
-  it("leaves Mark as delivered to the next step, not a second button on the shipment", () => {
-    renderShipping(twoShipments())
+  it("tells apart preparing what ships and what doesn't", () => {
+    const order = makeOrder() as any
+    order.items[1].requires_shipping = false
+    renderShipping(order)
     expect(
-      screen.queryByRole("button", { name: "orders.fulfillment.markAsDelivered" })
-    ).toBeNull()
+      screen
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")])
+    ).toEqual([
+      [
+        "orders.fulfillment.fulfillItems",
+        "/orders/order_1/fulfillment?requires_shipping=true",
+      ],
+      [
+        "orders.fulfillment.fulfillUnshipped",
+        "/orders/order_1/fulfillment?requires_shipping=false",
+      ],
+    ])
+  })
+
+  it("says plainly to prepare what doesn't ship when it is all there is", () => {
+    const order = makeOrder() as any
+    order.items.forEach((item: any) => (item.requires_shipping = false))
+    renderShipping(order)
+    expect(
+      screen
+        .getByRole("link", { name: "orders.fulfillment.fulfillItems" })
+        .getAttribute("href")
+    ).toBe("/orders/order_1/fulfillment?requires_shipping=false")
   })
 
   it("puts plugin shipping parts inside the card, with the order", () => {

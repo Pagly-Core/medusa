@@ -34,6 +34,7 @@ vi.mock("../../../../../../hooks/api/reservations", () => ({
   useReservationItems: () => ({ reservations: [] }),
 }))
 vi.mock("../../../../../../hooks/api/orders", () => ({
+  useCancelOrder: () => ({ mutateAsync: vi.fn() }),
   useOrderPreview: () => ({ order: undefined }),
 }))
 vi.mock("../../../../../../hooks/api/returns", () => ({

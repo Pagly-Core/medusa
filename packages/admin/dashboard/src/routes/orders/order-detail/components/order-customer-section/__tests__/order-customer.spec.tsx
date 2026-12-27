@@ -84,6 +84,17 @@ describe("OrderCustomerSection as Cliente", () => {
     expect(edit.getAttribute("href")).toMatch(/shipping-address$/)
   })
 
+  it("has a pencil beside the email and the invoice, and no menu", () => {
+    renderCustomer()
+    const pencil = (name: string) =>
+      screen.getByRole("link", { name }).getAttribute("href")
+    expect(pencil("email.editHeader")).toMatch(/\/email$/)
+    expect(pencil("addresses.billingAddress.editHeader")).toMatch(
+      /\/billing-address$/
+    )
+    expect(document.querySelector("[aria-haspopup=menu]")).toBeNull()
+  })
+
   it("keeps the section and its pencil when the order has no address, so one can be added", () => {
     renderCustomer(makeOrder({ shipping_address: null }))
     expect(screen.getByText("orders.customer.shippingAddress")).toBeTruthy()

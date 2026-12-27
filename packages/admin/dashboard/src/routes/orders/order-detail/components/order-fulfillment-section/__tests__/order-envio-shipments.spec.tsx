@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
 import { cleanup, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { lazy } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -21,6 +22,7 @@ const zones = vi.hoisted(() => {
     "https://api.tienda.uy/pagly/"
   return { parts: [] as unknown[], print: [] as unknown[] }
 })
+const cancelShipment = vi.hoisted(() => vi.fn())
 
 vi.mock("../../../../../../providers/extension-provider", () => ({
   useExtension: () => ({
@@ -30,7 +32,7 @@ vi.mock("../../../../../../providers/extension-provider", () => ({
 }))
 
 vi.mock("../../../../../../hooks/api/orders", () => ({
-  useCancelOrderFulfillment: () => ({ mutateAsync: vi.fn() }),
+  useCancelOrderFulfillment: () => ({ mutateAsync: cancelShipment }),
   useMarkOrderFulfillmentAsDelivered: () => ({ mutateAsync: vi.fn() }),
 }))
 
@@ -246,6 +248,60 @@ describe("Envío: one shipment said once", () => {
     expect(
       screen.queryByRole("button", { name: "orders.fulfillment.markAsShipped" })
     ).toBeNull()
+    expect(buttonsOf("ful_1")).toEqual([])
+  })
+})
+
+/** Each shipment's own buttons, in order (the one that copies the guía aside). */
+const buttonsOf = (id: string) =>
+  within(screen.getByTestId(`shipment-${id}`))
+    .queryAllByRole("button")
+    .map((button) => button.textContent)
+    .filter(Boolean)
+
+describe("Envío: what can be done with a shipment is by its name, not in a menu", () => {
+  const CANCEL = "orders.fulfillment.cancelAction"
+  const DELIVERED = "orders.fulfillment.markAsDelivered"
+  const SHIPPED = "orders.fulfillment.markAsShipped"
+
+  it("one prepared can be canceled, delivered or sent", () => {
+    renderEnvio(labelled())
+    expect(buttonsOf("ful_1")).toEqual([CANCEL, DELIVERED, SHIPPED])
+  })
+
+  it.each([
+    ["on its way", { shipped_at: "2026-12-07T10:00:00.000Z" }, [DELIVERED]],
+    [
+      "delivered",
+      {
+        shipped_at: "2026-12-07T10:00:00.000Z",
+        delivered_at: "2026-12-08T10:00:00.000Z",
+      },
+      [],
+    ],
+    [
+      "to be picked up",
+      {
+        shipping_option: {
+          service_zone: { fulfillment_set: { type: "pickup" } },
+        },
+      },
+      [CANCEL, "orders.fulfillment.markAsPickedUp"],
+    ],
+  ])("one %s", (_, over, names) => {
+    renderEnvio(labelled(over))
+    expect(buttonsOf("ful_1")).toEqual(names)
+  })
+
+  it("asks before canceling the preparation, by the action's name", async () => {
+    renderEnvio(labelled())
+    await userEvent.click(screen.getByRole("button", { name: CANCEL }))
+
+    const ask = within(await screen.findByRole("alertdialog"))
+    expect(cancelShipment).not.toHaveBeenCalled()
+    expect(ask.getByRole("button", { name: "orders.actions.goBack" })).toBeTruthy()
+    await userEvent.click(ask.getByRole("button", { name: CANCEL }))
+    expect(cancelShipment).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -78,7 +78,7 @@ describe("a refund with no payment chosen", () => {
   it("asks for the payment first, over the amount below it", async () => {
     render(<CreateRefundForm order={order} />, { wrapper: MemoryRouter })
 
-    fireEvent.click(screen.getByRole("button", { name: "actions.save" }))
+    fireEvent.click(screen.getByRole("button", { name: /^orders\.payment\.refund(Amount|Action)$/ }))
 
     expect(await screen.findByText("orders.payment.selectPaymentRequired")).toBeTruthy()
     // Past the form library's own timer, which goes to the amount.

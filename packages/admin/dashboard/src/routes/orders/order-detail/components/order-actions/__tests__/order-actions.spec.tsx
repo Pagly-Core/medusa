@@ -1,0 +1,368 @@
+// @vitest-environment jsdom
+import { TooltipProvider } from "@medusajs/ui"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { MemoryRouter, useLocation } from "react-router-dom"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import {
+  fulfillment,
+  makeOrder,
+  orderItem,
+  payment,
+} from "../../../__fixtures__/order"
+import { OrderGeneralSection } from "../../order-general-section/order-general-section"
+
+/**
+ * Pagly: testers couldn't find an order's actions, "Refund" among them: they
+ * were in three "…" menus, one of them at the end of the page. Reembolsar and
+ * Devolver o cambiar are buttons at the top now, the rare ones are in "Más
+ * acciones" by their whole name, and one that can't be done yet says why.
+ */
+
+const zones = vi.hoisted(() => ({ current: {} as Record<string, any[]> }))
+const read = vi.hoisted(() => ({
+  preview: undefined as any,
+  claims: [] as any[],
+  owed: undefined as { now: number; coming: number } | undefined,
+}))
+const cancelOrder = vi.hoisted(() => vi.fn())
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, values?: Record<string, unknown>) =>
+      values ? `${key} ${JSON.stringify(values)}` : key,
+    i18n: { language: "es", dir: () => "ltr" },
+  }),
+}))
+vi.mock("../../../../../../providers/extension-provider", () => ({
+  useExtension: () => ({
+    getWidgets: (zone: string) => zones.current[zone] ?? [],
+  }),
+}))
+vi.mock("../../../../../../lib/client", () => ({
+  sdk: { client: { fetch: async () => ({ money: { owed: read.owed } }) } },
+}))
+vi.mock("../../../../../../hooks/api/orders", () => ({
+  useCancelOrder: () => ({ mutateAsync: cancelOrder }),
+  useOrderPreview: () => ({ order: read.preview }),
+  useOrders: () => ({ orders: [{ id: "order_other" }] }),
+}))
+vi.mock("../../../../../../hooks/api/claims", () => ({
+  useClaims: () => ({ claims: read.claims }),
+}))
+vi.mock("../../../../../../hooks/use-date", () => ({
+  useDate: () => ({ getFullDate: () => "" }),
+}))
+
+const Where = () => {
+  const { pathname, search } = useLocation()
+  return <output data-testid="where">{pathname + search}</output>
+}
+
+const show = (order: any) => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/orders/order_1"]}>
+        <TooltipProvider>
+          <OrderGeneralSection order={order} />
+          <Where />
+        </TooltipProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  return userEvent.setup()
+}
+
+const REFUND = "orders.payment.refundAction"
+const RETURN = "orders.reversal.create"
+const MORE = "orders.actions.more"
+const CANCEL = "orders.actions.cancelOrder"
+
+const sent = (over: Record<string, unknown> = {}) =>
+  makeOrder({
+    items: [orderItem("item_mug", { detail: { shipped_quantity: 2 } })],
+    ...over,
+  })
+const paidWith = (...payments: any[]) => ({
+  payment_collections: [{ id: "paycol_1", status: "completed", payments }],
+})
+const where = () => screen.getByTestId("where").textContent
+const menuItem = (name: string) =>
+  screen.getByRole("menuitem", { name: new RegExp(name.replace(/\./g, "\\.")) })
+const isOff = (el: HTMLElement) => el.getAttribute("aria-disabled") === "true"
+
+beforeEach(() => {
+  zones.current = { "order.reversal": [() => null] }
+  Object.assign(read, { preview: undefined, claims: [], owed: undefined })
+  cancelOrder.mockReset()
+})
+afterEach(cleanup)
+
+describe("Reembolsar, at the top of the order", () => {
+  it("opens the refund of its only payment", () => {
+    show(sent())
+    expect(screen.getByRole("link", { name: REFUND }).getAttribute("href")).toBe(
+      "/orders/order_1/refund?paymentId=pay_1"
+    )
+  })
+
+  it("leaves the choice to the panel when several can be refunded", () => {
+    show(sent(paidWith(payment(), payment({ id: "pay_2" }))))
+    expect(screen.getByRole("link", { name: REFUND }).getAttribute("href")).toBe(
+      "/orders/order_1/refund"
+    )
+  })
+
+  it("goes to the one left when the other was refunded", () => {
+    show(
+      sent(
+        paidWith(
+          payment({ refunds: [{ id: "ref_1", amount: 2833 }] }),
+          payment({ id: "pay_2" })
+        )
+      )
+    )
+    expect(screen.getByRole("link", { name: REFUND }).getAttribute("href")).toBe(
+      "/orders/order_1/refund?paymentId=pay_2"
+    )
+  })
+
+  it.each([
+    ["nothing was charged", paidWith(payment({ captured_at: null })), "nothingPaid"],
+    ["there is no payment", { payment_collections: [] }, "nothingPaid"],
+    [
+      "it all went back",
+      paidWith(payment({ refunds: [{ id: "ref_1", amount: 2833 }] })),
+      "allRefunded",
+    ],
+  ])("when %s it stays, and pressing it says why", async (_, over, why) => {
+    const user = show(sent(over))
+    expect(screen.queryByRole("link", { name: REFUND })).toBeNull()
+    const button = screen.getByRole("button", { name: REFUND })
+    expect(isOff(button)).toBe(true)
+    expect((button as HTMLButtonElement).disabled).toBe(false)
+
+    await user.click(button)
+
+    expect(await screen.findByText(`orders.actions.off.${why}`)).toBeTruthy()
+    expect(where()).toBe("/orders/order_1")
+  })
+})
+
+describe("Devolver o cambiar, at the top of the order", () => {
+  it("opens the plugin's screen", () => {
+    show(sent())
+    expect(screen.getByRole("link", { name: RETURN }).getAttribute("href")).toBe(
+      "/orders/order_1/reversal"
+    )
+  })
+
+  it("before anything was sent says so, and offers what can be done", async () => {
+    const user = show(makeOrder())
+    await user.click(screen.getByRole("button", { name: RETURN }))
+
+    const why = within(await screen.findByRole("dialog"))
+    expect(why.getByText("orders.reversal.nothingSent")).toBeTruthy()
+    expect(why.getByText("orders.actions.instead.refundOrCancel")).toBeTruthy()
+    expect(why.getByRole("button", { name: CANCEL })).toBeTruthy()
+
+    await user.click(why.getByRole("link", { name: REFUND }))
+    expect(where()).toBe("/orders/order_1/refund?paymentId=pay_1")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
+  it("doesn't offer to cancel an order that is prepared: the server refuses it", async () => {
+    const user = show(makeOrder({ fulfillments: [fulfillment("ful_1")] }))
+    await user.click(screen.getByRole("button", { name: RETURN }))
+
+    const why = within(await screen.findByRole("dialog"))
+    expect(why.getByText("orders.actions.instead.refund")).toBeTruthy()
+    expect(why.queryByRole("button", { name: CANCEL })).toBeNull()
+  })
+
+  it("doesn't offer a refund of what nobody paid", async () => {
+    const user = show(makeOrder({ payment_collections: [] }))
+    await user.click(screen.getByRole("button", { name: RETURN }))
+
+    const why = within(await screen.findByRole("dialog"))
+    expect(why.getByText("orders.actions.instead.cancel")).toBeTruthy()
+    expect(why.queryByRole("link", { name: REFUND })).toBeNull()
+  })
+
+  it("says when there is nothing left to return, and offers nothing else", async () => {
+    const user = show(
+      sent({
+        items: [
+          orderItem("item_mug", {
+            detail: { shipped_quantity: 2, return_received_quantity: 2 },
+          }),
+        ],
+      })
+    )
+    await user.click(screen.getByRole("button", { name: RETURN }))
+
+    const why = within(await screen.findByRole("dialog"))
+    expect(why.getByText("orders.reversal.nothingLeft")).toBeTruthy()
+    expect(why.queryByText(/orders\.actions\.instead/)).toBeNull()
+    expect(why.queryByRole("link")).toBeNull()
+  })
+
+  it("is core's own return while no plugin draws one", () => {
+    zones.current = {}
+    show(sent())
+    expect(
+      screen.getByRole("link", { name: "orders.returns.create" }).getAttribute("href")
+    ).toBe("/orders/order_1/returns")
+  })
+})
+
+describe("Más acciones", () => {
+  it("has the rare ones, each by its whole name", async () => {
+    const user = show(sent())
+    await user.click(screen.getByRole("button", { name: MORE }))
+
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent)
+    ).toEqual([
+      "orders.summary.editOrder",
+      "orders.claims.create",
+      "orders.actions.transfer",
+      CANCEL,
+    ])
+    expect(menuItem("orders.summary.editOrder").getAttribute("href")).toBe(
+      "/orders/order_1/edits"
+    )
+    expect(menuItem("orders.claims.create").getAttribute("href")).toBe(
+      "/orders/order_1/claims"
+    )
+    expect(menuItem("orders.actions.transfer").getAttribute("href")).toBe(
+      "/orders/order_1/transfer"
+    )
+  })
+
+  it("keeps core's exchange only while no plugin does it", async () => {
+    zones.current = {}
+    const user = show(sent())
+    await user.click(screen.getByRole("button", { name: MORE }))
+    expect(menuItem("orders.exchanges.create").getAttribute("href")).toBe(
+      "/orders/order_1/exchanges"
+    )
+  })
+
+  it("asks before canceling the order, by the action's name", async () => {
+    const user = show(makeOrder())
+    await user.click(screen.getByRole("button", { name: MORE }))
+    await user.click(menuItem(CANCEL))
+
+    const ask = within(await screen.findByRole("alertdialog"))
+    expect(cancelOrder).not.toHaveBeenCalled()
+    expect(ask.getByRole("button", { name: "orders.actions.goBack" })).toBeTruthy()
+    await user.click(ask.getByRole("button", { name: CANCEL }))
+    await waitFor(() => expect(cancelOrder).toHaveBeenCalledTimes(1))
+  })
+
+  it.each([
+    ["was prepared", { fulfillments: [fulfillment("ful_1")] }, "prepared"],
+    [
+      "was sent",
+      { fulfillments: [fulfillment("ful_1", { shipped_at: "2026-11-21" })] },
+      "sent",
+    ],
+    ["is completed", { status: "completed" }, "completed"],
+  ])("says why an order that %s can't be canceled", async (_, over, why) => {
+    const user = show(makeOrder(over))
+    await user.click(screen.getByRole("button", { name: MORE }))
+
+    expect(isOff(menuItem(CANCEL))).toBe(true)
+    expect(menuItem(CANCEL).textContent).toContain(`orders.actions.off.${why}`)
+  })
+
+  it("can cancel one whose preparation was canceled", async () => {
+    const user = show(
+      makeOrder({
+        fulfillments: [fulfillment("ful_1", { canceled_at: "2026-11-21" })],
+      })
+    )
+    await user.click(screen.getByRole("button", { name: MORE }))
+    expect(isOff(menuItem(CANCEL))).toBe(false)
+  })
+
+  it("with an edit half made continues it, and says why the others wait", async () => {
+    read.preview = {
+      order_change: { id: "ordch_1", change_type: "edit", status: "pending" },
+    }
+    const user = show(sent())
+    await user.click(screen.getByRole("button", { name: MORE }))
+
+    expect(isOff(menuItem("orders.summary.editOrderContinue"))).toBe(false)
+    for (const name of ["orders.claims.create", CANCEL]) {
+      expect(isOff(menuItem(name)), name).toBe(true)
+      expect(menuItem(name).textContent).toContain("orders.actions.off.openChange")
+    }
+  })
+
+  it("with a claim half made continues it, and the order can't be edited", async () => {
+    read.preview = {
+      order_change: {
+        id: "ordch_1",
+        change_type: "claim",
+        claim_id: "claim_1",
+        return_id: "ret_1",
+        status: "pending",
+      },
+    }
+    const user = show(sent())
+    await user.click(screen.getByRole("button", { name: MORE }))
+
+    expect(isOff(menuItem("orders.claims.manage"))).toBe(false)
+    expect(menuItem("orders.summary.editOrder").textContent).toContain(
+      "orders.actions.off.openChange"
+    )
+  })
+
+  it("offers no claim of units another claim left with the customer", async () => {
+    read.claims = [
+      { id: "claim_1", claim_items: [{ item_id: "item_mug", quantity: 2 }] },
+    ]
+    const user = show(sent())
+    await user.click(screen.getByRole("button", { name: MORE }))
+    expect(menuItem("orders.claims.create").textContent).toContain(
+      "orders.reversal.nothingLeft"
+    )
+  })
+})
+
+describe("a canceled order", () => {
+  const canceled = (over = {}) =>
+    sent({ status: "canceled", canceled_at: "2026-11-21", ...over })
+
+  it("offers nothing when it owes nothing", () => {
+    show(canceled({ summary: { pending_difference: 0 } }))
+    for (const name of [REFUND, RETURN, MORE]) {
+      expect(screen.queryByRole("link", { name })).toBeNull()
+      expect(screen.queryByRole("button", { name })).toBeNull()
+    }
+  })
+
+  it("offers only the refund while it owes money", () => {
+    show(canceled({ summary: { pending_difference: -500 } }))
+    expect(screen.getByRole("link", { name: REFUND })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: MORE })).toBeNull()
+    expect(screen.queryByRole("link", { name: RETURN })).toBeNull()
+  })
+
+  it("goes by what the plugin says it owes", async () => {
+    zones.current["order.reversals"] = [() => null]
+    read.owed = { now: 0, coming: 0 }
+    show(canceled({ summary: { pending_difference: -500 } }))
+    await waitFor(() => expect(screen.queryByRole("link", { name: REFUND })).toBeNull())
+  })
+})

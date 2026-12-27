@@ -55,7 +55,25 @@ const NEW_KEYS = [
   "orders.reversal.create",
   "orders.reversal.nothingSent",
   "orders.reversal.nothingLeft",
-  "orders.reversal.orderCanceled",
+  "orders.actions.more",
+  "orders.actions.moreShort",
+  "orders.actions.transfer",
+  "orders.actions.cancelOrder",
+  "orders.actions.goBack",
+  "orders.actions.instead.refundOrCancel",
+  "orders.actions.instead.refund",
+  "orders.actions.instead.cancel",
+  "orders.actions.off.nothingPaid",
+  "orders.actions.off.allRefunded",
+  "orders.actions.off.openChange",
+  "orders.actions.off.prepared",
+  "orders.actions.off.sent",
+  "orders.actions.off.completed",
+  "orders.payment.refundAction",
+  "orders.fulfillment.cancelAction",
+  "orders.fulfillment.fulfillUnshipped",
+  "orders.creditLines.give",
+  "orders.creditLines.giveAmount",
   "orders.summary.subtotal",
   "orders.summary.discount",
   "orders.summary.discountNamed",
@@ -105,6 +123,17 @@ describe("order page parts", () => {
     expect(read(es, "orders.shipping.title")).toBe("Envío")
     expect(read(es, "orders.payment.manualProvider")).toBe("Pago manual")
     expect(read(es, "orders.reversal.create")).toBe("Devolver o cambiar")
+    // An action is named by what it does and to what (testers, 2026-12-27).
+    expect(read(es, "orders.payment.refundAction")).toBe("Reembolsar")
+    expect(read(es, "orders.payment.refundAmount")).toBe(
+      "Reembolsar {{ amount }}"
+    )
+    expect(read(es, "orders.payment.refund")).toBe("Reembolso")
+    expect(read(es, "orders.actions.cancelOrder")).toBe("Cancelar pedido")
+    expect(read(es, "orders.fulfillment.cancelAction")).toBe(
+      "Cancelar preparación"
+    )
+    expect(read(es, "orders.actions.transfer")).toBe("Pasar a otro cliente")
     expect(read(es, "orders.lineState.partlyReturned")).toBe(
       "{{done}} de {{total}} devueltas"
     )

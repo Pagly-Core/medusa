@@ -35,6 +35,7 @@ vi.mock("../../../../../../hooks/api/reservations", () => ({
   useReservationItems: () => ({ reservations: [] }),
 }))
 vi.mock("../../../../../../hooks/api/orders", () => ({
+  useCancelOrder: () => ({ mutateAsync: vi.fn() }),
   useOrderPreview: () => ({ order: read.preview }),
 }))
 vi.mock("../../../../../../hooks/api/returns", () => ({
@@ -65,16 +66,15 @@ const show = (order: any, props: Record<string, unknown> = {}) =>
     </QueryClientProvider>
   )
 
-const openMenu = async (order: any) => {
-  show(order)
-  await userEvent.click(screen.getByRole("button"))
-}
+const RETURN = "orders.returns.create"
+const CREATE = "orders.reversal.create"
+const EDIT = "orders.summary.editOrder"
 
-const entry = (name: RegExp) => screen.getByRole("menuitem", { name })
-const isOff = (name: RegExp) =>
-  entry(name).getAttribute("aria-disabled") === "true"
-
-const CREATE = /orders\.reversal\.create/
+/** An action of the card that can be done is a link; one that can't is a button that says why. */
+const link = (name: string) =>
+  screen.queryByRole("link", { name })?.getAttribute("href")
+const isOff = (name: string) =>
+  screen.getByRole("button", { name }).getAttribute("aria-disabled") === "true"
 
 beforeEach(() => {
   zones.current = {}
@@ -88,7 +88,7 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-describe("the products' menu", () => {
+describe("what can be done with the products", () => {
   it("offers no return of units a claim left with the customer", async () => {
     read.claims = [
       {
@@ -97,10 +97,9 @@ describe("the products' menu", () => {
         additional_items: [],
       },
     ]
-    await openMenu(line({ shipped_quantity: 2, return_received_quantity: 1 }))
+    show(line({ shipped_quantity: 2, return_received_quantity: 1 }))
 
-    expect(isOff(/orders\.returns\.create/)).toBe(true)
-    expect(isOff(/orders\.claims\.create/)).toBe(true)
+    expect(isOff(RETURN)).toBe(true)
   })
 
   it("still offers the rest when the claim got its units back", async () => {
@@ -112,9 +111,9 @@ describe("the products' menu", () => {
         additional_items: [],
       },
     ]
-    await openMenu(line({ shipped_quantity: 2, return_received_quantity: 1 }))
+    show(line({ shipped_quantity: 2, return_received_quantity: 1 }))
 
-    expect(isOff(/orders\.returns\.create/)).toBe(false)
+    expect(link(RETURN)).toBeTruthy()
   })
 
   it("offers the units of a return closed as canceled again, and says nothing of it by the product", async () => {
@@ -126,23 +125,50 @@ describe("the products' menu", () => {
         items: [{ item_id: "item_mug", quantity: 2, received_quantity: 0 }],
       },
     ]
-    await openMenu(line({ shipped_quantity: 2, delivered_quantity: 2 }))
+    show(line({ shipped_quantity: 2, delivered_quantity: 2 }))
 
-    expect(isOff(/orders\.returns\.create/)).toBe(false)
+    expect(link(RETURN)).toBeTruthy()
     expect(
       screen.queryByText(/returnRequestedInfo|returnReceivedInfo/)
     ).toBeNull()
   })
 
-  it("has core's own return, exchange and claim while no plugin fills order.reversal", async () => {
-    await openMenu(line({ shipped_quantity: 2, delivered_quantity: 2 }))
+  it("has no menu: the edit is a pencil and the return a button", () => {
+    show(line({ shipped_quantity: 2, delivered_quantity: 2 }))
 
-    expect(screen.queryByRole("menuitem", { name: CREATE })).toBeNull()
-    expect(entry(/orders\.returns\.create/).getAttribute("href")).toBe(
-      "/orders/order_1/returns"
+    expect(link(EDIT)).toBe("/orders/order_1/edits")
+    expect(link(RETURN)).toBe("/orders/order_1/returns")
+    expect(link(CREATE)).toBeUndefined()
+    expect(document.querySelector("[aria-haspopup=menu]")).toBeNull()
+  })
+
+  it("continues an edit left half made", () => {
+    read.preview = {
+      order_change: { id: "ordch_1", change_type: "edit", status: "pending" },
+    }
+    show(line({ shipped_quantity: 2 }))
+
+    expect(link("orders.summary.editOrderContinue")).toBe(
+      "/orders/order_1/edits"
     )
-    expect(entry(/orders\.exchanges\.create/)).toBeTruthy()
-    expect(entry(/orders\.claims\.create/)).toBeTruthy()
+  })
+
+  it("says why the order can't be edited while a return is half made", async () => {
+    read.preview = {
+      order_change: {
+        id: "ordch_1",
+        change_type: "return",
+        return_id: "ret_1",
+        status: "pending",
+      },
+    }
+    show(line({ shipped_quantity: 2 }))
+
+    expect(isOff(EDIT)).toBe(true)
+    await userEvent.click(screen.getByRole("button", { name: EDIT }))
+    expect(
+      await screen.findByText("orders.actions.off.openChange")
+    ).toBeTruthy()
   })
 
   describe("with a plugin in order.reversal", () => {
@@ -150,39 +176,30 @@ describe("the products' menu", () => {
       zones.current = { "order.reversal": [() => null] }
     })
 
-    it("offers Return or exchange in place of Create return, and leaves the other two", async () => {
-      await openMenu(line({ shipped_quantity: 2, delivered_quantity: 2 }))
+    it("offers Return or exchange in place of Create return", () => {
+      show(line({ shipped_quantity: 2, delivered_quantity: 2 }))
 
-      expect(
-        screen.queryByRole("menuitem", { name: /orders\.returns\.create/ })
-      ).toBeNull()
-      expect(entry(CREATE).getAttribute("href")).toBe(
-        "/orders/order_1/reversal"
-      )
-      expect(isOff(CREATE)).toBe(false)
-      expect(entry(/orders\.exchanges\.create/).getAttribute("href")).toBe(
-        "/orders/order_1/exchanges"
-      )
-      expect(entry(/orders\.claims\.create/)).toBeTruthy()
+      expect(link(CREATE)).toBe("/orders/order_1/reversal")
+      expect(link(RETURN)).toBeUndefined()
     })
 
-    it("offers it as soon as something was sent, delivered or not", async () => {
-      await openMenu(line({ shipped_quantity: 1 }))
+    it("offers it as soon as something was sent, delivered or not", () => {
+      show(line({ shipped_quantity: 1 }))
 
-      expect(isOff(CREATE)).toBe(false)
+      expect(link(CREATE)).toBeTruthy()
     })
 
-    it("offers it with a change half made: the plugin's screen says what is in the way", async () => {
+    it("offers it with a change half made: the plugin's screen says what is in the way", () => {
       read.preview = {
         order_change: { id: "ordch_1", change_type: "edit", status: "pending" },
       }
-      await openMenu(line({ shipped_quantity: 2 }))
+      show(line({ shipped_quantity: 2 }))
 
-      expect(isOff(CREATE)).toBe(false)
+      expect(link(CREATE)).toBeTruthy()
     })
 
     it.each([
-      ["nothing was sent", { fulfilled_quantity: 2 }, {}, "nothingSent"],
+      ["nothing was sent", { fulfilled_quantity: 2 }, "nothingSent"],
       [
         "everything is back or on its way",
         {
@@ -190,21 +207,24 @@ describe("the products' menu", () => {
           return_received_quantity: 1,
           return_requested_quantity: 1,
         },
-        {},
         "nothingLeft",
       ],
-      [
-        "the order is canceled",
-        { shipped_quantity: 2 },
-        { status: "canceled" },
-        "orderCanceled",
-      ],
-    ])("is off when %s, and says so", async (_, detail, over, why) => {
-      await openMenu({ ...line(detail), ...over })
+    ])("is off when %s, and pressing it says so", async (_, detail, why) => {
+      show(line(detail))
 
+      expect(link(CREATE)).toBeUndefined()
       expect(isOff(CREATE)).toBe(true)
-      // In words on the entry itself: a phone has no hover.
-      expect(entry(CREATE).textContent).toContain(`orders.reversal.${why}`)
+      await userEvent.click(screen.getByRole("button", { name: CREATE }))
+      expect(await screen.findByText(`orders.reversal.${why}`)).toBeTruthy()
+    })
+
+    it("offers neither on a canceled order", () => {
+      show({ ...line({ shipped_quantity: 2 }), status: "canceled" })
+
+      for (const name of [CREATE, EDIT]) {
+        expect(link(name)).toBeUndefined()
+        expect(screen.queryByRole("button", { name })).toBeNull()
+      }
     })
   })
 })

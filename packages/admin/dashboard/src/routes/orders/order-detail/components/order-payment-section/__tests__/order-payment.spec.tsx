@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { makeOrder } from "../../../__fixtures__/order"
+import { makeOrder, payment } from "../../../__fixtures__/order"
 import { OrderPaymentSection } from "../order-payment-section"
 
 const zones = vi.hoisted(() => ({ current: {} as Record<string, any[]> }))
 
 vi.mock("react-i18next", () => ({
+  Trans: ({ i18nKey }: { i18nKey: string }) => <>{i18nKey}</>,
   useTranslation: () => ({
     t: (key: string) => key,
     i18n: { language: "es" },
@@ -21,6 +23,8 @@ vi.mock("../../../../../../providers/extension-provider", () => ({
     getWidgets: (zone: string) => zones.current[zone] ?? [],
   }),
 }))
+
+vi.mock("../../../../../../lib/client", () => ({ sdk: {} }))
 
 vi.mock("../../../../../../hooks/api", () => ({
   useCapturePayment: () => ({ mutateAsync: vi.fn() }),
@@ -44,11 +48,13 @@ afterEach(() => {
 
 const renderPayment = (order = makeOrder()) =>
   render(
-    <MemoryRouter>
-      <TooltipProvider>
-        <OrderPaymentSection order={order} />
-      </TooltipProvider>
-    </MemoryRouter>
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <TooltipProvider>
+          <OrderPaymentSection order={order} />
+        </TooltipProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
   )
 
 describe("OrderPaymentSection as Pago", () => {
@@ -82,6 +88,54 @@ describe("OrderPaymentSection as Pago", () => {
 
     expect(screen.getByTestId("receipts")).toBeTruthy()
     expect(seen[0]).toBe("order_1")
+  })
+})
+
+describe("Reembolsar, on each payment", () => {
+  const back = (amount: number) => ({
+    refunds: [{ id: "ref_1", payment_id: "pay_1", amount, created_at: "2026-11-20T13:19:00.000Z" }],
+  })
+  const paid = (payments: any[], over = {}) =>
+    makeOrder({
+      payment_collections: [{ id: "paycol_1", status: "completed", payments }],
+      ...over,
+    })
+  const links = () =>
+    screen
+      .queryAllByRole("link", { name: "orders.payment.refundAction" })
+      .map((link) => link.getAttribute("href"))
+
+  it("is a button by its name on each one that can be refunded, with no menu", () => {
+    renderPayment(paid([payment(), payment({ id: "pay_2" })]))
+    expect(links()).toEqual([
+      "/orders/order_1/refund?paymentId=pay_1",
+      "/orders/order_1/refund?paymentId=pay_2",
+    ])
+    expect(document.querySelector("[aria-haspopup=menu]")).toBeNull()
+  })
+
+  it("stays on one refunded in part", () => {
+    renderPayment(paid([payment(back(40))]))
+    expect(links()).toHaveLength(1)
+  })
+
+  it.each([
+    ["all refunded", back(2833)],
+    ["not charged", { captured_at: null }],
+    ["canceled", { canceled_at: "2026-11-20T13:19:00.000Z" }],
+  ])("isn't on one %s", (_, over) => {
+    renderPayment(paid([payment(over)]))
+    expect(links()).toEqual([])
+  })
+
+  it("is on a canceled order's only while it owes money", () => {
+    const canceled = (pending_difference: number) =>
+      paid([payment()], { status: "canceled", summary: { pending_difference } })
+    renderPayment(canceled(0))
+    expect(links()).toEqual([])
+    cleanup()
+    renderPayment(canceled(-500))
+    expect(links()).toHaveLength(1)
   })
 })
 
