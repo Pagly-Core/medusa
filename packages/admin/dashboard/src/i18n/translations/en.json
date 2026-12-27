@@ -454,13 +454,11 @@
     "shippingAddress": {
       "header": "Shipping Address",
       "editHeader": "Edit Shipping Address",
-      "editLabel": "Shipping address",
       "label": "Shipping address"
     },
     "billingAddress": {
       "header": "Billing Address",
       "editHeader": "Edit Billing Address",
-      "editLabel": "Billing address",
       "label": "Billing address",
       "sameAsShipping": "Same as shipping address"
     },
@@ -469,7 +467,6 @@
   },
   "email": {
     "editHeader": "Edit Email",
-    "editLabel": "Email",
     "label": "Email"
   },
   "transferOwnership": {
@@ -1989,7 +1986,6 @@
       "toast": {
         "created": "Fulfillment created successfully",
         "canceled": "Fulfillment successfully canceled",
-        "fulfillmentShipped": "Cannot cancel an already shipped fulfillment",
         "fulfillmentDelivered": "Fulfillment marked as delivered successfully",
         "fulfillmentPickedUp": "Fulfillment marked as picked up successfully"
       },

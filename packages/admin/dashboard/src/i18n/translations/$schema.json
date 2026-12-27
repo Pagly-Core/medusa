@@ -1843,14 +1843,11 @@
             "editHeader": {
               "type": "string"
             },
-            "editLabel": {
-              "type": "string"
-            },
             "label": {
               "type": "string"
             }
           },
-          "required": ["header", "editHeader", "editLabel", "label"],
+          "required": ["header", "editHeader", "label"],
           "additionalProperties": false
         },
         "billingAddress": {
@@ -1862,9 +1859,6 @@
             "editHeader": {
               "type": "string"
             },
-            "editLabel": {
-              "type": "string"
-            },
             "label": {
               "type": "string"
             },
@@ -1872,13 +1866,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "header",
-            "editHeader",
-            "editLabel",
-            "label",
-            "sameAsShipping"
-          ],
+          "required": ["header", "editHeader", "label", "sameAsShipping"],
           "additionalProperties": false
         },
         "contactHeading": {
@@ -1903,14 +1891,11 @@
         "editHeader": {
           "type": "string"
         },
-        "editLabel": {
-          "type": "string"
-        },
         "label": {
           "type": "string"
         }
       },
-      "required": ["editHeader", "editLabel", "label"],
+      "required": ["editHeader", "label"],
       "additionalProperties": false
     },
     "transferOwnership": {
@@ -7913,9 +7898,6 @@
                 "canceled": {
                   "type": "string"
                 },
-                "fulfillmentShipped": {
-                  "type": "string"
-                },
                 "fulfillmentDelivered": {
                   "type": "string"
                 },
@@ -7926,7 +7908,6 @@
               "required": [
                 "created",
                 "canceled",
-                "fulfillmentShipped",
                 "fulfillmentDelivered",
                 "fulfillmentPickedUp"
               ],

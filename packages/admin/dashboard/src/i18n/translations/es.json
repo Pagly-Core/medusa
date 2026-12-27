@@ -517,13 +517,11 @@
     "shippingAddress": {
       "header": "Dirección de envío",
       "editHeader": "Editar dirección de envío",
-      "editLabel": "Dirección de envío",
       "label": "Dirección de envío"
     },
     "billingAddress": {
       "header": "Dirección de facturación",
       "editHeader": "Editar dirección de facturación",
-      "editLabel": "Dirección de facturación",
       "label": "Dirección de facturación",
       "sameAsShipping": "Misma que la dirección de envío"
     },
@@ -532,7 +530,6 @@
   },
   "email": {
     "editHeader": "Editar correo electrónico",
-    "editLabel": "Correo electrónico",
     "label": "Correo electrónico"
   },
   "transferOwnership": {
@@ -2057,7 +2054,6 @@
       "toast": {
         "created": "Preparación creada correctamente",
         "canceled": "Preparación cancelada correctamente",
-        "fulfillmentShipped": "No se puede cancelar una preparación ya enviada",
         "fulfillmentDelivered": "Preparación marcada como entregada correctamente",
         "fulfillmentPickedUp": "Preparación marcada como recogida correctamente"
       },

@@ -306,6 +306,23 @@ describe("an order that owes money no payment can take back", () => {
 })
 
 describe("Más acciones", () => {
+  it("one that waits is reached with the arrows, and pressing it goes nowhere", async () => {
+    read.preview = {
+      order_change: { id: "ordch_1", change_type: "claim", status: "pending" },
+    }
+    const user = show(sent())
+    screen.getByRole("button", { name: MORE }).focus()
+    await user.keyboard("{Enter}")
+    const edit = await screen.findByRole("menuitem", {
+      name: /orders.summary.editOrder/,
+    })
+    await user.keyboard("{Home}")
+    expect(document.activeElement).toBe(edit)
+    await user.keyboard("{Enter}")
+    expect(where()).toBe("/orders/order_1")
+    expect(screen.getByRole("menu")).toBeTruthy()
+  })
+
   it("has the rare ones, each by its whole name", async () => {
     const user = show(sent())
     await user.click(screen.getByRole("button", { name: MORE }))

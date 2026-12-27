@@ -86,6 +86,24 @@ export const ActionMenu = ({
                     )
                   : "div"
 
+                // Pagly: one with its reason in words is still reached with
+                // the keyboard, so it is heard. Pressing it does nothing.
+                if (action.disabled && action.disabledHint) {
+                  return (
+                    <div key={index}>
+                      <DropdownMenu.Item
+                        aria-disabled
+                        onSelect={(e) => e.preventDefault()}
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-ui-fg-disabled focus:text-ui-fg-disabled [&_svg]:text-ui-fg-disabled flex cursor-not-allowed items-center gap-x-2"
+                      >
+                        {action.icon}
+                        <ActionLabel {...action} />
+                      </DropdownMenu.Item>
+                    </div>
+                  )
+                }
+
                 if (action.onClick) {
                   return (
                     <Wrapper key={index}>
