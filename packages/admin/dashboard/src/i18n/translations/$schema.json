@@ -8661,8 +8661,37 @@
                 "allRefunded": {
                   "type": "string"
                 },
-                "openChange": {
-                  "type": "string"
+                "open": {
+                  "type": "object",
+                  "properties": {
+                    "edit": {
+                      "type": "string"
+                    },
+                    "return": {
+                      "type": "string"
+                    },
+                    "exchange": {
+                      "type": "string"
+                    },
+                    "claim": {
+                      "type": "string"
+                    },
+                    "transfer": {
+                      "type": "string"
+                    },
+                    "other": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "edit",
+                    "return",
+                    "exchange",
+                    "claim",
+                    "transfer",
+                    "other"
+                  ],
+                  "additionalProperties": false
                 },
                 "prepared": {
                   "type": "string"
@@ -8677,7 +8706,7 @@
               "required": [
                 "nothingPaid",
                 "allRefunded",
-                "openChange",
+                "open",
                 "prepared",
                 "sent",
                 "completed"

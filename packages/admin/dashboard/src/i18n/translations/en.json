@@ -474,7 +474,7 @@
   },
   "transferOwnership": {
     "header": "Transfer Ownership",
-    "label": "Transfer ownership",
+    "label": "Move to another customer",
     "details": {
       "order": "Order details",
       "draft": "Draft details"
@@ -2177,7 +2177,14 @@
       "off": {
         "nothingPaid": "Nothing has been charged yet",
         "allRefunded": "Everything was already refunded",
-        "openChange": "There's a change left unfinished",
+        "open": {
+          "edit": "There's an edit left unfinished",
+          "return": "There's a return left unfinished",
+          "exchange": "There's an exchange left unfinished",
+          "claim": "There's a claim left unfinished",
+          "transfer": "The order is about to move to another customer",
+          "other": "There's something left unfinished on this order"
+        },
         "prepared": "Cancel the fulfillment first",
         "sent": "It was already sent",
         "completed": "The order is already completed"

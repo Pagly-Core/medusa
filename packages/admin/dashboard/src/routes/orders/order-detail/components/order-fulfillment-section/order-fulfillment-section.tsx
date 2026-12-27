@@ -250,6 +250,12 @@ const Fulfillment = ({
   const showDeliveryButton =
     !fulfillment.canceled_at && !fulfillment.delivered_at
 
+  const deliveredLabel = t(
+    isPickUpFulfillment
+      ? "orders.fulfillment.markAsPickedUp"
+      : "orders.fulfillment.markAsDelivered"
+  )
+
   const showCancelButton = showDeliveryButton && !fulfillment.shipped_at
 
   const [sendNotification, setSendNotification] = useState(
@@ -472,11 +478,7 @@ const Fulfillment = ({
               className={TOUCH}
               onClick={handleMarkAsDelivered}
             >
-              {t(
-                isPickUpFulfillment
-                  ? "orders.fulfillment.markAsPickedUp"
-                  : "orders.fulfillment.markAsDelivered"
-              )}
+              {deliveredLabel}
             </Button>
           )}
           {showShippingButton && (
@@ -516,10 +518,10 @@ const Fulfillment = ({
           </div>
           <Prompt.Footer>
             <Prompt.Cancel onClick={handleCancelDeliveredPrompt}>
-              {t("actions.cancel")}
+              {t("orders.actions.goBack")}
             </Prompt.Cancel>
             <Prompt.Action onClick={handleConfirmDelivered}>
-              {t("actions.continue")}
+              {deliveredLabel}
             </Prompt.Action>
           </Prompt.Footer>
         </Prompt.Content>

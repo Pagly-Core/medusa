@@ -1,5 +1,5 @@
 import { Button, clx, IconButton, Popover, Text } from "@medusajs/ui"
-import { ComponentPropsWithoutRef, forwardRef, useState } from "react"
+import { ComponentPropsWithoutRef, forwardRef, useId, useState } from "react"
 import { Link } from "react-router-dom"
 
 import { OrderAction } from "./use-order-actions"
@@ -56,6 +56,7 @@ export const OrderActionButton = ({
   className,
 }: OrderActionButtonProps) => {
   const [isOpen, setIsOpen] = useState(false)
+  const reasonId = useId()
   const { label, icon, off, to, onClick } = action
 
   const shared = {
@@ -87,16 +88,19 @@ export const OrderActionButton = ({
           align="end"
           collisionPadding={8}
           aria-label={label}
+          aria-describedby={reasonId}
           className="w-[280px] max-w-[calc(100vw-16px)] p-4"
         >
-          <Text size="small" weight="plus">
-            {off}
-          </Text>
-          {note && (
-            <Text size="small" className="text-ui-fg-subtle">
-              {note}
+          <div id={reasonId}>
+            <Text size="small" weight="plus">
+              {off}
             </Text>
-          )}
+            {note && (
+              <Text size="small" className="text-ui-fg-subtle">
+                {note}
+              </Text>
+            )}
+          </div>
           {!!instead.length && (
             <div
               className="mt-3 flex flex-wrap gap-2"

@@ -6,7 +6,7 @@ import {
   User,
   XCircle,
 } from "@medusajs/icons"
-import { AdminOrder, HttpTypes } from "@medusajs/types"
+import { AdminOrder } from "@medusajs/types"
 import { toast, usePrompt } from "@medusajs/ui"
 import { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
@@ -32,27 +32,58 @@ export type OrderAction = {
   off?: string
 } & ({ to: string; onClick?: never } | { onClick: () => void; to?: never })
 
-/**
- * Pagly: the payments that can be refunded now. A canceled order gives back
- * only what it owes, so without a debt it has none.
- */
-export const useRefundablePayments = (
-  order: AdminOrder
-): HttpTypes.AdminPayment[] => {
-  const { owed, isLoading } = useOrderOwed(order.id)
+const KINDS = ["edit", "return", "exchange", "claim", "transfer"] as const
 
-  if (
-    order.status === "canceled" &&
-    (isLoading ||
-      isAmountLessThenRoundingError(
-        orderOwed(order, owed).now,
-        order.currency_code
-      ))
-  ) {
-    return []
+/** Pagly: the change left half made, by its name. Undefined when there is none. */
+const useUnfinished = (order: AdminOrder) => {
+  const { t } = useTranslation()
+  const { order: preview } = useOrderPreview(order.id)
+  const change = preview?.order_change
+
+  const kind = KINDS.find(
+    // Core writes a return's as "return_request" or "return_receive".
+    (type) => change?.change_type?.startsWith(type)
+  )
+
+  return {
+    change,
+    unfinished: change
+      ? t(`orders.actions.off.open.${kind ?? "other"}`)
+      : undefined,
+  }
+}
+
+/**
+ * Pagly: which payments can be refunded now, and why none can. The server
+ * takes what the order owes at any time. More than that it refuses over a
+ * canceled order, and while a change is half made.
+ */
+export const useOrderRefund = (order: AdminOrder) => {
+  const { t } = useTranslation()
+  const { owed, isLoading } = useOrderOwed(order.id)
+  const { unfinished } = useUnfinished(order)
+
+  const payments = getRefundablePayments(order)
+  const owes = !isAmountLessThenRoundingError(
+    orderOwed(order, owed).now,
+    order.currency_code
+  )
+
+  if (order.status === "canceled" && (isLoading || !owes)) {
+    return { payments: [], isOffered: false }
   }
 
-  return getRefundablePayments(order)
+  return {
+    payments,
+    isOffered: true,
+    off: owes
+      ? undefined
+      : payments.length
+      ? unfinished
+      : getPaymentsFromOrder(order).some((payment) => payment.captured_at)
+      ? t("orders.actions.off.allRefunded")
+      : t("orders.actions.off.nothingPaid"),
+  }
 }
 
 /** Asks, then cancels the order. */
@@ -92,16 +123,14 @@ const useCancel = (order: AdminOrder) => {
 export const useOrderActions = (order: AdminOrder) => {
   const { t } = useTranslation()
   const { getWidgets } = useExtension()
-  const { order: preview } = useOrderPreview(order.id)
+  const { change, unfinished } = useUnfinished(order)
   const unitsKept = useUnitsKeptByClaims(order.id)
-  const refundable = useRefundablePayments(order)
+  const refunds = useOrderRefund(order)
   const onCancel = useCancel(order)
 
   const at = `/orders/${order.id}`
   const canceled = order.status === "canceled"
-  const change = preview?.order_change
   const isEditing = change?.change_type === "edit"
-  const unfinished = t("orders.actions.off.openChange")
 
   const isUnsent = !order.items.some((item) => getSentQuantity(item))
   const nothingToReturn = isUnsent
@@ -112,23 +141,18 @@ export const useOrderActions = (order: AdminOrder) => {
     ? t("orders.reversal.nothingLeft")
     : undefined
 
-  const refund: OrderAction | undefined =
-    canceled && !refundable.length
-      ? undefined
-      : {
-          label: t("orders.payment.refundAction"),
-          icon: <ArrowUturnLeft />,
-          // With several to choose from, the panel asks which.
-          to:
-            refundable.length === 1
-              ? `${at}/refund?paymentId=${refundable[0].id}`
-              : `${at}/refund`,
-          off: refundable.length
-            ? undefined
-            : getPaymentsFromOrder(order).some((p) => p.captured_at)
-            ? t("orders.actions.off.allRefunded")
-            : t("orders.actions.off.nothingPaid"),
-        }
+  const refund: OrderAction | undefined = refunds.isOffered
+    ? {
+        label: t("orders.payment.refundAction"),
+        icon: <ArrowUturnLeft />,
+        // With several to choose from, the panel asks which.
+        to:
+          refunds.payments.length === 1
+            ? `${at}/refund?paymentId=${refunds.payments[0].id}`
+            : `${at}/refund`,
+        off: refunds.off,
+      }
+    : undefined
 
   if (canceled) {
     return { refund, isUnsent }
@@ -151,9 +175,9 @@ export const useOrderActions = (order: AdminOrder) => {
         to: `${at}/returns`,
         off:
           nothingToReturn ??
-          (isEditing || change?.exchange_id || change?.claim_id
-            ? unfinished
-            : undefined),
+          (change?.return_id && !change.exchange_id && !change.claim_id
+            ? undefined
+            : unfinished),
       }
 
   const exchange: OrderAction | undefined = hasReversal
@@ -166,13 +190,7 @@ export const useOrderActions = (order: AdminOrder) => {
         ),
         icon: <ArrowPath />,
         to: `${at}/exchanges`,
-        off:
-          nothingToReturn ??
-          (isEditing ||
-          change?.claim_id ||
-          (change?.return_id && !change.exchange_id)
-            ? unfinished
-            : undefined),
+        off: nothingToReturn ?? (change?.exchange_id ? undefined : unfinished),
       }
 
   const claim: OrderAction = {
@@ -181,13 +199,7 @@ export const useOrderActions = (order: AdminOrder) => {
     ),
     icon: <ExclamationCircle />,
     to: `${at}/claims`,
-    off:
-      nothingToReturn ??
-      (isEditing ||
-      change?.exchange_id ||
-      (change?.return_id && !change.claim_id)
-        ? unfinished
-        : undefined),
+    off: nothingToReturn ?? (change?.claim_id ? undefined : unfinished),
   }
 
   const edit: OrderAction = {
@@ -198,16 +210,14 @@ export const useOrderActions = (order: AdminOrder) => {
     ),
     icon: <PencilSquare />,
     to: `${at}/edits`,
-    off:
-      change && (!isEditing || change.status === "requested")
-        ? unfinished
-        : undefined,
+    off: isEditing && change?.status !== "requested" ? undefined : unfinished,
   }
 
   const transfer: OrderAction = {
     label: t("orders.actions.transfer"),
     icon: <User />,
     to: `${at}/transfer`,
+    off: unfinished,
   }
 
   // What the server refuses to cancel, in its order (`cancelValidateOrder`).
@@ -225,9 +235,7 @@ export const useOrderActions = (order: AdminOrder) => {
         ? t("orders.actions.off.sent")
         : live.length
         ? t("orders.actions.off.prepared")
-        : change
-        ? unfinished
-        : undefined,
+        : unfinished,
   }
 
   return {

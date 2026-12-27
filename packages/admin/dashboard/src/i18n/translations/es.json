@@ -537,7 +537,7 @@
   },
   "transferOwnership": {
     "header": "Transferir propiedad",
-    "label": "Transferir propiedad",
+    "label": "Pasar a otro cliente",
     "details": {
       "order": "Detalles del pedido",
       "draft": "Detalles del borrador"
@@ -1870,7 +1870,7 @@
       "close": {
         "action": "Cerrar devolución",
         "actionOf": "Cerrar devolución {{id}}",
-        "warning": "Lo que no llegó sale de la devolución y no se reintegra.",
+        "warning": "Lo que no llegó sale de la devolución y no se reembolsa.",
         "success": "Devolución cerrada"
       },
       "receive": {
@@ -2240,7 +2240,14 @@
       "off": {
         "nothingPaid": "Todavía no se cobró nada",
         "allRefunded": "Ya se reembolsó todo",
-        "openChange": "Hay un cambio sin terminar",
+        "open": {
+          "edit": "Hay una edición sin terminar",
+          "return": "Hay una devolución sin terminar",
+          "exchange": "Hay un cambio de producto sin terminar",
+          "claim": "Hay una reclamación sin terminar",
+          "transfer": "El pedido está por pasar a otro cliente",
+          "other": "Hay algo sin terminar en este pedido"
+        },
         "prepared": "Cancelá primero la preparación",
         "sent": "Ya se envió",
         "completed": "El pedido ya se completó"

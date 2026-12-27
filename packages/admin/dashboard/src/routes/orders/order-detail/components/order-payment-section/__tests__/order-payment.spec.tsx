@@ -161,7 +161,7 @@ describe("what counts as refunded", () => {
       amount,
       created_at: "2026-11-20T13:19:00.000Z",
     }))
-  const ids = (over: object) =>
+  const ids = (over: Record<string, any>) =>
     getRefundablePayments(
       makeOrder({
         payment_collections: [{ id: "pc", payments: [payment(over)] }],

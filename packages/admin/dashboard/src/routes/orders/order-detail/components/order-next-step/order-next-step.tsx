@@ -360,8 +360,8 @@ const ShippedStep = ({
     const confirmed = await prompt({
       title: t("general.areYouSure"),
       description: t("orders.fulfillment.markAsDeliveredWarning"),
-      confirmText: t("actions.continue"),
-      cancelText: t("actions.cancel"),
+      confirmText: t("orders.fulfillment.markAsDelivered"),
+      cancelText: t("orders.actions.goBack"),
       variant: "confirmation",
     })
     if (!confirmed) {

@@ -36,6 +36,10 @@ import {
 } from "../../../../../lib/order-owed"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import {
+  getRefundableAmount,
+  getRefundablePayments,
+} from "../../../../../lib/payment"
+import {
   ExtraRefundQuestion,
   useExtraRefund,
 } from "../../../common/extra-refund"
@@ -102,6 +106,7 @@ export const OrderBalanceSettlementForm = ({
   const [searchParams] = useSearchParams()
   const paymentId = searchParams.get("paymentId")
   const payments = getPaymentsFromOrder(order)
+  const refundable = getRefundablePayments(order)
   const { now, coming } = orderOwed(order, owed)
   const hasOutstandingAmount = now > 0
   const isNothingOwed = owesNothingYet(order, owed)
@@ -235,7 +240,9 @@ export const OrderBalanceSettlementForm = ({
         : { value: value.toFixed(currency.decimal_digits), float: value }
 
     if (settlementType === "refund") {
-      const paymentAmount = activePayment?.amount ?? 0
+      const paymentAmount = activePayment
+        ? getRefundableAmount(activePayment)
+        : 0
 
       form.setValue(
         "refund.amount",
@@ -331,20 +338,11 @@ export const OrderBalanceSettlementForm = ({
 
                     <Select.Content>
                       {payments.map((payment) => {
-                        const totalRefunded =
-                          payment.refunds?.reduce(
-                            (acc, next) => next.amount + acc,
-                            0
-                          ) ?? 0
-
                         return (
                           <Select.Item
                             value={payment!.id}
                             key={payment.id}
-                            disabled={
-                              !!payment.canceled_at ||
-                              totalRefunded >= payment.amount
-                            }
+                            disabled={!refundable.includes(payment)}
                           >
                             <span>
                               {getLocaleAmount(

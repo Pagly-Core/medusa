@@ -34,7 +34,7 @@ import {
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import { seededRefundReason } from "../../../../../lib/seeded-names"
 import { ExtendedOrder, ExtendedRefund } from "../../constants"
-import { OrderActionButton, useRefundablePayments } from "../order-actions"
+import { OrderActionButton, useOrderRefund } from "../order-actions"
 import {
   getCreditKind,
   getCreditsGivenBack,
@@ -159,12 +159,15 @@ const Payment = ({
   payment,
   refunds,
   canRefund,
+  refundOff,
   currencyCode,
 }: {
   order: ExtendedOrder
   payment: HttpTypes.AdminPayment
   refunds: HttpTypes.AdminRefund[]
   canRefund: boolean
+  /** Why not now, though it could be refunded. */
+  refundOff?: string
   currencyCode: string
 }) => {
   const { t } = useTranslation()
@@ -226,7 +229,7 @@ const Payment = ({
     <div className="divide-y divide-dashed">
       {/* Pagly: every row ends in a column as wide as "Reembolsar", so the amounts line up. On a phone it goes under them. */}
       <div className="text-ui-fg-subtle grid grid-cols-[1fr_auto] items-center gap-x-4 px-6 py-4 sm:grid-cols-[1fr_1fr_1fr_1fr_92px]">
-        <div className="row-span-2 w-full min-w-[60px] overflow-hidden">
+        <div className="w-full min-w-[60px] overflow-hidden max-sm:row-span-2">
           <Text
             size="small"
             leading="compact"
@@ -266,6 +269,7 @@ const Payment = ({
               label: t("orders.payment.refundAction"),
               icon: <ArrowUturnLeft />,
               to: `/orders/${order.id}/refund?paymentId=${payment.id}`,
+              off: refundOff,
             }}
             className="max-sm:col-span-2 max-sm:mt-3.5 max-sm:w-full sm:justify-self-end"
           />
@@ -404,7 +408,8 @@ const PaymentBreakdown = ({
   refunds: ExtendedRefund[]
   currencyCode: string
 }) => {
-  const refundable = new Set(useRefundablePayments(order).map(({ id }) => id))
+  const refund = useOrderRefund(order)
+  const refundable = new Set(refund.payments.map(({ id }) => id))
   const pendingAuthSessions = (order.payment_collections ?? []).flatMap((pc) =>
     ((pc as any).payment_sessions ?? [])
       .filter((s: any) => s.status === "pending_authorization")
@@ -460,6 +465,7 @@ const PaymentBreakdown = ({
                 order={order}
                 payment={event}
                 canRefund={refundable.has(event.id)}
+                refundOff={refund.off}
                 refunds={refunds.filter(
                   (refund) => refund.payment_id === event.id
                 )}

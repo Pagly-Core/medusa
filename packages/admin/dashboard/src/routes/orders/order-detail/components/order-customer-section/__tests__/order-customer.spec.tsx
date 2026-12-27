@@ -79,7 +79,7 @@ describe("OrderCustomerSection as Cliente", () => {
     expect(screen.getByText("orders.customer.shippingAddress")).toBeTruthy()
     expect(screen.getByText(/Av\. 18 de Julio/)).toBeTruthy()
     const edit = screen.getByRole("link", {
-      name: "addresses.shippingAddress.editLabel",
+      name: "addresses.shippingAddress.editHeader",
     })
     expect(edit.getAttribute("href")).toMatch(/shipping-address$/)
   })
@@ -100,7 +100,7 @@ describe("OrderCustomerSection as Cliente", () => {
     expect(screen.getByText("orders.customer.shippingAddress")).toBeTruthy()
     expect(screen.getByText("orders.customer.noShippingAddress")).toBeTruthy()
     const edit = screen.getByRole("link", {
-      name: "addresses.shippingAddress.editLabel",
+      name: "addresses.shippingAddress.editHeader",
     })
     expect(edit.getAttribute("href")).toMatch(/shipping-address$/)
   })

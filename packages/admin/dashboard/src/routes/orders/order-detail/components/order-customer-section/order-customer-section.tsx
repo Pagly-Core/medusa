@@ -85,7 +85,7 @@ const ShippingAddress = ({ order }: { order: HttpTypes.AdminOrder }) => {
           )}
           <Pencil
             to="shipping-address"
-            label={t("addresses.shippingAddress.editLabel")}
+            label={t("addresses.shippingAddress.editHeader")}
           />
         </div>
       </div>

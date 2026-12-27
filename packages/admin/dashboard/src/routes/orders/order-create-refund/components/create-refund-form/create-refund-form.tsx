@@ -26,6 +26,10 @@ import {
 } from "../../../../../lib/money-amount-helpers"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import {
+  getRefundableAmount,
+  getRefundablePayments,
+} from "../../../../../lib/payment"
+import {
   OrderOwed,
   orderOwed,
   owesNothingYet,
@@ -74,7 +78,8 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
     linkedPaymentId
   )
   const payment = payments.find((p) => p.id === paymentId)
-  const paymentAmount = payment?.amount || 0
+  const paymentAmount = payment ? getRefundableAmount(payment) : 0
+  const refundable = getRefundablePayments(order)
   // Pagly: no request without a payment, which would post to
   // /admin/payments/undefined/refund (Pagly-Core/pagly-app#255).
   const [paymentMissing, setPaymentMissing] = useState(false)
@@ -118,7 +123,6 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
       return
     }
 
-    const paymentAmount = (payment?.amount || 0) as number
     const amount = now > 0 ? Math.min(now, paymentAmount) : paymentAmount
 
     form.setValue(
@@ -194,20 +198,11 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
 
                 <Select.Content>
                   {payments.map((payment) => {
-                    const totalRefunded =
-                      payment.refunds?.reduce(
-                        (acc, next) => next.amount + acc,
-                        0
-                      ) || 0
-
                     return (
                       <Select.Item
                         value={payment!.id}
                         key={payment.id}
-                        disabled={
-                          !!payment.canceled_at ||
-                          totalRefunded >= payment.amount
-                        }
+                        disabled={!refundable.includes(payment)}
                         className="flex items-center justify-center"
                       >
                         <span>

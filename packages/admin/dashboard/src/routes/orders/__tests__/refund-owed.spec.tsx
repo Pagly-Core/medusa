@@ -132,7 +132,7 @@ const orderOf = (pending: number) => ({
           id: PAYMENT,
           amount: 2000,
           currency_code: "usd",
-          provider_id: "pp_system_default",
+          provider_id: "pp_system_default", captured_at: "2026-11-20T13:19:00.000Z",
           refunds: [],
           captures: [{ amount: 2000 }],
         },
