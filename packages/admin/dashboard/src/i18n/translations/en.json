@@ -1729,6 +1729,7 @@
       "cancelSuccessToast": "Order edit canceled",
       "createSuccessToast": "Order edit request created",
       "activeChangeError": "There is already active order change on the order (return, claim, exchange etc.). Please finish or cancel the change before editing the order.",
+      "nothingChanged": "You haven't changed anything yet.",
       "panel": {
         "title": "Order edit not applied",
         "titlePending": "Order edit pending",
@@ -1736,7 +1737,8 @@
       },
       "toast": {
         "canceledSuccessfully": "Order edit cancelled",
-        "confirmedSuccessfully": "Order edit confirmed"
+        "confirmedSuccessfully": "Order edit confirmed",
+        "unheard": "We don't know if the edit was applied: the answer never came. Check the order."
       },
       "validation": {
         "quantityLowerThanFulfillment": "Cannot set quantity to be less then or equal to fulfilled quantity"

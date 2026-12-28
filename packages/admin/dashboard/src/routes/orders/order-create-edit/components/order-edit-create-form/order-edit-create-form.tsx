@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import type { FetchError } from "@medusajs/js-sdk"
 import { AdminOrder, AdminOrderPreview } from "@medusajs/types"
 import { Button, Heading, Input, Switch, toast, usePrompt } from "@medusajs/ui"
-import type { MutableRefObject } from "react"
+import { type MutableRefObject, useRef } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 
@@ -20,11 +20,11 @@ import {
   useRequestOrderEdit,
 } from "../../../../../hooks/api/order-edits"
 import { useUpdateOrderChange } from "../../../../../hooks/api/orders"
-import { sdk } from "../../../../../lib/client"
 import {
   getStylizedAmount,
   isAmountLessThenRoundingError,
 } from "../../../../../lib/money-amount-helpers"
+import { queryClient } from "../../../../../lib/query-client"
 import { isUnheard } from "../../../common/extra-refund"
 import { OrderEditItemsSection } from "./order-edit-items-section"
 import { CreateOrderEditSchemaType, OrderEditCreateSchema } from "./schema"
@@ -92,11 +92,23 @@ export const OrderEditCreateForm = ({
     }
   }
 
+  // Pagly: a line that was changed says how, and one taken away may be gone.
+  const isChanged =
+    preview.items.length !== order.items.length ||
+    preview.items.some(({ actions }) => !!actions?.length)
+  const isAsking = useRef(false)
+
   const handleSubmit = form.handleSubmit(async (data) => {
-    // Pagly: the keyboard sends it again while the button waits.
-    if (isApplying.current) {
+    // Pagly: pressed twice, or sent again by the keyboard while the button waits.
+    if (isAsking.current || isApplying.current) {
       return
     }
+    // Pagly: a blank edit would be applied too, and make the payment again.
+    if (!isChanged) {
+      toast.error(t("orders.edits.nothingChanged"))
+      return
+    }
+    isAsking.current = true
     let isConfirmed = false
 
     try {
@@ -106,7 +118,7 @@ export const OrderEditCreateForm = ({
         confirmText: t("actions.continue"),
         cancelText: t("actions.cancel"),
         variant: "confirmation",
-      })
+      }).finally(() => (isAsking.current = false))
 
       if (!res) {
         return
@@ -126,28 +138,20 @@ export const OrderEditCreateForm = ({
       toast.success(t("orders.edits.toast.confirmedSuccessfully"))
       leave()
     } catch (e) {
-      // Pagly: it may have been applied and only the answer got lost, or
-      // somebody else took it away: the order says whether it is still there.
-      const now = await sdk.admin.order
-        .retrievePreview(order.id)
-        .catch(() => undefined)
-      const isGone = !!now && !now.order.order_change
-
-      if (isGone && isConfirmed && isUnheard(e as FetchError)) {
-        toast.success(t("orders.edits.toast.confirmedSuccessfully"))
+      // Pagly: it may have been applied with only the answer lost. Nobody here
+      // knows, and the order's page does once it is read again.
+      if (isConfirmed && isUnheard(e as FetchError)) {
+        toast.warning(t("orders.edits.toast.unheard"))
+        queryClient.invalidateQueries({ queryKey: ["orders", "detail"] })
         leave()
         return
       }
 
+      isApplying.current = false
       toast.error(t("general.error"), {
         description:
           e instanceof Error ? e.message : t("errorBoundary.defaultTitle"),
       })
-      if (isGone) {
-        leave()
-        return
-      }
-      isApplying.current = false
     }
   })
 
