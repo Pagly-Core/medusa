@@ -205,6 +205,7 @@ const Inner = ({
         }}
         onFocus={onFocus}
         decimalsLimit={QUANTITY.decimals}
+        min={QUANTITY.min}
         tabIndex={-1}
         placeholder={!localValue.checked ? placeholder : undefined}
       />
