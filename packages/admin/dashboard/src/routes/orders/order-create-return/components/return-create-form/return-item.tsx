@@ -1,6 +1,14 @@
 import { useTranslation } from "react-i18next"
 
-import { IconButton, Input, Text } from "@medusajs/ui"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
+import {
+  IconButton,
+  Input,
+  isUnread,
+  numberForForm,
+  NumberInput,
+  Text,
+} from "@medusajs/ui"
 import { UseFormReturn } from "react-hook-form"
 import {
   HttpTypes,
@@ -71,19 +79,16 @@ function ReturnItem({
                 return (
                   <Form.Item>
                     <Form.Control>
-                      <Input
+                      <NumberInput
                         className="bg-ui-bg-base txt-small w-[67px] rounded-lg"
                         min={1}
                         max={item.quantity}
-                        type="number"
                         {...field}
-                        onChange={(e) => {
-                          const val = e.target.value
-                          const payload = val === "" ? null : Number(val)
-
+                        onValueChange={(value) => {
+                          const payload = numberForForm(value)
                           field.onChange(payload)
 
-                          if (payload) {
+                          if (payload && !isUnread(payload)) {
                             // todo: move on blur
                             onUpdate({ quantity: payload })
                           }

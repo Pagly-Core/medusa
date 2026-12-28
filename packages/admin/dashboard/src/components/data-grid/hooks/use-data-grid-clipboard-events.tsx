@@ -2,6 +2,7 @@ import { RefObject, useCallback } from "react"
 import { FieldValues, Path, PathValue } from "react-hook-form"
 
 import { DataGridBulkUpdateCommand, DataGridMatrix } from "../models"
+import { copyCell, readCell } from "../numbers"
 import { DataGridCoordinates } from "../types"
 
 type UseDataGridClipboardEventsOptions<
@@ -71,12 +72,9 @@ export const useDataGridClipboardEvents = <
       const values = getSelectionValues(fields)
 
       const text = values
-        .map((value) => {
-          if (typeof value === "object" && value !== null) {
-            return JSON.stringify(value)
-          }
-          return value == null ? "" : `${value}`
-        })
+        .map((value, index) =>
+          copyCell(value, matrix.getCellByField(fields[index]) ?? {})
+        )
         .join("\t")
 
       e.clipboardData?.setData("text/plain", text)
@@ -98,10 +96,21 @@ export const useDataGridClipboardEvents = <
         return
       }
 
-      const next = text.split("\t")
-
       const fields = matrix.getFieldsInSelection(anchor, rangeEnd)
       const prev = getSelectionValues(fields)
+
+      // Pagly: read here, once, each one as its own cell reads what is typed
+      // in it. Undoing and redoing move the values, never the text.
+      const type = matrix.getCellType(anchor)
+      const isNumber = type === "number" || type === "togglable-number"
+      const texts = isNumber
+        ? text.replace(/\r?\n$/, "").split(/\t|\r?\n/)
+        : text.split("\t")
+      const next = fields.map((field, index) => {
+        const cell = matrix.getCellByField(field)
+        const given = texts[index % texts.length]
+        return cell ? readCell(given, cell) : given
+      }) as PathValue<TFieldValues, Path<TFieldValues>>[]
 
       const command = new DataGridBulkUpdateCommand({
         fields,

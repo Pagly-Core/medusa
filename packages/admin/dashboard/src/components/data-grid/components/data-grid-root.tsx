@@ -119,6 +119,7 @@ const getCommonPinningStyles = <TData,>(
  * - [Minor] Extend the commands to also support modifying the anchor and rangeEnd, to restore the previous focus after undo/redo.
  */
 
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 export const DataGridRoot = <
   TData,
   TFieldValues extends FieldValues = FieldValues
@@ -147,6 +148,8 @@ export const DataGridRoot = <
     control,
     getValues,
     setValue,
+    getFieldState,
+    clearErrors,
     formState: { errors },
   } = state
 
@@ -557,6 +560,8 @@ export const DataGridRoot = <
     dragEnd,
     setDragEnd,
     setValue,
+    getFieldState,
+    clearErrors,
     execute,
     multiColumnSelection,
   })

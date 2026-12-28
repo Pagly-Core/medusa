@@ -1,4 +1,5 @@
 import { PageHeader } from "@medusajs/dashboard/components"
+import { orderNumber } from "@medusajs/dashboard/lib"
 import { Channels, Trash } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import { Badge, Copy, Skeleton, toast, usePrompt } from "@medusajs/ui"
@@ -37,13 +38,16 @@ export const GeneralSection = ({ order }: GeneralSectionProps) => {
     throw error
   }
 
+  // Pagly: the store's own number, the one it keeps as an order.
+  const number = orderNumber(order) ?? ""
+
   // Pagly: the page's header, as every other detail page has it.
   return (
     <PageHeader
-      title={t("draftOrders.general.title", { displayId: order.display_id })}
+      title={t("draftOrders.general.title", { number })}
       badges={
         <>
-          <Copy content={`#${order.display_id}`} />
+          <Copy content={number} />
           {isRegionLoaded ? (
             <Badge size="2xsmall" rounded="full" asChild>
               <Link to={`/settings/regions/${region?.id}`}>{region?.name}</Link>
@@ -76,7 +80,7 @@ export const GeneralSection = ({ order }: GeneralSectionProps) => {
                     const confirmed = await prompt({
                       title: t("general.areYouSure"),
                       description: t("draftOrders.deleteWarning", {
-                        id: `#${order.display_id}`,
+                        id: number,
                       }),
                       confirmText: t("actions.delete"),
                       cancelText: t("actions.cancel"),

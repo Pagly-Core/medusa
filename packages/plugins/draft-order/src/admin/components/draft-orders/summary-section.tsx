@@ -13,7 +13,7 @@ import {
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
 import { useConvertDraftOrder } from "../../hooks/api/draft-orders"
-import { getLocaleAmount, getStylizedAmount } from "../../lib/data/currencies"
+import { getLocaleAmount, getStylizedAmount } from "@medusajs/dashboard/lib"
 import { isDefaultVariantTitle } from "../../lib/utils/default-names"
 import { ActionMenu } from "../common/action-menu"
 import { Thumbnail } from "../common/thumbnail"

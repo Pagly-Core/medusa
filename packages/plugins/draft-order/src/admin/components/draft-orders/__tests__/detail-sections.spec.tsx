@@ -109,6 +109,16 @@ describe("Draft order page sections in Spanish", () => {
       expect(screen.getByText("Tienda online")).toBeTruthy()
     })
 
+    // The store's own number, which the order keeps once it is converted:
+    // display_id is a counter that every store shares.
+    it("names the draft by the store's own number", () => {
+      renderInRouter(
+        <GeneralSection order={{ ...order, custom_display_id: "1042" }} />
+      )
+
+      expect(screen.getByText("Pedido borrador #1042")).toBeTruthy()
+    })
+
     it("is the page's header", () => {
       const { container } = renderInRouter(<GeneralSection order={order} />)
       const header = container.querySelector("[data-page-header]")!

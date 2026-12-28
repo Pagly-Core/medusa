@@ -1,11 +1,13 @@
-import { HttpTypes } from "@medusajs/types";
-import { useMemo } from "react";
-import { UseFormReturn, useWatch } from "react-hook-form";
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import {
   createDataGridHelper,
   createDataGridPriceColumns,
   DataGrid,
-} from "../../../../../components/data-grid";
+} from "@medusajs/dashboard/components";
+import { HttpTypes } from "@medusajs/types";
+import i18next from "i18next";
+import { useMemo } from "react";
+import { UseFormReturn, useWatch } from "react-hook-form";
 import { useRouteModal } from "../../../../../components/modals";
 import { ProductCreateVariantSchema } from "./schema";
 import { ProductCreateSchemaType } from "./types";
@@ -107,6 +109,7 @@ const useColumns = ({
         currencies,
         regions,
         pricePreferences,
+        t: i18next.t,
         getFieldName: (context, value) => {
           return `denominations.${context.row.original.originalIndex}.prices.${value}`;
         },

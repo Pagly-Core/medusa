@@ -530,6 +530,89 @@ describe.each([
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
+  /** The order as another window left it. */
+  const refunded = (...amounts: number[]) => {
+    const order = orderOf(0)
+    order.payment_collections[0].payments[0].refunds = amounts.map(
+      (amount, index) => ({ id: `ref_${index}`, amount })
+    ) as any
+    mocks.order.current = order
+  }
+
+  it("opens with the order's only payment and what is owed, though the address names none", async () => {
+    owes({ now: 500, coming: 0 })
+    mocks.refund.mockResolvedValueOnce({ payment: {} })
+    await open("")
+
+    await waitFor(() => expect(amount().value).toMatch(/^500/))
+    expect(screen.getByRole("combobox").textContent).toMatch(/2[.,]?000/)
+    press()
+
+    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
+    expect(mocks.refund.mock.calls[0].slice(0, 2)).toEqual([
+      PAYMENT,
+      { amount: 500, note: undefined },
+    ])
+  })
+
+  it("leaves the choice open between several payments", async () => {
+    owes({ now: 500, coming: 0 })
+    const { payments } = mocks.order.current.payment_collections[0]
+    payments.push({ ...payments[0], id: "pay_other" })
+    await open("")
+    press()
+
+    expect(
+      await screen.findByText("orders.payment.selectPaymentRequired")
+    ).toBeTruthy()
+    expect(mocks.refund).not.toHaveBeenCalled()
+  })
+
+  it("says that nothing is left of the payment, with no second yes to press", async () => {
+    owes({ now: 0, coming: 0 })
+    mocks.refund.mockImplementationOnce(async () => {
+      // Another window gave it all back first.
+      refunded(2000)
+      throw question("yes-4", "order_changed", "given")
+    })
+    await open()
+    type("2000")
+    press()
+
+    expect(await screen.findByText("orders.payment.refundNothingLeft")).toBe(
+      screen.getByRole("alert").querySelector("p")
+    )
+    expect(
+      screen.queryByRole("button", { name: "orders.payment.refundAnyway" })
+    ).toBeNull()
+
+    press()
+    await waitFor(() =>
+      expect(
+        screen.getAllByText("orders.payment.refundNothingLeft")
+      ).toHaveLength(2)
+    )
+    expect(mocks.refund).toHaveBeenCalledTimes(1)
+  })
+
+  it("says the most it can give back when asked for more than is left", async () => {
+    owes({ now: 0, coming: 0 })
+    refunded(1500)
+    await open()
+    type("800")
+    press()
+
+    expect(
+      await screen.findByText(/^orders\.payment\.refundOverLeft .*500/)
+    ).toBeTruthy()
+    expect(mocks.refund).not.toHaveBeenCalled()
+
+    mocks.refund.mockResolvedValueOnce({ payment: {} })
+    type("500")
+    press()
+    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
+  })
+
   it("opens empty when a return on its way will give nothing", async () => {
     mocks.order.current = {
       ...orderOf(0),

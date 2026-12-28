@@ -14,6 +14,7 @@ import {
   IconButton,
   Switch,
   Text,
+  isUnread,
   toast,
   usePrompt,
 } from "@medusajs/ui"
@@ -220,7 +221,11 @@ export const ReturnCreateForm = ({
       existingItemsMap[i.id] = true
 
       if (ind > -1) {
-        if (items[ind].quantity !== i.detail.return_requested_quantity) {
+        // Pagly: one that couldn't be read stays, and goes on saying why.
+        if (
+          items[ind].quantity !== i.detail.return_requested_quantity &&
+          !isUnread(form.getValues(`items.${ind}.quantity`))
+        ) {
           const returnItemAction = i.actions?.find(
             (a) => a.action === "RETURN_ITEM"
           )
@@ -689,6 +694,11 @@ export const ReturnCreateForm = ({
                     <CurrencyInput
                       id="js-shipping-input"
                       onBlur={() => {
+                        // Pagly: it stays open while it can't be read.
+                        if (Number.isNaN(customShippingAmount.float)) {
+                          return
+                        }
+
                         let actionId
 
                         preview.shipping_methods.forEach((s) => {

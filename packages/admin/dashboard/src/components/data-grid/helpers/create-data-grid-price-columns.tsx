@@ -6,6 +6,8 @@ import { FieldPath, FieldValues } from "react-hook-form"
 import { IncludesTaxTooltip } from "../../common/tax-badge/tax-badge"
 import { DataGridReadonlyCell } from "../components/data-grid-readonly-cell"
 import { DataGridCurrencyCell } from "../components/data-grid-currency-cell"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
+import { amountIn } from "../numbers"
 import { FieldContext } from "../types"
 import { createDataGridHelper } from "./create-data-grid-column-helper"
 import { currencyPricePreference, regionPricePreference } from "../../../lib/price-preferences"
@@ -75,6 +77,7 @@ export const createDataGridPriceColumns = <
           return getFieldName(context, currency)
         },
         type: "number",
+        number: amountIn(currency),
         header: () => (
           <div className="flex w-full items-center justify-between gap-3">
             <span className="truncate" title={translatedCurrencyName}>
@@ -119,6 +122,7 @@ export const createDataGridPriceColumns = <
           return getFieldName(context, region.id)
         },
         type: "number",
+        number: amountIn(region.currency_code),
         header: () => (
           <div className="flex w-full items-center justify-between gap-3">
             <span className="truncate" title={translatedRegionName}>

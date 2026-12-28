@@ -15,6 +15,8 @@ import {
   Divider,
   Heading,
   Input,
+  numberForForm,
+  NumberInput,
   ProgressStatus,
   ProgressTabs,
   RadioGroup,
@@ -27,7 +29,7 @@ import { useForm, useWatch } from "react-hook-form"
 import { Trans, useTranslation } from "react-i18next"
 import { z } from "zod"
 import { Form } from "../../../../../components/common/form"
-import { DeprecatedPercentageInput } from "../../../../../components/inputs/percentage-input"
+import { PercentageInput } from "../../../../../components/inputs/percentage-input"
 import {
   RouteFocusModal,
   useRouteModal,
@@ -812,20 +814,17 @@ export const CreatePromotionForm = () => {
                                     disabled={!currencyCode}
                                   />
                                 ) : (
-                                  <DeprecatedPercentageInput
+                                  <PercentageInput
+                                    decimalScale={0}
                                     key="amount"
                                     className="text-right"
                                     min={0}
                                     max={100}
                                     {...field}
                                     value={value}
-                                    onChange={(e) => {
-                                      onChange(
-                                        e.target.value === ""
-                                          ? null
-                                          : parseFloat(e.target.value)
-                                      )
-                                    }}
+                                    onValueChange={(value) =>
+                                      onChange(numberForForm(value))
+                                    }
                                   />
                                 )}
                               </Form.Control>
@@ -865,7 +864,7 @@ export const CreatePromotionForm = () => {
                       <Form.Field
                         control={form.control}
                         name="application_method.max_quantity"
-                        render={() => {
+                        render={({ field: { onChange, ...field } }) => {
                           return (
                             <Form.Item className="basis-1/2">
                               <Form.Label>
@@ -873,12 +872,11 @@ export const CreatePromotionForm = () => {
                               </Form.Label>
 
                               <Form.Control>
-                                <Input
-                                  {...form.register(
-                                    "application_method.max_quantity",
-                                    { valueAsNumber: true }
-                                  )}
-                                  type="number"
+                                <NumberInput
+                                  {...field}
+                                  onValueChange={(value) =>
+                                    onChange(numberForForm(value))
+                                  }
                                   min={1}
                                   placeholder="3"
                                 />
@@ -1014,15 +1012,13 @@ export const CreatePromotionForm = () => {
                             {t("promotions.form.limit.title")}
                           </Form.Label>
                           <Form.Control>
-                            <Input
+                            <NumberInput
                               {...field}
-                              type="number"
                               min={1}
                               value={value ?? ""}
-                              onChange={(e) => {
-                                const val = e.target.value
-                                onChange(val === "" ? null : parseInt(val, 10))
-                              }}
+                              onValueChange={(value) =>
+                                onChange(numberForForm(value))
+                              }
                               placeholder="100"
                             />
                           </Form.Control>

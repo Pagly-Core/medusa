@@ -3,7 +3,8 @@ import {
   HttpTypes,
   RuleTypeValues,
 } from "@medusajs/types"
-import { Input } from "@medusajs/ui"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
+import { Input, NumberInput } from "@medusajs/ui"
 import { useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { useEffect } from "react"
@@ -118,10 +119,9 @@ export const RuleValueFormField = ({
           return (
             <Form.Item className="basis-1/2">
               <Form.Control>
-                <Input
+                <NumberInput
                   {...field}
-                  type="number"
-                  onChange={onChange}
+                  onValueChange={(value) => onChange(value ?? "")}
                   className="bg-ui-bg-base"
                   ref={ref}
                   min={1}

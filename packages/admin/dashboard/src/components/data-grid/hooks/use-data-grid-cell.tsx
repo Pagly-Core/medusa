@@ -14,7 +14,8 @@ type UseDataGridCellOptions<TData, TValue> = {
 }
 
 const textCharacterRegex = /^.$/u
-const numberCharacterRegex = /^[0-9]$/u
+// Pagly: "-5" and ",5" too, which lost their first key and were 5.
+const numberCharacterRegex = /^[0-9.,-]$/u
 
 export const useDataGridCell = <TData, TValue>({
   context,
@@ -144,6 +145,13 @@ export const useDataGridCell = <TData, TValue>({
         return
       }
 
+      // Pagly: the browser's zoom out is Ctrl and "-".
+      if (type !== "text" && type !== "multiline-text") {
+        if (e.ctrlKey || e.metaKey || e.altKey) {
+          return
+        }
+      }
+
       // Allow the user to undo/redo
       if (e.key.toLowerCase() === "z" && (e.ctrlKey || e.metaKey)) {
         return
@@ -201,7 +209,7 @@ export const useDataGridCell = <TData, TValue>({
       e.stopPropagation()
       e.preventDefault()
     },
-    [showOverlay, validateKeyStroke]
+    [showOverlay, type, validateKeyStroke]
   )
 
   const isAnchor = useMemo(() => {

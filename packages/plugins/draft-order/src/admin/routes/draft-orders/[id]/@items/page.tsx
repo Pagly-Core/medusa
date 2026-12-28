@@ -16,6 +16,7 @@ import {
   Heading,
   IconButton,
   Input,
+  isUnread,
   Text,
   toast,
   Tooltip,
@@ -58,7 +59,7 @@ import {
   getLocaleAmount,
   getNativeSymbol,
   getStylizedAmount,
-} from "../../../../lib/data/currencies"
+} from "@medusajs/dashboard/lib"
 import {
   getVariantTitle,
   isDefaultVariantTitle,
@@ -528,6 +529,7 @@ const VariantItem = ({ item, preview, currencyCode }: ItemProps) => {
                       <Form.Control>
                         <NumberInput {...field} />
                       </Form.Control>
+                      {!isUnread(field.value) && <Form.ErrorMessage />}
                     </Form.Item>
                   )
                 }}
@@ -554,10 +556,11 @@ const VariantItem = ({ item, preview, currencyCode }: ItemProps) => {
                           symbol={getNativeSymbol(currencyCode)}
                           code={currencyCode}
                           onValueChange={(_value, _name, values) =>
-                            onChange(values?.value)
+                            onChange(values?.value ?? "")
                           }
                         />
                       </Form.Control>
+                      {!isUnread(field.value) && <Form.ErrorMessage />}
                     </Form.Item>
                   )
                 }}
@@ -590,9 +593,14 @@ const VariantItem = ({ item, preview, currencyCode }: ItemProps) => {
   )
 }
 
+/** Pagly: nothing isn't zero, and a text its field can't read isn't a price. */
+const priceSchema = z
+  .union([z.number(), z.string()])
+  .refine((price) => price !== "" && !isUnread(price), required)
+
 const variantItemSchema = z.object({
-  quantity: z.number(),
-  unit_price: z.union([z.number(), z.string()]),
+  quantity: z.number(required),
+  unit_price: priceSchema,
 })
 
 const CustomItem = ({ item, preview, currencyCode }: ItemProps) => {
@@ -734,6 +742,7 @@ const CustomItem = ({ item, preview, currencyCode }: ItemProps) => {
                     <Form.Control>
                       <NumberInput {...field} />
                     </Form.Control>
+                    {!isUnread(field.value) && <Form.ErrorMessage />}
                   </Form.Item>
                 )
               }}
@@ -756,10 +765,11 @@ const CustomItem = ({ item, preview, currencyCode }: ItemProps) => {
                         symbol={getNativeSymbol(currencyCode)}
                         code={currencyCode}
                         onValueChange={(_value, _name, values) =>
-                          onChange(values?.value)
+                          onChange(values?.value ?? "")
                         }
                       />
                     </Form.Control>
+                    {!isUnread(field.value) && <Form.ErrorMessage />}
                   </Form.Item>
                 )
               }}
@@ -1196,12 +1206,12 @@ const CustomItemForm = ({ orderId, currencyCode }: CustomItemFormProps) => {
                               symbol={getNativeSymbol(currencyCode)}
                               code={currencyCode}
                               onValueChange={(_value, _name, values) =>
-                                onChange(values?.value)
+                                onChange(values?.value ?? "")
                               }
                               {...field}
                             />
                           </Form.Control>
-                          <Form.ErrorMessage />
+                          {!isUnread(field.value) && <Form.ErrorMessage />}
                         </div>
                       </div>
                     </Form.Item>
@@ -1226,7 +1236,7 @@ const CustomItemForm = ({ orderId, currencyCode }: CustomItemFormProps) => {
                               <NumberInput {...field} className="w-full" />
                             </div>
                           </Form.Control>
-                          <Form.ErrorMessage />
+                          {!isUnread(field.value) && <Form.ErrorMessage />}
                         </div>
                       </div>
                     </Form.Item>
@@ -1256,7 +1266,7 @@ const CustomItemForm = ({ orderId, currencyCode }: CustomItemFormProps) => {
 const customItemSchema = z.object({
   title: z.string().min(1, required),
   quantity: z.number(required),
-  unit_price: z.union([z.number(), z.string()]),
+  unit_price: priceSchema,
 })
 
 export default Items

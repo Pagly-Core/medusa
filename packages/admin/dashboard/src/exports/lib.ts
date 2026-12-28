@@ -42,6 +42,11 @@ export {
 
 export { formatCurrency } from "../lib/format-currency"
 
+// Pagly: a percentage in the admin's language, and an order's number as the
+// merchant reads it, for plugins' pages.
+export { formatPercentage } from "../lib/percentage-helpers"
+export { orderNumber } from "../lib/order-number"
+
 export { castNumber } from "../lib/cast-number"
 
 export {

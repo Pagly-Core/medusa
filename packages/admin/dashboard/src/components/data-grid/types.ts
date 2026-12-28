@@ -1,3 +1,4 @@
+import type { NumberFieldOptions } from "@medusajs/ui"
 import {
   CellContext,
   ColumnDef,
@@ -131,14 +132,17 @@ export type InternalColumnMeta<TData, TFieldValues extends FieldValues> = {
   | {
       field: FieldFunction<TData, TFieldValues>
       type: DataGridColumnType
+      /** Pagly: how a number column's numbers are read. */
+      number?: NumberFieldOptions
     }
-  | { field?: null | undefined; type?: never }
+  | { field?: null | undefined; type?: never; number?: never }
 ) &
   ColumnMeta<TData, any>
 
 export type GridCell<TFieldValues extends FieldValues> = {
   field: FieldPath<TFieldValues>
   type: DataGridColumnType
+  number?: NumberFieldOptions
   enabled: boolean
 }
 

@@ -1,6 +1,14 @@
 import { z } from "zod"
 import { useFieldArray, UseFormReturn } from "react-hook-form"
-import { Button, Heading, IconButton, Input, Label } from "@medusajs/ui"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
+import {
+  Button,
+  Heading,
+  IconButton,
+  Label,
+  numberForForm,
+  NumberInput,
+} from "@medusajs/ui"
 
 import { CreateProductVariantSchema } from "./constants"
 import { XMarkMini } from "@medusajs/icons"
@@ -8,7 +16,6 @@ import { useTranslation } from "react-i18next"
 
 import { useComboboxData } from "../../../../../hooks/use-combobox-data"
 import { sdk } from "../../../../../lib/client"
-import { castNumber } from "../../../../../lib/cast-number"
 import { Form } from "../../../../../components/common/form"
 import { Combobox } from "../../../../../components/inputs/combobox"
 
@@ -142,21 +149,14 @@ function InventoryKitTab({ form }: InventoryKitTabProps) {
                       return (
                         <Form.Item>
                           <Form.Control>
-                            <Input
-                              type="number"
+                            <NumberInput
                               className="bg-ui-bg-field-component"
                               min={0}
-                              step="any"
+                              decimalsLimit={4}
                               value={value}
-                              onChange={(e) => {
-                                const value = e.target.value
-
-                                if (value === "") {
-                                  onChange(null)
-                                } else {
-                                  onChange(castNumber(value))
-                                }
-                              }}
+                              onValueChange={(value) =>
+                                onChange(numberForForm(value))
+                              }
                               {...field}
                               placeholder={t(
                                 "products.create.inventory.quantityPlaceholder"

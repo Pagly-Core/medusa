@@ -4,6 +4,8 @@ import {
   Button,
   CurrencyInput,
   Input,
+  numberForForm,
+  NumberInput,
   RadioGroup,
   Text,
   toast,
@@ -14,7 +16,7 @@ import { useEffect } from "react"
 import * as zod from "zod"
 
 import { Form } from "../../../../../components/common/form"
-import { DeprecatedPercentageInput } from "../../../../../components/inputs/percentage-input"
+import { PercentageInput } from "../../../../../components/inputs/percentage-input"
 import { RouteDrawer, useRouteModal } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useUpdatePromotion } from "../../../../../hooks/api/promotions"
@@ -329,8 +331,6 @@ export const EditPromotionDetailsForm = ({
                             <CurrencyInput
                               min={0}
                               onValueChange={(val) => onChange(val)}
-                              decimalSeparator="."
-                              groupSeparator=","
                               decimalScale={currencyInfo.decimal_digits}
                               decimalsLimit={currencyInfo.decimal_digits}
                               code={currencyCode}
@@ -339,19 +339,16 @@ export const EditPromotionDetailsForm = ({
                               value={field.value}
                             />
                           ) : (
-                            <DeprecatedPercentageInput
+                            <PercentageInput
+                              decimalScale={0}
                               key="amount"
                               min={0}
                               max={100}
                               {...field}
-                              value={field.value || ""}
-                              onChange={(e) => {
-                                onChange(
-                                  e.target.value === ""
-                                    ? null
-                                    : parseFloat(e.target.value)
-                                )
-                              }}
+                              value={field.value}
+                              onValueChange={(value) =>
+                                onChange(numberForForm(value))
+                              }
                             />
                           )}
                         </Form.Control>
@@ -420,18 +417,18 @@ export const EditPromotionDetailsForm = ({
                   <Form.Field
                     control={form.control}
                     name="max_quantity"
-                    render={() => {
+                    render={({ field: { onChange, ...field } }) => {
                       return (
                         <Form.Item>
                           <Form.Label>
                             {t("promotions.form.max_quantity.title")}
                           </Form.Label>
                           <Form.Control>
-                            <Input
-                              {...form.register("max_quantity", {
-                                valueAsNumber: true,
-                              })}
-                              type="number"
+                            <NumberInput
+                              {...field}
+                              onValueChange={(value) =>
+                                onChange(numberForForm(value))
+                              }
                               min={1}
                               placeholder="3"
                             />

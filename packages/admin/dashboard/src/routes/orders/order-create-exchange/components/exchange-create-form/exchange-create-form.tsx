@@ -403,6 +403,11 @@ export const ExchangeCreateForm = ({
                     <CurrencyInput
                       id="js-inbound-shipping-input"
                       onBlur={() => {
+                        // Pagly: it stays open while it can't be read.
+                        if (Number.isNaN(customInboundShippingAmount.float)) {
+                          return
+                        }
+
                         let actionId
 
                         preview.shipping_methods.forEach((s) => {
@@ -479,6 +484,11 @@ export const ExchangeCreateForm = ({
                     <CurrencyInput
                       id="js-outbound-shipping-input"
                       onBlur={() => {
+                        // Pagly: it stays open while it can't be read.
+                        if (Number.isNaN(customOutboundShippingAmount.float)) {
+                          return
+                        }
+
                         let actionId
 
                         preview.shipping_methods.forEach((s) => {

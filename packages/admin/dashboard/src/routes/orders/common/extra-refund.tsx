@@ -24,7 +24,7 @@ type Question = {
 }
 
 /** Nobody knows whether it went: the answer got lost, or the server broke. */
-const isUnheard = ({ status }: FetchError) => !status || status >= 500
+export const isUnheard = ({ status }: FetchError) => !status || status >= 500
 
 const questionOf = (
   { code, body, message }: FetchError,
@@ -48,6 +48,7 @@ export const useExtraRefund = (order: AdminOrder, press: string) => {
   const { handleSuccess } = useRouteModal()
   const [asked, setAsked] = useState<Question>()
   const question = asked?.press === press ? asked : undefined
+  const [unheard, setUnheard] = useState<string>()
 
   const isSending = useRef(false)
   // The router itself: its hooks say that the form was left only once the next page is drawn.
@@ -101,6 +102,7 @@ export const useExtraRefund = (order: AdminOrder, press: string) => {
       if (!isUnheard(error)) {
         setAsked(asks)
       }
+      setUnheard(isUnheard(error) ? press : undefined)
       if (asks && isClosed()) {
         toast.warning(t(nothingGiven, { order: number }), {
           description: t("orders.refundClosed.unconfirmed"),
@@ -120,7 +122,12 @@ export const useExtraRefund = (order: AdminOrder, press: string) => {
     }
   }
 
-  return { question, send }
+  return {
+    question,
+    /** The same press again, whose answer was lost: the server knows whether it went. */
+    isAgain: unheard === press,
+    send,
+  }
 }
 
 export const ExtraRefundQuestion = ({ children }: { children: string }) => (

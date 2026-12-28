@@ -31,7 +31,7 @@ import { usePromotions } from "../../../../hooks/api/promotions"
 import { useComboboxData } from "../../../../hooks/common/use-combobox-data"
 import { useCancelOrderEdit } from "../../../../hooks/order-edits/use-cancel-order-edit"
 import { useInitiateOrderEdit } from "../../../../hooks/order-edits/use-initiate-order-edit"
-import { getLocaleAmount } from "../../../../lib/data/currencies"
+import { formatPercentage, getLocaleAmount } from "@medusajs/dashboard/lib"
 import { sdk } from "../../../../lib/queries/sdk"
 
 const Promotions = () => {
@@ -340,21 +340,6 @@ function getDisplayValue(promotion: HttpTypes.AdminPromotion) {
   }
 
   return null
-}
-
-const formatter = new Intl.NumberFormat([], {
-  style: "percent",
-  minimumFractionDigits: 2,
-})
-
-const formatPercentage = (value?: number | null, isPercentageValue = false) => {
-  let val = value || 0
-
-  if (!isPercentageValue) {
-    val = val / 100
-  }
-
-  return formatter.format(val)
 }
 
 function getPromotionIds(

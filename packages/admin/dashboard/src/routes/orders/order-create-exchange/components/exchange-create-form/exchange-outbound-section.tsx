@@ -4,7 +4,7 @@ import {
   AdminOrder,
   AdminOrderPreview,
 } from "@medusajs/types"
-import { Alert, Button, Heading, Text, toast } from "@medusajs/ui"
+import { Alert, Button, Heading, isUnread, Text, toast } from "@medusajs/ui"
 import { useEffect, useMemo, useState } from "react"
 import { useFieldArray, UseFormReturn } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -133,7 +133,11 @@ export const ExchangeOutboundSection = ({
       existingItemsMap[i.id] = true
 
       if (ind > -1) {
-        if (outboundItems[ind].quantity !== i.detail.quantity) {
+        // Pagly: one that couldn't be read stays, and goes on saying why.
+        if (
+          outboundItems[ind].quantity !== i.detail.quantity &&
+          !isUnread(form.getValues(`outbound_items.${ind}.quantity`))
+        ) {
           update(ind, {
             ...outboundItems[ind],
             quantity: i.detail.quantity,

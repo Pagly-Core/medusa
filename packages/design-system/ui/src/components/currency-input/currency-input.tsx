@@ -1,10 +1,12 @@
 "use client"
 
 import * as React from "react"
-import Primitive from "react-currency-input-field"
 
+import { LocaleNumberInput } from "@/components/locale-number-input"
+import { useNumberHint } from "@/components/locale-number-input/use-number-hint"
 import { Text } from "@/components/text"
 import { clx } from "@/utils/clx"
+import { currencyDecimals, currencySigns } from "@/utils/currency-format"
 import { VariantProps, cva } from "cva"
 
 const currencyInputVariants = cva({
@@ -26,8 +28,8 @@ const currencyInputVariants = cva({
 
 interface CurrencyInputProps
   extends Omit<
-      React.ComponentPropsWithoutRef<typeof Primitive>,
-      "prefix" | "suffix" | "size"
+      React.ComponentPropsWithoutRef<typeof LocaleNumberInput>,
+      "prefix" | "size"
     >,
     VariantProps<typeof currencyInputVariants> {
   symbol: string
@@ -68,6 +70,7 @@ const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputProps>(
        */
       onInvalid,
       className,
+      onProblem,
       ...props
     }: CurrencyInputProps,
     ref
@@ -92,8 +95,18 @@ const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputProps>(
       [onInvalid]
     )
 
-    return (
+    // Pagly: a currency says how many decimals its amounts have, and the ways
+    // its sign is written.
+    const signs = React.useMemo(
+      () => currencySigns(code ?? "", symbol ?? ""),
+      [code, symbol]
+    )
+    const { problem, field, hint } = useNumberHint(props, onProblem)
+
+    const box = (
       <div
+        // Pagly: what is wrong now is asked again when it is saved.
+        onChange={() => setValid(true)}
         onClick={() => {
           if (innerRef.current) {
             innerRef.current.focus()
@@ -106,7 +119,7 @@ const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputProps>(
             "text-ui-fg-disabled !bg-ui-bg-disabled !shadow-buttons-neutral !placeholder-ui-fg-disabled cursor-not-allowed":
               disabled,
             "!shadow-borders-error invalid:!shadow-borders-error":
-              props["aria-invalid"] || !valid,
+              props["aria-invalid"] || problem || !valid,
           },
           className
         )}
@@ -131,12 +144,15 @@ const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputProps>(
             {code}
           </Text>
         </span>
-        <Primitive
+        <LocaleNumberInput
           className="h-full min-w-0 flex-1 appearance-none bg-transparent text-right outline-none disabled:cursor-not-allowed"
           disabled={disabled}
           onInvalid={onInnerInvalid}
           ref={innerRef}
+          decimalsLimit={props.decimalScale ?? currencyDecimals(code ?? "")}
+          signs={signs}
           {...props}
+          {...field}
         />
         <span
           className={clx(
@@ -159,6 +175,15 @@ const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputProps>(
           </Text>
         </span>
       </div>
+    )
+
+    return hint ? (
+      <>
+        {box}
+        {hint}
+      </>
+    ) : (
+      box
     )
   }
 )
