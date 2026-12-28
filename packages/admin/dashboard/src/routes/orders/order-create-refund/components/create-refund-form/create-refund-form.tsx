@@ -137,7 +137,7 @@ export const CreateRefundForm = ({
     },
     resolver: zodResolver(
       refundSchemaOf(t("orders.payment.refundAmountRequired"), (amount) =>
-        overPaymentLeft(t, payment, amount)
+        overPaymentLeft(t, payment, amount, gives)
       )
     ),
   })
@@ -163,7 +163,7 @@ export const CreateRefundForm = ({
   const { mutateAsync, isPending } = useRefundPayment(order.id, payment?.id!)
   const amount = form.watch("amount").float
   const extra = useExtraRefund(order, `${payment?.id} ${amount}`)
-  const over = overPaymentLeft(t, payment, amount)
+  const over = overPaymentLeft(t, payment, amount, gives)
 
   const submitRefund = form.handleSubmit(async (data) => {
     if (!payment) {

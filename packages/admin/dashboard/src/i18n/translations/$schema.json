@@ -6075,6 +6075,12 @@
             "giveAnyway": {
               "type": "string"
             },
+            "giveOverLeft": {
+              "type": "string"
+            },
+            "giveNothingLeft": {
+              "type": "string"
+            },
             "give": {
               "type": "string"
             },
@@ -6162,6 +6168,8 @@
             "createCreditLine",
             "createCreditLineSuccess",
             "giveAnyway",
+            "giveOverLeft",
+            "giveNothingLeft",
             "give",
             "giveAmount",
             "createCreditLineError",

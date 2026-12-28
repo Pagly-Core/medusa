@@ -49,6 +49,7 @@ import {
 } from "../../../common/extra-refund"
 import {
   getPaymentToRefund,
+  overCreditLeft,
   overPaymentLeft,
 } from "../../../common/payment-to-refund"
 
@@ -75,19 +76,17 @@ const OrderBalanceSettlementSchema = zod.object({
 })
 
 // Pagly: the amount, of either kind, must be above zero, said on the field
-// (Pagly-Core/pagly-app#255), and a refund no more than the payment has left.
+// (Pagly-Core/pagly-app#255), and no more than can still go back.
 const settlementSchemaOf = (
   amountRequired: string,
-  over: (amount: number) => string | undefined
+  over: (kind: "refund" | "credit_line", amount: number) => string | undefined
 ) =>
   OrderBalanceSettlementSchema.superRefine((data, ctx) => {
     const kind = data.settlement_type
     const float = data[kind]?.amount.float
     const message = !(float && float > 0)
       ? amountRequired
-      : kind === "refund"
-      ? over(float)
-      : undefined
+      : over(kind, float)
 
     if (message) {
       ctx.addIssue({ code: "custom", path: [kind, "amount"], message })
@@ -136,6 +135,14 @@ export const OrderBalanceSettlementForm = ({
   )
   const activePayment = payments.find(({ id }) => id === activePaymentId)
 
+  const overLeft = (
+    kind: "refund" | "credit_line",
+    amount?: number | null
+  ) =>
+    kind === "refund"
+      ? overPaymentLeft(t, activePayment, amount, gives)
+      : overCreditLeft(t, order.currency_code, gives, amount)
+
   const form = useForm<zod.infer<typeof OrderBalanceSettlementSchema>>({
     defaultValues: {
       settlement_type: "refund",
@@ -153,9 +160,7 @@ export const OrderBalanceSettlementForm = ({
       },
     },
     resolver: zodResolver(
-      settlementSchemaOf(t("orders.payment.refundAmountRequired"), (amount) =>
-        overPaymentLeft(t, activePayment, amount)
-      )
+      settlementSchemaOf(t("orders.payment.refundAmountRequired"), overLeft)
     ),
   })
   // Pagly: no refund without a payment, which would post to
@@ -183,10 +188,7 @@ export const OrderBalanceSettlementForm = ({
       amount,
     ].join(" ")
   )
-  const over =
-    settlementType === "refund"
-      ? overPaymentLeft(t, activePayment, amount)
-      : undefined
+  const over = overLeft(settlementType, amount)
 
   const submitSettlement = form.handleSubmit(async (data) => {
     if (data.settlement_type === "credit_line") {

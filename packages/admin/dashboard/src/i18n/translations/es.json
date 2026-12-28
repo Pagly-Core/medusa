@@ -1587,6 +1587,8 @@
       "createCreditLine": "Devolver como saldo",
       "createCreditLineSuccess": "Saldo devuelto",
       "giveAnyway": "Dar saldo igual",
+      "giveOverLeft": "Como mucho podés dar {{amount}} de saldo.",
+      "giveNothingLeft": "No queda nada para dar de saldo.",
       "give": "Dar saldo",
       "giveAmount": "Dar {{amount}} de saldo",
       "createCreditLineError": "No se pudo devolver como saldo",

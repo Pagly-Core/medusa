@@ -1519,6 +1519,8 @@
       "createCreditLine": "Create credit line",
       "createCreditLineSuccess": "Credit line created successfully",
       "giveAnyway": "Give credit anyway",
+      "giveOverLeft": "You can give up to {{amount}} as store credit.",
+      "giveNothingLeft": "There is nothing left to give as store credit.",
       "give": "Give credit",
       "giveAmount": "Give {{amount}} in credit",
       "createCreditLineError": "Error creating credit line",
