@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
   listPrices: {} as Record<string, unknown[]>,
   variants: undefined as unknown[] | undefined,
   offerFields: [] as string[],
+  regions: undefined as unknown[] | undefined,
 }))
 
 vi.mock("../../../../hooks/api/products", () => ({
@@ -43,6 +44,11 @@ vi.mock("../../../../hooks/api/products", () => ({
 vi.mock("../../../../hooks/api/store", () => ({ useStore: () => state.store }))
 vi.mock("../../../../hooks/api/stock-locations", () => ({
   useStockLocations: () => ({ count: 2 }),
+}))
+vi.mock("../../../../hooks/api/regions", () => ({
+  useRegions: (_query: unknown, options: { enabled: boolean }) => ({
+    regions: options.enabled ? state.regions : undefined,
+  }),
 }))
 // As the route answers: a list's rules are built from its `price_list_rules`,
 // and come empty when those weren't asked for.
@@ -96,6 +102,7 @@ afterEach(() => {
   state.listPrices = {}
   state.variants = undefined
   state.offerFields = []
+  state.regions = undefined
 })
 
 const STORE = {
@@ -199,10 +206,19 @@ describe("useProductPageFacts", () => {
     expect(result.current.sales.size).toBe(0)
   })
 
+  const UY = { id: "reg_uy", currency_code: "uyu" }
+  const REST = { id: "reg_rest", currency_code: "UYU" }
+  const BR = { id: "reg_br", currency_code: "brl" }
+  const GROUP = { "customer.groups.id": ["cusgroup_1"] }
+
   it.each([
-    [{ region_id: ["reg_uy"] }, 5400],
-    [{ region_id: ["reg_uy"], "customer.groups.id": ["cusgroup_1"] }, undefined],
-  ])("reads a list for a region, not one for a group in it: %j", (rules, amount) => {
+    ["the only region with its currency", { region_id: ["reg_uy"] }, [UY, BR], 5400],
+    ["every region with its currency", { region_id: ["reg_uy", "reg_rest"] }, [UY, REST], 5400],
+    ["one of two regions with its currency", { region_id: ["reg_rest"] }, [UY, REST], undefined],
+    ["a group in the only region", { region_id: ["reg_uy"], ...GROUP }, [UY], undefined],
+    ["a region, while the regions aren't known", { region_id: ["reg_uy"] }, undefined, undefined],
+  ])("reads a list as everybody's when it is for %s", (_who, rules, regions, amount) => {
+    state.regions = regions
     state.store = STORE
     state.lists = [
       {
