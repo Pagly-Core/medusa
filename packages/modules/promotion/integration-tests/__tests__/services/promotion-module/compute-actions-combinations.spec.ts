@@ -371,6 +371,90 @@ moduleIntegrationTestRunner({
         expect(off).toEqual({ remera: { AUTO80: 800 }, medias: { LLEVA: 450 } })
       })
 
+      it("takes a discount on few units to a product it only lost while its units were elsewhere", async () => {
+        await create("DOS50", 50, {
+          method: { allocation: "once", max_quantity: 2 },
+        })
+        await create("MEDIAS60", 60, {
+          is_automatic: true,
+          method: { target_rules: on("medias") },
+        })
+        await create("REMERA30", 30, {
+          is_automatic: true,
+          method: { target_rules: on("remera") },
+        })
+
+        const { off } = await compute(["DOS50"], {
+          items: [line("medias", 100), line("remera", 2000, { quantity: 2 })],
+        })
+
+        expect(off).toEqual({
+          medias: { MEDIAS60: 60 },
+          remera: { DOS50: 1000 },
+        })
+      })
+
+      it("refuses a budget only for the products a discount keeps", async () => {
+        await create("AUTO20", 20, {
+          is_automatic: true,
+          method: { currency_code: "uyu" },
+          campaign: {
+            name: "Tope",
+            campaign_identifier: "tope",
+            budget: {
+              type: CampaignBudgetType.SPEND,
+              limit: 250,
+              currency_code: "uyu",
+            },
+          },
+        })
+        await create("GORRO60", 60, {
+          is_automatic: true,
+          method: { target_rules: on("gorro") },
+        })
+        await create("UNA50", 50, {
+          method: { allocation: "once", max_quantity: 1 },
+        })
+
+        const { off } = await compute(["UNA50"], {
+          items: [line("gorro", 100), line("remera", 1000), line("taza", 1000)],
+        })
+
+        expect(off).toEqual({
+          gorro: { GORRO60: 60 },
+          remera: { UNA50: 500 },
+          taza: { AUTO20: 200 },
+        })
+      })
+
+      it("gives a product back to the discount that lost it when its winner gives nothing there", async () => {
+        const all = ["gorro", "medias", "remera"]
+        await buyGet("LLEVA50", 50, [all, all], {
+          method: { max_quantity: 2, apply_to_quantity: 1 },
+        })
+        await create("GORRO20", 20, {
+          is_automatic: true,
+          method: {
+            allocation: "once",
+            max_quantity: 1,
+            target_rules: on("gorro"),
+          },
+        })
+
+        const { off } = await compute(["LLEVA50"], {
+          items: [
+            line("gorro", 180, { quantity: 2 }),
+            line("medias", 33, { quantity: 3 }),
+            line("remera", 546, { quantity: 3 }),
+          ],
+        })
+
+        expect(off).toEqual({
+          gorro: { GORRO20: 18 },
+          remera: { LLEVA50: 182 },
+        })
+      })
+
       it("picks the same one of two equal discounts every time", async () => {
         const alone = { is_automatic: true, combines_with: [] }
         await create("B10", 10, alone)
