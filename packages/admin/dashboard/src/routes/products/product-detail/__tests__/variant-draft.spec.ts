@@ -1,3 +1,4 @@
+import { asUnread } from "@medusajs/ui"
 import { describe, expect, it } from "vitest"
 
 import { makeProduct, makeVariant } from "../__fixtures__/product"
@@ -18,6 +19,7 @@ import {
   splitValues,
   startDraft,
   titleOption,
+  typedValues,
   whatGoes,
   type DraftFacts,
 } from "../variant-draft"
@@ -199,22 +201,57 @@ describe("the variants card's draft", () => {
     ])
   })
 
+  it("puts back a value taken away, with its variants, when it is typed again", () => {
+    const back = addValues(dropValue(start, facts, "t", "18"), facts, "t", "18")!
+    expect(isDirty(back)).toBe(false)
+    // One of its variants goes for another reason too: it stays gone.
+    const both = dropValue(dropValue(start, facts, "t", "18"), facts, "m", "Oro")
+    expect(changeOf(addValues(both, facts, "t", "18")!, facts).remove_variants).toEqual([
+      "18-Oro",
+      "20-Oro",
+    ])
+  })
+
+  it("takes what is done of a list while it is typed", () => {
+    expect(typedValues("22")).toEqual({ done: "", rest: "22" })
+    expect(typedValues("Plata, ")).toEqual({ done: "Plata", rest: "" })
+    expect(typedValues("22, 24, 2")).toEqual({ done: "22, 24", rest: "2" })
+    // It may be half a size: 36,5.
+    expect(typedValues("36,")).toEqual({ done: "", rest: "36," })
+    expect(typedValues("36,5")).toEqual({ done: "", rest: "36,5" })
+    expect(typedValues("36,3")).toEqual({ done: "36", rest: "3" })
+  })
+
+  it("makes a variant like another one when the one it was like is gone from the store", () => {
+    const left = { ...facts, variants: facts.variants.filter(({ id }) => id !== "20-Plata") }
+    const [plata] = changeOf(with22, left).create!
+    expect(plata.like).toBe("18-Plata")
+  })
+
   it("says what is missing: a price, an option's name or values", () => {
-    expect(problemsOf(with22)).toBeNull()
-    const [row] = with22.rows
-    expect(problemsOf(setCells(with22, [row.key], { price: "" }))).toEqual({
+    const none = { prices: [], stocks: [], skus: [], titles: [], values: [] }
+    expect(problemsOf(with22, facts)).toBeNull()
+    const [row, other] = with22.rows
+    expect(problemsOf(setCells(with22, [row.key], { price: "" }), facts)).toEqual({
+      ...none,
       prices: [row.key],
-      titles: [],
-      values: [],
     })
-    expect(problemsOf(setCells(with22, [row.key], { price: "0" }))?.prices).toEqual([row.key])
+    // Free is a price; a text with no number in it is neither a price nor units.
+    expect(problemsOf(setCells(with22, [row.key], { price: "0" }), facts)).toBeNull()
+    expect(
+      problemsOf(setCells(with22, [row.key], { price: asUnread("x"), stock: asUnread("x") }), facts)
+    ).toEqual({ ...none, prices: [row.key], stocks: [row.key] })
     const blank = addOption(start)
-    expect(problemsOf(blank)).toEqual({
-      prices: [],
-      titles: [blank.options[2].id],
-      values: [blank.options[2].id],
-    })
+    const id = blank.options[2].id
+    expect(problemsOf(blank, facts)).toEqual({ ...none, titles: [id], values: [id] })
     // A name another option has is not one.
-    expect(problemsOf(titleOption(blank, blank.options[2].id, "talle"))?.titles).toHaveLength(1)
+    expect(problemsOf(titleOption(blank, id, "talle"), facts)?.titles).toHaveLength(1)
+    // A code once: not another new row's, nor a variant's that stays.
+    const coded = setCells(with22, [row.key, other.key], { sku: "A-1" })
+    expect(problemsOf(coded, facts)?.skus).toEqual([row.key, other.key])
+    const saved = ring((size, metal) => ({ sku: `${size}-${metal}` }))
+    const taken = setCells(with22, [row.key], { sku: "18-Oro" })
+    expect(problemsOf(taken, saved)?.skus).toEqual([row.key])
+    expect(problemsOf(dropValue(taken, saved, "t", "18"), saved)).toBeNull()
   })
 })
