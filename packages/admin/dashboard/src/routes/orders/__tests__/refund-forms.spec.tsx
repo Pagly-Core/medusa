@@ -282,6 +282,8 @@ describe("a gift card of the order was spent in part", () => {
     ["the balance settlement form", <OrderBalanceSettlementForm order={severalPayments} gives={gives} />],
   ])("%s takes from another payment what the order can still give back", async (_, form) => {
     renderAt(form, "?paymentId=pay_other")
+    // All it has left, which the order can still give back.
+    await waitFor(() => expect(Number(amount())).toBe(300))
     typeAmount("100")
     save()
 
@@ -290,18 +292,23 @@ describe("a gift card of the order was spent in part", () => {
     )
   })
 
-  // The order, read again, counts it as given: the server knows it is the same one.
+  // The order and its payment, read again, count it as given: the server knows it is the same one.
   it.each([
-    ["the refund form", (of: any) => <CreateRefundForm order={order} gives={of} />],
-    ["the balance settlement form", (of: any) => <OrderBalanceSettlementForm order={order} gives={of} />],
+    ["the refund form", (of: any, read: any) => <CreateRefundForm order={read} gives={of} />],
+    ["the balance settlement form", (of: any, read: any) => <OrderBalanceSettlementForm order={read} gives={of} />],
   ])("%s sends again a refund whose answer was lost", async (_, form) => {
     mocks.refund.mockRejectedValue(new Error("Failed to fetch"))
     const Page = () => {
-      const [of, setOf] = useState(gives)
+      const [isRead, setIsRead] = useState(false)
+      const payment = order.payment_collections[0].payments[0]
+      const read = {
+        ...order,
+        payment_collections: [{ payments: [{ ...payment, refunds: [{ id: "ref_1", amount: 300 }] }] }],
+      }
       return (
         <>
-          {form(of)}
-          <button onClick={() => setOf({ ...gives, back: [] })}>read again</button>
+          {isRead ? form({ ...gives, back: [] }, read) : form(gives, order)}
+          <button onClick={() => setIsRead(true)}>read again</button>
         </>
       )
     }
