@@ -5,6 +5,7 @@ import {
   PromotionType,
 } from "@medusajs/framework/utils"
 import { moduleIntegrationTestRunner, SuiteOptions } from "@medusajs/test-utils"
+import { COMBINES_WITH_ALL } from "../../../__fixtures__/promotion"
 
 jest.setTimeout(30000)
 
@@ -37,7 +38,11 @@ moduleIntegrationTestRunner({
           allocation: "across",
           value: 15,
         },
-        metadata: { bank_max_amount: 2000, bank_currency_code: "uyu" },
+        metadata: {
+          bank_max_amount: 2000,
+          bank_currency_code: "uyu",
+          ...COMBINES_WITH_ALL,
+        },
         ...extra,
       } as any)
 
@@ -129,6 +134,7 @@ moduleIntegrationTestRunner({
           type: PromotionType.STANDARD,
           status: PromotionStatus.ACTIVE,
           is_automatic: false,
+          metadata: COMBINES_WITH_ALL,
           application_method: {
             type: "percentage",
             target_type: "items",
@@ -150,6 +156,7 @@ moduleIntegrationTestRunner({
           type: PromotionType.STANDARD,
           status: PromotionStatus.ACTIVE,
           is_automatic: false,
+          metadata: COMBINES_WITH_ALL,
           application_method: {
             type: "percentage",
             target_type: "items",
