@@ -39,7 +39,10 @@ export type VariantEdits = {
   /** Draws nothing: puts the card's changes on the admin's save bar. */
   SaveSection: (section: VariantSaveSection) => ReactNode
   /** Saves all of it or nothing, and says so. A code another product has comes back to be marked. */
-  save: (productId: string, change: VariantChange) => Promise<{ takenSku?: string } | void>
+  save: (
+    productId: string,
+    change: VariantChange
+  ) => Promise<{ takenSku?: string } | void>
 }
 
 /** What saves the card's changes, or undefined while nothing does. */

@@ -31,7 +31,9 @@ const goDown = (e: KeyboardEvent<HTMLInputElement>) => {
   const all = [
     ...(field
       .closest('[data-part="variants-card"]')
-      ?.querySelectorAll<HTMLInputElement>(`[data-cell="${field.dataset.cell}"]`) ?? []),
+      ?.querySelectorAll<HTMLInputElement>(
+        `[data-cell="${field.dataset.cell}"]`
+      ) ?? []),
   ]
   all[all.indexOf(field) + 1]?.focus()
 }
@@ -49,7 +51,11 @@ const FieldCell = ({
   children: ReactNode
 }) => (
   <div className="min-w-0" style={{ gridArea: area }}>
-    <Text size="xsmall" aria-hidden className="text-ui-fg-subtle mb-0.5 truncate md:hidden">
+    <Text
+      size="xsmall"
+      aria-hidden
+      className="text-ui-fg-subtle mb-0.5 truncate md:hidden"
+    >
       {label}
     </Text>
     {children}
@@ -122,7 +128,11 @@ const NumberCell = ({
           value={value}
           onValueChange={(next) => onValue(next ?? "")}
           onKeyDown={goDown}
-          className={clx(FIELD, "w-full text-right tabular-nums", symbol && "ps-6")}
+          className={clx(
+            FIELD,
+            "w-full text-right tabular-nums",
+            symbol && "ps-6"
+          )}
         />
       </div>
     </FieldCell>
@@ -130,7 +140,9 @@ const NumberCell = ({
 }
 
 const usePriceField = ({ currency, currencyDisplay }: ProductPageFacts) => {
-  const symbol = currencyDisplay ? currency.toUpperCase() : getNativeSymbol(currency)
+  const symbol = currencyDisplay
+    ? currency.toUpperCase()
+    : getNativeSymbol(currency)
   return {
     decimals: currencyDecimals(currency),
     signs: currencySigns(currency, symbol),
@@ -168,7 +180,10 @@ export const NewVariantRow = ({
   return (
     <div data-part="new-variant" className={NEW_ROW}>
       <div
-        className={clx("flex min-w-0 items-center self-center", isChild && "md:ps-[46px]")}
+        className={clx(
+          "flex min-w-0 items-center self-center",
+          isChild && "md:ps-[46px]"
+        )}
         style={{ gridArea: "name" }}
       >
         <Text size="small" leading="compact" className="truncate">
@@ -269,7 +284,13 @@ export const GroupFields = ({
     setAll({ ...all, ...cells })
     const [value] = Object.values(cells)
     if (value && !isUnread(value)) {
-      card.change(setCells(card.draft, rows.map(({ key }) => key), cells))
+      card.change(
+        setCells(
+          card.draft,
+          rows.map(({ key }) => key),
+          cells
+        )
+      )
     }
   }
 

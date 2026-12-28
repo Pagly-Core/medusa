@@ -54,7 +54,10 @@ export const useVariantDraft = (live: Shown) => {
     variants: page.variants,
     currency: page.currency,
   }
-  const fresh = useMemo(() => startDraft({ product: product as FactProduct }), [product])
+  const fresh = useMemo(
+    () => startDraft({ product: product as FactProduct }),
+    [product]
+  )
   const draft = kept ?? fresh
   const problems = isTried ? problemsOf(draft, facts) : null
 
@@ -86,7 +89,9 @@ export const useVariantDraft = (live: Shown) => {
   /** A value saved with its variants asks first: they go when the card is saved. */
   const drop = async (option: string, text: string) => {
     const going = whatGoes(draft, facts, option, text)
-    const { title, values, isNew } = draft.options.find((one) => one.id === option)!
+    const { title, values, isNew } = draft.options.find(
+      (one) => one.id === option
+    )!
     const isSaved = !isNew && !!values.find((value) => value.text === text)?.id
     if (isSaved && going.variants) {
       const words = {
@@ -196,7 +201,13 @@ const drawn = (
         inventory_quantity: Number(row.stock) || 0,
         prices:
           row.price && Number.isFinite(Number(row.price))
-            ? [{ amount: Number(row.price), currency_code: currency, rules: {} }]
+            ? [
+                {
+                  amount: Number(row.price),
+                  currency_code: currency,
+                  rules: {},
+                },
+              ]
             : [],
         options: withValues(row.values),
       })
@@ -206,14 +217,20 @@ const drawn = (
 }
 
 /** The rows in the order of the options' values. */
-export const inOrder = (draft: VariantDraft, variants: FactVariant[]): FactVariant[] => {
+export const inOrder = (
+  draft: VariantDraft,
+  variants: FactVariant[]
+): FactVariant[] => {
   const place = placeOf(draft)
   const at = new Map(
     variants.map((variant) => [
       variant.id,
       place(
         Object.fromEntries(
-          (variant.options ?? []).map(({ option_id, value }) => [option_id ?? "", value ?? ""])
+          (variant.options ?? []).map(({ option_id, value }) => [
+            option_id ?? "",
+            value ?? "",
+          ])
         )
       ),
     ])

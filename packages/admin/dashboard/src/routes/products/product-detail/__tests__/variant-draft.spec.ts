@@ -31,9 +31,7 @@ const option = (id: string, title: string, values: string[]) => ({
   title,
   values: values.map((value, rank) => ({ id: `val_${value}`, value, rank })),
 })
-const uyu = (amount: number) => [
-  { amount, currency_code: "uyu", rules: {} },
-]
+const uyu = (amount: number) => [{ amount, currency_code: "uyu", rules: {} }]
 const ring = (
   over: (size: string, metal: string) => Record<string, unknown> = () => ({})
 ): DraftFacts => ({
@@ -73,7 +71,12 @@ describe("the variants card's draft", () => {
   it("makes a new value's variants, each with its siblings' price", () => {
     expect(isDirty(with22)).toBe(true)
     expect(with22.rows).toMatchObject([
-      { values: { t: "22", m: "Plata" }, price: "12900", like: "20-Plata", counted: true },
+      {
+        values: { t: "22", m: "Plata" },
+        price: "12900",
+        like: "20-Plata",
+        counted: true,
+      },
       { values: { t: "22", m: "Oro" }, price: "68900", like: "20-Oro" },
     ])
   })
@@ -128,7 +131,10 @@ describe("the variants card's draft", () => {
   })
 
   it("removes a value with its variants, and says what goes", () => {
-    expect(whatGoes(start, facts, "t", "18")).toEqual({ variants: 2, units: 10 })
+    expect(whatGoes(start, facts, "t", "18")).toEqual({
+      variants: 2,
+      units: 10,
+    })
     const draft = dropValue(with22, facts, "t", "18")
     expect(changeOf(draft, facts)).toMatchObject({
       options: [{ option_id: "t", add: ["22"], remove: ["val_18"] }],
@@ -148,7 +154,9 @@ describe("the variants card's draft", () => {
     expect(renameValue(start, "m", "Oro", " plata ")).toBe(start)
     expect(renameValue(start, "m", "Oro", " ")).toBe(start)
     // Back to its own name: nothing changed.
-    expect(isDirty(renameValue(renameValue(start, "m", "Oro", "X"), "m", "X", "Oro"))).toBe(false)
+    expect(
+      isDirty(renameValue(renameValue(start, "m", "Oro", "X"), "m", "X", "Oro"))
+    ).toBe(false)
   })
 
   it("adds an option: the variants there take its first value, the next ones make theirs", () => {
@@ -181,14 +189,20 @@ describe("the variants card's draft", () => {
     const blank = addOption(startDraft(one))
     const id = blank.options[0].id
     const draft = addValues(titleOption(blank, id, "Talle"), one, id, "S, M")!
-    expect(draft.rows).toMatchObject([{ values: { [id]: "M" }, like: "only", price: "1290" }])
+    expect(draft.rows).toMatchObject([
+      { values: { [id]: "M" }, like: "only", price: "1290" },
+    ])
     expect(changeOf(draft, one).create).toEqual([
       { options: { Talle: "M" }, like: "only", stock: 0 },
     ])
   })
 
   it("sends a price only when it is not the sibling's", () => {
-    const typed = setCells(with22, [with22.rows[1].key], { price: "70000", sku: " UMB-OR-22 ", stock: "3" })
+    const typed = setCells(with22, [with22.rows[1].key], {
+      price: "70000",
+      sku: " UMB-OR-22 ",
+      stock: "3",
+    })
     expect(changeOf(typed, facts).create).toEqual([
       { options: { Talle: "22", Metal: "Plata" }, like: "20-Plata", stock: 0 },
       {
@@ -202,14 +216,23 @@ describe("the variants card's draft", () => {
   })
 
   it("puts back a value taken away, with its variants, when it is typed again", () => {
-    const back = addValues(dropValue(start, facts, "t", "18"), facts, "t", "18")!
+    const back = addValues(
+      dropValue(start, facts, "t", "18"),
+      facts,
+      "t",
+      "18"
+    )!
     expect(isDirty(back)).toBe(false)
     // One of its variants goes for another reason too: it stays gone.
-    const both = dropValue(dropValue(start, facts, "t", "18"), facts, "m", "Oro")
-    expect(changeOf(addValues(both, facts, "t", "18")!, facts).remove_variants).toEqual([
-      "18-Oro",
-      "20-Oro",
-    ])
+    const both = dropValue(
+      dropValue(start, facts, "t", "18"),
+      facts,
+      "m",
+      "Oro"
+    )
+    expect(
+      changeOf(addValues(both, facts, "t", "18")!, facts).remove_variants
+    ).toEqual(["18-Oro", "20-Oro"])
   })
 
   it("takes what is done of a list while it is typed", () => {
@@ -223,7 +246,10 @@ describe("the variants card's draft", () => {
   })
 
   it("makes a variant like another one when the one it was like is gone from the store", () => {
-    const left = { ...facts, variants: facts.variants.filter(({ id }) => id !== "20-Plata") }
+    const left = {
+      ...facts,
+      variants: facts.variants.filter(({ id }) => id !== "20-Plata"),
+    }
     const [plata] = changeOf(with22, left).create!
     expect(plata.like).toBe("18-Plata")
   })
@@ -232,20 +258,36 @@ describe("the variants card's draft", () => {
     const none = { prices: [], stocks: [], skus: [], titles: [], values: [] }
     expect(problemsOf(with22, facts)).toBeNull()
     const [row, other] = with22.rows
-    expect(problemsOf(setCells(with22, [row.key], { price: "" }), facts)).toEqual({
+    expect(
+      problemsOf(setCells(with22, [row.key], { price: "" }), facts)
+    ).toEqual({
       ...none,
       prices: [row.key],
     })
     // Free is a price; a text with no number in it is neither a price nor units.
-    expect(problemsOf(setCells(with22, [row.key], { price: "0" }), facts)).toBeNull()
     expect(
-      problemsOf(setCells(with22, [row.key], { price: asUnread("x"), stock: asUnread("x") }), facts)
+      problemsOf(setCells(with22, [row.key], { price: "0" }), facts)
+    ).toBeNull()
+    expect(
+      problemsOf(
+        setCells(with22, [row.key], {
+          price: asUnread("x"),
+          stock: asUnread("x"),
+        }),
+        facts
+      )
     ).toEqual({ ...none, prices: [row.key], stocks: [row.key] })
     const blank = addOption(start)
     const id = blank.options[2].id
-    expect(problemsOf(blank, facts)).toEqual({ ...none, titles: [id], values: [id] })
+    expect(problemsOf(blank, facts)).toEqual({
+      ...none,
+      titles: [id],
+      values: [id],
+    })
     // A name another option has is not one.
-    expect(problemsOf(titleOption(blank, id, "talle"), facts)?.titles).toHaveLength(1)
+    expect(
+      problemsOf(titleOption(blank, id, "talle"), facts)?.titles
+    ).toHaveLength(1)
     // A code once: not another new row's, nor a variant's that stays.
     const coded = setCells(with22, [row.key, other.key], { sku: "A-1" })
     expect(problemsOf(coded, facts)?.skus).toEqual([row.key, other.key])

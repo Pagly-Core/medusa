@@ -26,7 +26,9 @@ vi.hoisted(() => {
   g.__JWT_TOKEN_STORAGE_KEY__ = ""
 })
 
-const { prompt } = vi.hoisted(() => ({ prompt: vi.fn(async (_: unknown) => true) }))
+const { prompt } = vi.hoisted(() => ({
+  prompt: vi.fn(async (_: unknown) => true),
+}))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -46,7 +48,11 @@ vi.mock("../../../../hooks/api/products", () => ({
   useUpdateProductVariant: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock("../../../../components/common/action-menu", () => ({
-  ActionMenu: ({ groups }: { groups: { actions: { label: string; to?: string }[] }[] }) => (
+  ActionMenu: ({
+    groups,
+  }: {
+    groups: { actions: { label: string; to?: string }[] }[]
+  }) => (
     <ul>
       {groups
         .flatMap((g) => g.actions)
@@ -58,7 +64,9 @@ vi.mock("../../../../components/common/action-menu", () => ({
   ),
 }))
 
-const save = vi.fn(async (_id: string, _change: unknown): Promise<unknown> => undefined)
+const save = vi.fn(
+  async (_id: string, _change: unknown): Promise<unknown> => undefined
+)
 let bar: VariantSaveSection
 
 const SIZES = ["18", "20"]
@@ -78,7 +86,13 @@ const variants = SIZES.flatMap((size) =>
       id: `${size}-${metal}`,
       title: `${size} / ${metal}`,
       sku: `UMB-${metal}-${size}`,
-      prices: [{ amount: metal === "Oro" ? 68900 : 12900, currency_code: "uyu", rules: {} }],
+      prices: [
+        {
+          amount: metal === "Oro" ? 68900 : 12900,
+          currency_code: "uyu",
+          rules: {},
+        },
+      ],
       options: [
         { option_id: "t", value: size },
         { option_id: "m", value: metal },
@@ -119,14 +133,17 @@ afterEach(() => {
 })
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name })
-const field = (name: string | RegExp) => screen.getByRole<HTMLInputElement>("textbox", { name })
-const press = (input: HTMLElement, key: string) => fireEvent.keyDown(input, { key })
+const field = (name: string | RegExp) =>
+  screen.getByRole<HTMLInputElement>("textbox", { name })
+const press = (input: HTMLElement, key: string) =>
+  fireEvent.keyDown(input, { key })
 const enter = (input: HTMLElement, text: string) => {
   fireEvent.change(input, { target: { value: text } })
   press(input, "Enter")
 }
-const cells = (cell: string) =>
-  [...document.querySelectorAll<HTMLInputElement>(`[data-cell="${cell}"]`)]
+const cells = (cell: string) => [
+  ...document.querySelectorAll<HTMLInputElement>(`[data-cell="${cell}"]`),
+]
 const add22 = () => {
   fireEvent.click(button("addValue talle"))
   enter(field("addValue talle"), "22")
@@ -151,7 +168,10 @@ describe("Variantes y precios, changed where they are", () => {
     expect(button("24")).toBeTruthy()
 
     enter(typing, "22")
-    expect(cells("price").map((input) => input.value)).toEqual(["12.900", "68.900"])
+    expect(cells("price").map((input) => input.value)).toEqual([
+      "12.900",
+      "68.900",
+    ])
     expect(document.activeElement).toBe(typing)
     expect(typing.value).toBe("")
     expect(bar.dirty).toBe(true)
@@ -200,7 +220,10 @@ describe("Variantes y precios, changed where they are", () => {
     expect(cells("stock").map((input) => input.value)).toEqual(["5", "5"])
     fireEvent.change(field("priceOfAll 22"), { target: { value: "20.000" } })
     fireEvent.blur(field("priceOfAll 22"))
-    expect(cells("price").map((input) => input.value)).toEqual(["20.000", "20.000"])
+    expect(cells("price").map((input) => input.value)).toEqual([
+      "20.000",
+      "20.000",
+    ])
     const [first, second] = cells("sku")
     first.focus()
     enter(first, "UMB-PL-22")
@@ -225,7 +248,10 @@ describe("Variantes y precios, changed where they are", () => {
     expect(cells("price")).toHaveLength(1)
     expect(screen.getByText("missing 1")).toBeTruthy()
     fireEvent.click(button("addMissing"))
-    expect(cells("price").map((input) => input.value)).toEqual(["12.900", "68.900"])
+    expect(cells("price").map((input) => input.value)).toEqual([
+      "12.900",
+      "68.900",
+    ])
   })
 
   it("saves it all at once, and is as before when it is saved", async () => {
@@ -235,7 +261,11 @@ describe("Variantes y precios, changed where they are", () => {
     enter(field("stockOf 22 · Plata"), "3")
     // The page reads the new ones while the save is still on.
     save.mockImplementation(async () => {
-      rerender(page({ variants: [...variants, makeVariant(null, null, { id: "new" })] }))
+      rerender(
+        page({
+          variants: [...variants, makeVariant(null, null, { id: "new" })],
+        })
+      )
       expect(cells("price")).toHaveLength(2)
       expect(screen.getByText("products.variantCount 4")).toBeTruthy()
     })
@@ -243,7 +273,12 @@ describe("Variantes y precios, changed where they are", () => {
     expect(save).toHaveBeenCalledWith("prod_1", {
       options: [{ option_id: "t", add: ["22"] }],
       create: [
-        { options: { Talle: "22", Metal: "Plata" }, like: "20-Plata", sku: "UMB-PL-22", stock: 3 },
+        {
+          options: { Talle: "22", Metal: "Plata" },
+          like: "20-Plata",
+          sku: "UMB-PL-22",
+          stock: 3,
+        },
         { options: { Talle: "22", Metal: "Oro" }, like: "20-Oro", stock: 0 },
       ],
     })
@@ -324,7 +359,9 @@ describe("Variantes y precios, changed where they are", () => {
     press(field("valueName Oro"), "Escape")
     await pressSave()
     expect(save).toHaveBeenCalledWith("prod_1", {
-      options: [{ option_id: "m", rename: [{ id: "val_Plata", value: "Plata 925" }] }],
+      options: [
+        { option_id: "m", rename: [{ id: "val_Plata", value: "Plata 925" }] },
+      ],
     })
   })
 
@@ -344,7 +381,9 @@ describe("Variantes y precios, changed where they are", () => {
     expect(cells("price")).toHaveLength(4)
     await pressSave()
     expect(save.mock.calls[0][1]).toMatchObject({
-      new_options: [{ title: "Grabado", values: ["Sin grabado", "Con grabado"] }],
+      new_options: [
+        { title: "Grabado", values: ["Sin grabado", "Con grabado"] },
+      ],
     })
   })
 

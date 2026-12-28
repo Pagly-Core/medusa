@@ -26,7 +26,12 @@ export type DraftValue = {
   id?: string
   was?: string
 }
-export type DraftOption = { id: string; title: string; values: DraftValue[]; isNew?: true }
+export type DraftOption = {
+  id: string
+  title: string
+  values: DraftValue[]
+  isNew?: true
+}
 
 /** A variant to be made. */
 export type DraftRow = {
@@ -77,7 +82,9 @@ export const typedValues = (text: string): { done: string; rest: string } => {
   // "36," and "36,5" may be one shoe size: the next key says.
   const at = Math.max(
     ...[...text.matchAll(/[,;\n\r\t]/g)].map(({ index = 0 }) =>
-      /\d$/.test(text.slice(0, index)) && /^,5?$/.test(text.slice(index)) ? -1 : index
+      /\d$/.test(text.slice(0, index)) && /^,5?$/.test(text.slice(index))
+        ? -1
+        : index
     ),
     -1
   )
@@ -89,12 +96,16 @@ export const typedValues = (text: string): { done: string; rest: string } => {
 const NUMBER = /^\d+([.,]\d+)?$/
 const numberOf = (text: string) => Number(text.replace(",", "."))
 
-export const startDraft = ({ product }: Pick<DraftFacts, "product">): VariantDraft => ({
+export const startDraft = ({
+  product,
+}: Pick<DraftFacts, "product">): VariantDraft => ({
   options: realOptions(product).map((option) => ({
     id: option.id,
     title: option.title,
-    values: ((option.values ?? []) as { id?: string; value?: string | null }[]).flatMap(
-      ({ id, value }) => (value ? [{ id, text: value, was: value }] : [])
+    values: (
+      (option.values ?? []) as { id?: string; value?: string | null }[]
+    ).flatMap(({ id, value }) =>
+      value ? [{ id, text: value, was: value }] : []
     ),
   })),
   rows: [],
@@ -108,7 +119,8 @@ export const isDirty = (draft: VariantDraft): boolean =>
   draft.goneValues.length > 0 ||
   draft.goneVariants.length > 0 ||
   draft.options.some(
-    (option) => option.isNew || option.values.some((value) => value.text !== value.was)
+    (option) =>
+      option.isNew || option.values.some((value) => value.text !== value.was)
   )
 
 /** The options that make variants: a new one does from its first value on. */
@@ -122,7 +134,8 @@ export const valuesOf = (
 ): Record<string, string> =>
   Object.fromEntries(
     liveOptions(draft).map((option) => {
-      const saved = variant.options?.find((o) => o.option_id === option.id)?.value ?? ""
+      const saved =
+        variant.options?.find((o) => o.option_id === option.id)?.value ?? ""
       return [
         option.id,
         option.isNew
@@ -133,7 +146,10 @@ export const valuesOf = (
   )
 
 /** The saved variants that stay. */
-export const stayingVariants = (draft: VariantDraft, { variants }: Pick<DraftFacts, "variants">) =>
+export const stayingVariants = (
+  draft: VariantDraft,
+  { variants }: Pick<DraftFacts, "variants">
+) =>
   draft.goneVariants.length
     ? variants.filter(({ id }) => !draft.goneVariants.includes(id))
     : variants
@@ -162,7 +178,8 @@ export const placeOf = (draft: VariantDraft) => {
   }))
   return (values: Record<string, string>) =>
     places.reduce(
-      (place, { id, at }) => place * (at.size + 1) + (at.get(values[id]) ?? at.size),
+      (place, { id, at }) =>
+        place * (at.size + 1) + (at.get(values[id]) ?? at.size),
       0
     )
 }
@@ -172,17 +189,25 @@ export const missingCombinations = (
   draft: VariantDraft,
   facts: Pick<DraftFacts, "variants">
 ): Record<string, string>[] => {
-  if (!liveOptions(draft).length || combinationCount(draft) > MAX_VARIANTS * 10) return []
+  if (!liveOptions(draft).length || combinationCount(draft) > MAX_VARIANTS * 10)
+    return []
   const there = new Set([
-    ...stayingVariants(draft, facts).map((variant) => keyOf(draft, valuesOf(draft, variant))),
+    ...stayingVariants(draft, facts).map((variant) =>
+      keyOf(draft, valuesOf(draft, variant))
+    ),
     ...draft.rows.map((row) => keyOf(draft, row.values)),
   ])
-  return combinations(draft).filter((values) => !there.has(keyOf(draft, values)))
+  return combinations(draft).filter(
+    (values) => !there.has(keyOf(draft, values))
+  )
 }
 
 type Known = { variant: FactVariant; values: Record<string, string> }
 
-const knownVariants = (draft: VariantDraft, { variants }: DraftFacts): Known[] =>
+const knownVariants = (
+  draft: VariantDraft,
+  { variants }: DraftFacts
+): Known[] =>
   variants.map((variant) => ({ variant, values: valuesOf(draft, variant) }))
 
 /** The saved variant that shares the most values with a new one, the last of them. */
@@ -192,7 +217,8 @@ const closest = (
   values: Record<string, string>,
   from?: string
 ): FactVariant => {
-  const shared = (one: Known) => options.filter((id) => one.values[id] === values[id]).length
+  const shared = (one: Known) =>
+    options.filter((id) => one.values[id] === values[id]).length
   // A variant of the same metal says more of this one than one of its size.
   const isSibling = (one: Known) =>
     options.every((id) => id === from || one.values[id] === values[id])
@@ -223,7 +249,9 @@ const addRows = (
     const near = known.filter((one) =>
       options.every((id) => id === from || one.values[id] === values[id])
     )
-    const prices = new Set(near.map(({ variant }) => variantPrice(variant, facts.currency)))
+    const prices = new Set(
+      near.map(({ variant }) => variantPrice(variant, facts.currency))
+    )
     const [price] = prices
     return {
       key: `n${draft.next + index}`,
@@ -235,7 +263,11 @@ const addRows = (
       stock: "",
     }
   })
-  return { ...draft, rows: [...draft.rows, ...rows], next: draft.next + rows.length }
+  return {
+    ...draft,
+    rows: [...draft.rows, ...rows],
+    next: draft.next + rows.length,
+  }
 }
 
 const changeOption = (
@@ -244,11 +276,15 @@ const changeOption = (
   change: (option: DraftOption) => DraftOption
 ): VariantDraft => ({
   ...draft,
-  options: draft.options.map((option) => (option.id === id ? change(option) : option)),
+  options: draft.options.map((option) =>
+    option.id === id ? change(option) : option
+  ),
 })
 
 const savedPlace = (saved: { id?: string }[], value: DraftValue) => {
-  const place = saved.findIndex((one) => one.id !== undefined && one.id === value.id)
+  const place = saved.findIndex(
+    (one) => one.id !== undefined && one.id === value.id
+  )
   return place < 0 ? saved.length : place
 }
 
@@ -259,12 +295,15 @@ const goesWith = (
   { product }: DraftFacts
 ) =>
   gone.some(({ option, id }) => {
-    const values = (product.options?.find((one) => one.id === option)?.values ?? []) as {
+    const values = (product.options?.find((one) => one.id === option)?.values ??
+      []) as {
       id?: string
       value?: string | null
     }[]
     const value = values.find((one) => one.id === id)?.value
-    return variant.options?.some((one) => one.option_id === option && one.value === value)
+    return variant.options?.some(
+      (one) => one.option_id === option && one.value === value
+    )
   })
 
 /** Adds the values the option doesn't have and makes their variants. Null when the product would have too many. */
@@ -278,30 +317,47 @@ export const addValues = (
   if (!option) return draft
   const fresh: string[] = []
   for (const text of splitValues(typed)) {
-    if (![...option.values.map((value) => value.text), ...fresh].some((one) => sameName(one, text))) {
+    if (
+      ![...option.values.map((value) => value.text), ...fresh].some((one) =>
+        sameName(one, text)
+      )
+    ) {
       fresh.push(text)
     }
   }
   if (!fresh.length) return draft
 
   // One of the product's own, taken away and not saved yet, comes back as it was.
-  const saved = (facts.product.options?.find((one) => one.id === id)?.values ?? []) as {
+  const saved = (facts.product.options?.find((one) => one.id === id)?.values ??
+    []) as {
     id?: string
     value?: string | null
   }[]
   const back = draft.goneValues.flatMap((gone) => {
-    const value = gone.option === id && saved.find((one) => one.id === gone.id)?.value
-    return value && fresh.some((text) => sameName(text, value)) ? [{ id: gone.id, value }] : []
+    const value =
+      gone.option === id && saved.find((one) => one.id === gone.id)?.value
+    return value && fresh.some((text) => sameName(text, value))
+      ? [{ id: gone.id, value }]
+      : []
   })
   if (back.length) {
-    const isBack = (value: string) => back.some((one) => sameName(one.value, value))
-    const goneValues = draft.goneValues.filter((gone) => !back.some((one) => one.id === gone.id))
+    const isBack = (value: string) =>
+      back.some((one) => sameName(one.value, value))
+    const goneValues = draft.goneValues.filter(
+      (gone) => !back.some((one) => one.id === gone.id)
+    )
     const returned: VariantDraft = {
       ...changeOption(draft, id, (one) => ({
         ...one,
         values: [
           ...one.values,
-          ...back.map((value): DraftValue => ({ id: value.id, text: value.value, was: value.value })),
+          ...back.map(
+            (value): DraftValue => ({
+              id: value.id,
+              text: value.value,
+              was: value.value,
+            })
+          ),
         ].sort((a, b) => savedPlace(saved, a) - savedPlace(saved, b)),
       })),
       goneValues,
@@ -311,10 +367,15 @@ export const addValues = (
       }),
     }
     const others = fresh.filter((text) => !isBack(text))
-    return others.length ? addValues(returned, facts, id, others.join(";")) : returned
+    return others.length
+      ? addValues(returned, facts, id, others.join(";"))
+      : returned
   }
 
-  const values = [...option.values, ...fresh.map((text): DraftValue => ({ text }))]
+  const values = [
+    ...option.values,
+    ...fresh.map((text): DraftValue => ({ text })),
+  ]
   if (values.every(({ text }) => NUMBER.test(text)) && !option.isNew) {
     values.sort((a, b) => numberOf(a.text) - numberOf(b.text))
   }
@@ -322,19 +383,28 @@ export const addValues = (
   // A new option's first value is the saved variants' own.
   const first = option.isNew && !option.values.length ? fresh[0] : null
   const based = first
-    ? { ...next, rows: next.rows.map((row) => ({ ...row, values: { ...row.values, [id]: first } })) }
+    ? {
+        ...next,
+        rows: next.rows.map((row) => ({
+          ...row,
+          values: { ...row.values, [id]: first },
+        })),
+      }
     : next
   if (combinationCount(based) > MAX_VARIANTS * 10) return null
   const joining = missingCombinations(based, facts).filter(
     (combo) => combo[id] !== first && fresh.includes(combo[id])
   )
-  const total = stayingVariants(based, facts).length + based.rows.length + joining.length
+  const total =
+    stayingVariants(based, facts).length + based.rows.length + joining.length
   return total > MAX_VARIANTS ? null : addRows(based, facts, joining, id)
 }
 
 /** The next two numbers of a series: "18, 20" goes on "22, 24". */
 export const nextValues = (option: DraftOption): string[] => {
-  const numbers = option.values.map(({ text }) => (/^\d+$/.test(text) ? Number(text) : NaN))
+  const numbers = option.values.map(({ text }) =>
+    /^\d+$/.test(text) ? Number(text) : NaN
+  )
   if (numbers.length < 2 || numbers.some(Number.isNaN)) return []
   const last = numbers[numbers.length - 1]
   const step = last - numbers[numbers.length - 2]
@@ -355,7 +425,11 @@ export const whatGoes = (
     variants: going.length,
     units: going
       .filter(isTracked)
-      .reduce((sum, { inventory_quantity }) => sum + Math.max(0, inventory_quantity ?? 0), 0),
+      .reduce(
+        (sum, { inventory_quantity }) =>
+          sum + Math.max(0, inventory_quantity ?? 0),
+        0
+      ),
   }
 }
 
@@ -387,9 +461,14 @@ export const dropValue = (
   if (isFirstOfNew) {
     // The saved variants take the value that is first now, so its rows are theirs.
     const there = new Set(
-      stayingVariants(next, facts).map((variant) => keyOf(next, valuesOf(next, variant)))
+      stayingVariants(next, facts).map((variant) =>
+        keyOf(next, valuesOf(next, variant))
+      )
     )
-    return { ...next, rows: next.rows.filter((row) => !there.has(keyOf(next, row.values))) }
+    return {
+      ...next,
+      rows: next.rows.filter((row) => !there.has(keyOf(next, row.values))),
+    }
   }
   if (!value.id) return next
   return {
@@ -404,7 +483,11 @@ export const dropValue = (
   }
 }
 
-const withoutOption = (rows: DraftRow[], id: string, keep: string | undefined) =>
+const withoutOption = (
+  rows: DraftRow[],
+  id: string,
+  keep: string | undefined
+) =>
   rows
     .filter((row) => keep === undefined || row.values[id] === keep)
     .map((row) => {
@@ -425,24 +508,33 @@ export const renameValue = (
     !text ||
     text === from ||
     !option ||
-    option.values.some((value) => value.text !== from && sameName(value.text, text))
+    option.values.some(
+      (value) => value.text !== from && sameName(value.text, text)
+    )
   ) {
     return draft
   }
   return {
     ...changeOption(draft, id, (one) => ({
       ...one,
-      values: one.values.map((value) => (value.text === from ? { ...value, text } : value)),
+      values: one.values.map((value) =>
+        value.text === from ? { ...value, text } : value
+      ),
     })),
     rows: draft.rows.map((row) =>
-      row.values[id] === from ? { ...row, values: { ...row.values, [id]: text } } : row
+      row.values[id] === from
+        ? { ...row, values: { ...row.values, [id]: text } }
+        : row
     ),
   }
 }
 
 export const addOption = (draft: VariantDraft): VariantDraft => ({
   ...draft,
-  options: [...draft.options, { id: `new_${draft.next}`, title: "", values: [], isNew: true }],
+  options: [
+    ...draft.options,
+    { id: `new_${draft.next}`, title: "", values: [], isNew: true },
+  ],
   next: draft.next + 1,
 })
 
@@ -466,7 +558,9 @@ export const setCells = (
   cells: Partial<Pick<DraftRow, "price" | "sku" | "stock">>
 ): VariantDraft => ({
   ...draft,
-  rows: draft.rows.map((row) => (keys.includes(row.key) ? { ...row, ...cells } : row)),
+  rows: draft.rows.map((row) =>
+    keys.includes(row.key) ? { ...row, ...cells } : row
+  ),
 })
 
 export const skipRow = (draft: VariantDraft, key: string): VariantDraft => ({
@@ -474,52 +568,82 @@ export const skipRow = (draft: VariantDraft, key: string): VariantDraft => ({
   rows: draft.rows.filter((row) => row.key !== key),
 })
 
-export const fillMissing = (draft: VariantDraft, facts: DraftFacts): VariantDraft => {
+export const fillMissing = (
+  draft: VariantDraft,
+  facts: DraftFacts
+): VariantDraft => {
   const missing = missingCombinations(draft, facts)
-  const room = MAX_VARIANTS - stayingVariants(draft, facts).length - draft.rows.length
-  return addRows(draft, facts, missing.slice(0, Math.max(0, room)), liveOptions(draft)[0]?.id ?? "")
+  const room =
+    MAX_VARIANTS - stayingVariants(draft, facts).length - draft.rows.length
+  return addRows(
+    draft,
+    facts,
+    missing.slice(0, Math.max(0, room)),
+    liveOptions(draft)[0]?.id ?? ""
+  )
 }
 
 /** The new rows, by key, whose price, units or code can't be saved; the options with no name or no values. */
-export type DraftProblems = Record<"prices" | "stocks" | "skus" | "titles" | "values", string[]>
+export type DraftProblems = Record<
+  "prices" | "stocks" | "skus" | "titles" | "values",
+  string[]
+>
 
 /** What the draft lacks to be saved; null when nothing. */
 export const problemsOf = (
   draft: VariantDraft,
   facts: Pick<DraftFacts, "variants">
 ): DraftProblems | null => {
-  const codes = [...stayingVariants(draft, facts), ...draft.rows].flatMap(({ sku }) =>
-    sku?.trim() ? [sku.trim()] : []
+  const codes = [...stayingVariants(draft, facts), ...draft.rows].flatMap(
+    ({ sku }) => (sku?.trim() ? [sku.trim()] : [])
   )
-  const keys = (is: (row: DraftRow) => boolean) => draft.rows.filter(is).map(({ key }) => key)
+  const keys = (is: (row: DraftRow) => boolean) =>
+    draft.rows.filter(is).map(({ key }) => key)
   const problems: DraftProblems = {
     prices: keys(({ price }) => !price.trim() || isUnread(price)),
     stocks: keys(({ counted, stock }) => counted && isUnread(stock)),
-    skus: keys(({ sku }) => codes.filter((code) => code === sku.trim()).length > 1),
+    skus: keys(
+      ({ sku }) => codes.filter((code) => code === sku.trim()).length > 1
+    ),
     titles: draft.options
       .filter(
         (option) =>
           option.isNew &&
           (!option.title.trim() ||
-            draft.options.some((other) => other !== option && sameName(other.title, option.title)))
+            draft.options.some(
+              (other) => other !== option && sameName(other.title, option.title)
+            ))
       )
       .map(({ id }) => id),
-    values: draft.options.filter((option) => !option.values.length).map(({ id }) => id),
+    values: draft.options
+      .filter((option) => !option.values.length)
+      .map(({ id }) => id),
   }
   return Object.values(problems).some((some) => some.length) ? problems : null
 }
 
 /** The draft as it is saved. */
-export const changeOf = (draft: VariantDraft, facts: DraftFacts): VariantChange => {
-  const titles = new Map(draft.options.map((option) => [option.id, option.title.trim()]))
+export const changeOf = (
+  draft: VariantDraft,
+  facts: DraftFacts
+): VariantChange => {
+  const titles = new Map(
+    draft.options.map((option) => [option.id, option.title.trim()])
+  )
   const options = draft.options
     .filter((option) => !option.isNew)
     .flatMap((option) => {
-      const add = option.values.filter((value) => !value.id).map((value) => value.text)
+      const add = option.values
+        .filter((value) => !value.id)
+        .map((value) => value.text)
       const rename = option.values.flatMap((value) =>
-        value.id && value.text !== value.was ? [{ id: value.id, value: value.text }] : []
+        value.id && value.text !== value.was
+          ? [{ id: value.id, value: value.text }]
+          : []
       )
-      const remove = draft.goneValues.filter((gone) => gone.option === option.id).map(({ id }) => id)
+      const remove = draft.goneValues
+        .filter((gone) => gone.option === option.id)
+        .map(({ id }) => id)
       return add.length || rename.length || remove.length
         ? [
             {
@@ -546,7 +670,10 @@ export const changeOf = (draft: VariantDraft, facts: DraftFacts): VariantChange 
     const amount = Number(row.price)
     return {
       options: Object.fromEntries(
-        Object.entries(row.values).map(([id, value]) => [titles.get(id)!, value])
+        Object.entries(row.values).map(([id, value]) => [
+          titles.get(id)!,
+          value,
+        ])
       ),
       like: like.id,
       // The sibling's own is copied whole: by quantity and by region too.
@@ -561,6 +688,8 @@ export const changeOf = (draft: VariantDraft, facts: DraftFacts): VariantChange 
     ...(options.length ? { options } : {}),
     ...(newOptions.length ? { new_options: newOptions } : {}),
     ...(create.length ? { create } : {}),
-    ...(draft.goneVariants.length ? { remove_variants: draft.goneVariants } : {}),
+    ...(draft.goneVariants.length
+      ? { remove_variants: draft.goneVariants }
+      : {}),
   }
 }

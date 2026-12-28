@@ -44,9 +44,7 @@ import { isColourOption } from "../../../../../lib/colour-swatches"
 import { LOW_STOCK } from "../../../../../lib/stock-levels"
 import { getVariantTitle } from "../../../../../lib/default-names"
 import { watchEarlyKeys } from "../../../../../lib/scan"
-import {
-  getNativeSymbol,
-} from "../../../../../lib/money-amount-helpers"
+import { getNativeSymbol } from "../../../../../lib/money-amount-helpers"
 import { useFeatureFlag } from "../../../../../providers/feature-flag-provider"
 import {
   FactVariant,
@@ -110,7 +108,11 @@ const VariantsCard = (live: Props) => {
   return (
     <>
       {SaveSection && (
-        <SaveSection dirty={card.isDirty} onSave={card.save} onDiscard={card.reset} />
+        <SaveSection
+          dirty={card.isDirty}
+          onSave={card.save}
+          onDiscard={card.reset}
+        />
       )}
       {isOne ? (
         <OneVersion
@@ -134,7 +136,15 @@ const Variants = ({ card }: { card: VariantCard }) => {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   // The groups opened or closed by hand; the others start as they do.
   const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(new Map())
-  const { product, page: facts, variants, joining, rows, problems, takenSku } = card
+  const {
+    product,
+    page: facts,
+    variants,
+    joining,
+    rows,
+    problems,
+    takenSku,
+  } = card
   const options = realOptions(product)
 
   const searchable = variants.length > SEARCH_FROM
@@ -148,12 +158,18 @@ const Variants = ({ card }: { card: VariantCard }) => {
     : variants
   const by = options.find((o) => o.id === groupBy) ?? options[0]
   // What is being typed shows whatever the search says.
-  const listed = card.isDirty ? inOrder(card.draft, [...shown, ...joining]) : shown
+  const listed = card.isDirty
+    ? inOrder(card.draft, [...shown, ...joining])
+    : shown
   const groups = groupVariantsBy(product, listed, by?.id)
-  const missing = card.edits ? missingCombinations(card.draft, card.facts).length : 0
+  const missing = card.edits
+    ? missingCombinations(card.draft, card.facts).length
+    : 0
   const isMarked = ({ id }: FactVariant) =>
     !!problems &&
-    (problems.prices.includes(id) || problems.stocks.includes(id) || problems.skus.includes(id))
+    (problems.prices.includes(id) ||
+      problems.stocks.includes(id) ||
+      problems.skus.includes(id))
   // Only the offers that change what the shopper pays for one of these
   // variants, each named once.
   const offers = [
@@ -180,7 +196,10 @@ const Variants = ({ card }: { card: VariantCard }) => {
   const allState = checkState(allIds, selected)
 
   return (
-    <Container data-part="variants-card" className="divide-y overflow-hidden p-0">
+    <Container
+      data-part="variants-card"
+      className="divide-y overflow-hidden p-0"
+    >
       <div className="flex flex-col gap-y-3 p-5">
         <CardHeadingRow
           title={t("products.page.variants.title")}
@@ -209,7 +228,8 @@ const Variants = ({ card }: { card: VariantCard }) => {
                             : "text-ui-fg-subtle hover:text-ui-fg-base"
                         )}
                       >
-                        {option.title.trim() || t("products.page.variants.option")}
+                        {option.title.trim() ||
+                          t("products.page.variants.option")}
                       </button>
                     ))}
                   </div>
@@ -236,12 +256,18 @@ const Variants = ({ card }: { card: VariantCard }) => {
             className="flex flex-wrap items-center gap-x-6 gap-y-2"
           >
             {options.map((option) => (
-              <div key={option.id} className="flex flex-wrap items-center gap-1.5">
+              <div
+                key={option.id}
+                className="flex flex-wrap items-center gap-1.5"
+              >
                 <Text size="small" leading="compact" weight="plus">
                   {`${option.title}:`}
                 </Text>
                 {(option.values ?? []).map((v, i) => (
-                  <TagBadge key={`${v.value}-${i}`} className="gap-x-[5px] bg-white">
+                  <TagBadge
+                    key={`${v.value}-${i}`}
+                    className="gap-x-[5px] bg-white"
+                  >
                     {isColourOption(option.title) && v.value && (
                       <Swatch colours={[v.value]} />
                     )}
@@ -275,7 +301,12 @@ const Variants = ({ card }: { card: VariantCard }) => {
           onAll={(on) => toggle(allIds, on)}
         />
       ) : (
-        <div className={clx(ROW, "text-ui-fg-subtle dark:bg-ui-bg-component hidden bg-[#f9f9f9] md:grid")}>
+        <div
+          className={clx(
+            ROW,
+            "text-ui-fg-subtle dark:bg-ui-bg-component hidden bg-[#f9f9f9] md:grid"
+          )}
+        >
           <Cell area="check">
             <Checkbox
               aria-label={t("products.page.variants.selectAll")}
@@ -304,7 +335,10 @@ const Variants = ({ card }: { card: VariantCard }) => {
               const news = group.variants.filter(({ id }) => rows.has(id))
               // A field to be put right is never hidden in a closed group.
               const isOpen =
-                news.some((v) => isMarked(v) || (!!takenSku && v.sku?.trim() === takenSku)) ||
+                news.some(
+                  (v) =>
+                    isMarked(v) || (!!takenSku && v.sku?.trim() === takenSku)
+                ) ||
                 (opened.get(key) ??
                   (!!needle ||
                     news.length > 0 ||
@@ -328,7 +362,13 @@ const Variants = ({ card }: { card: VariantCard }) => {
               const row = rows.get(variant.id)
               const name = variantName(product, variant)
               return row ? (
-                <NewVariantRow key={row.key} card={card} row={row} name={name} fullName={name} />
+                <NewVariantRow
+                  key={row.key}
+                  card={card}
+                  row={row}
+                  name={name}
+                  fullName={name}
+                />
               ) : (
                 <VariantRow
                   key={variant.id}
@@ -426,7 +466,10 @@ const CardHeadingRow = ({
         {facts.map((fact, i) => (
           <span key={i} className="flex items-center gap-x-1.5">
             {i > 0 && (
-              <span aria-hidden className="bg-ui-fg-muted size-0.5 rounded-full" />
+              <span
+                aria-hidden
+                className="bg-ui-fg-muted size-0.5 rounded-full"
+              />
             )}
             {fact}
           </span>
@@ -816,7 +859,12 @@ const VariantRow = ({
         </Text>
       </Cell>
       <Cell area="price" end>
-        <Text size="small" leading="compact" weight="plus" className="tabular-nums">
+        <Text
+          size="small"
+          leading="compact"
+          weight="plus"
+          className="tabular-nums"
+        >
           {price ?? (
             <span className="text-ui-fg-muted font-normal">
               {t("products.page.variants.noPrice")}
@@ -825,7 +873,12 @@ const VariantRow = ({
         </Text>
       </Cell>
       <Cell area="stock" end>
-        <Text size="small" leading="compact" weight="plus" className="tabular-nums">
+        <Text
+          size="small"
+          leading="compact"
+          weight="plus"
+          className="tabular-nums"
+        >
           <StockText facts={facts} variant={variant} />
         </Text>
       </Cell>
@@ -858,7 +911,9 @@ const VariantGroup = ({
 }) => {
   const { t } = useTranslation()
   const { product, page: facts, rows } = card
-  const news = variants.flatMap(({ id }): DraftRow[] => rows.get(id) ?? [])
+  const news = variants
+    .map(({ id }) => rows.get(id))
+    .filter((row): row is DraftRow => !!row)
   const isNew = news.length === variants.length
   const range = priceRange(
     variants.map(
@@ -937,28 +992,48 @@ const VariantGroup = ({
               )}
             />
             <Swatch colours={colours} size="large" />
-            <Text size="small" leading="compact" weight="plus" className="truncate">
+            <Text
+              size="small"
+              leading="compact"
+              weight="plus"
+              className="truncate"
+            >
               {value}
             </Text>
-            <Text size="small" leading="compact" className="text-ui-fg-muted whitespace-nowrap">
+            <Text
+              size="small"
+              leading="compact"
+              className="text-ui-fg-muted whitespace-nowrap"
+            >
               {"· "}
-              {t("products.page.variants.groupCount", { count: variants.length })}
+              {t("products.page.variants.groupCount", {
+                count: variants.length,
+              })}
             </Text>
             {news.length > 0 && (
               <StatusBadge tone="blue" dot={false}>
                 {isNew
                   ? t("products.page.variants.new")
-                  : t("products.page.variants.newCount", { count: news.length })}
+                  : t("products.page.variants.newCount", {
+                      count: news.length,
+                    })}
               </StatusBadge>
             )}
           </button>
         </Cell>
         {isNew ? (
-          news.length > 1 && <GroupFields card={card} rows={news} name={value} />
+          news.length > 1 && (
+            <GroupFields card={card} rows={news} name={value} />
+          )
         ) : (
           <>
             <Cell area="price" end>
-              <Text size="small" leading="compact" weight="plus" className="tabular-nums">
+              <Text
+                size="small"
+                leading="compact"
+                weight="plus"
+                className="tabular-nums"
+              >
                 {range && facts.currency ? (
                   range.min === range.max ? (
                     money(range.min)
@@ -976,7 +1051,12 @@ const VariantGroup = ({
               </Text>
             </Cell>
             <Cell area="stock" end>
-              <Text size="small" leading="compact" weight="plus" className="tabular-nums">
+              <Text
+                size="small"
+                leading="compact"
+                weight="plus"
+                className="tabular-nums"
+              >
                 {tracked.length ? (
                   total
                 ) : (
@@ -986,7 +1066,11 @@ const VariantGroup = ({
                 )}
               </Text>
               {out > 0 && (
-                <Text size="xsmall" leading="compact" className="text-ui-fg-subtle">
+                <Text
+                  size="xsmall"
+                  leading="compact"
+                  className="text-ui-fg-subtle"
+                >
                   {t("products.page.variants.someOut", { count: out })}
                 </Text>
               )}
@@ -1007,21 +1091,22 @@ const VariantGroup = ({
               isChild
             />
           ) : (
-          <VariantRow
-            key={variant.id}
-            product={product}
-            facts={facts}
-            variant={variant}
-            child={rest(variant)}
-            selected={selected.has(variant.id)}
-            onToggle={(on) => onToggle([variant.id], on)}
-            colour={
-              colourOption && colourOption.id !== by.id
-                ? variant.options?.find((o) => o.option_id === colourOption.id)
-                    ?.value
-                : null
-            }
-          />
+            <VariantRow
+              key={variant.id}
+              product={product}
+              facts={facts}
+              variant={variant}
+              child={rest(variant)}
+              selected={selected.has(variant.id)}
+              onToggle={(on) => onToggle([variant.id], on)}
+              colour={
+                colourOption && colourOption.id !== by.id
+                  ? variant.options?.find(
+                      (o) => o.option_id === colourOption.id
+                    )?.value
+                  : null
+              }
+            />
           )
         })}
     </>
@@ -1146,7 +1231,9 @@ const OneVersion = ({
           label={t("products.page.variants.editPrice")}
         />
       </div>
-      {variant && <PriceField product={product} facts={facts} variant={variant} />}
+      {variant && (
+        <PriceField product={product} facts={facts} variant={variant} />
+      )}
       <FactRow
         stacked={!!variant && isTracked(variant)}
         label={t("products.page.variants.stock")}
@@ -1195,7 +1282,12 @@ const OneVersion = ({
         label={t("products.page.variants.variants")}
         action={
           onAddOptions ? (
-            <Button size="small" variant="secondary" type="button" onClick={onAddOptions}>
+            <Button
+              size="small"
+              variant="secondary"
+              type="button"
+              onClick={onAddOptions}
+            >
               {t("products.page.variants.addOptions")}
             </Button>
           ) : (
@@ -1298,15 +1390,26 @@ const PriceField = ({
       return
     }
     const own = (variant.prices ?? []).filter(
-      (p) => p.currency_code?.toLowerCase() === facts.currency.toLowerCase() && !Object.keys(p.rules ?? {}).length
+      (p) =>
+        p.currency_code?.toLowerCase() === facts.currency.toLowerCase() &&
+        !Object.keys(p.rules ?? {}).length
     )[0] as { id?: string } | undefined
     await mutateAsync(
       {
         prices: [
           ...(variant.prices ?? [])
             .filter((p) => p !== own)
-            .map((p: any) => ({ id: p.id, amount: p.amount, currency_code: p.currency_code, rules: p.rules })),
-          { ...(own?.id ? { id: own.id } : {}), amount, currency_code: facts.currency },
+            .map((p: any) => ({
+              id: p.id,
+              amount: p.amount,
+              currency_code: p.currency_code,
+              rules: p.rules,
+            })),
+          {
+            ...(own?.id ? { id: own.id } : {}),
+            amount,
+            currency_code: facts.currency,
+          },
         ],
       },
       {
@@ -1323,9 +1426,11 @@ const PriceField = ({
         <Text size="small" leading="compact" weight="plus">
           {t("products.page.variants.price")}
         </Text>
-        <div className="flex h-10 items-center gap-x-2.5 rounded-md border border-[#e4e4e4] px-2.5 focus-within:shadow-borders-focus">
+        <div className="focus-within:shadow-borders-focus flex h-10 items-center gap-x-2.5 rounded-md border border-[#e4e4e4] px-2.5">
           {symbol && (
-            <span className="txt-compact-small-plus text-ui-fg-muted">{symbol}</span>
+            <span className="txt-compact-small-plus text-ui-fg-muted">
+              {symbol}
+            </span>
           )}
           <LocaleNumberInput
             {...field}
@@ -1365,13 +1470,23 @@ const StockLine = ({
   }
   return (
     <span className="flex items-center gap-x-2">
-      <span>{t("products.page.variants.units", { count: Math.max(0, quantity) })}</span>
-      {quantity <= 0 && !(facts.cover && isCovered(variant, facts.cover)) && !variant.allow_backorder ? (
-        <StatusBadge tone="red">{t("products.page.variants.outOfStock")}</StatusBadge>
+      <span>
+        {t("products.page.variants.units", { count: Math.max(0, quantity) })}
+      </span>
+      {quantity <= 0 &&
+      !(facts.cover && isCovered(variant, facts.cover)) &&
+      !variant.allow_backorder ? (
+        <StatusBadge tone="red">
+          {t("products.page.variants.outOfStock")}
+        </StatusBadge>
       ) : quantity > 0 && quantity <= LOW_STOCK ? (
-        <StatusBadge tone="amber">{t("products.page.variants.lowStock")}</StatusBadge>
+        <StatusBadge tone="amber">
+          {t("products.page.variants.lowStock")}
+        </StatusBadge>
       ) : quantity > 0 ? (
-        <StatusBadge tone="blue" dot={false}>{t("products.page.variants.stocked")}</StatusBadge>
+        <StatusBadge tone="blue" dot={false}>
+          {t("products.page.variants.stocked")}
+        </StatusBadge>
       ) : null}
     </span>
   )
@@ -1398,7 +1513,12 @@ const FactRow = ({
     <Text size="small" leading="compact" weight="plus">
       {label}
     </Text>
-    <Text size="small" leading="compact" className="text-ui-fg-subtle tabular-nums" asChild>
+    <Text
+      size="small"
+      leading="compact"
+      className="text-ui-fg-subtle tabular-nums"
+      asChild
+    >
       <div>{children}</div>
     </Text>
     <div>{action}</div>

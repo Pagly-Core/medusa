@@ -36,7 +36,9 @@ const CHIP =
 export const VariantOptions = ({ card }: { card: VariantCard }) => {
   const { t } = useTranslation()
   const { draft } = card
-  const joining = draft.options.find((option) => option.isNew && option.values.length)
+  const joining = draft.options.find(
+    (option) => option.isNew && option.values.length
+  )
 
   return (
     <div data-part="variant-options" className="flex flex-col gap-y-2.5">
@@ -65,12 +67,20 @@ export const VariantOptions = ({ card }: { card: VariantCard }) => {
   )
 }
 
-const OptionRow = ({ card, option }: { card: VariantCard; option: DraftOption }) => {
+const OptionRow = ({
+  card,
+  option,
+}: {
+  card: VariantCard
+  option: DraftOption
+}) => {
   const { t } = useTranslation()
   const { draft, problems } = card
   const row = useRef<HTMLDivElement>(null)
-  const isOpen = card.adding === option.id || (!!option.isNew && !option.values.length)
-  const word = option.title.trim().toLowerCase() || t("products.page.variants.value")
+  const isOpen =
+    card.adding === option.id || (!!option.isNew && !option.values.length)
+  const word =
+    option.title.trim().toLowerCase() || t("products.page.variants.value")
   const add = t("products.page.variants.addValue", { option: word })
   const lacksTitle = !!problems?.titles.includes(option.id)
   const lacksValues = !!problems?.values.includes(option.id)
@@ -97,11 +107,15 @@ const OptionRow = ({ card, option }: { card: VariantCard; option: DraftOption })
           aria-invalid={lacksTitle || undefined}
           placeholder={t("products.page.variants.optionPlaceholder")}
           value={option.title}
-          onChange={(e) => card.change(titleOption(draft, option.id, e.target.value))}
+          onChange={(e) =>
+            card.change(titleOption(draft, option.id, e.target.value))
+          }
           onKeyDown={(e) => {
             if (e.key !== "Enter") return
             e.preventDefault()
-            row.current?.querySelector<HTMLInputElement>("[data-value-field]")?.focus()
+            row.current
+              ?.querySelector<HTMLInputElement>("[data-value-field]")
+              ?.focus()
           }}
         />
       ) : (
@@ -116,11 +130,21 @@ const OptionRow = ({ card, option }: { card: VariantCard; option: DraftOption })
       )}
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         {option.values.map((value) => (
-          <ValueChip key={value.id ?? `new ${value.text}`} card={card} option={option} value={value} />
+          <ValueChip
+            key={value.id ?? `new ${value.text}`}
+            card={card}
+            option={option}
+            value={value}
+          />
         ))}
         {isOpen ? (
           <>
-            <ValueField card={card} option={option} label={add} isInvalid={lacksValues} />
+            <ValueField
+              card={card}
+              option={option}
+              label={add}
+              isInvalid={lacksValues}
+            />
             {nextValues(option).map((value) => (
               <button
                 key={value}
@@ -158,7 +182,11 @@ const OptionRow = ({ card, option }: { card: VariantCard; option: DraftOption })
         )}
       </div>
       {error && (
-        <Text size="small" role="alert" className="text-ui-fg-error md:col-start-2">
+        <Text
+          size="small"
+          role="alert"
+          className="text-ui-fg-error md:col-start-2"
+        >
           {error}
         </Text>
       )}
@@ -179,7 +207,9 @@ const ValueChip = ({
   const { t } = useTranslation()
   const [isRenaming, setIsRenaming] = useState(false)
   const isNew = !value.id
-  const swatch = isColourOption(option.title) && <Swatch colours={[value.text]} />
+  const swatch = isColourOption(option.title) && (
+    <Swatch colours={[value.text]} />
+  )
 
   if (isRenaming) {
     return (
@@ -201,7 +231,12 @@ const ValueChip = ({
   }
   if (!isNew && !card.isEditing) {
     return (
-      <span className={clx(CHIP, "border-ui-border-base bg-ui-bg-base text-ui-fg-base")}>
+      <span
+        className={clx(
+          CHIP,
+          "border-ui-border-base bg-ui-bg-base text-ui-fg-base"
+        )}
+      >
         {swatch}
         {value.text}
       </span>
@@ -224,7 +259,9 @@ const ValueChip = ({
       ) : (
         <button
           type="button"
-          aria-label={t("products.page.variants.renameValue", { value: value.text })}
+          aria-label={t("products.page.variants.renameValue", {
+            value: value.text,
+          })}
           onClick={() => setIsRenaming(true)}
           className="h-full"
         >
@@ -236,7 +273,9 @@ const ValueChip = ({
         <button
           type="button"
           aria-label={t(
-            isNew ? "products.page.variants.removeValue" : "products.page.variants.eraseValue",
+            isNew
+              ? "products.page.variants.removeValue"
+              : "products.page.variants.eraseValue",
             { value: value.text }
           )}
           onClick={() => void card.drop(option.id, value.text)}
@@ -270,7 +309,10 @@ const RenameField = ({
 
   return (
     <input
-      className={clx(FIELD, "border-ui-border-interactive w-[150px] md:w-[130px]")}
+      className={clx(
+        FIELD,
+        "border-ui-border-interactive w-[150px] md:w-[130px]"
+      )}
       autoFocus
       aria-label={label}
       defaultValue={text}
@@ -345,11 +387,16 @@ const ValueField = ({
       data-value-field
       // A new option's name is typed first.
       autoFocus={!option.isNew || card.adding === option.id}
-      className={clx(FIELD, "border-ui-border-interactive w-[150px] md:w-[130px]")}
+      className={clx(
+        FIELD,
+        "border-ui-border-interactive w-[150px] md:w-[130px]"
+      )}
       enterKeyHint="enter"
       aria-label={label}
       aria-invalid={isInvalid || undefined}
-      placeholder={option.values.length ? t("products.page.variants.addAnother") : label}
+      placeholder={
+        option.values.length ? t("products.page.variants.addAnother") : label
+      }
       value={text}
     />
   )
