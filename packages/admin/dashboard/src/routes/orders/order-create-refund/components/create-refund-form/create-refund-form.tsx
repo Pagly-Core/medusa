@@ -129,9 +129,10 @@ export const CreateRefundForm = ({
   // Pagly: the amount somebody typed, or already pressed with, is never written over.
   const isTheirs = useRef(false)
 
-  // Pagly: one whose answer was lost is already off what the order gives back.
+  // Pagly: one whose answer was lost is already off what is left: the server
+  // knows whether it went.
   const overLeft = (amount?: number | null) =>
-    overPaymentLeft(t, payment, amount, extra.isAgain ? undefined : gives)
+    extra.isAgain ? undefined : overPaymentLeft(t, payment, amount, gives)
 
   const form = useForm<zod.infer<typeof CreateRefundSchema>>({
     defaultValues: {
