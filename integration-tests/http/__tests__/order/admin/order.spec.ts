@@ -17,6 +17,7 @@ import { createOrderSeeder } from "../../fixtures/order"
 import { createShippingOptionSeeder } from "../../fixtures/shipping"
 import {
   exportOrdersStep,
+  getOrderDetailWorkflow,
   updateOrderChangeActionsWorkflow,
   updateOrderChangesWorkflow,
   updateOrderShippingMethodsStep,
@@ -2120,6 +2121,20 @@ medusaIntegrationTestRunner({
           await statusWith("id,items.id,items.detail.fulfilled_quantity")
         ).toEqual(inPart)
         expect(await statusWith("id")).toEqual(inPart)
+
+        // A workflow's caller may say its lines by their name alone.
+        const { result } = await getOrderDetailWorkflow(container).run({
+          input: { order_id: order.id, fields: ["id", "items"] },
+        })
+        expect(result.fulfillment_status).toBe("partially_fulfilled")
+        expect(result.items).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              title: expect.any(String),
+              detail: expect.objectContaining({ shipped_quantity: 0 }),
+            }),
+          ])
+        )
 
         // Read to know it, and not asked for.
         const { data } = await api.get(
