@@ -1,5 +1,10 @@
 import { FocusEvent, MouseEvent, useCallback } from "react"
-import { FieldValues, UseFormSetValue } from "react-hook-form"
+import {
+  FieldValues,
+  UseFormClearErrors,
+  UseFormGetFieldState,
+  UseFormSetValue,
+} from "react-hook-form"
 import { DataGridMatrix, DataGridUpdateCommand } from "../models"
 import { DataGridCoordinates } from "../types"
 
@@ -16,6 +21,8 @@ type UseDataGridCellHandlersOptions<TData, TFieldValues extends FieldValues> = {
   dragEnd: DataGridCoordinates | null
   setDragEnd: (coords: DataGridCoordinates | null) => void
   setValue: UseFormSetValue<TFieldValues>
+  getFieldState: UseFormGetFieldState<TFieldValues>
+  clearErrors: UseFormClearErrors<TFieldValues>
   execute: (command: DataGridUpdateCommand) => void
   multiColumnSelection?: boolean
 }
@@ -36,6 +43,8 @@ export const useDataGridCellHandlers = <
   dragEnd,
   setDragEnd,
   setValue,
+  getFieldState,
+  clearErrors,
   execute,
   multiColumnSelection,
 }: UseDataGridCellHandlersOptions<TData, TFieldValues>) => {
@@ -112,13 +121,17 @@ export const useDataGridCellHandlers = <
               shouldDirty: true,
               shouldTouch: true,
             })
+            // Pagly: the number that couldn't be read isn't there any more.
+            if (getFieldState(field).error?.type === "unread") {
+              clearErrors(field)
+            }
           },
         })
 
         execute(command)
       }
     },
-    [setValue, execute]
+    [setValue, getFieldState, clearErrors, execute]
   )
 
   const onDragToFillStart = useCallback(

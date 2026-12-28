@@ -16,7 +16,7 @@
       "requiredBillingAddress": "La dirección de facturación es obligatoria"
     },
     "general": {
-      "title": "Pedido borrador #{{displayId}}",
+      "title": "Pedido borrador {{number}}",
       "delete": "Eliminar pedido borrador"
     },
     "pendingEdit": {

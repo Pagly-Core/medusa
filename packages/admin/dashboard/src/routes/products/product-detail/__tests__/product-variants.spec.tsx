@@ -398,7 +398,7 @@ describe("Precio y stock, for a product in one version", () => {
     expect(screen.getByText("products.page.variants.titleOne")).toBeTruthy()
     expect(
       (screen.getByRole("textbox") as HTMLInputElement).value
-    ).toBe("1290")
+    ).toBe("1,290")
     expect(
       screen.getByText('products.page.variants.units {"count":14}')
     ).toBeTruthy()

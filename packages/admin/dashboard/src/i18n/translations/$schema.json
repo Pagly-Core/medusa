@@ -482,6 +482,12 @@
     "validation": {
       "type": "object",
       "properties": {
+        "unreadNumber": {
+          "type": "string"
+        },
+        "unreadNumbers": {
+          "type": "string"
+        },
         "mustBeInt": {
           "type": "string"
         },
@@ -517,6 +523,8 @@
         }
       },
       "required": [
+        "unreadNumber",
+        "unreadNumbers",
         "mustBeInt",
         "mustBePositive",
         "required",
@@ -6067,6 +6075,12 @@
             "giveAnyway": {
               "type": "string"
             },
+            "giveOverLeft": {
+              "type": "string"
+            },
+            "giveNothingLeft": {
+              "type": "string"
+            },
             "give": {
               "type": "string"
             },
@@ -6154,6 +6168,8 @@
             "createCreditLine",
             "createCreditLineSuccess",
             "giveAnyway",
+            "giveOverLeft",
+            "giveNothingLeft",
             "give",
             "giveAmount",
             "createCreditLineError",
@@ -6797,6 +6813,12 @@
             "refundAmountRequired": {
               "type": "string"
             },
+            "refundOverLeft": {
+              "type": "string"
+            },
+            "refundNothingLeft": {
+              "type": "string"
+            },
             "refundAnyway": {
               "type": "string"
             },
@@ -6836,6 +6858,8 @@
             "selectPaymentToRefund",
             "selectPaymentRequired",
             "refundAmountRequired",
+            "refundOverLeft",
+            "refundNothingLeft",
             "refundAnyway",
             "manualProvider"
           ],
@@ -6877,6 +6901,12 @@
             "differenceDue": {
               "type": "string"
             },
+            "leftToCollect": {
+              "type": "string"
+            },
+            "toGiveBack": {
+              "type": "string"
+            },
             "create": {
               "type": "string"
             },
@@ -6909,9 +6939,12 @@
                 },
                 "titlePending": {
                   "type": "string"
+                },
+                "apply": {
+                  "type": "string"
                 }
               },
-              "required": ["title", "titlePending"],
+              "required": ["title", "titlePending", "apply"],
               "additionalProperties": false
             },
             "toast": {
@@ -6922,9 +6955,16 @@
                 },
                 "confirmedSuccessfully": {
                   "type": "string"
+                },
+                "unheard": {
+                  "type": "string"
                 }
               },
-              "required": ["canceledSuccessfully", "confirmedSuccessfully"],
+              "required": [
+                "canceledSuccessfully",
+                "confirmedSuccessfully",
+                "unheard"
+              ],
               "additionalProperties": false
             },
             "validation": {
@@ -6932,9 +6972,12 @@
               "properties": {
                 "quantityLowerThanFulfillment": {
                   "type": "string"
+                },
+                "quantityMissing": {
+                  "type": "string"
                 }
               },
-              "required": ["quantityLowerThanFulfillment"],
+              "required": ["quantityLowerThanFulfillment", "quantityMissing"],
               "additionalProperties": false
             }
           },
@@ -6950,6 +6993,8 @@
             "amountPaid",
             "newTotal",
             "differenceDue",
+            "leftToCollect",
+            "toGiveBack",
             "create",
             "currentTotal",
             "noteHint",

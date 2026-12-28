@@ -14,6 +14,7 @@ import {
   IconButton,
   Switch,
   Text,
+  isUnread,
   toast,
   Tooltip,
   usePrompt,
@@ -337,7 +338,11 @@ export const ClaimCreateForm = ({
       existingItemsMap[i.id] = true
 
       if (ind > -1) {
-        if (inboundItems[ind].quantity !== i.detail.return_requested_quantity) {
+        // Pagly: one that couldn't be read stays, and goes on saying why.
+        if (
+          inboundItems[ind].quantity !== i.detail.return_requested_quantity &&
+          !isUnread(form.getValues(`inbound_items.${ind}.quantity`))
+        ) {
           const returnItemAction = i.actions?.find(
             (a) => a.action === "RETURN_ITEM"
           )
@@ -916,6 +921,11 @@ export const ClaimCreateForm = ({
                     <CurrencyInput
                       id="js-shipping-inbound-input"
                       onBlur={() => {
+                        // Pagly: it stays open while it can't be read.
+                        if (Number.isNaN(customInboundShippingAmount.float)) {
+                          return
+                        }
+
                         let actionId
 
                         preview.shipping_methods.forEach((s) => {
@@ -992,6 +1002,11 @@ export const ClaimCreateForm = ({
                     <CurrencyInput
                       id="js-shipping-outbound-input"
                       onBlur={() => {
+                        // Pagly: it stays open while it can't be read.
+                        if (Number.isNaN(customOutboundShippingAmount.float)) {
+                          return
+                        }
+
                         let actionId
 
                         preview.shipping_methods.forEach((s) => {

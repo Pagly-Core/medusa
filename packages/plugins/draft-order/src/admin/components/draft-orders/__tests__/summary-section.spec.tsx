@@ -68,6 +68,13 @@ describe("SummarySection in Spanish", () => {
     ).toBeTruthy()
   })
 
+  it("writes the amounts as the rest of the admin does", () => {
+    renderSummary([mugItem, shirtItem])
+
+    expect(pageText().replace(/\s/g, " ")).toContain("$ 2.790,00")
+    expect(pageText()).not.toContain("2,790.00")
+  })
+
   it("counts a single item in the singular", () => {
     renderSummary([{ ...mugItem, quantity: 1 }])
 

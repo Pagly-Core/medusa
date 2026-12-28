@@ -101,7 +101,19 @@ const screens = {
   ),
   "an order edit's item": (item: any) => (
     <WithForm>
-      {() => <OrderEditItem item={item} currencyCode="uyu" orderId="order_1" />}
+      {() => (
+        <OrderEditItem
+          item={item}
+          currencyCode="uyu"
+          orderId="order_1"
+          quantities={{
+            typed: {},
+            set: vi.fn(),
+            track: vi.fn(),
+            settle: vi.fn(),
+          }}
+        />
+      )}
     </WithForm>
   ),
   "a fulfillment's item": (item: any) => (

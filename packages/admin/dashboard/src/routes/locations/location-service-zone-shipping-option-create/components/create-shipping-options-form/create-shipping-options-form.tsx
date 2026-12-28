@@ -293,7 +293,8 @@ export function CreateShippingOptionsForm({
             return
           }
 
-          handleSubmit()
+          // Pagly: as its button does, which stops at a price it can't read.
+          e.currentTarget.requestSubmit()
         }}
       >
         <ProgressTabs

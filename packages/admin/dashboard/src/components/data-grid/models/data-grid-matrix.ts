@@ -110,6 +110,18 @@ export class DataGridMatrix<TData, TFieldValues extends FieldValues> {
     return null
   }
 
+  /** Pagly: the cell a field is in, for what is pasted on it. */
+  getCellByField(field: string): GridCell<TFieldValues> | undefined {
+    for (const row of this.cells) {
+      for (const cell of row) {
+        if (cell?.field === field) {
+          return cell
+        }
+      }
+    }
+    return undefined
+  }
+
   getCellType(cell: DataGridCoordinates): DataGridColumnType | null {
     if (this._isValidPosition(cell.row, cell.col)) {
       return this.cells[cell.row][cell.col]?.type || null
@@ -391,6 +403,7 @@ export class DataGridMatrix<TData, TFieldValues extends FieldValues> {
           name: _,
           field,
           type,
+          number,
           ...rest
         } = column.meta as InternalColumnMeta<TData, TFieldValues>
 
@@ -411,6 +424,7 @@ export class DataGridMatrix<TData, TFieldValues extends FieldValues> {
         cells[rowIndex][colIndex] = {
           field: fieldValue,
           type,
+          ...(number ? { number } : {}),
           enabled: true,
         }
       })

@@ -184,7 +184,8 @@ export const OrderActiveEditSection = ({
                 variant="secondary"
                 onClick={onConfirmOrderEdit}
               >
-                {t("actions.forceConfirm")}
+                {/* Pagly: nobody else was going to accept it. */}
+                {t("orders.edits.panel.apply")}
               </Button>
             )}
             <Button

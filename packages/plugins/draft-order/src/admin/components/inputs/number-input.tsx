@@ -1,5 +1,10 @@
 import { Minus, Plus } from "@medusajs/icons"
-import { clx } from "@medusajs/ui"
+import {
+  clx,
+  LocaleNumberInput,
+  numberForForm,
+  useNumberHint,
+} from "@medusajs/ui"
 import { forwardRef, InputHTMLAttributes } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -9,8 +14,9 @@ type InputProps = Omit<
 >
 
 interface NumberInputProps extends InputProps {
-  value: number
-  onChange: (value: number) => void
+  /** Null once it is emptied; a text that can't be read is no number either. */
+  value: number | null
+  onChange: (value: number | null) => void
   size?: "base" | "small"
   min?: number
   max?: number
@@ -35,33 +41,12 @@ export const NumberInput = forwardRef<HTMLInputElement, NumberInputProps>(
     // Pagly: copy comes from the plugin's catalogs in src/admin/i18n.
     const { t } = useTranslation()
 
-    const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-      const newValue =
-        event.target.value === "" ? min : Number(event.target.value)
-      if (
-        !isNaN(newValue) &&
-        (max === undefined || newValue <= max) &&
-        (min === undefined || newValue >= min)
-      ) {
-        onChange(newValue)
-      }
-    }
+    // Pagly: read the same as every other number, and told when it can't be.
+    const { problem, field, hint } = useNumberHint(props)
+    const count = Number(value ?? min)
+    const isCount = !Number.isNaN(count)
 
-    const handleIncrement = () => {
-      const newValue = value + step
-      if (max === undefined || newValue <= max) {
-        onChange(newValue)
-      }
-    }
-
-    const handleDecrement = () => {
-      const newValue = value - step
-      if (min === undefined || newValue >= min) {
-        onChange(newValue)
-      }
-    }
-
-    return (
+    const box = (
       <div
         className={clx(
           "inline-flex rounded-md bg-ui-bg-field shadow-borders-base overflow-hidden divide-x transition-fg",
@@ -69,24 +54,23 @@ export const NumberInput = forwardRef<HTMLInputElement, NumberInputProps>(
           {
             "h-7": size === "small",
             "h-8": size === "base",
+            "!shadow-borders-error": !!problem,
           },
           className
         )}
       >
-        <input
+        <LocaleNumberInput
           ref={ref}
-          type="number"
           value={value}
-          onChange={handleChange}
+          onValueChange={(next) => onChange(numberForForm(next))}
+          decimalsLimit={0}
           min={min}
           max={max}
           step={step}
-          className={clx(
-            "flex-1 px-2 py-1 bg-transparent txt-compact-small text-ui-fg-base outline-none [appearance:textfield]",
-            "[&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-            "placeholder:text-ui-fg-muted"
-          )}
+          className="txt-compact-small text-ui-fg-base placeholder:text-ui-fg-muted min-w-0 flex-1 bg-transparent px-2 py-1 outline-none"
+          disabled={disabled}
           {...props}
+          {...field}
         />
         <button
           className={clx(
@@ -100,8 +84,8 @@ export const NumberInput = forwardRef<HTMLInputElement, NumberInputProps>(
             }
           )}
           type="button"
-          onClick={handleDecrement}
-          disabled={(min !== undefined && value <= min) || disabled}
+          onClick={() => onChange(count - step)}
+          disabled={!isCount || count - step < min || disabled}
         >
           <Minus />
           <span className="sr-only">
@@ -120,8 +104,8 @@ export const NumberInput = forwardRef<HTMLInputElement, NumberInputProps>(
             }
           )}
           type="button"
-          onClick={handleIncrement}
-          disabled={(max !== undefined && value >= max) || disabled}
+          onClick={() => onChange(count + step)}
+          disabled={!isCount || count + step > max || disabled}
         >
           <Plus />
           <span className="sr-only">
@@ -129,6 +113,15 @@ export const NumberInput = forwardRef<HTMLInputElement, NumberInputProps>(
           </span>
         </button>
       </div>
+    )
+
+    return hint ? (
+      <>
+        {box}
+        {hint}
+      </>
+    ) : (
+      box
     )
   }
 )

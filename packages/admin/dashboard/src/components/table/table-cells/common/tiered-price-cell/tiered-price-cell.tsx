@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useState } from "react"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
+import { useCallback, useMemo, useState } from "react"
 import {
   Control,
   Controller,
   ControllerRenderProps,
   useWatch,
 } from "react-hook-form"
-import CurrencyInput, {
-  CurrencyInputProps,
-  formatValue,
-} from "react-currency-input-field"
+import { useNumberProblem, type NumberFieldOptions } from "@medusajs/ui"
 import { currencies, CurrencyInfo } from "../../../../../lib/data/currencies"
 import { TieredPriceControls } from "./tiered-price-controls"
 import { DataGridCellContainer } from "../../../../../components/data-grid/components/data-grid-cell-container"
@@ -20,7 +18,8 @@ import {
   DataGridCellProps,
   InputProps,
 } from "../../../../../components/data-grid/types"
-import { useCombinedRefs } from "../../../../../hooks/use-combined-refs"
+import { DataGridNumberInput } from "../../../../../components/data-grid/components/data-grid-number-input"
+import { amountIn } from "../../../../../components/data-grid/numbers"
 
 export interface TieredPriceCellProps<TData, TValue = any>
   extends DataGridCellProps<TData, TValue> {
@@ -52,6 +51,8 @@ export const TieredPriceCell = <TData, TValue = any>({
   const { container, input } = renderProps
   const { isAnchor } = container
   const currency = currencies[code.toUpperCase()]
+  const options = useMemo(() => amountIn(code), [code])
+  const problem = useNumberProblem(useWatch({ control, name: field }), options)
 
   return (
     <Controller
@@ -62,6 +63,7 @@ export const TieredPriceCell = <TData, TValue = any>({
           <DataGridCellContainer
             {...container}
             {...errorProps}
+            problem={problem}
             outerComponent={
               <OuterComponent
                 isAnchor={isAnchor}
@@ -78,6 +80,7 @@ export const TieredPriceCell = <TData, TValue = any>({
               field={props}
               inputProps={input}
               currencyInfo={currency}
+              options={options}
               onMeasureSymbol={measuredRef}
             />
           </DataGridCellContainer>
@@ -122,63 +125,14 @@ const Inner = ({
   onMeasureSymbol,
   inputProps,
   currencyInfo,
+  options,
 }: {
   field: ControllerRenderProps<any, string>
   onMeasureSymbol: (node: HTMLSpanElement) => void
   inputProps: InputProps
   currencyInfo: CurrencyInfo
+  options: NumberFieldOptions
 }) => {
-  const { value, onChange: _, onBlur, ref, ...rest } = field
-  const {
-    ref: inputRef,
-    onBlur: onInputBlur,
-    onFocus,
-    onChange,
-    ...attributes
-  } = inputProps
-
-  const formatter = useCallback(
-    (value?: string | number) => {
-      const ensuredValue =
-        typeof value === "number" ? value.toString() : value || ""
-
-      return formatValue({
-        value: ensuredValue,
-        decimalScale: currencyInfo.decimal_digits,
-        disableGroupSeparators: true,
-        decimalSeparator: ".",
-      })
-    },
-    [currencyInfo]
-  )
-
-  const [localValue, setLocalValue] = useState<string | number>(value || "")
-
-  const handleValueChange: CurrencyInputProps["onValueChange"] = (
-    value,
-    _name,
-    _values
-  ) => {
-    if (!value) {
-      setLocalValue("")
-      return
-    }
-
-    setLocalValue(value)
-  }
-
-  useEffect(() => {
-    let update = value
-
-    if (!isNaN(Number(value))) {
-      update = formatter(update)
-    }
-
-    setLocalValue(update)
-  }, [value, formatter])
-
-  const combinedRef = useCombinedRefs(inputRef, ref)
-
   return (
     <div className="relative flex size-full items-center">
       <span
@@ -188,25 +142,12 @@ const Inner = ({
       >
         {currencyInfo.symbol_native}
       </span>
-      <CurrencyInput
-        {...rest}
-        {...attributes}
-        ref={combinedRef}
-        className="txt-compact-small w-full flex-1 cursor-default appearance-none bg-transparent pl-[60px] text-right outline-none"
-        value={localValue || undefined}
-        onValueChange={handleValueChange}
-        formatValueOnBlur
-        onBlur={() => {
-          onBlur()
-          onInputBlur()
-
-          onChange(localValue, value)
-        }}
-        onFocus={onFocus}
+      <DataGridNumberInput
+        field={field}
+        inputProps={inputProps}
+        options={options}
         decimalScale={currencyInfo.decimal_digits}
-        decimalsLimit={currencyInfo.decimal_digits}
-        autoComplete="off"
-        tabIndex={-1}
+        className="txt-compact-small w-full flex-1 cursor-default appearance-none bg-transparent pl-[60px] text-right outline-none"
       />
     </div>
   )

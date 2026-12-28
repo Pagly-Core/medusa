@@ -44,6 +44,13 @@ describe("the order list's columns", () => {
     ])
   })
 
+  it("say of a canceled order that it is canceled, not that it is still to prepare", () => {
+    const { result } = renderHook(() => useOrderListColumns(null))
+    const cell = result.current.find((column) => column.id === "fulfillment_status")!.cell as (context: unknown) => JSX.Element
+    const { container } = render(cell({ row: { original: { status: "canceled", fulfillment_status: "not_fulfilled" } } }))
+    expect(container.textContent).toBe("orders.status.canceled")
+  })
+
   it("take a plugin's before the total, headed by its own words", () => {
     const { result } = renderHook(() =>
       useOrderListColumns(null, [{ id: "delivery", header: "Entrega", Cell: Delivery }])

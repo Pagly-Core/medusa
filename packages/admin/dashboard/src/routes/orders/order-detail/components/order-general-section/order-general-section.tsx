@@ -49,7 +49,8 @@ export const OrderGeneralSection = ({ order }: OrderGeneralSectionProps) => {
           />
           <OrderBadge order={order} />
           <PaymentBadge order={order} />
-          <FulfillmentBadge order={order} />
+          {/* Pagly: nothing is prepared of a canceled order, which already says so. */}
+          {order.status !== "canceled" && <FulfillmentBadge order={order} />}
         </>
       }
       facts={[

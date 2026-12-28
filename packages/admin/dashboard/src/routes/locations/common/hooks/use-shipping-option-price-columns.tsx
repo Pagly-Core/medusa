@@ -10,6 +10,8 @@ import {
   DataGrid,
 } from "../../../../components/data-grid"
 import { useHiddenRegionIds } from "../../../../components/data-grid/helpers/get-price-column-regions"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
+import { amountIn } from "../../../../components/data-grid/numbers"
 import { FieldContext } from "../../../../components/data-grid/types"
 import { ShippingOptionPriceCell } from "../components/shipping-option-price-cell"
 import { currencyPricePreference, regionPricePreference } from "../../../../lib/price-preferences"
@@ -125,6 +127,7 @@ export const createDataGridPriceColumns = <
           return getFieldName(context, currency)
         },
         type: "number",
+        number: amountIn(currency),
         header: () => (
           <div className="flex w-full items-center justify-between gap-3">
             <span className="truncate" title={translatedCurrencyName}>
@@ -162,6 +165,7 @@ export const createDataGridPriceColumns = <
           return getFieldName(context, region.id)
         },
         type: "number",
+        number: amountIn(region.currency_code),
         header: () => (
           <div className="flex w-full items-center justify-between gap-3">
             <span className="truncate" title={translatedRegionName}>

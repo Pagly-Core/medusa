@@ -6,7 +6,16 @@ import {
   AdminOrderPreview,
   AdminReturn,
 } from "@medusajs/types"
-import { Alert, Button, Input, Switch, Text, toast } from "@medusajs/ui"
+import {
+  Alert,
+  Button,
+  isUnread,
+  numberForForm,
+  NumberInput,
+  Switch,
+  Text,
+  toast,
+} from "@medusajs/ui"
 import { useEffect, useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -119,15 +128,23 @@ export function OrderReceiveReturnForm({
           (a) => a.action === "RECEIVE_DAMAGED_RETURN_ITEM"
         )
 
-        form.setValue(
-          `items.${index}.quantity`,
-          receivedAction?.details?.quantity as number,
-          { shouldTouch: true, shouldDirty: true }
-        )
-        form.setValue(
+        const set = (
+          name: `items.${number}.${"quantity" | "dismissed_quantity"}`,
+          quantity: unknown
+        ) => {
+          // Pagly: one that couldn't be read stays, and goes on saying why.
+          if (!isUnread(form.getValues(name))) {
+            form.setValue(name, quantity as number, {
+              shouldTouch: true,
+              shouldDirty: true,
+            })
+          }
+        }
+
+        set(`items.${index}.quantity`, receivedAction?.details?.quantity)
+        set(
           `items.${index}.dismissed_quantity`,
-          dismissedAction?.details?.quantity as number,
-          { shouldTouch: true, shouldDirty: true }
+          dismissedAction?.details?.quantity
         )
       })
   }, [previewItems])
@@ -295,28 +312,23 @@ export function OrderReceiveReturnForm({
                         return (
                           <Form.Item className="w-full">
                             <Form.Control>
-                              <Input
-                                min={0}
-                                max={toReceive[item.id]}
-                                type="number"
+                              <NumberInput
                                 value={value ?? 0}
                                 className="bg-ui-bg-field-component text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                                onChange={(e) => {
-                                  const value =
-                                    e.target.value === ""
-                                      ? null
-                                      : parseFloat(e.target.value)
-
-                                  onChange(value)
-                                }}
+                                onValueChange={(value) =>
+                                  onChange(numberForForm(value))
+                                }
                                 {...field}
                                 onBlur={() => {
                                   field.onBlur()
-                                  handleQuantityChange(
-                                    item.id,
-                                    value ?? null,
-                                    ind
-                                  )
+                                  // Pagly: one that couldn't be read stays in its field.
+                                  if (!isUnread(value)) {
+                                    handleQuantityChange(
+                                      item.id,
+                                      value ?? null,
+                                      ind
+                                    )
+                                  }
                                 }}
                               />
                             </Form.Control>

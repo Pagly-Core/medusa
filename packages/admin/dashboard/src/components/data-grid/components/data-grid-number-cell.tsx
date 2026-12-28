@@ -1,10 +1,11 @@
-import { clx } from "@medusajs/ui"
-import { useEffect, useState } from "react"
-import { Controller, ControllerRenderProps } from "react-hook-form"
-import { useCombinedRefs } from "../../../hooks/use-combined-refs"
+import { useNumberProblem } from "@medusajs/ui"
+import { Controller, useWatch } from "react-hook-form"
+
 import { useDataGridCell, useDataGridCellError } from "../hooks"
-import { DataGridCellProps, InputProps } from "../types"
+import { numberOptionsOf } from "../numbers"
+import { DataGridCellProps, InternalColumnMeta } from "../types"
 import { DataGridCellContainer } from "./data-grid-cell-container"
+import { DataGridNumberInput } from "./data-grid-number-input"
 
 export const DataGridNumberCell = <TData, TValue = any>({
   context,
@@ -21,75 +22,36 @@ export const DataGridNumberCell = <TData, TValue = any>({
 
   const { container, input } = renderProps
 
+  // Pagly: the column says how its numbers are read, typed or pasted.
+  const meta = context.column?.columnDef.meta as
+    | InternalColumnMeta<TData, any>
+    | undefined
+  const options = numberOptionsOf({ type: "number", number: meta?.number })
+  const problem = useNumberProblem(useWatch({ control, name: field }), options)
+
   return (
     <Controller
       control={control}
       name={field}
       render={({ field }) => {
         return (
-          <DataGridCellContainer {...container} {...errorProps}>
-            <Inner field={field} inputProps={input} {...rest} />
+          <DataGridCellContainer
+            {...container}
+            {...errorProps}
+            problem={problem}
+          >
+            <div className="size-full">
+              <DataGridNumberInput
+                field={field}
+                inputProps={input}
+                options={options}
+                className="txt-compact-small placeholder:text-ui-fg-muted size-full bg-transparent outline-none"
+                {...rest}
+              />
+            </div>
           </DataGridCellContainer>
         )
       }}
     />
-  )
-}
-
-const Inner = ({
-  field,
-  inputProps,
-  ...props
-}: {
-  field: ControllerRenderProps<any, string>
-  inputProps: InputProps
-  min?: number
-  max?: number
-  placeholder?: string
-}) => {
-  const { ref, value, onChange: _, onBlur, ...fieldProps } = field
-  const {
-    ref: inputRef,
-    onChange,
-    onBlur: onInputBlur,
-    onFocus,
-    ...attributes
-  } = inputProps
-
-  const [localValue, setLocalValue] = useState(value)
-
-  useEffect(() => {
-    setLocalValue(value)
-  }, [value])
-
-  const combinedRefs = useCombinedRefs(inputRef, ref)
-
-  return (
-    <div className="size-full">
-      <input
-        ref={combinedRefs}
-        value={localValue}
-        onChange={(e) => setLocalValue(e.target.value)}
-        onBlur={() => {
-          onBlur()
-          onInputBlur()
-
-          // We propagate the change to the field only when the input is blurred
-          onChange(localValue, value)
-        }}
-        onFocus={onFocus}
-        type="number"
-        inputMode="decimal"
-        step="any"
-        className={clx(
-          "txt-compact-small size-full bg-transparent outline-none",
-          "placeholder:text-ui-fg-muted"
-        )}
-        tabIndex={-1}
-        {...props}
-        {...fieldProps}
-        {...attributes}
-      />
-    </div>
   )
 }

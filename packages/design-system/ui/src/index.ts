@@ -27,6 +27,13 @@ export { InlineTip } from "./components/inline-tip"
 export { Input } from "./components/input"
 export { Kbd } from "./components/kbd"
 export { Label } from "./components/label"
+export {
+  LocaleNumberInput,
+  useNumberHint,
+  useNumberProblem,
+  type LocaleNumberInputProps,
+} from "./components/locale-number-input"
+export { NumberInput, type NumberInputProps } from "./components/number-input"
 export { Popover } from "./components/popover"
 export { ProgressAccordion } from "./components/progress-accordion"
 export { ProgressTabs } from "./components/progress-tabs"
@@ -53,6 +60,21 @@ export { useToggleState } from "./hooks/use-toggle-state"
 
 // Utils
 export { clx } from "./utils/clx"
+export { currencyDecimals, currencySigns } from "./utils/currency-format"
+export {
+  asUnread,
+  findUnread,
+  isUnread,
+  numberForForm,
+  numberProblem,
+  readForForm,
+  readNumber,
+  unreadText,
+  writeNumber,
+  type NumberFieldOptions,
+  type NumberReading,
+  type NumberRefusal,
+} from "./utils/read-number"
 export { toast } from "./utils/toast"
 
 // Types

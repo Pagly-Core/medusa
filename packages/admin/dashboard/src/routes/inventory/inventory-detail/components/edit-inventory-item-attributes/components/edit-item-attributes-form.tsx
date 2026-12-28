@@ -1,6 +1,7 @@
 import * as zod from "zod"
 
-import { Button, Input, toast } from "@medusajs/ui"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
+import { Button, Input, numberForForm, NumberInput, toast } from "@medusajs/ui"
 import { RouteDrawer, useRouteModal } from "../../../../../../components/modals"
 
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -89,19 +90,10 @@ export const EditInventoryItemAttributesForm = ({
                 <Form.Item>
                   <Form.Label optional>{t("fields.height")}</Form.Label>
                   <Form.Control>
-                    <Input
-                      type="number"
+                    <NumberInput
                       min={0}
-                      value={value || ""}
-                      onChange={(e) => {
-                        const value = e.target.value
-
-                        if (value === "") {
-                          onChange(null)
-                        } else {
-                          onChange(parseFloat(value))
-                        }
-                      }}
+                      value={value}
+                      onValueChange={(value) => onChange(numberForForm(value))}
                       {...field}
                     />
                   </Form.Control>
@@ -118,19 +110,10 @@ export const EditInventoryItemAttributesForm = ({
                 <Form.Item>
                   <Form.Label optional>{t("fields.width")}</Form.Label>
                   <Form.Control>
-                    <Input
-                      type="number"
+                    <NumberInput
                       min={0}
-                      value={value || ""}
-                      onChange={(e) => {
-                        const value = e.target.value
-
-                        if (value === "") {
-                          onChange(null)
-                        } else {
-                          onChange(parseFloat(value))
-                        }
-                      }}
+                      value={value}
+                      onValueChange={(value) => onChange(numberForForm(value))}
                       {...field}
                     />
                   </Form.Control>
@@ -147,19 +130,10 @@ export const EditInventoryItemAttributesForm = ({
                 <Form.Item>
                   <Form.Label optional>{t("fields.length")}</Form.Label>
                   <Form.Control>
-                    <Input
-                      type="number"
+                    <NumberInput
                       min={0}
-                      value={value || ""}
-                      onChange={(e) => {
-                        const value = e.target.value
-
-                        if (value === "") {
-                          onChange(null)
-                        } else {
-                          onChange(parseFloat(value))
-                        }
-                      }}
+                      value={value}
+                      onValueChange={(value) => onChange(numberForForm(value))}
                       {...field}
                     />
                   </Form.Control>
@@ -176,19 +150,10 @@ export const EditInventoryItemAttributesForm = ({
                 <Form.Item>
                   <Form.Label optional>{t("fields.weight")}</Form.Label>
                   <Form.Control>
-                    <Input
-                      type="number"
+                    <NumberInput
                       min={0}
-                      value={value || ""}
-                      onChange={(e) => {
-                        const value = e.target.value
-
-                        if (value === "") {
-                          onChange(null)
-                        } else {
-                          onChange(parseFloat(value))
-                        }
-                      }}
+                      value={value}
+                      onValueChange={(value) => onChange(numberForForm(value))}
                       {...field}
                     />
                   </Form.Control>

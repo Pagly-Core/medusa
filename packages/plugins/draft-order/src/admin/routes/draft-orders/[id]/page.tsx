@@ -4,6 +4,7 @@ import {
   LayoutComposer,
   PAGE_HEADER_CLASSES,
 } from "@medusajs/dashboard/components"
+import { orderNumber } from "@medusajs/dashboard/lib"
 import { HttpTypes } from "@medusajs/types"
 import { PageSkeleton } from "../../../components/common/page-skeleton"
 import { ActiveOrderChange } from "../../../components/draft-orders/active-order-changes"
@@ -25,7 +26,7 @@ export async function loader({ params }: LoaderFunctionArgs) {
   const { id } = params
 
   const data = await sdk.admin.order.retrieve(id!, {
-    fields: "id,display_id",
+    fields: "id,display_id,custom_display_id",
   })
 
   return data
@@ -33,7 +34,8 @@ export async function loader({ params }: LoaderFunctionArgs) {
 
 export const handle = {
   breadcrumb: (match: UIMatch<HttpTypes.AdminOrderResponse>) =>
-    `#${match.loaderData.order.display_id}`,
+    // Pagly: the store's own number.
+    orderNumber(match.loaderData.order),
 }
 
 const ID = () => {

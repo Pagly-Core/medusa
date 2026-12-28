@@ -7,7 +7,7 @@ import {
   TriangleDownMini,
 } from "@medusajs/icons"
 import { UseFormReturn, useWatch } from "react-hook-form"
-import { Input, Text, clx } from "@medusajs/ui"
+import { clx, numberForForm, NumberInput, Text } from "@medusajs/ui"
 import * as zod from "zod"
 
 import { Thumbnail } from "../../../../../components/common/thumbnail"
@@ -210,16 +210,12 @@ export function OrderAllocateItemsItem({
                   return (
                     <Form.Item>
                       <Form.Control>
-                        <Input
+                        <NumberInput
                           className="bg-ui-bg-base txt-small w-[46px] rounded-lg text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                          type="number"
                           {...field}
                           disabled={!locationId}
-                          onChange={(e) => {
-                            const val =
-                              e.target.value === ""
-                                ? null
-                                : Number(e.target.value)
+                          onValueChange={(value) => {
+                            const val = numberForForm(value)
 
                             if (!item.variant?.inventory?.[0]) {
                               return
@@ -340,16 +336,12 @@ export function OrderAllocateItemsItem({
                         return (
                           <Form.Item>
                             <Form.Control>
-                              <Input
+                              <NumberInput
                                 className="bg-ui-bg-base txt-small w-[46px] rounded-lg text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                                type="number"
                                 {...field}
                                 disabled={!locationId}
-                                onChange={(e) => {
-                                  const val =
-                                    e.target.value === ""
-                                      ? null
-                                      : Number(e.target.value)
+                                onValueChange={(value) => {
+                                  const val = numberForForm(value)
 
                                   onQuantityChange(
                                     i,

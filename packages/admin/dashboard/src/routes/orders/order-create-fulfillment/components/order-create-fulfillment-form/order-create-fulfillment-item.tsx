@@ -1,7 +1,7 @@
 import { MutableRefObject, useEffect, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import * as zod from "zod"
-import { clx, Input, Text, Tooltip } from "@medusajs/ui"
+import { clx, numberForForm, NumberInput, Text, Tooltip } from "@medusajs/ui"
 import { UseFormReturn } from "react-hook-form"
 import { HttpTypes } from "@medusajs/types"
 
@@ -223,15 +223,11 @@ export function OrderCreateFulfillmentItem({
                   return (
                     <Form.Item>
                       <Form.Control>
-                        <Input
+                        <NumberInput
                           className="bg-ui-bg-base txt-small w-[50px] rounded-lg text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                          type="number"
                           {...field}
-                          onChange={(e) => {
-                            const val =
-                              e.target.value === ""
-                                ? null
-                                : Number(e.target.value)
+                          onValueChange={(value) => {
+                            const val = numberForForm(value)
 
                             field.onChange(val)
 

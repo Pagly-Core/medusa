@@ -1,19 +1,18 @@
-import { Switch } from "@medusajs/ui"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
+import {
+  LocaleNumberInput,
+  Switch,
+  useNumberProblem,
+  type LocaleNumberInputProps,
+} from "@medusajs/ui"
 import { useEffect, useRef, useState } from "react"
-import CurrencyInput, { CurrencyInputProps } from "react-currency-input-field"
-import { Controller, ControllerRenderProps } from "react-hook-form"
+import { Controller, ControllerRenderProps, useWatch } from "react-hook-form"
 import { useCombinedRefs } from "../../../hooks/use-combined-refs"
 import { ConditionalTooltip } from "../../common/conditional-tooltip"
 import { useDataGridCell, useDataGridCellError } from "../hooks"
 import { DataGridCellProps, InputProps } from "../types"
+import { QUANTITY } from "../numbers"
 import { DataGridCellContainer } from "./data-grid-cell-container"
-
-/**
- * Inventory quantities can be fractional, e.g. when stock is held in a unit of
- * measure that is sold in fractions of itself. Four decimals covers the common
- * cases (quarters, eighths, sixteenths) without inviting float noise.
- */
-const QUANTITY_DECIMALS_LIMIT = 4
 
 export const DataGridTogglableNumberCell = <TData, TValue = any>({
   context,
@@ -31,6 +30,8 @@ export const DataGridTogglableNumberCell = <TData, TValue = any>({
   const errorProps = useDataGridCellError({ context })
 
   const { container, input } = renderProps
+  const quantity = useWatch({ control, name: field })?.quantity
+  const problem = useNumberProblem(quantity, QUANTITY)
 
   return (
     <Controller
@@ -41,6 +42,7 @@ export const DataGridTogglableNumberCell = <TData, TValue = any>({
           <DataGridCellContainer
             {...container}
             {...errorProps}
+            problem={problem}
             outerComponent={
               <OuterComponent
                 field={field}
@@ -155,7 +157,7 @@ const Inner = ({
 
   const combinedRefs = useCombinedRefs(inputRef, ref)
 
-  const handleInputChange: CurrencyInputProps["onValueChange"] = (
+  const handleInputChange: LocaleNumberInputProps["onValueChange"] = (
     updatedValue,
     _name,
     _values
@@ -188,7 +190,7 @@ const Inner = ({
 
   return (
     <div className="flex size-full items-center gap-x-2">
-      <CurrencyInput
+      <LocaleNumberInput
         {...fieldProps}
         {...attributes}
         {...props}
@@ -196,15 +198,14 @@ const Inner = ({
         className="txt-compact-small w-full flex-1 cursor-default appearance-none bg-transparent pl-8 text-right outline-none"
         value={localValue?.quantity}
         onValueChange={handleInputChange}
-        formatValueOnBlur
         onBlur={() => {
           onBlur()
           onInputBlur()
           handleOnChange()
         }}
         onFocus={onFocus}
-        decimalsLimit={QUANTITY_DECIMALS_LIMIT}
-        autoComplete="off"
+        decimalsLimit={QUANTITY.decimals}
+        min={QUANTITY.min}
         tabIndex={-1}
         placeholder={!localValue.checked ? placeholder : undefined}
       />

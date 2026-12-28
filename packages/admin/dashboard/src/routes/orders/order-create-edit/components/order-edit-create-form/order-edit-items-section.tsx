@@ -10,10 +10,12 @@ import {
 import { useAddOrderEditItems } from "../../../../../hooks/api/order-edits"
 import { AddOrderEditItemsTable } from "../add-order-edit-items-table"
 import { OrderEditItem } from "./order-edit-item"
+import { TypedQuantities } from "./use-typed-quantities"
 
 type ExchangeInboundSectionProps = {
   order: AdminOrder
   preview: AdminOrderPreview
+  quantities: TypedQuantities
 }
 
 let addedVariants: string[] = []
@@ -21,6 +23,7 @@ let addedVariants: string[] = []
 export const OrderEditItemsSection = ({
   order,
   preview,
+  quantities,
 }: ExchangeInboundSectionProps) => {
   const { t } = useTranslation()
 
@@ -59,10 +62,12 @@ export const OrderEditItemsSection = ({
   const filteredItems = useMemo(() => {
     return preview.items.filter(
       (i) =>
+        // Pagly: one that stops the edit is always in sight.
+        !!quantities.typed[i.id]?.problem ||
         i.title.toLowerCase().includes(filterTerm) ||
         i.product_title?.toLowerCase().includes(filterTerm)
     )
-  }, [preview, filterTerm])
+  }, [preview, filterTerm, quantities.typed])
 
   return (
     <div>
@@ -128,6 +133,7 @@ export const OrderEditItemsSection = ({
           item={item}
           orderId={order.id}
           currencyCode={order.currency_code}
+          quantities={quantities}
         />
       ))}
 

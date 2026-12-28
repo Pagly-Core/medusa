@@ -1,5 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Button, Divider, Heading, Input, Switch, toast } from "@medusajs/ui"
+import {
+  Button,
+  Divider,
+  Heading,
+  Input,
+  NumberInput,
+  Switch,
+  toast,
+} from "@medusajs/ui"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
@@ -342,7 +350,12 @@ export const ProductEditVariantForm = ({
                   <Form.Item>
                     <Form.Label optional>{t("fields.weight")}</Form.Label>
                     <Form.Control>
-                      <Input type="number" {...field} />
+                      <NumberInput
+                        {...field}
+                        decimalsLimit={4}
+                        min={0}
+                        onValueChange={(value) => field.onChange(value ?? "")}
+                      />
                     </Form.Control>
                     <Form.ErrorMessage />
                   </Form.Item>
@@ -357,7 +370,12 @@ export const ProductEditVariantForm = ({
                   <Form.Item>
                     <Form.Label optional>{t("fields.width")}</Form.Label>
                     <Form.Control>
-                      <Input type="number" {...field} />
+                      <NumberInput
+                        {...field}
+                        decimalsLimit={4}
+                        min={0}
+                        onValueChange={(value) => field.onChange(value ?? "")}
+                      />
                     </Form.Control>
                     <Form.ErrorMessage />
                   </Form.Item>
@@ -372,7 +390,12 @@ export const ProductEditVariantForm = ({
                   <Form.Item>
                     <Form.Label optional>{t("fields.length")}</Form.Label>
                     <Form.Control>
-                      <Input type="number" {...field} />
+                      <NumberInput
+                        {...field}
+                        decimalsLimit={4}
+                        min={0}
+                        onValueChange={(value) => field.onChange(value ?? "")}
+                      />
                     </Form.Control>
                     <Form.ErrorMessage />
                   </Form.Item>
@@ -387,7 +410,12 @@ export const ProductEditVariantForm = ({
                   <Form.Item>
                     <Form.Label optional>{t("fields.height")}</Form.Label>
                     <Form.Control>
-                      <Input type="number" {...field} />
+                      <NumberInput
+                        {...field}
+                        decimalsLimit={4}
+                        min={0}
+                        onValueChange={(value) => field.onChange(value ?? "")}
+                      />
                     </Form.Control>
                     <Form.ErrorMessage />
                   </Form.Item>

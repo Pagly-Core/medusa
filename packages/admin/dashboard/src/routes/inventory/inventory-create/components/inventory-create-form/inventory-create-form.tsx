@@ -1,10 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import {
   Button,
   clx,
   Divider,
   Heading,
   Input,
+  NumberInput,
   ProgressStatus,
   ProgressTabs,
   Textarea,
@@ -335,9 +337,11 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
                               {t("products.fields.width.label")}
                             </Form.Label>
                             <Form.Control>
-                              <Input
+                              <NumberInput
                                 {...field}
-                                type="number"
+                                onValueChange={(value) =>
+                                  field.onChange(value ?? "")
+                                }
                                 min={0}
                                 placeholder="100"
                               />
@@ -358,9 +362,11 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
                               {t("products.fields.length.label")}
                             </Form.Label>
                             <Form.Control>
-                              <Input
+                              <NumberInput
                                 {...field}
-                                type="number"
+                                onValueChange={(value) =>
+                                  field.onChange(value ?? "")
+                                }
                                 min={0}
                                 placeholder="100"
                               />
@@ -381,9 +387,11 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
                               {t("products.fields.height.label")}
                             </Form.Label>
                             <Form.Control>
-                              <Input
+                              <NumberInput
                                 {...field}
-                                type="number"
+                                onValueChange={(value) =>
+                                  field.onChange(value ?? "")
+                                }
                                 min={0}
                                 placeholder="100"
                               />
@@ -404,9 +412,11 @@ export function InventoryCreateForm({ locations }: InventoryCreateFormProps) {
                               {t("products.fields.weight.label")}
                             </Form.Label>
                             <Form.Control>
-                              <Input
+                              <NumberInput
                                 {...field}
-                                type="number"
+                                onValueChange={(value) =>
+                                  field.onChange(value ?? "")
+                                }
                                 min={0}
                                 placeholder="100"
                               />

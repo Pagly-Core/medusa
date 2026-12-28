@@ -42,6 +42,7 @@ const AttributeGridRow = ({
   )
 }
 
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 export const AdjustInventoryForm = ({
   item,
   level,
@@ -157,9 +158,8 @@ export const AdjustInventoryForm = ({
                   <Form.Label>{t("fields.inStock")}</Form.Label>
                   <Form.Control>
                     <QuantityInput
-                      step="any"
                       value={value}
-                      onChange={onChange}
+                      onValueChange={(value) => onChange(value ?? "")}
                       unitOfMeasure={item.unit_of_measure}
                       {...field}
                     />

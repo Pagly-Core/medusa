@@ -2,6 +2,7 @@ import type { AdminPayment } from "@medusajs/types"
 import type { TFunction } from "i18next"
 
 import { getAmountLocale, getLocaleAmount } from "./money-amount-helpers"
+import { getDecimalDigits } from "./money-amount-helpers"
 import { getRefundableAmount } from "./payment"
 
 /**
@@ -96,18 +97,30 @@ export const cancelWords = (
     .join(" ")
 }
 
-/** What can still go back to a payment: not what the order's gift cards already paid other orders with. */
+/**
+ * The most an order can still give back when a gift card it bought was
+ * spent: the server's rule is one for the whole order, whichever payment or
+ * saldo it goes by. Undefined when no card was.
+ */
+export const getOrderLeft = (
+  currency: string,
+  gives?: CancelGives | null
+): number | undefined =>
+  gives && gives.kept > 0
+    ? // In whole cents: 0.1 and 0.2 are 0.3.
+      Number(
+        gives.back
+          .reduce((sum, { amount }) => sum + amount, 0)
+          .toFixed(getDecimalDigits(currency))
+      )
+    : undefined
+
+/** What a payment can still give back, less what a spent gift card keeps. */
 export const getPaymentLeft = (
   payment: AdminPayment,
   gives?: CancelGives | null
-): number => {
-  const left = getRefundableAmount(payment)
-
-  return gives && gives.kept > 0
-    ? Math.min(
-        left,
-        gives.back.find(({ payment_id }) => payment_id === payment.id)
-          ?.amount ?? 0
-      )
-    : left
-}
+): number =>
+  Math.min(
+    getRefundableAmount(payment),
+    getOrderLeft(payment.currency_code, gives) ?? Infinity
+  )

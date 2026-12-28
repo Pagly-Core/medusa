@@ -1,15 +1,24 @@
-import { ReactNode } from "react"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
+import { ComponentPropsWithoutRef, forwardRef, ReactNode } from "react"
 import { Control, useWatch } from "react-hook-form"
 import { Trans, useTranslation } from "react-i18next"
 import { z } from "zod"
-import { Badge, CurrencyInput, Divider, Text } from "@medusajs/ui"
+import {
+  Badge,
+  clx,
+  CurrencyInput,
+  Divider,
+  LocaleNumberInput,
+  Text,
+  useNumberHint,
+} from "@medusajs/ui"
 import { CubeSolid } from "@medusajs/icons"
 import { i18n } from "../../../../../components/utilities/i18n"
 import { CurrencyInfo } from "../../../../../lib/data/currencies"
+import { getPlainAmount } from "../../../../../lib/money-amount-helpers"
 import { PriceListUpdateCurrencyPrice } from "../../schemas"
 import { formatQuantityPrices } from "../../../common/utils"
 import { Form } from "../../../../../components/common/form"
-import { formatValue } from "react-currency-input-field"
 import { TieredPriceInput } from "../../../../../common/components/tiered-price-form/tiered-price-input"
 import { TieredPriceForm } from "../../../../../common/components/tiered-price-form/tiered-price-form"
 
@@ -129,6 +138,48 @@ const QuantityConditionTrigger = ({
   )
 }
 
+const QuantityInput = forwardRef<
+  HTMLInputElement,
+  ComponentPropsWithoutRef<typeof LocaleNumberInput>
+>((props, ref) => {
+  const { t } = useTranslation()
+  const { problem, field, hint } = useNumberHint(props)
+
+  return (
+    <>
+      <div
+        className={clx(
+          "bg-ui-bg-field-component hover:bg-ui-bg-field-component-hover focus-within:bg-ui-bg-field-component-hover shadow-buttons-neutral placeholder-ui-fg-muted text-ui-fg-base transition-fg focus-within:shadow-borders-interactive-with-active relative flex h-8 w-full items-center gap-x-1 overflow-hidden rounded-md",
+          problem && "!shadow-borders-error"
+        )}
+      >
+        <span className="flex w-fit min-w-[48px] items-center gap-x-1 border-r px-2 py-[9px]">
+          <Text
+            size="small"
+            leading="compact"
+            className="text-ui-fg-muted pointer-events-none select-none uppercase"
+          >
+            {t("priceLists.quantityPricing.rules.qty")}
+          </Text>
+        </span>
+        <LocaleNumberInput
+          className="h-full min-w-0 flex-1 appearance-none bg-transparent text-right text-sm outline-none disabled:cursor-not-allowed"
+          ref={ref}
+          decimalsLimit={0}
+          min={1}
+          {...props}
+          {...field}
+        />
+        <span className="flex w-fit min-w-[32px] items-center justify-center border-l px-2 py-[9px] text-right">
+          <CubeSolid className="text-ui-fg-muted" />
+        </span>
+      </div>
+      {hint}
+    </>
+  )
+})
+QuantityInput.displayName = "QuantityInput"
+
 const QuantityConditionItem = ({
   index,
   control,
@@ -158,10 +209,7 @@ const QuantityConditionItem = ({
                 <Form.Control>
                   <CurrencyInput
                     className="bg-ui-bg-field-component hover:bg-ui-bg-field-component-hover focus-visible:bg-ui-bg-field-component-hover"
-                    placeholder={formatValue({
-                      value: "0",
-                      decimalScale: currency.decimal_digits,
-                    })}
+                    placeholder={getPlainAmount(0, currency.code)}
                     decimalScale={currency.decimal_digits}
                     symbol={currency.symbol_native}
                     code={currency.code}
@@ -189,36 +237,11 @@ const QuantityConditionItem = ({
             label={t("priceLists.quantityPricing.rules.minQuantity")}
             toggleValues={{ active: "", inactive: null }}
             renderInput={({ field: { onChange, ...fieldProps }, value }) => (
-              <div className="bg-ui-bg-field-component hover:bg-ui-bg-field-component-hover focus-within:bg-ui-bg-field-component-hover shadow-buttons-neutral placeholder-ui-fg-muted text-ui-fg-base transition-fg focus-within:shadow-borders-interactive-with-active relative flex h-8 w-full items-center gap-x-1 overflow-hidden rounded-md">
-                <span className="flex w-fit min-w-[48px] items-center gap-x-1 border-r px-2 py-[9px]">
-                  <Text
-                    size="small"
-                    leading="compact"
-                    className="text-ui-fg-muted pointer-events-none select-none uppercase"
-                  >
-                    {t("priceLists.quantityPricing.rules.qty")}
-                  </Text>
-                </span>
-                <input
-                  className="h-full min-w-0 flex-1 appearance-none bg-transparent text-right text-sm outline-none disabled:cursor-not-allowed"
-                  value={value}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, "")
-                    if (val === "") {
-                      onChange("")
-                      return
-                    }
-                    if (parseInt(val, 10) < 1) {
-                      return
-                    }
-                    onChange(val)
-                  }}
-                  {...fieldProps}
-                />
-                <span className="flex w-fit min-w-[32px] items-center justify-center border-l px-2 py-[9px] text-right">
-                  <CubeSolid className="text-ui-fg-muted" />
-                </span>
-              </div>
+              <QuantityInput
+                {...fieldProps}
+                value={value}
+                onValueChange={(value) => onChange(value ?? "")}
+              />
             )}
           />
         )}
@@ -233,36 +256,11 @@ const QuantityConditionItem = ({
             label={t("priceLists.quantityPricing.rules.maxQuantity")}
             toggleValues={{ active: "", inactive: null }}
             renderInput={({ field: { onChange, ...fieldProps }, value }) => (
-              <div className="bg-ui-bg-field-component hover:bg-ui-bg-field-component-hover focus-within:bg-ui-bg-field-component-hover shadow-buttons-neutral placeholder-ui-fg-muted text-ui-fg-base transition-fg focus-within:shadow-borders-interactive-with-active relative flex h-8 w-full items-center gap-x-1 overflow-hidden rounded-md">
-                <span className="flex w-fit min-w-[48px] items-center gap-x-1 border-r px-2 py-[9px]">
-                  <Text
-                    size="small"
-                    leading="compact"
-                    className="text-ui-fg-muted pointer-events-none select-none uppercase"
-                  >
-                    {t("priceLists.quantityPricing.rules.qty")}
-                  </Text>
-                </span>
-                <input
-                  className="h-full min-w-0 flex-1 appearance-none bg-transparent text-right text-sm outline-none disabled:cursor-not-allowed"
-                  value={value}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, "")
-                    if (val === "") {
-                      onChange("")
-                      return
-                    }
-                    if (parseInt(val, 10) < 1) {
-                      return
-                    }
-                    onChange(val)
-                  }}
-                  {...fieldProps}
-                />
-                <span className="flex w-fit min-w-[32px] items-center justify-center border-l px-2 py-[9px] text-right">
-                  <CubeSolid className="text-ui-fg-muted" />
-                </span>
-              </div>
+              <QuantityInput
+                {...fieldProps}
+                value={value}
+                onValueChange={(value) => onChange(value ?? "")}
+              />
             )}
           />
         )}

@@ -21,6 +21,7 @@ vi.mock("../../../hooks/api/draft-orders", () => ({
       {
         id: "order_draft",
         display_id: 4,
+        custom_display_id: "1042",
         created_at: "2026-10-20T12:00:00.000Z",
         customer: { email: "ana@ejemplo.com" },
         sales_channel: { name: "Tienda online" },
@@ -117,6 +118,13 @@ describe("Draft orders list in Spanish", () => {
     expect(list.asked).toEqual(
       expect.objectContaining({ customer_id: ["cus_1"] })
     )
+  })
+
+  it("names each draft by the store's own number, not the counter stores share", () => {
+    renderList()
+
+    expect(screen.getByText("#1042")).toBeTruthy()
+    expect(screen.queryByText("#4")).toBeNull()
   })
 
   it("names the table's columns", () => {

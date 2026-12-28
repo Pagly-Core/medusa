@@ -1,15 +1,16 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
   Button,
+  clx,
   DropdownMenu,
   Heading,
   IconButton,
   InlineTip,
   Input,
+  NumberInput,
   Switch,
   Text,
   Textarea,
-  clx,
   toast,
 } from "@medusajs/ui"
 import { useFieldArray, useForm } from "react-hook-form"
@@ -426,12 +427,23 @@ const DefinedInput = forwardRef<
     )
   }
 
+  if (type === "number") {
+    return (
+      <NumberInput
+        {...props}
+        ref={ref}
+        decimalsLimit={Infinity}
+        value={value}
+        onValueChange={(value) => onChange(value ?? "")}
+      />
+    )
+  }
+
   return (
     <Input
       {...props}
       ref={ref}
-      type={type === "number" ? "number" : type === "date" ? "date" : "text"}
-      inputMode={type === "number" ? "decimal" : undefined}
+      type={type === "date" ? "date" : "text"}
       value={value}
       onChange={(event) => onChange(event.target.value)}
     />

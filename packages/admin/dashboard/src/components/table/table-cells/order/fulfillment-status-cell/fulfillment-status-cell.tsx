@@ -7,10 +7,13 @@ import { StatusCell } from "../../common/status-cell"
 
 type FulfillmentStatusCellProps = {
   status: FulfillmentStatus
+  /** Pagly: the order's own, which goes first once it is canceled. */
+  orderStatus?: string
 }
 
 export const FulfillmentStatusCell = ({
   status,
+  orderStatus,
 }: FulfillmentStatusCellProps) => {
   const { t } = useTranslation()
 
@@ -19,7 +22,7 @@ export const FulfillmentStatusCell = ({
     return "-"
   }
 
-  const { label, color } = getOrderFulfillmentStatus(t, status)
+  const { label, color } = getOrderFulfillmentStatus(t, status, orderStatus)
 
   return <StatusCell color={color}>{label}</StatusCell>
 }

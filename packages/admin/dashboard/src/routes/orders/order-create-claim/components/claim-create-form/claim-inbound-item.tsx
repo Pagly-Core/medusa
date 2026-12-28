@@ -1,6 +1,13 @@
 import { DocumentText, XCircle, XMark } from "@medusajs/icons"
 import { AdminOrderLineItem, HttpTypes } from "@medusajs/types"
-import { IconButton, Input, Text } from "@medusajs/ui"
+import {
+  IconButton,
+  Input,
+  isUnread,
+  numberForForm,
+  NumberInput,
+  Text,
+} from "@medusajs/ui"
 import { UseFormReturn } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 
@@ -68,20 +75,19 @@ function ClaimInboundItem({
                 return (
                   <Form.Item>
                     <Form.Control>
-                      <Input
+                      <NumberInput
                         {...field}
                         className="bg-ui-bg-base txt-small w-[67px] rounded-lg"
                         min={1}
                         max={item.quantity}
-                        type="number"
-                        onBlur={(e) => {
-                          const val = e.target.value
-                          const payload = val === "" ? null : Number(val)
-
-                          field.onChange(payload)
-
-                          if (payload) {
-                            onUpdate({ quantity: payload })
+                        onValueChange={(value) =>
+                          field.onChange(numberForForm(value))
+                        }
+                        onBlur={() => {
+                          field.onBlur()
+                          // Pagly: one that couldn't be read stays in the form as a text.
+                          if (field.value && !isUnread(field.value)) {
+                            onUpdate({ quantity: field.value })
                           }
                         }}
                       />

@@ -5,8 +5,9 @@ import { z } from "zod";
 /**
  * Helper function to cast a z.union([z.number(), z.string()]) to a number
  */
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 export const castNumber = (number: number | string) => {
-  return typeof number === "string" ? Number(number.replace(",", ".")) : number;
+  return Number(number);
 };
 
 /**

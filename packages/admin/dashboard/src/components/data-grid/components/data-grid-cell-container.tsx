@@ -21,10 +21,15 @@ export const DataGridCellContainer = ({
   rowErrors,
   outerComponent,
   isMultiLine,
+  problem,
 }: DataGridCellContainerProps &
-  DataGridErrorRenderProps<any> & { isMultiLine?: boolean }) => {
+  DataGridErrorRenderProps<any> & {
+    isMultiLine?: boolean
+    /** Pagly: what is wrong with the cell's own text, before the form says it. */
+    problem?: string
+  }) => {
   const error = get(errors, field)
-  const hasError = !!error
+  const hasError = !!error || !!problem
 
   return (
     <div className={clx("group/container relative h-full w-full")}>
@@ -45,19 +50,15 @@ export const DataGridCellContainer = ({
         tabIndex={-1}
         {...innerProps}
       >
-        <ErrorMessage
-          name={field}
-          errors={errors}
-          render={({ message }) => {
-            return (
-              <div className="flex items-center justify-center">
-                <Tooltip content={message} delayDuration={0}>
-                  <ExclamationCircle className="text-ui-tag-red-icon z-[3]" />
-                </Tooltip>
-              </div>
-            )
-          }}
-        />
+        {problem ? (
+          <CellError message={problem} />
+        ) : (
+          <ErrorMessage
+            name={field}
+            errors={errors}
+            render={({ message }) => <CellError message={message} />}
+          />
+        )}
         <div
           className={clx("relative z-[1] flex h-full w-full", {
             "items-center justify-center": !isMultiLine,
@@ -81,6 +82,18 @@ export const DataGridCellContainer = ({
     </div>
   )
 }
+
+const CellError = ({ message }: { message: string }) => (
+  <div className="flex items-center justify-center">
+    <Tooltip content={message} delayDuration={0}>
+      <ExclamationCircle
+        className="text-ui-tag-red-icon z-[3]"
+        role="img"
+        aria-label={message}
+      />
+    </Tooltip>
+  </div>
+)
 
 const RenderChildren = ({
   isAnchor,

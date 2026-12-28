@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { ReactNode } from "react"
+import { ReactNode, useState } from "react"
 import { createMemoryRouter, RouterProvider } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -71,6 +71,19 @@ const order = {
   ],
 } as any
 
+/** Two to choose from: the only one would come chosen. */
+const severalPayments = {
+  ...order,
+  payment_collections: [
+    {
+      payments: [
+        ...order.payment_collections[0].payments,
+        { ...order.payment_collections[0].payments[0], id: "pay_other", amount: 300 },
+      ],
+    },
+  ],
+} as any
+
 const renderAt = (element: JSX.Element, search = "") =>
   render(<RouterProvider router={createMemoryRouter([{ path: "*", element }], { initialEntries: [`/orders/order_1/refund${search}`] })} />)
 
@@ -88,8 +101,8 @@ const typeAmount = (value: string) => {
 // POST /admin/payments/undefined/refund, and the only feedback was the
 // server's English toast.
 describe.each([
-  ["the refund form", (search?: string) => renderAt(<CreateRefundForm order={order} />, search)],
-  ["the balance settlement form", (search?: string) => renderAt(<OrderBalanceSettlementForm order={order} />, search)],
+  ["the refund form", (search?: string) => renderAt(<CreateRefundForm order={severalPayments} />, search)],
+  ["the balance settlement form", (search?: string) => renderAt(<OrderBalanceSettlementForm order={severalPayments} />, search)],
 ])("%s", (_, open) => {
   it("asks for the payment, and sends nothing, when none is chosen", async () => {
     open()
@@ -121,7 +134,7 @@ describe.each([
     expect(await screen.findByText("orders.payment.selectPaymentRequired")).toBeTruthy()
 
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" })
-    fireEvent.click(await screen.findByRole("option"))
+    fireEvent.click((await screen.findAllByRole("option"))[0])
     // The payment brings what is left to refund: nothing to type.
     // Guardar comes back once the form has nothing left to fix.
     await waitFor(() =>
@@ -206,12 +219,138 @@ describe("the balance settlement form, as credit for the customer", () => {
 // order's payments instead (review of Pagly-Core/medusa#89).
 describe("the refund form opened for a payment the order doesn't have", () => {
   it("offers the order's payments and sends nothing until one is chosen", async () => {
-    renderAt(<CreateRefundForm order={order} />, "?paymentId=pay_not_this_orders")
+    renderAt(<CreateRefundForm order={severalPayments} />, "?paymentId=pay_not_this_orders")
     typeAmount("100")
 
     save()
 
     expect(await screen.findByText("orders.payment.selectPaymentRequired")).toBeTruthy()
     expect(mocks.refund).not.toHaveBeenCalled()
+  })
+})
+
+// A gift card the order bought paid 200 of another order: of the 500, the
+// store keeps those 200, and the server refuses more than the other 300.
+describe("a gift card of the order was spent in part", () => {
+  const gives = {
+    back: [
+      { to: "payment", amount: 300, payment_id: PAYMENT_ID, brand: null, last4: null },
+    ],
+    kept: 200,
+    cards: [{ orders: [{ number: "1002" }] }],
+  } as any
+  const cancelled = { back: [], kept: 500, cards: [] } as any
+  const customers = { ...order, customer: { has_account: true } }
+  const amount = () =>
+    (screen.getByRole("textbox", { name: "fields.amount" }) as HTMLInputElement).value
+
+  it.each([
+    ["the refund form", (of: any) => <CreateRefundForm order={order} gives={of} />],
+    ["the balance settlement form", (of: any) => <OrderBalanceSettlementForm order={order} gives={of} />],
+  ])("%s takes no more than the payment has left without it", async (_, form) => {
+    renderAt(form(gives))
+    await waitFor(() => expect(Number(amount())).toBe(300))
+
+    typeAmount("400")
+    save()
+    expect(await screen.findByText("orders.payment.refundOverLeft")).toBeTruthy()
+    expect(mocks.refund).not.toHaveBeenCalled()
+
+    typeAmount("300")
+    save()
+    await waitFor(() =>
+      expect(mocks.refund).toHaveBeenCalledWith(PAYMENT_ID, expect.objectContaining({ amount: 300 }))
+    )
+  })
+
+  it.each([
+    ["the refund form", <CreateRefundForm order={order} gives={cancelled} />],
+    ["the balance settlement form", <OrderBalanceSettlementForm order={order} gives={cancelled} />],
+  ])("%s says when all of it was spent", async (_, form) => {
+    renderAt(form)
+    typeAmount("100")
+    save()
+
+    expect(await screen.findByText("orders.payment.refundNothingLeft")).toBeTruthy()
+    expect(mocks.refund).not.toHaveBeenCalled()
+  })
+
+  // Canceling would give it all back to the first one. The server only asks
+  // that the order gives back no more than 300, whichever payment it is from.
+  it.each([
+    ["the refund form", <CreateRefundForm order={severalPayments} gives={gives} />],
+    ["the balance settlement form", <OrderBalanceSettlementForm order={severalPayments} gives={gives} />],
+  ])("%s takes from another payment what the order can still give back", async (_, form) => {
+    renderAt(form, "?paymentId=pay_other")
+    // All it has left, which the order can still give back.
+    await waitFor(() => expect(Number(amount())).toBe(300))
+    typeAmount("100")
+    save()
+
+    await waitFor(() =>
+      expect(mocks.refund).toHaveBeenCalledWith("pay_other", expect.objectContaining({ amount: 100 }))
+    )
+  })
+
+  // The order and its payment, read again, count it as given: the server knows it is the same one.
+  it.each([
+    ["the refund form", (of: any, read: any) => <CreateRefundForm order={read} gives={of} />],
+    ["the balance settlement form", (of: any, read: any) => <OrderBalanceSettlementForm order={read} gives={of} />],
+  ])("%s sends again a refund whose answer was lost", async (_, form) => {
+    mocks.refund.mockRejectedValue(new Error("Failed to fetch"))
+    const Page = () => {
+      const [isRead, setIsRead] = useState(false)
+      const payment = order.payment_collections[0].payments[0]
+      const read = {
+        ...order,
+        payment_collections: [{ payments: [{ ...payment, refunds: [{ id: "ref_1", amount: 300 }] }] }],
+      }
+      return (
+        <>
+          {isRead ? form({ ...gives, back: [] }, read) : form(gives, order)}
+          <button onClick={() => setIsRead(true)}>read again</button>
+        </>
+      )
+    }
+    renderAt(<Page />)
+    typeAmount("300")
+    save()
+    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByText("read again"))
+    save()
+    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(2))
+
+    // Another amount is another refund.
+    typeAmount("200")
+    save()
+    expect(await screen.findByText("orders.payment.refundNothingLeft")).toBeTruthy()
+    expect(mocks.refund).toHaveBeenCalledTimes(2)
+  })
+
+  it("gives no more saldo than can still go back", async () => {
+    renderAt(<OrderBalanceSettlementForm order={customers} gives={gives} />)
+    fireEvent.click(screen.getAllByRole("radio")[1])
+
+    typeAmount("400")
+    save()
+    expect(await screen.findByText("orders.creditLines.giveOverLeft")).toBeTruthy()
+    expect(mocks.creditLine).not.toHaveBeenCalled()
+
+    typeAmount("300")
+    save()
+    await waitFor(() =>
+      expect(mocks.creditLine).toHaveBeenCalledWith(expect.objectContaining({ amount: -300 }))
+    )
+  })
+
+  it("leaves saldo over what is owed to the server's question when no card was spent", async () => {
+    renderAt(<OrderBalanceSettlementForm order={customers} gives={{ ...gives, kept: 0, cards: [] }} />)
+    fireEvent.click(screen.getAllByRole("radio")[1])
+    typeAmount("400")
+    save()
+
+    await waitFor(() =>
+      expect(mocks.creditLine).toHaveBeenCalledWith(expect.objectContaining({ amount: -400 }))
+    )
   })
 })

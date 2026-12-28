@@ -90,10 +90,16 @@ export const useOrderTableColumns = (props: UseOrderTableColumnsProps) => {
       }),
       columnHelper.accessor("fulfillment_status", {
         header: () => <FulfillmentStatusHeader />,
-        cell: ({ getValue }) => {
+        cell: ({ getValue, row }) => {
           const status = getValue()
 
-          return <FulfillmentStatusCell status={status} />
+          return (
+            <FulfillmentStatusCell
+              status={status}
+              // Pagly: a canceled order says so in place of its preparation.
+              orderStatus={row.original.status}
+            />
+          )
         },
       }),
       columnHelper.accessor("total", {

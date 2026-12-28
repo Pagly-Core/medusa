@@ -4,7 +4,14 @@ import type { FieldValues, Control } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 
 import { AdminOrderLinePreview } from "@medusajs/types"
-import { Button, Input, Popover, toast } from "@medusajs/ui"
+import {
+  Button,
+  isUnread,
+  numberForForm,
+  NumberInput,
+  Popover,
+  toast,
+} from "@medusajs/ui"
 
 import { Form } from "../../../../../components/common/form"
 import {
@@ -148,24 +155,17 @@ function DismissedQuantity({
               return (
                 <Form.Item className="w-full">
                   <Form.Control>
-                    <Input
-                      min={0}
-                      max={toReceive}
-                      type="number"
+                    <NumberInput
                       value={value}
                       className="bg-ui-bg-field-component text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                      onChange={(e) => {
-                        const value =
-                          e.target.value === ""
-                            ? null
-                            : parseFloat(e.target.value)
-
-                        onChange(value)
-                      }}
+                      onValueChange={(value) => onChange(numberForForm(value))}
                       {...field}
                       onBlur={() => {
                         field.onBlur()
-                        onDismissedQuantityChanged(value)
+                        // Pagly: one that couldn't be read stays in its field.
+                        if (!isUnread(value)) {
+                          onDismissedQuantityChanged(value)
+                        }
                       }}
                     />
                   </Form.Control>
