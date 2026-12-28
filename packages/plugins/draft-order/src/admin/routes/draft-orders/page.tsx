@@ -6,6 +6,7 @@ import {
   PAGE_HEADER_CLASSES,
   PageHeader,
 } from "@medusajs/dashboard/components"
+import { orderNumber } from "@medusajs/dashboard/lib"
 import type { HttpTypes } from "@medusajs/types"
 import {
   Button,
@@ -45,7 +46,7 @@ const List = () => {
       ...queryParams,
       order: queryParams.order ?? "-created_at",
       fields:
-        "+customer.*,+sales_channel.*,+email,+display_id,+total,+currency_code,+shipping_total,+tax_total,+discount_total,+items.*,+items.variant.*,+items.variant.product.*,+items.variant.product.shipping_profile.*,+items.variant.options.*,+region.*",
+        "+customer.*,+sales_channel.*,+email,+display_id,+custom_display_id,+total,+currency_code,+shipping_total,+tax_total,+discount_total,+items.*,+items.variant.*,+items.variant.product.*,+items.variant.product.shipping_profile.*,+items.variant.options.*,+region.*",
     },
     {
       placeholderData: keepPreviousData,
@@ -127,9 +128,8 @@ const useColumns = () => {
     () => [
       columnHelper.accessor("display_id", {
         header: t("fields.order"),
-        cell: ({ getValue }) => {
-          return `#${getValue()}`
-        },
+        // Pagly: the store's own number.
+        cell: ({ row }) => orderNumber(row.original),
         enableSorting: true,
       }),
       columnHelper.accessor("created_at", {

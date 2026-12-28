@@ -51,7 +51,7 @@ import { useShippingOptions } from "../../../../hooks/api/shipping-options"
 import { useComboboxData } from "../../../../hooks/common/use-combobox-data"
 import { useCancelOrderEdit } from "../../../../hooks/order-edits/use-cancel-order-edit"
 import { useInitiateOrderEdit } from "../../../../hooks/order-edits/use-initiate-order-edit"
-import { getNativeSymbol } from "../../../../lib/data/currencies"
+import { getNativeSymbol } from "@medusajs/dashboard/lib"
 import { sdk } from "../../../../lib/queries/sdk"
 import {
   getItemTitle,

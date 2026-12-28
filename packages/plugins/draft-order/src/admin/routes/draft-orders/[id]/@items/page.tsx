@@ -58,7 +58,7 @@ import {
   getLocaleAmount,
   getNativeSymbol,
   getStylizedAmount,
-} from "../../../../lib/data/currencies"
+} from "@medusajs/dashboard/lib"
 import {
   getVariantTitle,
   isDefaultVariantTitle,

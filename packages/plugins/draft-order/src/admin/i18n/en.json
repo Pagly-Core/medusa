@@ -16,7 +16,7 @@
       "requiredBillingAddress": "Billing address is required"
     },
     "general": {
-      "title": "Draft Order #{{displayId}}",
+      "title": "Draft Order {{number}}",
       "delete": "Delete draft order"
     },
     "pendingEdit": {
