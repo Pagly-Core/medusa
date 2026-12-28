@@ -376,6 +376,169 @@ moduleIntegrationTestRunner<IProductModuleService>({
           )
         })
       })
+
+      // Pagly: the shop shows a product's options and values in this order.
+      describe("the order of a product's options and values", () => {
+        const sizes = ["Chica", "Mediana", "Grande", "Extra grande"]
+        const names = ["Metal", "Talle", "Piedra", "Largo", "Grabado"]
+
+        const orderOf = (product) =>
+          product.options.map((option) => [
+            option.title,
+            option.values.map((value) => value.value),
+          ])
+
+        const read = async (id: string) => {
+          const config = { relations: ["options", "options.values"] }
+          const [listed] = await service.listProducts({ id }, config)
+          const [[counted]] = await service.listAndCountProducts({ id }, config)
+          const retrieved = await service.retrieveProduct(id, config)
+
+          expect(orderOf(listed)).toEqual(orderOf(retrieved))
+          expect(orderOf(counted)).toEqual(orderOf(retrieved))
+
+          return retrieved
+        }
+
+        it("is the order they were given in", async () => {
+          const given = names.map((title) => ({ title, values: sizes }))
+          const created = await service.createProducts({
+            title: "Anillo",
+            options: given,
+          })
+          const expected = names.map((title) => [title, sizes])
+
+          expect(orderOf(created)).toEqual(expected)
+
+          const product = await read(created.id)
+
+          expect(orderOf(product)).toEqual(expected)
+          expect(
+            product.options.map((option) => option.values.map((v) => v.rank))
+          ).toEqual(names.map(() => [0, 1, 2, 3]))
+        })
+
+        it("is the ranks given with a new product's option", async () => {
+          const created = await service.createProducts({
+            title: "Remera",
+            options: [
+              {
+                title: "Talle",
+                values: ["L", "S", "M"],
+                ranks: { S: 0, M: 1, L: 2 },
+              },
+            ],
+          })
+
+          expect(orderOf(await read(created.id))).toEqual([
+            ["Talle", ["S", "M", "L"]],
+          ])
+        })
+
+        it("follows the ranks when they change", async () => {
+          const created = await service.createProducts({
+            title: "Remera",
+            options: [{ title: "Talle", values: ["L", "S", "M"] }],
+          })
+
+          await service.updateProductOptions(created.options[0].id, {
+            ranks: { S: 0, M: 1, L: 2 },
+          })
+
+          expect(orderOf(await read(created.id))).toEqual([
+            ["Talle", ["S", "M", "L"]],
+          ])
+        })
+
+        it("puts a value added later after the ones there were", async () => {
+          const created = await service.createProducts({
+            title: "Remera",
+            options: [{ title: "Talle", values: ["S", "M"] }],
+          })
+
+          await service.updateProductOptionValuesOnProduct({
+            product_id: created.id,
+            product_option_id: created.options[0].id,
+            add: [{ value: "L" }, { value: "XL" }],
+          })
+
+          const product = await read(created.id)
+
+          expect(orderOf(product)).toEqual([["Talle", ["S", "M", "L", "XL"]]])
+          expect(product.options[0].values.map((v) => v.rank)).toEqual([
+            0, 1, 2, 3,
+          ])
+        })
+
+        // Options made before the values had a rank of their own.
+        it("puts a value added later after ones with no rank", async () => {
+          const created = await service.createProducts({
+            title: "Remera",
+            options: [{ title: "Talle", values: ["S", "M"] }],
+          })
+          const [option] = created.options
+
+          await MikroOrmWrapper.forkManager().execute(
+            `update product_option_value set rank = null where option_id = '${option.id}'`
+          )
+          await service.updateProductOptions(option.id, {
+            values: ["S", "M", "L"],
+            ranks: { L: 2 },
+          })
+
+          const { values } = await service.retrieveProductOption(option.id, {
+            relations: ["values"],
+          })
+
+          expect(
+            Object.fromEntries(values.map((row) => [row.value, row.rank]))
+          ).toEqual({ S: 0, M: 1, L: 2 })
+        })
+
+        it("puts a value with no rank after the ones added with one", async () => {
+          const option = await service.createProductOptions({
+            title: "Talle",
+            values: ["S", "M"],
+          })
+
+          await service.updateProductOptions(option.id, {
+            values: ["S", "M", "XXL", "L", "XL"],
+            ranks: { S: 0, M: 1, L: 2, XL: 3 },
+          })
+
+          const { values } = await service.retrieveProductOption(option.id, {
+            relations: ["values"],
+          })
+
+          expect(
+            Object.fromEntries(values.map((row) => [row.value, row.rank]))
+          ).toEqual({ S: 0, M: 1, L: 2, XL: 3, XXL: 4 })
+        })
+
+        it("is the store's for an option shared between products", async () => {
+          const option = await service.createProductOptions({
+            title: "Color",
+            values: ["Negro", "Blanco", "Azul"],
+            ranks: { Azul: 0, Blanco: 1, Negro: 2 },
+          })
+          const idOf = (name: string) =>
+            option.values.find((value) => value.value === name)!.id
+          const created = await service.createProducts({
+            title: "Remera",
+            options: [
+              { title: "Metal", values: ["Plata"] },
+              { id: option.id, value_ids: [idOf("Negro"), idOf("Azul")] },
+              { title: "Talle", values: ["S", "M"] },
+            ],
+          })
+
+          expect(orderOf(await read(created.id))).toEqual([
+            ["Metal", ["Plata"]],
+            ["Color", ["Azul", "Negro"]],
+            ["Talle", ["S", "M"]],
+          ])
+        })
+      })
     })
   },
 })

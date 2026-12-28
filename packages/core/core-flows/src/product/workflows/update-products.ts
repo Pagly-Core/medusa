@@ -30,8 +30,7 @@ import {
 import { upsertVariantPricesWorkflow } from "./upsert-variant-prices"
 import { createProductVariantsDefaultInventoryStep } from "../steps/create-product-variants-default-inventory"
 import { dismissProductVariantsInventoryStep } from "../steps/dismiss-product-variants-inventory"
-import { updateInventoryItemsStep } from "../../inventory/steps/update-inventory-items"
-import { renameDefaultInventoryItems } from "../utils/create-default-inventory-item"
+import { followVariantNames } from "../utils/follow-variant-names"
 
 /**
  * Update products that match a specified selector, along with custom data that's passed to the workflow's hooks.
@@ -447,14 +446,17 @@ export const updateProductsWorkflow = createWorkflow(
     )
 
     // Pagly: renaming a product or a variant renames the default inventory
-    // items still named after it, so their names are read before the update
+    // items still named after it, and a variant's new SKU is its item's, so
+    // both are read before the update
     const renameFilters = transform({ input }, (data) => {
       if ("products" in data.input) {
         const ids = data.input.products
           .filter(
             (product) =>
               isDefined(product.title) ||
-              product.variants?.some((variant) => isDefined(variant.title))
+              product.variants?.some(
+                (variant) => isDefined(variant.title) || isDefined(variant.sku)
+              )
           )
           .map((product) => product.id)
 
@@ -464,7 +466,9 @@ export const updateProductsWorkflow = createWorkflow(
       const { update } = data.input
 
       return isDefined(update?.title) ||
-        update?.variants?.some((variant) => isDefined(variant.title))
+        update?.variants?.some(
+          (variant) => isDefined(variant.title) || isDefined(variant.sku)
+        )
         ? data.input.selector
         : null
     })
@@ -479,9 +483,12 @@ export const updateProductsWorkflow = createWorkflow(
           "title",
           "variants.id",
           "variants.title",
+          "variants.sku",
           "variants.inventory_items.inventory.id",
           "variants.inventory_items.inventory.title",
           "variants.inventory_items.inventory.description",
+          "variants.inventory_items.inventory.sku",
+          "variants.inventory_items.inventory.variants.id",
         ],
         variables: { filters: renameFilters },
       }).config({ name: "get-variant-names-before-update" })
@@ -545,35 +552,11 @@ export const updateProductsWorkflow = createWorkflow(
       })
     )
 
-    // Pagly: the default inventory items follow the new names
+    // Pagly: the default inventory items follow the new names and SKUs
     when(
       { variantsBeforeRename },
       ({ variantsBeforeRename }) => !!variantsBeforeRename?.length
-    ).then(() => {
-      const renamedVariantIds = transform(
-        { variantsBeforeRename },
-        ({ variantsBeforeRename }) => variantsBeforeRename!.map((v) => v.id)
-      )
-
-      const variantsAfterRename = useRemoteQueryStep({
-        entry_point: "product_variant",
-        fields: ["id", "title", "product.title"],
-        variables: { filters: { id: renamedVariantIds } },
-      }).config({ name: "get-variant-names-after-update" })
-
-      const renames = transform(
-        { variantsBeforeRename, variantsAfterRename },
-        (data) =>
-          renameDefaultInventoryItems(
-            data.variantsBeforeRename!,
-            data.variantsAfterRename
-          )
-      )
-
-      updateInventoryItemsStep(renames).config({
-        name: "rename-default-inventory-items",
-      })
-    })
+    ).then(() => followVariantNames(variantsBeforeRename))
 
     const salesChannelLinks = transform(
       { input, updatedProducts },

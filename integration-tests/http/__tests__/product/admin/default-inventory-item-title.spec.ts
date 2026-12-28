@@ -9,7 +9,7 @@ jest.setTimeout(50000)
 
 const inventoryFields = {
   fields:
-    "variants.title,variants.inventory_items.inventory.id,variants.inventory_items.inventory.title,variants.inventory_items.inventory.description",
+    "variants.title,variants.sku,variants.inventory_items.inventory.id,variants.inventory_items.inventory.title,variants.inventory_items.inventory.description,variants.inventory_items.inventory.sku",
 }
 
 const itemOf = (product, variantTitle: string) => {
@@ -393,6 +393,178 @@ medusaIntegrationTestRunner({
         expect(
           itemOf(await getProduct(created.id), "Default variant").title
         ).toEqual("Taza de cerámica")
+      })
+    })
+
+    describe("the default inventory item's SKU when the variant's changes", () => {
+      const skuOf = async (id: string, title = "Default variant") =>
+        itemOf(await getProduct(id), title).sku
+
+      it("is the one the variant gets", async () => {
+        const created = (
+          await api.post("/admin/products", oneVersionProduct(), adminHeaders)
+        ).data.product
+
+        expect(await skuOf(created.id)).toBeNull()
+
+        await api.post(
+          `/admin/products/${created.id}/variants/${created.variants[0].id}`,
+          { sku: "TAZA-1" },
+          adminHeaders
+        )
+
+        expect(await skuOf(created.id)).toEqual("TAZA-1")
+      })
+
+      it("is the one the variant gets through the product or in a batch", async () => {
+        const created = (
+          await api.post("/admin/products", oneVersionProduct(), adminHeaders)
+        ).data.product
+        const { id } = created.variants[0]
+
+        await api.post(
+          `/admin/products/${created.id}`,
+          { variants: [{ id, sku: "TAZA-1" }] },
+          adminHeaders
+        )
+
+        expect(await skuOf(created.id)).toEqual("TAZA-1")
+
+        await api.post(
+          `/admin/products/${created.id}/variants/batch`,
+          { update: [{ id, sku: "TAZA-2" }] },
+          adminHeaders
+        )
+
+        expect(await skuOf(created.id)).toEqual("TAZA-2")
+      })
+
+      const sized = async () =>
+        (
+          await api.post(
+            "/admin/products",
+            {
+              title: "Remera",
+              options: [{ title: "Talle", values: ["S", "M"] }],
+              variants: ["S", "M"].map((size) => ({
+                title: size,
+                sku: `REM-${size}`,
+                options: { Talle: size },
+                prices: [],
+              })),
+            },
+            adminHeaders
+          )
+        ).data.product
+      const variantId = (product, title: string) =>
+        product.variants.find((variant) => variant.title === title).id
+
+      it("moves with the variants' when a save swaps them", async () => {
+        const created = await sized()
+
+        await api.post(
+          `/admin/products/${created.id}/variants/batch`,
+          {
+            update: [
+              { id: variantId(created, "S"), sku: "REM-X" },
+              { id: variantId(created, "M"), sku: "REM-S" },
+            ],
+          },
+          adminHeaders
+        )
+
+        expect(await skuOf(created.id, "S")).toEqual("REM-X")
+        expect(await skuOf(created.id, "M")).toEqual("REM-S")
+      })
+
+      it("stays with an item the save takes off its variant, which can be counted again", async () => {
+        const created = await sized()
+        const id = variantId(created, "S")
+        const path = `/admin/products/${created.id}/variants/${id}`
+
+        await api.post(
+          path,
+          { sku: "REM-CH", manage_inventory: false },
+          adminHeaders
+        )
+        await api.post(path, { manage_inventory: true }, adminHeaders)
+
+        expect(await skuOf(created.id, "S")).toEqual("REM-CH")
+      })
+
+      it.each(["variant", "product"])(
+        "stays when another variant shares the item, saving the %s",
+        async (route) => {
+          const created = (
+            await api.post("/admin/products", oneVersionProduct(), adminHeaders)
+          ).data.product
+          const item = itemOf(await getProduct(created.id), "Default variant")
+          const pack = (
+            await api.post(
+              "/admin/products",
+              {
+                title: "Pack x3",
+                options: [{ title: "Pack", values: ["x3"] }],
+                variants: [
+                  {
+                    title: "x3",
+                    options: { Pack: "x3" },
+                    prices: [],
+                    manage_inventory: true,
+                    inventory_items: [
+                      { inventory_item_id: item.id, required_quantity: 3 },
+                    ],
+                  },
+                ],
+              },
+              adminHeaders
+            )
+          ).data.product
+          const { id } = pack.variants[0]
+
+          expect(itemOf(await getProduct(pack.id), "x3").id).toEqual(item.id)
+
+          if (route === "variant") {
+            await api.post(
+              `/admin/products/${pack.id}/variants/${id}`,
+              { sku: "PACK-3" },
+              adminHeaders
+            )
+          } else {
+            await api.post(
+              `/admin/products/${pack.id}`,
+              { variants: [{ id, sku: "PACK-3" }] },
+              adminHeaders
+            )
+          }
+
+          const saved = await getProduct(pack.id)
+
+          expect(saved.variants[0].sku).toEqual("PACK-3")
+          expect(itemOf(saved, "x3").sku).toBeNull()
+        }
+      )
+
+      it("saves the variant's and leaves the item's when another item has that SKU", async () => {
+        await api.post(
+          "/admin/inventory-items",
+          { sku: "TAZA-1", title: "Suelto" },
+          adminHeaders
+        )
+        const created = (
+          await api.post("/admin/products", oneVersionProduct(), adminHeaders)
+        ).data.product
+
+        await api.post(
+          `/admin/products/${created.id}/variants/${created.variants[0].id}`,
+          { sku: "TAZA-1" },
+          adminHeaders
+        )
+
+        const product = await getProduct(created.id)
+
+        expect(product.variants[0].sku).toEqual("TAZA-1")
+        expect(itemOf(product, "Default variant").sku).toBeNull()
       })
     })
 
