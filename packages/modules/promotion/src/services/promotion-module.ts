@@ -949,7 +949,8 @@ export default class PromotionModuleService
     const promotions = await this.listActivePromotions_(
       queryFilter,
       {
-        order: { application_method: { value: "DESC" } },
+        // Pagly: by code after the value, so two alike always apply in one order.
+        order: { application_method: { value: "DESC" }, code: "ASC" },
         relations: [
           "application_method",
           "application_method.target_rules",

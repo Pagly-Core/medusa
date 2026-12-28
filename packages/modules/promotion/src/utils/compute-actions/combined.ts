@@ -85,71 +85,128 @@ export function computeCombinedActions(
     )
   }
 
-  const discounts = new Map(
-    eligible.map((entry) => [
-      entry.promotion.code!,
-      discountsAlone(entry, context),
-    ])
-  )
   const refused = new Map<string, PromotionTypes.ComputeActions[]>()
+  const barred: BarredLines = new Map()
 
-  // A promotion whose budget runs out leaves its lines to the others, so the
-  // lines are shared out again without it.
+  // The lines are shared out again each time a promotion turns out not to
+  // count somewhere: over its budget it leaves every line to the others, and
+  // a line it lost, or gives nothing on, sends it to its next one. Each round
+  // takes a promotion or a line of one away, so it ends.
   for (;;) {
     const competing = eligible.filter(
       ({ promotion }) => !refused.has(promotion.code!)
     )
-    const wonLines = shareOutLines(competing, discounts, context)
-    const outcomes = new Map(refused)
-    const state = newState()
-    let exceeded = false
+    const outcome = computeRound(competing, barred, context)
 
-    for (const entry of competing) {
-      const code = entry.promotion.code!
-      const won = wonLines.get(code)
-
-      if (!won?.size) {
-        if (discounts.get(code)!.size) {
-          outcomes.set(code, [
-            { action: ComputedActions.PROMOTION_NOT_COMBINED, code },
-          ])
-        }
-        continue
-      }
-
-      const actions = computePromotion(entry, context, state, won)
-      if (isBudgetExceeded(actions)) {
-        refused.set(code, actions)
-        exceeded = true
-        break
-      }
-      outcomes.set(code, actions)
+    if (outcome.exceeded) {
+      refused.set(outcome.exceeded.code, outcome.exceeded.actions)
+      barred.clear()
+      continue
     }
-
-    if (!exceeded) {
-      return outcomes
+    if (!outcome.barredMore) {
+      return new Map([...refused, ...outcome.actions])
     }
   }
 }
 
+/** The lines a promotion no longer competes for, by code. */
+type BarredLines = Map<string, Set<string>>
+
+/** Shares the lines out once, and works out what each promotion gives on the ones it won. */
+function computeRound(
+  competing: EligiblePromotion[],
+  barred: BarredLines,
+  context: PromotionTypes.ComputeActionContext
+): {
+  actions: Map<string, PromotionTypes.ComputeActions[]>
+  exceeded?: { code: string; actions: PromotionTypes.ComputeActions[] }
+  barredMore: boolean
+} {
+  const discounts = new Map(
+    competing.map((entry) => [
+      entry.promotion.code!,
+      discountsAlone(entry, context, barred.get(entry.promotion.code!)),
+    ])
+  )
+  const wonLines = shareOutLines(competing, discounts, context)
+  const actions = new Map<string, PromotionTypes.ComputeActions[]>()
+  const state = newState()
+  let barredMore = false
+
+  const bar = (code: string, lines: string[]) => {
+    if (lines.length) {
+      barred.set(code, new Set([...(barred.get(code) ?? []), ...lines]))
+      barredMore = true
+    }
+  }
+
+  for (const entry of competing) {
+    const code = entry.promotion.code!
+    const wanted = [...discounts.get(code)!.keys()]
+    const won = wonLines.get(code) ?? new Set<string>()
+
+    if (picksItsUnits(entry.promotion)) {
+      bar(
+        code,
+        wanted.filter((id) => !won.has(id))
+      )
+    }
+    if (!won.size) {
+      if (wanted.length || barred.has(code)) {
+        actions.set(code, [
+          { action: ComputedActions.PROMOTION_NOT_COMBINED, code },
+        ])
+      }
+      continue
+    }
+
+    const given = computePromotion(entry, context, state, won)
+    if (isBudgetExceeded(given)) {
+      return { actions, exceeded: { code, actions: given }, barredMore }
+    }
+
+    const discounted = new Set(given.map(adjustedLine))
+    bar(
+      code,
+      [...won].filter((id) => !discounted.has(id))
+    )
+    actions.set(code, given)
+  }
+
+  return { actions, barredMore }
+}
+
+/**
+ * Whether a promotion discounts a number of units it picks among the lines,
+ * so one it loses frees them for another line.
+ */
+const picksItsUnits = (promotion: InferEntityType<typeof Promotion>) =>
+  promotion.type === PromotionType.BUYGET ||
+  promotion.application_method?.allocation === ApplicationMethodAllocation.ONCE
+
 type LineDiscount = (remaining: BigNumberInput) => BigNumberInput
 
-/** What a promotion would take off each line if it were the only one. */
+/** What a promotion would take off each line if it were the only one, `barred` lines aside. */
 function discountsAlone(
   { promotion }: EligiblePromotion,
-  context: PromotionTypes.ComputeActionContext
+  context: PromotionTypes.ComputeActionContext,
+  barred?: Set<string>
 ): Map<string, LineDiscount> {
   const state = newState()
+  const amounts = lineAmounts(context)
+  const open = (id: string) => !barred?.has(id)
   computePromotion(
     {
       promotion: withoutCampaign(promotion),
       combination: { kind: "code", combines_with: [] },
     },
     context,
-    state
+    state,
+    barred && picksItsUnits(promotion)
+      ? new Set([...amounts.keys()].filter(open))
+      : undefined
   )
 
-  const amounts = lineAmounts(context)
   const isShare =
     promotion.type !== PromotionType.BUYGET &&
     promotion.application_method?.type === ApplicationMethodType.PERCENTAGE &&
@@ -157,7 +214,7 @@ function discountsAlone(
 
   return new Map(
     [...state.appliedValues]
-      .filter(([, value]) => MathBN.gt(value, 0))
+      .filter(([id, value]) => open(id) && MathBN.gt(value, 0))
       .map(([id, value]) => {
         const share = MathBN.div(value, amounts.get(id)!)
         return [
@@ -238,38 +295,16 @@ function computePromotion(
   let actions: PromotionTypes.ComputeActions[] = []
 
   if (promotion.type === PromotionType.BUYGET) {
-    // The lines bought count whoever discounts them, so it reads every line and
-    // gives up its discount on the ones another promotion won.
-    const all = getComputedActionsForBuyGet(
+    actions = getComputedActionsForBuyGet(
       promotion,
       context[ApplicationMethodTargetType.ITEMS]!,
       state.appliedValues,
       state.buyItems,
       state.targetItems,
       attributeUsage,
-      state.budgetAllottedAmounts
+      state.budgetAllottedAmounts,
+      onlyLines
     )
-    actions = all.filter((action) => {
-      const id = adjustedLine(action)
-      if (!onlyLines || !id || onlyLines.has(id)) {
-        return true
-      }
-      const before = appliedBefore.get(id)
-      before === undefined
-        ? state.appliedValues.delete(id)
-        : state.appliedValues.set(id, before)
-      const budgetId = promotion.campaign?.budget?.id
-      if (budgetId && state.budgetAllottedAmounts.has(budgetId)) {
-        state.budgetAllottedAmounts.set(
-          budgetId,
-          MathBN.sub(
-            state.budgetAllottedAmounts.get(budgetId)!,
-            (action as PromotionTypes.AddItemAdjustmentAction).amount
-          )
-        )
-      }
-      return false
-    })
   } else {
     const inPlay = <T extends { id: string }>(lines?: T[]) =>
       onlyLines ? lines?.filter(({ id }) => onlyLines.has(id)) : lines

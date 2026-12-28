@@ -527,7 +527,9 @@ export function getComputedActionsForBuyGet(
   eligibleBuyItemMap: Map<string, EligibleItem[]>,
   eligibleTargetItemMap: Map<string, EligibleItem[]>,
   attributeUsage?: CampaignBudgetUsageDTO,
-  budgetAllottedAmounts?: Map<string, BigNumberInput>
+  budgetAllottedAmounts?: Map<string, BigNumberInput>,
+  // Pagly: the only lines it may discount; every line counts as bought.
+  targetIds?: Set<string>
 ): PromotionTypes.ComputeActions[] {
   if (!isValidPromotionContext(promotion, itemsContext)) {
     return []
@@ -547,7 +549,9 @@ export function getComputedActionsForBuyGet(
 
   const eligibleTargetItems = filterItemsByPromotionRules(
     itemsContext.filter(
-      (item) => !("is_discountable" in item) || item.is_discountable
+      (item) =>
+        (!("is_discountable" in item) || item.is_discountable) &&
+        (!targetIds || targetIds.has(item.id))
     ),
     promotion.application_method?.target_rules
   )
