@@ -24,7 +24,7 @@ type Question = {
 }
 
 /** Nobody knows whether it went: the answer got lost, or the server broke. */
-const isUnheard = ({ status }: FetchError) => !status || status >= 500
+export const isUnheard = ({ status }: FetchError) => !status || status >= 500
 
 const questionOf = (
   { code, body, message }: FetchError,

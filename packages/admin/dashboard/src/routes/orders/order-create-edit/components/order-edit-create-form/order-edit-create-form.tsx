@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
+import type { FetchError } from "@medusajs/js-sdk"
 import { AdminOrder, AdminOrderPreview } from "@medusajs/types"
 import { Button, Heading, Input, Switch, toast, usePrompt } from "@medusajs/ui"
 import type { MutableRefObject } from "react"
@@ -9,6 +10,7 @@ import {
   RouteFocusModal,
   useRouteModal,
 } from "../../../../../components/modals"
+import { useLeft } from "../../../../../components/modals/hooks/use-left"
 
 import { Form } from "../../../../../components/common/form"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
@@ -18,10 +20,12 @@ import {
   useRequestOrderEdit,
 } from "../../../../../hooks/api/order-edits"
 import { useUpdateOrderChange } from "../../../../../hooks/api/orders"
+import { sdk } from "../../../../../lib/client"
 import {
   getStylizedAmount,
   isAmountLessThenRoundingError,
 } from "../../../../../lib/money-amount-helpers"
+import { isUnheard } from "../../../common/extra-refund"
 import { OrderEditItemsSection } from "./order-edit-items-section"
 import { CreateOrderEditSchemaType, OrderEditCreateSchema } from "./schema"
 
@@ -53,11 +57,12 @@ export const OrderEditCreateForm = ({
   const { mutateAsync: confirmOrderEdit, isPending: isConfirming } =
     useConfirmOrderEdit(order.id)
 
-  const isRequestRunning = isCanceling || isRequesting || isConfirming
+  const { mutateAsync: updateOrderChange, isPending: isSavingNote } =
+    useUpdateOrderChange(preview?.order_change?.id ?? "")
 
-  const { mutateAsync: updateOrderChange } = useUpdateOrderChange(
-    preview?.order_change?.id ?? ""
-  )
+  // Pagly: from the note to the confirmation, one press.
+  const isSending = isSavingNote || isRequesting || isConfirming
+  const isRequestRunning = isCanceling || isSending
 
   /**
    * FORM
@@ -79,7 +84,21 @@ export const OrderEditCreateForm = ({
   const goesBack =
     left < 0 && !isAmountLessThenRoundingError(left, order.currency_code)
 
+  // Pagly: whoever closed it meanwhile isn't moved by the answer.
+  const hasLeft = useLeft()
+  const leave = () => {
+    if (!hasLeft.current) {
+      handleSuccess()
+    }
+  }
+
   const handleSubmit = form.handleSubmit(async (data) => {
+    // Pagly: the keyboard sends it again while the button waits.
+    if (isApplying.current) {
+      return
+    }
+    let isConfirmed = false
+
     try {
       const res = await prompt({
         title: t("general.areYouSure"),
@@ -93,24 +112,42 @@ export const OrderEditCreateForm = ({
         return
       }
 
+      isApplying.current = true
       if (data.note && preview?.order_change?.id) {
         await updateOrderChange({ internal_note: data.note })
       }
 
       // Pagly: asked for, which keeps whether the customer is told, and applied
       // at once: nobody else can accept it.
-      isApplying.current = true
       await requestOrderEdit({ no_notification: !data.send_notification })
+      isConfirmed = true
       await confirmOrderEdit()
 
       toast.success(t("orders.edits.toast.confirmedSuccessfully"))
-      handleSuccess()
+      leave()
     } catch (e) {
-      isApplying.current = false
+      // Pagly: it may have been applied and only the answer got lost, or
+      // somebody else took it away: the order says whether it is still there.
+      const now = await sdk.admin.order
+        .retrievePreview(order.id)
+        .catch(() => undefined)
+      const isGone = !!now && !now.order.order_change
+
+      if (isGone && isConfirmed && isUnheard(e as FetchError)) {
+        toast.success(t("orders.edits.toast.confirmedSuccessfully"))
+        leave()
+        return
+      }
+
       toast.error(t("general.error"), {
         description:
           e instanceof Error ? e.message : t("errorBoundary.defaultTitle"),
       })
+      if (isGone) {
+        leave()
+        return
+      }
+      isApplying.current = false
     }
   })
 
@@ -259,7 +296,7 @@ export const OrderEditCreateForm = ({
                   type="button"
                   variant="secondary"
                   size="small"
-                  disabled={isRequesting || isConfirming}
+                  disabled={isSending}
                 >
                   {t("orders.edits.cancel")}
                 </Button>
