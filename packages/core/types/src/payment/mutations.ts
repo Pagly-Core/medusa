@@ -57,6 +57,11 @@ export interface UpsertPaymentCollectionDTO {
   amount?: BigNumberInput
 
   /**
+   * The status of the payment collection.
+   */
+  status?: PaymentCollectionStatus
+
+  /**
    * Holds custom data in key-value pairs.
    */
   metadata?: Record<string, unknown>
