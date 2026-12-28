@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 
 import { sdk } from "../lib/client"
+import type { CancelGives } from "../lib/order-cancel"
 import { OrderOwed } from "../lib/order-owed"
 import { useExtension } from "../providers/extension-provider"
 
@@ -19,13 +20,17 @@ export const useOrderOwed = (orderId?: string) => {
   const { getWidgets } = useExtension()
   const [isLate, setIsLate] = useState(false)
 
-  const { data, isFetched, isLoading } = useQuery({
+  const enabled = !!orderId && !!getWidgets("order.reversals").length
+
+  const { data, isFetched, isLoading, refetch } = useQuery({
     queryKey: ["orders", "detail", orderId, "owed"],
     queryFn: () =>
-      sdk.client.fetch<{ money?: { owed?: OrderOwed } }>(
+      sdk.client.fetch<{
+        money?: { owed?: OrderOwed; cancel?: CancelGives | null }
+      }>(
         `/admin/orders/${orderId}/reversals`
       ),
-    enabled: !!orderId && !!getWidgets("order.reversals").length,
+    enabled,
     retry: (failed, error) =>
       failed < 1 && (error as FetchError).status !== 404,
   })
@@ -49,6 +54,11 @@ export const useOrderOwed = (orderId?: string) => {
       typeof owed?.now === "number" && typeof owed.coming === "number"
         ? owed
         : undefined,
+    /** What canceling the order gives back. */
+    cancel: data?.money?.cancel ?? undefined,
+    /** The same, read again: a gift card can be spent while the page is open. */
+    readCancel: async () =>
+      enabled ? (await refetch()).data?.money?.cancel ?? undefined : undefined,
     // Only the first read is waited for: reading again after one that failed closes no form.
     isLoading: isLoading && !isFetched && !isLate,
   }

@@ -26,9 +26,11 @@ import {
 } from "../../../../../lib/money-amount-helpers"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import {
-  getRefundableAmount,
-  getRefundablePayments,
-} from "../../../../../lib/payment"
+  CancelGives,
+  getPaymentLeft,
+  keptWords,
+} from "../../../../../lib/order-cancel"
+import { getRefundablePayments } from "../../../../../lib/payment"
 import {
   OrderOwed,
   orderOwed,
@@ -44,6 +46,7 @@ import {
 type CreateRefundFormProps = {
   order: HttpTypes.AdminOrder
   owed?: OrderOwed
+  gives?: CancelGives
 }
 
 // Pagly: the amount must be above zero, said on the field rather than in the
@@ -63,7 +66,11 @@ const refundSchemaOf = (amountRequired: string) =>
 
 const CreateRefundSchema = refundSchemaOf("")
 
-export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
+export const CreateRefundForm = ({
+  order,
+  owed,
+  gives,
+}: CreateRefundFormProps) => {
   const { t } = useTranslation()
 
   const [searchParams] = useSearchParams()
@@ -78,7 +85,7 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
     linkedPaymentId
   )
   const payment = payments.find((p) => p.id === paymentId)
-  const paymentAmount = payment ? getRefundableAmount(payment) : 0
+  const paymentAmount = payment ? getPaymentLeft(payment, gives) : 0
   const refundable = getRefundablePayments(order)
   // Pagly: no request without a payment, which would post to
   // /admin/payments/undefined/refund (Pagly-Core/pagly-app#255).
@@ -103,7 +110,10 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
     })
 
   const { now } = orderOwed(order, owed)
-  const isNothingOwed = owesNothingYet(order, owed)
+  const kept = gives && keptWords(t, gives, order.currency_code)
+  // Pagly: nor is an amount offered where a spent gift card leaves none.
+  const isNothingOwed =
+    owesNothingYet(order, owed) || (!!kept && !!payment && !paymentAmount)
   // Pagly: the amount somebody typed, or already pressed with, is never written over.
   const isTheirs = useRef(false)
 
@@ -177,6 +187,7 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
       >
         <RouteDrawer.Body className="flex-1 overflow-auto">
           <div className="flex flex-col gap-y-4">
+            {kept && <Text size="small">{kept}</Text>}
             {!hasPaymentIdInSearchParams && (
               <Select
                 dir={direction}

@@ -400,7 +400,13 @@ describe("Más acciones", () => {
       const user = show(makeOrder())
       await user.click(screen.getByRole("button", { name: MORE }))
       await user.click(menuItem(CANCEL))
-      return (await screen.findByRole("alertdialog")).textContent
+      const ask = await screen.findByRole("alertdialog")
+      const words = ask.textContent
+      await user.click(
+        within(ask).getByRole("button", { name: "orders.actions.goBack" })
+      )
+      expect(cancelOrder).not.toHaveBeenCalled()
+      return words
     }
     const to = (to: string, amount: number, card = {}) => ({
       to,
@@ -421,7 +427,7 @@ describe("Más acciones", () => {
         cards: [],
       })
       expect(words).toContain("orders.cancelGives.title")
-      expect(words).toMatch(/orders\.cancelGives\.back.*part\.card.*4\.660.*Mastercard.*0091.*part\.gift_card.*2\.000/)
+      expect(words).toMatch(/orders\.cancelGives\.back.*part\.card.*4[.,]660.*Mastercard.*0091.*part\.gift_card.*2[.,]000/)
       expect(words).not.toContain("orders.cancelGives.kept")
     })
 
@@ -432,7 +438,7 @@ describe("Más acciones", () => {
         cards: [{ orders: [{ number: "1022" }, { number: "1023" }] }],
       })
       expect(words).toContain("orders.cancelGives.nothing")
-      expect(words).toMatch(/orders\.cancelGives\.keptOn.*"count":2.*#1022.*#1023.*5\.000/)
+      expect(words).toMatch(/orders\.cancelGives\.keptOn.*"count":2.*#1022.*#1023.*5[.,]000/)
     })
 
     it("nothing of it on an order nobody paid", async () => {

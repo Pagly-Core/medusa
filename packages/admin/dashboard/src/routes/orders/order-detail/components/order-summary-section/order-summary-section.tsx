@@ -40,6 +40,7 @@ import { useReturns } from "../../../../../hooks/api/returns"
 import { useDate } from "../../../../../hooks/use-date"
 import { getTotalCreditLines } from "../../../../../lib/credit-line"
 import { getOptionValues } from "../../../../../lib/default-names"
+import { getFulfillableQuantity } from "../../../../../lib/order-item"
 import { getReservationsLimitCount } from "../../../../../lib/orders"
 import {
   getLocaleAmount,
@@ -112,7 +113,7 @@ export const OrderSummarySection = ({
       // Inventory is managed
       if (item.variant?.manage_inventory) {
         // There are items that are unfulfilled
-        if (item.quantity - item.detail.fulfilled_quantity > 0) {
+        if (getFulfillableQuantity(item) > 0) {
           // Reservation for this item doesn't exist
           if (!reservationsMap.has(item.id)) {
             return true
@@ -213,7 +214,7 @@ const Item = ({
       item.variant?.inventory_items?.some(
         (i) => (i.required_quantity ?? 1) !== 1
       ))
-  const hasUnfulfilledItems = item.quantity - item.detail.fulfilled_quantity > 0
+  const hasUnfulfilledItems = getFulfillableQuantity(item) > 0
 
   // Pagly: each discount by its name (offer, bank, campaign), once, falling back to its code.
   const appliedPromoCodes = Array.from(

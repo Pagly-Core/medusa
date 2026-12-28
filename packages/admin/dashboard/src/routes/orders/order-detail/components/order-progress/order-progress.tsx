@@ -4,6 +4,10 @@ import { Container, clx } from "@medusajs/ui"
 import { Fragment, ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
+import {
+  isRefundedUnprepared,
+  RefundedOrder,
+} from "../../../../../lib/order-refunded"
 import { OrderNextStep, StepEmbedded } from "../order-next-step"
 
 export type ProgressStepId =
@@ -43,10 +47,15 @@ const SHIPPED = new Set(["shipped", "partially_delivered", "delivered"])
 /**
  * Pagly: where the order stands, as the Companion App's five steps. Each step
  * is done or not; the current one is the first that isn't. A canceled order
- * has none.
+ * has none, and one whose money all went back before it was prepared waits
+ * for no step.
  */
 export const progressSteps = (
-  order: Pick<HttpTypes.AdminOrder, "status" | "payment_status" | "fulfillment_status">
+  order: Pick<
+    HttpTypes.AdminOrder,
+    "status" | "payment_status" | "fulfillment_status"
+  > &
+    RefundedOrder
 ): { id: ProgressStepId; done: boolean; current: boolean }[] | null => {
   if (order.status === "canceled") return null
   const done: Record<ProgressStepId, boolean> = {
@@ -57,7 +66,9 @@ export const progressSteps = (
     delivered: order.fulfillment_status === "delivered",
   }
   const ids: ProgressStepId[] = ["placed", "paid", "preparing", "shipped", "delivered"]
-  const current = ids.find((id) => !done[id])
+  const current = isRefundedUnprepared(order)
+    ? undefined
+    : ids.find((id) => !done[id])
   return ids.map((id) => ({ id, done: done[id], current: id === current }))
 }
 
