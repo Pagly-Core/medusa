@@ -6797,6 +6797,12 @@
             "refundAmountRequired": {
               "type": "string"
             },
+            "refundOverLeft": {
+              "type": "string"
+            },
+            "refundNothingLeft": {
+              "type": "string"
+            },
             "refundAnyway": {
               "type": "string"
             },
@@ -6836,6 +6842,8 @@
             "selectPaymentToRefund",
             "selectPaymentRequired",
             "refundAmountRequired",
+            "refundOverLeft",
+            "refundNothingLeft",
             "refundAnyway",
             "manualProvider"
           ],
@@ -6877,6 +6885,12 @@
             "differenceDue": {
               "type": "string"
             },
+            "leftToCollect": {
+              "type": "string"
+            },
+            "toGiveBack": {
+              "type": "string"
+            },
             "create": {
               "type": "string"
             },
@@ -6909,9 +6923,12 @@
                 },
                 "titlePending": {
                   "type": "string"
+                },
+                "apply": {
+                  "type": "string"
                 }
               },
-              "required": ["title", "titlePending"],
+              "required": ["title", "titlePending", "apply"],
               "additionalProperties": false
             },
             "toast": {
@@ -6950,6 +6967,8 @@
             "amountPaid",
             "newTotal",
             "differenceDue",
+            "leftToCollect",
+            "toGiveBack",
             "create",
             "currentTotal",
             "noteHint",
