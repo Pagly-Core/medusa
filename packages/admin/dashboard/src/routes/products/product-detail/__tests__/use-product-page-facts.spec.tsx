@@ -199,6 +199,36 @@ describe("useProductPageFacts", () => {
     expect(result.current.sales.size).toBe(0)
   })
 
+  it.each([
+    [{ region_id: ["reg_uy"] }, 5400],
+    [{ region_id: ["reg_uy"], "customer.groups.id": ["cusgroup_1"] }, undefined],
+  ])("reads a list for a region, not one for a group in it: %j", (rules, amount) => {
+    state.store = STORE
+    state.lists = [
+      {
+        id: "plist_uy",
+        title: "Uruguay",
+        type: "sale",
+        status: "active",
+        ends_at: null,
+        rules,
+      },
+    ]
+    state.listPrices = {
+      plist_uy: [
+        {
+          amount: 5400,
+          currency_code: "uyu",
+          price_set: { variant: { id: "v1" } },
+        },
+      ],
+    }
+    const { result } = renderHook(() =>
+      useProductPageFacts({ id: "prod_1" } as any, null)
+    )
+    expect(result.current.sales.get("v1")?.amount).toBe(amount)
+  })
+
   it("leaves out an offer's price that starts at several units", () => {
     state.store = STORE
     state.lists = [
