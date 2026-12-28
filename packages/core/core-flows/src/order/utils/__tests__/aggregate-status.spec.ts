@@ -330,6 +330,7 @@ describe("Aggregate Order Status", () => {
         status: "pending",
         currency_code: "uyu",
         fulfillments: [],
+        payment_collections: [],
         ...over,
       } as any)
 
