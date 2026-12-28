@@ -45,12 +45,15 @@ const LIST_FIELDS =
   // for as `rules` they come empty, and a group's list reads as everybody's.
   "id,title,type,starts_at,ends_at,price_list_rules.attribute,price_list_rules.value"
 
-/** Running offers for everyone: no customer group rule, started, not ended. */
+/** Where a list applies, which narrows no shopper of that region. */
+const REGION_RULES = ["region_id", "region.id"]
+
+/** Running offers for everyone: no rule but its region's, started, not ended. */
 const isRunningForEveryone = (
   list: HttpTypes.AdminPriceList,
   now: number
 ): boolean =>
-  !Object.keys(list.rules ?? {}).length &&
+  Object.keys(list.rules ?? {}).every((rule) => REGION_RULES.includes(rule)) &&
   (!list.starts_at || new Date(list.starts_at).getTime() <= now) &&
   (!list.ends_at || new Date(list.ends_at).getTime() > now)
 
