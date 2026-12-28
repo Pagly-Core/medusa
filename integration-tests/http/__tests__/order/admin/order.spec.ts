@@ -16,6 +16,7 @@ import { setupTaxStructure } from "../../../../modules/__tests__/fixtures"
 import { createOrderSeeder } from "../../fixtures/order"
 import { createShippingOptionSeeder } from "../../fixtures/shipping"
 import {
+  exportOrdersStep,
   updateOrderChangeActionsWorkflow,
   updateOrderChangesWorkflow,
   updateOrderShippingMethodsStep,
@@ -90,6 +91,25 @@ medusaIntegrationTestRunner({
           expect(read.payment_status).toBe("captured")
           expect(read).not.toHaveProperty("total")
         }
+
+        const exported = createWorkflow("test-export", () => {
+          const file = exportOrdersStep({
+            select: ["id", "summary"],
+            filter: { id: [id] },
+          })
+          return new WorkflowResponse(file)
+        })
+        const { result } = await exported(container).run()
+        const csv = (
+          await container.resolve(Modules.FILE).getAsBuffer(result.id)
+        ).toString("utf-8")
+        const [names, values] = csv
+          .split("\n")
+          .map((row: string) => row.split(","))
+        const said = (name: string) => values[names.indexOf(name)]
+
+        expect(said("Order_ID")).toBe(id)
+        expect(said("Payment Status")).toBe("captured")
       })
 
       it("should search orders by display_id", async () => {
