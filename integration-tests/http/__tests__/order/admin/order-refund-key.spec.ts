@@ -17,6 +17,7 @@ medusaIntegrationTestRunner({
   testSuite: ({ dbConnection, getContainer, api, dbUtils }) => {
     let order
     let payment
+    let customerId
 
     type Answer = { status: number; code?: string; message?: string }
     const press = async (path: string, body = {}): Promise<Answer> => {
@@ -106,6 +107,15 @@ medusaIntegrationTestRunner({
         undefined,
         adminHeaders
       )
+      const { data } = await api.get(
+        `/admin/orders/${order.id}?fields=customer_id`,
+        adminHeaders
+      )
+      customerId = data.order.customer_id
+      // Saldo is given to a customer with an account.
+      await container
+        .resolve(Modules.CUSTOMER)
+        .updateCustomers(customerId, { has_account: true })
 
       await dbUtils.snapshot()
     })
@@ -308,7 +318,7 @@ medusaIntegrationTestRunner({
       const saldo = async () => {
         const { store_credit_accounts } = (
           await api.get(
-            `/admin/store-credit-accounts?customer_id=${order.customer_id}`,
+            `/admin/store-credit-accounts?customer_id=${customerId}`,
             adminHeaders
           )
         ).data

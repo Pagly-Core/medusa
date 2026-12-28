@@ -241,6 +241,11 @@ export interface AdminCreateOrderCreditLine {
    * Key-value pairs of custom data.
    */
   metadata?: Record<string, unknown> | null
+  /**
+   * Pagly: a key of the caller's own. Sent again with the same one, the credit
+   * line is created once.
+   */
+  idempotency_key?: string
 }
 
 export interface AdminAuthorizeOrderPaymentSession {

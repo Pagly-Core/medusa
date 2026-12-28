@@ -1,4 +1,7 @@
-import { createOrderCreditLinesWorkflow } from "@medusajs/core-flows"
+import {
+  createOrderCreditLinesWorkflow,
+  CREDIT_LINES_GIVEN,
+} from "@medusajs/core-flows"
 import {
   AuthenticatedMedusaRequest,
   MedusaResponse,
@@ -16,9 +19,16 @@ export const POST = async (
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const { id } = req.params
 
-  await createOrderCreditLinesWorkflow(req.scope).run({
-    input: { credit_lines: [req.validatedBody], id },
-  })
+  const { idempotency_key, ...creditLine } = req.validatedBody
+
+  await createOrderCreditLinesWorkflow(req.scope)
+    .run({ input: { credit_lines: [creditLine], id, idempotency_key } })
+    .catch((error) => {
+      // Pagly: sent again after its answer was lost. It is answered as it was.
+      if (error?.code !== CREDIT_LINES_GIVEN) {
+        throw error
+      }
+    })
 
   const {
     data: [order],

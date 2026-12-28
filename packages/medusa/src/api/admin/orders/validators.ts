@@ -188,4 +188,6 @@ export const AdminCreateOrderCreditLines = z.object({
   reference: z.string(),
   reference_id: z.string(),
   metadata: z.record(z.string(), z.unknown()).nullish(),
+  // Pagly: sent again with the same one, it is given once.
+  idempotency_key: z.string().min(1).max(255).optional(),
 })
