@@ -1106,6 +1106,7 @@
         "skuOf": "SKU de {{name}}",
         "skip": "No crear {{name}}",
         "priceMissing": "Falta el precio",
+        "stockPlace": "Dónde está el stock",
         "skuRepeated": "Otra variante ya tiene este SKU",
         "missing_one": "{{count}} combinación sin crear",
         "missing_other": "{{count}} combinaciones sin crear",

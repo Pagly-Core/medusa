@@ -9,6 +9,7 @@ import {
 } from "../../../lib/variant-edits"
 import { FactProduct, FactVariant } from "./product-facts"
 import { ProductPageFacts } from "./use-product-page-facts"
+import { useStockPlace } from "./use-stock-place"
 import {
   addValues,
   changeOf,
@@ -63,6 +64,10 @@ export const useVariantDraft = (live: Shown) => {
   )
   const draft = kept ?? fresh
   const problems = isTried ? problemsOf(draft, facts) : null
+  const stock = useStockPlace(
+    page.variants,
+    draft.rows.some(({ counted }) => counted)
+  )
 
   const change = (next: VariantDraft) => {
     setKept(isDirty(next) ? next : null)
@@ -75,6 +80,7 @@ export const useVariantDraft = (live: Shown) => {
     setAdding(null)
     setFull(null)
     setIsEditing(false)
+    stock.pick(null)
   }
 
   const add = (option: string, typed: string) => {
@@ -123,7 +129,10 @@ export const useVariantDraft = (live: Shown) => {
     if (problemsOf(draft, facts)) return false
     setHeld({ product, facts: page })
     try {
-      const saved = await send(product.id, changeOf(draft, facts))
+      const saved = await send(product.id, {
+        ...changeOf(draft, facts),
+        ...(stock.places.length ? { location_id: stock.place } : {}),
+      })
       if (saved?.takenSku) {
         setTakenSku(saved.takenSku)
         return false
@@ -153,6 +162,7 @@ export const useVariantDraft = (live: Shown) => {
     rows: shown?.rows ?? NO_ROWS,
     problems,
     takenSku,
+    stock,
     adding,
     setAdding,
     full,

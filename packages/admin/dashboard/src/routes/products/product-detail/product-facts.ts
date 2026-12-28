@@ -415,8 +415,8 @@ export const salePrices = (
   return sales
 }
 
-/** How many stock locations hold this product's units, at least one. */
-export const stockPlaces = (variants: FactVariant[]): number => {
+/** The stock locations that hold these variants' units. */
+export const placesOf = (variants: FactVariant[]): Set<string> => {
   const places = new Set<string>()
 
   for (const variant of variants) {
@@ -429,8 +429,12 @@ export const stockPlaces = (variants: FactVariant[]): number => {
     }
   }
 
-  return Math.max(1, places.size)
+  return places
 }
+
+/** How many stock locations hold this product's units, at least one. */
+export const stockPlaces = (variants: FactVariant[]): number =>
+  Math.max(1, placesOf(variants).size)
 
 /**
  * What the shopper pays for a variant: a running sale that is lower than its

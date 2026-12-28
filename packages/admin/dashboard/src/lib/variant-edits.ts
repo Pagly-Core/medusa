@@ -25,6 +25,8 @@ export type VariantChange = {
     sku?: string
     stock?: number
   }[]
+  /** Where the new variants' units go, in a store that sells from several places. */
+  location_id?: string
   remove_variants?: string[]
 }
 

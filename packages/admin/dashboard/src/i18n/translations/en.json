@@ -1043,6 +1043,7 @@
         "skuOf": "SKU of {{name}}",
         "skip": "Don't create {{name}}",
         "priceMissing": "Add a price",
+        "stockPlace": "Where the stock is",
         "skuRepeated": "Another variant has this SKU",
         "missing_one": "{{count}} combination not created",
         "missing_other": "{{count}} combinations not created",

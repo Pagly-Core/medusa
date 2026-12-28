@@ -30,8 +30,8 @@ export type ProductPageFacts = ReadCurrency & {
   isPending: boolean
 }
 
-/** Every variant at once: the page groups and counts them all. */
-const VARIANT_LIMIT = 500
+/** Every variant at once, as many as a product can have: the page groups and counts them all. */
+const VARIANT_LIMIT = 1000
 
 /** A running offer's prices read at once, per list. */
 const OFFER_PRICE_LIMIT = 1000

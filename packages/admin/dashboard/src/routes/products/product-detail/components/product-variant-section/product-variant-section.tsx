@@ -22,6 +22,7 @@ import {
   Input,
   isUnread,
   LocaleNumberInput,
+  Select,
   Text,
   toast,
   useNumberHint,
@@ -279,6 +280,7 @@ const Variants = ({ card }: { card: VariantCard }) => {
           </div>
         )}
         {offers.length > 0 && <SaleNote offers={offers} />}
+        {card.stock.places.length > 0 && <StockPlaceRow card={card} />}
         {searchable && (
           <Input
             type="search"
@@ -408,6 +410,39 @@ const Variants = ({ card }: { card: VariantCard }) => {
         </div>
       )}
     </Container>
+  )
+}
+
+/** Where the new units go, in a store that sells from several places. */
+const StockPlaceRow = ({ card }: { card: VariantCard }) => {
+  const { t } = useTranslation()
+  const { places, place, pick } = card.stock
+  const label = t("products.page.variants.stockPlace")
+
+  return (
+    <div
+      data-part="stock-place"
+      className="flex flex-wrap items-center gap-x-2.5 gap-y-1"
+    >
+      <Text size="small" weight="plus">
+        {label}
+      </Text>
+      <Select value={place} onValueChange={pick}>
+        <Select.Trigger
+          aria-label={label}
+          className="h-11 w-full text-[16px] md:h-[30px] md:w-[220px] md:text-[13px] [&>span]:truncate"
+        >
+          <Select.Value />
+        </Select.Trigger>
+        <Select.Content>
+          {places.map(({ id, name }) => (
+            <Select.Item key={id} value={id}>
+              {name}
+            </Select.Item>
+          ))}
+        </Select.Content>
+      </Select>
+    </div>
   )
 }
 
