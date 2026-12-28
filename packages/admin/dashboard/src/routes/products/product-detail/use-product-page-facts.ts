@@ -4,6 +4,7 @@ import { useMemo } from "react"
 
 import { usePriceLists } from "../../../hooks/api/price-lists"
 import { useProductVariants } from "../../../hooks/api/products"
+import { useRegions } from "../../../hooks/api/regions"
 import { useStore } from "../../../hooks/api/store"
 import { sdk } from "../../../lib/client"
 import {
@@ -35,6 +36,8 @@ const VARIANT_LIMIT = 500
 /** A running offer's prices read at once, per list. */
 const OFFER_PRICE_LIMIT = 1000
 
+const REGION_LIMIT = 200
+
 const VARIANT_FIELDS =
   // Pagly: with more fields than `*prices`, a price's `rules` come back empty
   // unless its rules are asked for, and a region price reads as the main one.
@@ -45,17 +48,35 @@ const LIST_FIELDS =
   // for as `rules` they come empty, and a group's list reads as everybody's.
   "id,title,type,starts_at,ends_at,price_list_rules.attribute,price_list_rules.value"
 
-/** Where a list applies, which narrows no shopper of that region. */
-const REGION_RULES = ["region_id", "region.id"]
-
-/** Running offers for everyone: no rule but its region's, started, not ended. */
-const isRunningForEveryone = (
-  list: HttpTypes.AdminPriceList,
-  now: number
-): boolean =>
-  Object.keys(list.rules ?? {}).every((rule) => REGION_RULES.includes(rule)) &&
+const isRunning = (list: HttpTypes.AdminPriceList, now: number): boolean =>
   (!list.starts_at || new Date(list.starts_at).getTime() <= now) &&
   (!list.ends_at || new Date(list.ends_at).getTime() > now)
+
+const regionsOf = (list: HttpTypes.AdminPriceList): string[] | undefined =>
+  (list.rules as Record<string, string[]> | undefined)?.region_id
+
+/**
+ * Whether every shopper who pays in this currency gets the list: it has no
+ * rule but its regions', and those are all the ones with the currency.
+ */
+const isForEveryone = (
+  list: HttpTypes.AdminPriceList,
+  currency: string,
+  regions: HttpTypes.AdminRegion[] | undefined
+): boolean => {
+  if (Object.keys(list.rules ?? {}).some((rule) => rule !== "region_id")) {
+    return false
+  }
+  const listed = regionsOf(list)
+
+  return (
+    !listed ||
+    (!!regions &&
+      regions
+        .filter((r) => r.currency_code?.toLowerCase() === currency.toLowerCase())
+        .every((r) => listed.includes(r.id)))
+  )
+}
 
 type OfferPrice = {
   amount: number
@@ -88,10 +109,22 @@ export const useProductPageFacts = (
     fields: LIST_FIELDS,
   } as HttpTypes.AdminPriceListListParams)
 
+  // Only a store with a list for a region has to know them.
+  const { regions } = useRegions(
+    { fields: "id,currency_code", limit: REGION_LIMIT },
+    { enabled: !!price_lists?.some(regionsOf) }
+  )
+
+  const productVariants = (variants ?? []) as FactVariant[]
+  const read = readCurrency(productVariants, store?.supported_currencies)
+
   const running = useMemo(() => {
     const now = Date.now()
-    return (price_lists ?? []).filter((list) => isRunningForEveryone(list, now))
-  }, [price_lists])
+    return (price_lists ?? []).filter(
+      (list) =>
+        isRunning(list, now) && isForEveryone(list, read.currency, regions)
+    )
+  }, [price_lists, read.currency, regions])
 
   const offerPrices = useQueries({
     queries: running.map((list) => ({
@@ -105,9 +138,6 @@ export const useProductPageFacts = (
   })
 
   const offerData = offerPrices.map((query) => query.data)
-
-  const productVariants = (variants ?? []) as FactVariant[]
-  const read = readCurrency(productVariants, store?.supported_currencies)
 
   // Cheap to rebuild: a few lists' prices, kept for this product's variants
   // only (a list's prices cover every product it discounts).
