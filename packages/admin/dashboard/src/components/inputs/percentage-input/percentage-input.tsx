@@ -1,7 +1,6 @@
-import { clx, Input, Text } from "@medusajs/ui"
+import { clx, Input, LocaleNumberInput, Text } from "@medusajs/ui"
 import { getNumberOfDecimalPlaces } from "../../../lib/number-helper"
 import { ComponentProps, ElementRef, forwardRef } from "react"
-import Primitive from "react-currency-input-field"
 
 const MIN_DECIMAL_SCALE = 2
 
@@ -49,7 +48,7 @@ DeprecatedPercentageInput.displayName = "PercentageInput"
 
 export const PercentageInput = forwardRef<
   ElementRef<"input">,
-  ComponentProps<typeof Primitive>
+  ComponentProps<typeof LocaleNumberInput>
 >(
   (
     {
@@ -68,8 +67,9 @@ export const PercentageInput = forwardRef<
 
     return (
       <div className="relative">
-        <Primitive
-          ref={ref as any} // dependency is typed incorrectly
+        {/* Pagly: in the admin's language, not the browser's. */}
+        <LocaleNumberInput
+          ref={ref}
           min={min}
           max={max}
           autoComplete="off"

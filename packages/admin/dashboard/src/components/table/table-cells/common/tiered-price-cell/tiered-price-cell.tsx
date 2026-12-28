@@ -5,10 +5,8 @@ import {
   ControllerRenderProps,
   useWatch,
 } from "react-hook-form"
-import CurrencyInput, {
-  CurrencyInputProps,
-  formatValue,
-} from "react-currency-input-field"
+import { LocaleNumberInput, type LocaleNumberInputProps } from "@medusajs/ui"
+import { formatValue } from "react-currency-input-field"
 import { currencies, CurrencyInfo } from "../../../../../lib/data/currencies"
 import { TieredPriceControls } from "./tiered-price-controls"
 import { DataGridCellContainer } from "../../../../../components/data-grid/components/data-grid-cell-container"
@@ -154,7 +152,7 @@ const Inner = ({
 
   const [localValue, setLocalValue] = useState<string | number>(value || "")
 
-  const handleValueChange: CurrencyInputProps["onValueChange"] = (
+  const handleValueChange: LocaleNumberInputProps["onValueChange"] = (
     value,
     _name,
     _values
@@ -188,7 +186,8 @@ const Inner = ({
       >
         {currencyInfo.symbol_native}
       </span>
-      <CurrencyInput
+      {/* Pagly: in the admin's language, not the browser's. */}
+      <LocaleNumberInput
         {...rest}
         {...attributes}
         ref={combinedRef}

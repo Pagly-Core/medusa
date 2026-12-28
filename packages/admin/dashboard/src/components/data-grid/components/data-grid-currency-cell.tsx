@@ -1,7 +1,5 @@
-import CurrencyInput, {
-  CurrencyInputProps,
-  formatValue,
-} from "react-currency-input-field"
+import { LocaleNumberInput, type LocaleNumberInputProps } from "@medusajs/ui"
+import { formatValue } from "react-currency-input-field"
 import { Controller, ControllerRenderProps } from "react-hook-form"
 
 import { useCallback, useEffect, useState } from "react"
@@ -79,7 +77,7 @@ const Inner = ({
 
   const [localValue, setLocalValue] = useState<string | number>(value || "")
 
-  const handleValueChange: CurrencyInputProps["onValueChange"] = (
+  const handleValueChange: LocaleNumberInputProps["onValueChange"] = (
     value,
     _name,
     _values
@@ -115,7 +113,8 @@ const Inner = ({
       >
         {currencyInfo.symbol_native}
       </span>
-      <CurrencyInput
+      {/* Pagly: in the admin's language, not the browser's. */}
+      <LocaleNumberInput
         {...rest}
         {...attributes}
         ref={combinedRed}

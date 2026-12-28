@@ -1,6 +1,9 @@
-import { Switch } from "@medusajs/ui"
+import {
+  LocaleNumberInput,
+  Switch,
+  type LocaleNumberInputProps,
+} from "@medusajs/ui"
 import { useEffect, useRef, useState } from "react"
-import CurrencyInput, { CurrencyInputProps } from "react-currency-input-field"
 import { Controller, ControllerRenderProps } from "react-hook-form"
 import { useCombinedRefs } from "../../../hooks/use-combined-refs"
 import { ConditionalTooltip } from "../../common/conditional-tooltip"
@@ -155,7 +158,7 @@ const Inner = ({
 
   const combinedRefs = useCombinedRefs(inputRef, ref)
 
-  const handleInputChange: CurrencyInputProps["onValueChange"] = (
+  const handleInputChange: LocaleNumberInputProps["onValueChange"] = (
     updatedValue,
     _name,
     _values
@@ -188,7 +191,8 @@ const Inner = ({
 
   return (
     <div className="flex size-full items-center gap-x-2">
-      <CurrencyInput
+      {/* Pagly: in the admin's language, not the browser's. */}
+      <LocaleNumberInput
         {...fieldProps}
         {...attributes}
         {...props}

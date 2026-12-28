@@ -203,7 +203,8 @@ export const useOrderListColumns = (
           if (!row.original.fulfillment_status) return <PlaceholderCell />
           const { label, color } = getOrderFulfillmentStatus(
             t,
-            row.original.fulfillment_status
+            row.original.fulfillment_status,
+            row.original.status
           )
           return <StatusBadge tone={TONE[color] ?? "grey"}>{label}</StatusBadge>
         },

@@ -13,7 +13,10 @@ import { Trans, useTranslation } from "react-i18next"
 import { z } from "zod"
 import { castNumber } from "../../../../../lib/cast-number"
 import { CurrencyInfo } from "../../../../../lib/data/currencies"
-import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
+import {
+  getLocaleAmount,
+  getPlainAmount,
+} from "../../../../../lib/money-amount-helpers"
 import { CreateShippingOptionSchemaType } from "../../../location-service-zone-shipping-option-create/components/create-shipping-options-form/schema"
 import {
   CondtionalPriceRuleSchema,
@@ -23,7 +26,6 @@ import { ConditionalPriceInfo } from "../../types"
 import { getCustomShippingOptionPriceFieldName } from "../../utils/get-custom-shipping-option-price-field-info"
 import { useShippingOptionPrice } from "../shipping-option-price-provider"
 import { Form } from "../../../../../components/common/form"
-import { formatValue } from "react-currency-input-field"
 import { TieredPriceInput } from "../../../../../common/components/tiered-price-form/tiered-price-input"
 import { TieredPriceForm } from "../../../../../common/components/tiered-price-form/tiered-price-form"
 
@@ -172,10 +174,7 @@ const ConditionalConditionItem = ({
                 <Form.Control>
                   <CurrencyInput
                     className="bg-ui-bg-field-component hover:bg-ui-bg-field-component-hover focus-visible:bg-ui-bg-field-component-hover"
-                    placeholder={formatValue({
-                      value: "0",
-                      decimalScale: currency.decimal_digits,
-                    })}
+                    placeholder={getPlainAmount(0, currency.code)}
                     decimalScale={currency.decimal_digits}
                     symbol={currency.symbol_native}
                     code={currency.code}
@@ -207,10 +206,7 @@ const ConditionalConditionItem = ({
             renderInput={({ field: { onChange, ...fieldProps }, value }) => (
               <CurrencyInput
                 className="bg-ui-bg-field-component hover:bg-ui-bg-field-component-hover focus-visible:bg-ui-bg-field-component-hover"
-                placeholder={formatValue({
-                  value: "10",
-                  decimalScale: currency.decimal_digits,
-                })}
+                placeholder={getPlainAmount(10, currency.code)}
                 decimalScale={currency.decimal_digits}
                 symbol={currency.symbol_native}
                 code={currency.code}
@@ -239,10 +235,7 @@ const ConditionalConditionItem = ({
             renderInput={({ field: { onChange, ...fieldProps }, value }) => (
               <CurrencyInput
                 className="bg-ui-bg-field-component hover:bg-ui-bg-field-component-hover focus-visible:bg-ui-bg-field-component-hover"
-                placeholder={formatValue({
-                  value: "10",
-                  decimalScale: currency.decimal_digits,
-                })}
+                placeholder={getPlainAmount(10, currency.code)}
                 decimalScale={currency.decimal_digits}
                 symbol={currency.symbol_native}
                 code={currency.code}

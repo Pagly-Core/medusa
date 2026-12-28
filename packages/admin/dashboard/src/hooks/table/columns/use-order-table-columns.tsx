@@ -90,10 +90,15 @@ export const useOrderTableColumns = (props: UseOrderTableColumnsProps) => {
       }),
       columnHelper.accessor("fulfillment_status", {
         header: () => <FulfillmentStatusHeader />,
-        cell: ({ getValue }) => {
+        cell: ({ getValue, row }) => {
           const status = getValue()
 
-          return <FulfillmentStatusCell status={status} />
+          return (
+            <FulfillmentStatusCell
+              status={status}
+              orderStatus={row.original.status}
+            />
+          )
         },
       }),
       columnHelper.accessor("total", {

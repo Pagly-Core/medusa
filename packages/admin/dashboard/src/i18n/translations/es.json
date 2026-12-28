@@ -1783,6 +1783,8 @@
       "selectPaymentToRefund": "Seleccioná el pago a reembolsar",
       "selectPaymentRequired": "Elegí el pago a reembolsar.",
       "refundAmountRequired": "Ingresá un monto mayor que 0.",
+      "refundOverLeft": "Como mucho podés reembolsar {{amount}} de este pago.",
+      "refundNothingLeft": "De este pago no queda nada por reembolsar.",
       "refundAnyway": "Reembolsar igual",
       "totalStoreCreditRefunds": "Total devuelto como saldo",
       "manualProvider": "Pago manual"
@@ -1799,6 +1801,8 @@
       "amountPaid": "Monto pagado",
       "newTotal": "Nuevo total",
       "differenceDue": "Diferencia a pagar",
+      "leftToCollect": "Queda por cobrar",
+      "toGiveBack": "A devolver",
       "create": "Editar pedido",
       "currentTotal": "Total actual",
       "noteHint": "Agregá una nota interna para la edición",
@@ -1808,8 +1812,9 @@
       "createSuccessToast": "Solicitud de edición de pedido creada",
       "activeChangeError": "Ya existe un cambio de pedido activo (devolución, reclamación, intercambio, etc.). Por favor, terminá o cancelá el cambio antes de editar el pedido.",
       "panel": {
-        "title": "Edición de pedido solicitada",
-        "titlePending": "Edición de pedido pendiente"
+        "title": "Edición de pedido sin aplicar",
+        "titlePending": "Edición de pedido pendiente",
+        "apply": "Aplicar los cambios"
       },
       "toast": {
         "canceledSuccessfully": "Edición de pedido cancelada",

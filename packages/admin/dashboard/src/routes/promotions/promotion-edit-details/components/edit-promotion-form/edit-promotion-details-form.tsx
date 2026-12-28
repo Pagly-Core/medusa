@@ -329,8 +329,6 @@ export const EditPromotionDetailsForm = ({
                             <CurrencyInput
                               min={0}
                               onValueChange={(val) => onChange(val)}
-                              decimalSeparator="."
-                              groupSeparator=","
                               decimalScale={currencyInfo.decimal_digits}
                               decimalsLimit={currencyInfo.decimal_digits}
                               code={currencyCode}

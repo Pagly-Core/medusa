@@ -6,10 +6,10 @@ import { Badge, CurrencyInput, Divider, Text } from "@medusajs/ui"
 import { CubeSolid } from "@medusajs/icons"
 import { i18n } from "../../../../../components/utilities/i18n"
 import { CurrencyInfo } from "../../../../../lib/data/currencies"
+import { getPlainAmount } from "../../../../../lib/money-amount-helpers"
 import { PriceListUpdateCurrencyPrice } from "../../schemas"
 import { formatQuantityPrices } from "../../../common/utils"
 import { Form } from "../../../../../components/common/form"
-import { formatValue } from "react-currency-input-field"
 import { TieredPriceInput } from "../../../../../common/components/tiered-price-form/tiered-price-input"
 import { TieredPriceForm } from "../../../../../common/components/tiered-price-form/tiered-price-form"
 
@@ -158,10 +158,7 @@ const QuantityConditionItem = ({
                 <Form.Control>
                   <CurrencyInput
                     className="bg-ui-bg-field-component hover:bg-ui-bg-field-component-hover focus-visible:bg-ui-bg-field-component-hover"
-                    placeholder={formatValue({
-                      value: "0",
-                      decimalScale: currency.decimal_digits,
-                    })}
+                    placeholder={getPlainAmount(0, currency.code)}
                     decimalScale={currency.decimal_digits}
                     symbol={currency.symbol_native}
                     code={currency.code}

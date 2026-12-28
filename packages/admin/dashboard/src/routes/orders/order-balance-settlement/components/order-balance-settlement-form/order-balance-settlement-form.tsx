@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { AdminOrder, AdminPayment } from "@medusajs/types"
+import { AdminOrder } from "@medusajs/types"
 import {
   Button,
   clx,
@@ -12,7 +12,6 @@ import {
   Textarea,
 } from "@medusajs/ui"
 import { BaseSyntheticEvent, useEffect, useMemo, useRef, useState } from "react"
-import { formatValue } from "react-currency-input-field"
 import { useForm } from "react-hook-form"
 import { useSearchParams } from "react-router-dom"
 import { useTranslation } from "react-i18next"
@@ -28,7 +27,10 @@ import {
 import { currencies } from "../../../../../lib/data/currencies"
 import { formatCurrency } from "../../../../../lib/format-currency"
 import { paymentMethodLabel } from "../../../../../lib/payment-method-label"
-import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
+import {
+  getLocaleAmount,
+  getPlainAmount,
+} from "../../../../../lib/money-amount-helpers"
 import {
   OrderOwed,
   orderOwed,
@@ -43,6 +45,10 @@ import {
   ExtraRefundQuestion,
   useExtraRefund,
 } from "../../../common/extra-refund"
+import {
+  getPaymentToRefund,
+  overPaymentLeft,
+} from "../../../common/payment-to-refund"
 
 const OrderBalanceSettlementSchema = zod.object({
   settlement_type: zod.enum(["credit_line", "refund"]),
@@ -67,17 +73,22 @@ const OrderBalanceSettlementSchema = zod.object({
 })
 
 // Pagly: the amount, of either kind, must be above zero, said on the field
-// (Pagly-Core/pagly-app#255).
-const settlementSchemaOf = (amountRequired: string) =>
+// (Pagly-Core/pagly-app#255), and a refund no more than the payment has left.
+const settlementSchemaOf = (
+  amountRequired: string,
+  over: (amount: number) => string | undefined
+) =>
   OrderBalanceSettlementSchema.superRefine((data, ctx) => {
     const kind = data.settlement_type
     const float = data[kind]?.amount.float
-    if (!(typeof float === "number" && float > 0)) {
-      ctx.addIssue({
-        code: "custom",
-        path: [kind, "amount"],
-        message: amountRequired,
-      })
+    const message = !(float && float > 0)
+      ? amountRequired
+      : kind === "refund"
+      ? over(float)
+      : undefined
+
+    if (message) {
+      ctx.addIssue({ code: "custom", path: [kind, "amount"], message })
     }
   })
 
@@ -114,9 +125,11 @@ export const OrderBalanceSettlementForm = ({
   const isTheirs = useRef({ refund: false, credit_line: false })
   const isRegisteredCustomer = !!order.customer?.has_account
 
-  const [activePayment, setActivePayment] = useState<AdminPayment | null>(
-    paymentId ? payments.find((p) => p.id === paymentId) || null : null
+  // Pagly: its id, so what is left of it follows the order when it is read again.
+  const [activePaymentId, setActivePaymentId] = useState(
+    () => getPaymentToRefund(order, paymentId)?.id
   )
+  const activePayment = payments.find(({ id }) => id === activePaymentId)
 
   const form = useForm<zod.infer<typeof OrderBalanceSettlementSchema>>({
     defaultValues: {
@@ -135,7 +148,9 @@ export const OrderBalanceSettlementForm = ({
       },
     },
     resolver: zodResolver(
-      settlementSchemaOf(t("orders.payment.refundAmountRequired"))
+      settlementSchemaOf(t("orders.payment.refundAmountRequired"), (amount) =>
+        overPaymentLeft(t, activePayment, amount)
+      )
     ),
   })
   // Pagly: no refund without a payment, which would post to
@@ -163,6 +178,10 @@ export const OrderBalanceSettlementForm = ({
       amount,
     ].join(" ")
   )
+  const over =
+    settlementType === "refund"
+      ? overPaymentLeft(t, activePayment, amount)
+      : undefined
 
   const submitSettlement = form.handleSubmit(async (data) => {
     if (data.settlement_type === "credit_line") {
@@ -323,7 +342,7 @@ export const OrderBalanceSettlementForm = ({
                     defaultValue={activePayment?.id}
                     onValueChange={(value) => {
                       setPaymentMissing(false)
-                      setActivePayment(payments.find((p) => p.id === value)!)
+                      setActivePaymentId(value)
                     }}
                   >
                     <Label className="txt-compact-small mb-[-6px] font-sans font-medium">
@@ -386,10 +405,7 @@ export const OrderBalanceSettlementForm = ({
                           <CurrencyInput
                             {...field}
                             min={0}
-                            placeholder={formatValue({
-                              value: "0",
-                              decimalScale: currency.decimal_digits,
-                            })}
+                            placeholder={getPlainAmount(0, currency.code)}
                             decimalScale={currency.decimal_digits}
                             symbol={currency.symbol_native}
                             code={currency.code}
@@ -445,10 +461,7 @@ export const OrderBalanceSettlementForm = ({
                           <CurrencyInput
                             {...field}
                             min={0}
-                            placeholder={formatValue({
-                              value: "0",
-                              decimalScale: currency.decimal_digits,
-                            })}
+                            placeholder={getPlainAmount(0, currency.code)}
                             decimalScale={currency.decimal_digits}
                             symbol={currency.symbol_native}
                             code={currency.code}
@@ -476,7 +489,9 @@ export const OrderBalanceSettlementForm = ({
 
         <RouteDrawer.Footer className="flex-col items-stretch gap-y-3">
           {extra.question && (
-            <ExtraRefundQuestion>{extra.question.message}</ExtraRefundQuestion>
+            <ExtraRefundQuestion>
+              {over ?? extra.question.message}
+            </ExtraRefundQuestion>
           )}
           <div className="flex items-center justify-end gap-x-2">
             <RouteDrawer.Close asChild>
@@ -491,7 +506,7 @@ export const OrderBalanceSettlementForm = ({
               variant="primary"
               size="small"
             >
-              {extra.question
+              {extra.question && !over
                 ? t(words.anyway)
                 : amount
                 ? t(words.amount, {

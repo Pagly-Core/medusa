@@ -9,7 +9,6 @@ import {
   Textarea,
 } from "@medusajs/ui"
 import { BaseSyntheticEvent, useEffect, useMemo, useRef, useState } from "react"
-import { formatValue } from "react-currency-input-field"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { useSearchParams } from "react-router-dom"
@@ -23,6 +22,7 @@ import { formatCurrency } from "../../../../../lib/format-currency"
 import {
   getDecimalDigits,
   getLocaleAmount,
+  getPlainAmount,
 } from "../../../../../lib/money-amount-helpers"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import {
@@ -40,6 +40,10 @@ import {
   ExtraRefundQuestion,
   useExtraRefund,
 } from "../../../common/extra-refund"
+import {
+  getPaymentToRefund,
+  overPaymentLeft,
+} from "../../../common/payment-to-refund"
 
 type CreateRefundFormProps = {
   order: HttpTypes.AdminOrder
@@ -47,16 +51,24 @@ type CreateRefundFormProps = {
 }
 
 // Pagly: the amount must be above zero, said on the field rather than in the
-// server's English toast (Pagly-Core/pagly-app#255).
-const refundSchemaOf = (amountRequired: string) =>
+// server's English toast (Pagly-Core/pagly-app#255), and no more than the
+// payment has left.
+const refundSchemaOf = (
+  amountRequired: string,
+  over: (amount: number) => string | undefined = () => undefined
+) =>
   zod.object({
     amount: zod
       .object({
         value: zod.string().or(zod.number()),
         float: zod.number().or(zod.null()),
       })
-      .refine(({ float }) => typeof float === "number" && float > 0, {
-        message: amountRequired,
+      .superRefine(({ float }, ctx) => {
+        const message = float && float > 0 ? over(float) : amountRequired
+
+        if (message) {
+          ctx.addIssue({ code: "custom", message })
+        }
       }),
     note: zod.string().optional(),
   })
@@ -75,7 +87,7 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
   )?.id
   const hasPaymentIdInSearchParams = !!linkedPaymentId
   const [paymentId, setPaymentId] = useState<string | undefined>(
-    linkedPaymentId
+    () => getPaymentToRefund(order, linkedPaymentId)?.id
   )
   const payment = payments.find((p) => p.id === paymentId)
   const paymentAmount = payment ? getRefundableAmount(payment) : 0
@@ -114,7 +126,9 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
         : { value: getRoundedAmount(paymentAmount), float: paymentAmount },
     },
     resolver: zodResolver(
-      refundSchemaOf(t("orders.payment.refundAmountRequired"))
+      refundSchemaOf(t("orders.payment.refundAmountRequired"), (amount) =>
+        overPaymentLeft(t, payment, amount)
+      )
     ),
   })
 
@@ -139,6 +153,7 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
   const { mutateAsync, isPending } = useRefundPayment(order.id, payment?.id!)
   const amount = form.watch("amount").float
   const extra = useExtraRefund(order, `${payment?.id} ${amount}`)
+  const over = overPaymentLeft(t, payment, amount)
 
   const submitRefund = form.handleSubmit(async (data) => {
     if (!payment) {
@@ -246,11 +261,6 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
             <Form.Field
               control={form.control}
               name="amount"
-              rules={{
-                required: true,
-                min: 0,
-                max: paymentAmount,
-              }}
               render={({ field: { onChange, ...field } }) => {
                 return (
                   <Form.Item>
@@ -260,10 +270,7 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
                       <CurrencyInput
                         {...field}
                         min={0}
-                        placeholder={formatValue({
-                          value: "0",
-                          decimalScale: currency.decimal_digits,
-                        })}
+                        placeholder={getPlainAmount(0, currency.code)}
                         decimalScale={currency.decimal_digits}
                         symbol={currency.symbol_native}
                         code={currency.code}
@@ -306,7 +313,9 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
 
         <RouteDrawer.Footer className="flex-col items-stretch gap-y-3">
           {extra.question && (
-            <ExtraRefundQuestion>{extra.question.message}</ExtraRefundQuestion>
+            <ExtraRefundQuestion>
+              {over ?? extra.question.message}
+            </ExtraRefundQuestion>
           )}
           <div className="flex items-center justify-end gap-x-2">
             <RouteDrawer.Close asChild>
@@ -321,7 +330,7 @@ export const CreateRefundForm = ({ order, owed }: CreateRefundFormProps) => {
               variant="primary"
               size="small"
             >
-              {extra.question
+              {extra.question && !over
                 ? t("orders.payment.refundAnyway")
                 : amount
                 ? t("orders.payment.refundAmount", {

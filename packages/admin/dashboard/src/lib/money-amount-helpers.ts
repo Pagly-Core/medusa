@@ -57,6 +57,16 @@ export const getNativeSymbol = (currencyCode: string) => {
   return formatted.replace(/\d/g, "").replace(/[.,]/g, "").trim()
 }
 
+/** Pagly: a bare amount, "0,00", as the money fields write it: for their placeholders. */
+export const getPlainAmount = (amount: number, currencyCode: string) => {
+  const digits = getDecimalDigits(currencyCode)
+
+  return new Intl.NumberFormat(getAmountLocale(), {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(amount)
+}
+
 /** Pagly: what lowers a total, or went back, carries a minus before its symbol, as a discount does. */
 export const getSignedAmount = (amount: number, currencyCode: string) =>
   `${amount < 0 ? "−" : ""}${getLocaleAmount(Math.abs(amount), currencyCode)}`

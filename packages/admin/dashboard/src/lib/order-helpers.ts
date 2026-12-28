@@ -42,8 +42,15 @@ export const getOrderPaymentStatus = (
 
 export const getOrderFulfillmentStatus = (
   t: TFunction<"translation">,
-  status: string
-) => {
+  status: string,
+  // Pagly: nobody prepares a canceled order, so it says that instead.
+  orderStatus?: string
+): { label: string; color: "red" | "orange" | "green" } => {
+  const canceled = orderStatus && getCanceledOrderStatus(t, orderStatus)
+  if (canceled) {
+    return canceled
+  }
+
   const [label, color] = {
     // Pagly: still to prepare is the normal state of a new order, not an error.
     not_fulfilled: [t("orders.fulfillment.status.notFulfilled"), "orange"],
