@@ -14,7 +14,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const read = vi.hoisted(() => ({
   preview: undefined as any,
   items: [] as any[],
+  orderIsQuiet: false,
+  returnIsQuiet: false,
 }))
+const confirm = vi.hoisted(() => vi.fn())
 const begin = vi.hoisted(() => vi.fn())
 const add = vi.hoisted(() => vi.fn())
 const update = vi.hoisted(() => vi.fn())
@@ -54,10 +57,14 @@ vi.mock("../../../../hooks/api", () => ({
   useStockLocation: () => ({}),
 }))
 vi.mock("../../../../hooks/api/orders", () => ({
-  useOrder: () => ({
+  // The order says it only when asked.
+  useOrder: (_id: string, { fields }: { fields: string }) => ({
     order: {
       id: "order_1",
       currency_code: "uyu",
+      ...(fields.includes("no_notification") && {
+        no_notification: read.orderIsQuiet,
+      }),
       items: [line("mug"), line("cap")],
     },
   }),
@@ -67,11 +74,17 @@ vi.mock("../../../../hooks/api/returns", () => {
   const mutation = (fn: any) => () => ({ mutateAsync: fn })
 
   return {
-    useReturn: () => ({ return: { id: "ret_1", items: read.items } }),
+    useReturn: () => ({
+      return: {
+        id: "ret_1",
+        items: read.items,
+        no_notification: read.returnIsQuiet,
+      },
+    }),
     useInitiateReceiveReturn: mutation(begin),
     useAddReceiveItems: mutation(add),
     useUpdateReceiveItem: mutation(update),
-    useConfirmReturnReceive: mutation(vi.fn()),
+    useConfirmReturnReceive: mutation(confirm),
     useCancelReceiveReturn: mutation(vi.fn()),
     useRemoveReceiveItems: mutation(vi.fn()),
     useAddDismissItems: mutation(addDamaged),
@@ -116,6 +129,9 @@ beforeEach(() => {
   add.mockReset().mockResolvedValue({})
   update.mockReset().mockResolvedValue({})
   addDamaged.mockReset().mockResolvedValue({})
+  confirm.mockReset().mockResolvedValue({})
+  read.orderIsQuiet = false
+  read.returnIsQuiet = false
   error.mockReset()
 })
 afterEach(cleanup)
@@ -211,6 +227,22 @@ describe("receiving the rest of a return", () => {
         expect(addDamaged).toHaveBeenCalledWith({
           items: [{ id: "mug", quantity: 1 }],
         })
+      )
+    })
+
+    // The box started off, whatever the order said, and nothing read it: the
+    // email went out all the same. Now that it is read, it starts as things are.
+    it.each([
+      ["tells the customer, as the order does", false, false, false],
+      ["tells nobody on an order that emails nobody", true, false, true],
+      ["tells nobody of a return opened quietly", false, true, true],
+    ])("%s", async (_what, orderIsQuiet, returnIsQuiet, no_notification) => {
+      Object.assign(read, { orderIsQuiet, returnIsQuiet })
+      show()
+      fireEvent.submit(document.querySelector("form")!)
+
+      await waitFor(() =>
+        expect(confirm).toHaveBeenCalledWith({ no_notification })
       )
     })
 

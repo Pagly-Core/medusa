@@ -19,6 +19,8 @@ const DEFAULT_PROPERTIES = [
   "custom_display_id",
   "currency_code",
   "metadata",
+  // Pagly: what the forms that email the customer start from.
+  "no_notification",
   // --- TOTALS ---
   "total",
   "credit_line_total",
