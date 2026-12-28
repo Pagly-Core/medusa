@@ -3,13 +3,16 @@ import { deduplicate } from "@medusajs/framework/utils"
 import {
   createWorkflow,
   transform,
+  when,
   WorkflowData,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
-import { useRemoteQueryStep } from "../../common"
+import { useQueryGraphStep, useRemoteQueryStep } from "../../common"
 import {
-  getLastFulfillmentStatus,
-  getLastPaymentStatus,
+  setStatuses,
+  withoutTotal,
+  withoutUnasked,
+  withStatusFields,
 } from "../utils/aggregate-status"
 
 /**
@@ -118,11 +121,10 @@ export const getOrdersListWorkflow = createWorkflow(
   ): WorkflowResponse<GetOrdersListWorkflowOutput> => {
     const fields = transform(input, ({ fields }) => {
       return deduplicate([
-        ...fields,
+        ...withStatusFields([...fields, "items.*"]),
         "id",
         "status",
         "version",
-        "items.*",
         "payment_collections.status",
         "payment_collections.amount",
         "payment_collections.captured_amount",
@@ -141,9 +143,26 @@ export const getOrdersListWorkflow = createWorkflow(
       list: true,
     })
 
+    // Pagly: see `withoutTotal`.
+    const unpriced = transform({ orders }, ({ orders }) =>
+      withoutTotal((orders as any).rows ?? orders)
+    )
+    const totals = when(
+      "without-total",
+      { unpriced },
+      ({ unpriced }) => !!unpriced.length
+    ).then(() => {
+      const { data } = useQueryGraphStep({
+        entity: "order",
+        filters: { id: unpriced },
+        fields: ["id", "total"],
+      }).config({ name: "get-orders-total" })
+      return data
+    })
+
     const aggregatedOrders = transform(
-      { orders, input },
-      ({ orders, input }) => {
+      { orders, totals, input },
+      ({ orders, totals, input }) => {
         const fields = input.fields
         const requiredPaymentFields = fields.some((f) =>
           f.includes("payment_collections")
@@ -158,12 +177,7 @@ export const getOrdersListWorkflow = createWorkflow(
         for (const order of data) {
           const order_ = order as OrderDetailDTO
 
-          order_.payment_status = getLastPaymentStatus(
-            order_
-          ) as OrderDetailDTO["payment_status"]
-          order_.fulfillment_status = getLastFulfillmentStatus(
-            order_
-          ) as OrderDetailDTO["fulfillment_status"]
+          setStatuses(order_, totals)
 
           if (!requiredPaymentFields) {
             // @ts-ignore
@@ -173,6 +187,8 @@ export const getOrdersListWorkflow = createWorkflow(
             // @ts-ignore
             delete order_.fulfillments
           }
+          // The list gives the items asked or not.
+          withoutUnasked(order_, [...fields, "items"])
         }
 
         return orders

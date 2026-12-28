@@ -66,7 +66,7 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
         (item) =>
           item.variant?.manage_inventory &&
           item.variant?.inventory?.length &&
-          item.quantity - item.detail.fulfilled_quantity > 0
+          getFulfillableQuantity(item) > 0
       ),
     [order.items]
   )

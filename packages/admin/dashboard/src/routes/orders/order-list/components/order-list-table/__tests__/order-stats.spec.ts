@@ -41,6 +41,40 @@ describe("order tabs and figures", () => {
     expect(orderBuckets(order({ status: "canceled", payment_status: "not_paid" }))).toEqual(["all"])
   })
 
+  it("asks nobody to prepare an order whose money all went back", () => {
+    const refunded = (over: Record<string, unknown>) =>
+      orderBuckets(
+        order({
+          payment_status: "refunded",
+          payment_collections: [{ captured_amount: 1000, refunded_amount: 1000 }],
+          ...over,
+        })
+      )
+
+    expect(refunded({})).toEqual(["all"])
+    // A gift card paid part of it, and that part didn't go back.
+    expect(
+      refunded({ credit_lines: [{ reference: "gift-card", amount: 200 }] })
+    ).toEqual(["all", "prepare"])
+    // Nor did all of what was charged.
+    expect(
+      refunded({
+        payment_status: "partially_refunded",
+        payment_collections: [{ captured_amount: 1000, refunded_amount: 400 }],
+      })
+    ).toEqual(["all", "prepare"])
+    // The rest went back as store credit.
+    expect(
+      refunded({
+        payment_status: "partially_refunded",
+        payment_collections: [{ captured_amount: 1000, refunded_amount: 400 }],
+        credit_lines: [{ reference: "refund", amount: -600 }],
+      })
+    ).toEqual(["all"])
+    // Free, with nothing to give back.
+    expect(refunded({ payment_collections: [] })).toEqual(["all", "prepare"])
+  })
+
   it("adds up today's orders and sales, what's left to collect and what shipped today", () => {
     const stats = orderStats(
       [

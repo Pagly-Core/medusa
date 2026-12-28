@@ -8421,9 +8421,93 @@
         "headerMeta": {
           "type": "string"
         },
+        "cancelGives": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "back": {
+              "type": "string"
+            },
+            "nothing": {
+              "type": "string"
+            },
+            "final": {
+              "type": "string"
+            },
+            "part": {
+              "type": "object",
+              "properties": {
+                "card": {
+                  "type": "string"
+                },
+                "payment": {
+                  "type": "string"
+                },
+                "by_hand": {
+                  "type": "string"
+                },
+                "gift_card": {
+                  "type": "string"
+                },
+                "store_credit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "card",
+                "payment",
+                "by_hand",
+                "gift_card",
+                "store_credit"
+              ],
+              "additionalProperties": false
+            },
+            "kept": {
+              "type": "string"
+            },
+            "keptOn_zero": {
+              "type": "string"
+            },
+            "keptOn_one": {
+              "type": "string"
+            },
+            "keptOn_two": {
+              "type": "string"
+            },
+            "keptOn_few": {
+              "type": "string"
+            },
+            "keptOn_many": {
+              "type": "string"
+            },
+            "keptOn_other": {
+              "type": "string"
+            }
+          },
+          "required": ["title", "back", "nothing", "final", "part", "kept"],
+          "additionalProperties": false
+        },
         "nextStep": {
           "type": "object",
           "properties": {
+            "refunded": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                },
+                "prepare": {
+                  "type": "string"
+                }
+              },
+              "required": ["title", "detail", "prepare"],
+              "additionalProperties": false
+            },
             "prepare": {
               "type": "object",
               "properties": {
@@ -8507,7 +8591,7 @@
               "additionalProperties": false
             }
           },
-          "required": ["prepare", "shipped", "unpaid", "receive"],
+          "required": ["refunded", "prepare", "shipped", "unpaid", "receive"],
           "additionalProperties": false
         },
         "products": {
@@ -8812,6 +8896,7 @@
         "activity",
         "fields",
         "headerMeta",
+        "cancelGives",
         "nextStep",
         "products",
         "reversal",

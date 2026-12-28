@@ -1,4 +1,9 @@
 import { useOrders } from "../../../../../hooks/api/orders"
+import {
+  isRefundedUnprepared,
+  REFUNDED_FIELDS,
+  RefundedOrder,
+} from "../../../../../lib/order-refunded"
 
 /**
  * The cards and tabs read the store's latest orders in one call. A store
@@ -8,7 +13,7 @@ export const ORDER_STATS_LIMIT = 300
 
 export type OrderBucket = "all" | "prepare" | "unpaid" | "shipped"
 
-export type StatOrder = {
+export type StatOrder = RefundedOrder & {
   id: string
   created_at: string | Date
   total?: number | null
@@ -44,8 +49,13 @@ const sameDay = (a: Date, b: Date) =>
 export const orderBuckets = (order: StatOrder): OrderBucket[] => {
   if (order.status === "canceled" || order.status === "draft") return ["all"]
   const buckets: OrderBucket[] = ["all"]
-  // As the row's badge says it: anything not yet fulfilled, paid or not.
-  if (TO_PREPARE.has(order.fulfillment_status ?? "")) buckets.push("prepare")
+  // As the row's badge says it: anything not yet fulfilled, paid or not, but for one whose money all went back.
+  if (
+    TO_PREPARE.has(order.fulfillment_status ?? "") &&
+    !isRefundedUnprepared(order)
+  ) {
+    buckets.push("prepare")
+  }
   if (UNPAID.has(order.payment_status ?? "")) buckets.push("unpaid")
   if (SHIPPED.has(order.fulfillment_status ?? "")) buckets.push("shipped")
   return buckets
@@ -117,8 +127,7 @@ export const useOrderStats = ({
     {
       limit: ORDER_STATS_LIMIT,
       order: "-created_at",
-      fields:
-        "id,created_at,total,currency_code,status,payment_status,fulfillment_status,customer_id,email,fulfillments.shipped_at,fulfillments.labels.tracking_number",
+      fields: `id,created_at,total,currency_code,status,payment_status,fulfillment_status,customer_id,email,fulfillments.shipped_at,fulfillments.labels.tracking_number,${REFUNDED_FIELDS}`,
     },
     { enabled }
   )

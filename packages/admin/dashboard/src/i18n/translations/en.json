@@ -2110,7 +2110,28 @@
       "returnableQuantity": "Returnable quantity"
     },
     "headerMeta": "{{date}} · {{channel}} · {{customer}}",
+    "cancelGives": {
+      "title": "Cancel order {{id}}?",
+      "back": "We'll give back {{parts}}.",
+      "nothing": "Nothing is given back.",
+      "final": "This can't be undone.",
+      "part": {
+        "card": "{{amount}} to the {{brand}} •••• {{last4}}",
+        "payment": "{{amount}} to how it was paid",
+        "by_hand": "{{amount}} by hand, in cash or by transfer",
+        "gift_card": "{{amount}} to the gift card it was paid with",
+        "store_credit": "{{amount}} to their store credit"
+      },
+      "kept": "This order's gift card was already used: {{amount}} stays with your store.",
+      "keptOn_one": "This order's gift card was already used on order {{orders}}: {{amount}} stays with your store.",
+      "keptOn_other": "This order's gift card was already used on orders {{orders}}: {{amount}} stays with your store."
+    },
     "nextStep": {
+      "refunded": {
+        "title": "You gave back all of this order's money",
+        "detail": "If you won't send it, cancel it",
+        "prepare": "Prepare anyway"
+      },
       "prepare": {
         "title": "Ready to prepare",
         "detail_one": "{{count}} item · {{method}}",

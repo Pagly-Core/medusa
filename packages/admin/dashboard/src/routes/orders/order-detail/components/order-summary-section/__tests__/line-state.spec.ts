@@ -19,6 +19,17 @@ describe("getLineStates", () => {
     ])
   })
 
+  it("says a gift card is delivered once paid, and never to prepare", () => {
+    const card = orderItem("item_card", { is_giftcard: true, quantity: 1 }) as any
+    const states = (payment_status: string) =>
+      getLineStates(card, makeOrder({ items: [card], payment_status }))
+
+    expect(states("captured")).toEqual([
+      { key: "orders.lineState.delivered", color: "green" },
+    ])
+    expect(states("not_paid")).toEqual([])
+  })
+
   it("says a packed line that hasn't left is prepared", () => {
     const { item, order } = withItem({ fulfilled_quantity: 2 })
     expect(getLineStates(item, order)).toEqual([
