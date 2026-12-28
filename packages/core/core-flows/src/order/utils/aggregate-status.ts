@@ -14,16 +14,20 @@ import {
  */
 export const withStatusFields = (fields: string[]): string[] => {
   // By their name alone, the single fields added here would be all they get.
-  const asked = fields.map((field) =>
+  const named = fields.map((field) =>
     /^[+*]?items$/.test(field) ? "items.*" : field
   )
+  // The whole of `detail` named beside single fields of the lines isn't read,
+  // and one field of it beside whole lines would be all of it they get.
+  const isDetailWhole = named.some((field) =>
+    /^[+*]?items\.detail(\.\*)?$/.test(field)
+  )
+  const asked = isDetailWhole ? [...named, "items.*"] : named
   return [
     ...asked,
     "items.quantity",
     "items.raw_quantity",
     "items.is_giftcard",
-    // One field of `detail` named beside whole lines would be all of it they
-    // get, and the whole of it named beside single fields isn't read.
     asked.includes("*") || asked.includes("items.*")
       ? "items.detail.*"
       : "items.detail.raw_fulfilled_quantity",
