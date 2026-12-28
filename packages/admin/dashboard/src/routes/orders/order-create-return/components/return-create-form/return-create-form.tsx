@@ -187,6 +187,7 @@ export const ReturnCreateForm = ({
         })),
         option_id: method ? method.shipping_option_id! : "",
         location_id: activeReturn?.location_id,
+        // Pagly: as the order says, not off.
         send_notification: tellsCustomer(order),
       })
     },

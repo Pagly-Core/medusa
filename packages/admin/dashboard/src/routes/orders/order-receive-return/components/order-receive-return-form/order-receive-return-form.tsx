@@ -102,6 +102,7 @@ export function OrderReceiveReturnForm({
         .map((i) => ({
           item_id: i.id,
         })),
+      // Pagly: as the order says, not off.
       send_notification: tellsCustomer(order, orderReturn),
     },
     resolver: zodResolver(ReceiveReturnSchema),

@@ -248,6 +248,7 @@ export const ClaimCreateForm = ({
           ? outboundShippingMethod.shipping_option_id
           : "",
         location_id: orderReturn?.location_id,
+        // Pagly: as the order says, not off.
         send_notification: tellsCustomer(order),
         carry_over_promotions:
           preview?.order_change?.carry_over_promotions ?? false,

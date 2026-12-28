@@ -24,6 +24,7 @@ export function OrderReceiveReturn() {
    * HOOKS
    */
 
+  // Pagly: with whether it emails its customer, which the form starts from.
   const { order } = useOrder(id!, {
     fields: "+currency_code,+no_notification,*items",
   })
