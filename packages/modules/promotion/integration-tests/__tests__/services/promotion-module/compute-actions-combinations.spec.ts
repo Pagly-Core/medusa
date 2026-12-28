@@ -531,6 +531,99 @@ moduleIntegrationTestRunner({
         expect(off).toEqual({ remera: { TODO50: 1000, UNA50: 500 } })
       })
 
+      it("keeps a code on a product no other discount wants after sharing the rest out again", async () => {
+        const all = ["gorro", "medias", "remera"]
+        await buyGet("AUTO60", 60, [all, all], {
+          is_automatic: true,
+          method: { max_quantity: 2, apply_to_quantity: 1 },
+        })
+        await buyGet("CODIGO60", 60, [all, ["gorro", "medias"]])
+
+        const { off } = await compute(["CODIGO60"], {
+          items: [
+            line("gorro", 200),
+            line("medias", 800, { quantity: 2 }),
+            line("remera", 1500, { quantity: 3 }),
+          ],
+        })
+
+        expect(off).toEqual({
+          remera: { AUTO60: 600 },
+          gorro: { CODIGO60: 120 },
+        })
+      })
+
+      it("leaves a product to two discounts that add up to more than its winner gave", async () => {
+        const both = { combines_with: ["code", "automatic"] }
+        await buyGet("GORRO60", 60, [["remera"], ["gorro"]])
+        await buyGet("REMERA50", 50, [["gorro", "remera"], ["remera"]], {
+          method: { max_quantity: 2, apply_to_quantity: 1 },
+        })
+        await create("AUTO10", 10, {
+          is_automatic: true,
+          method: { target_rules: on("remera") },
+          ...both,
+        })
+        await create("CODIGO10", 10, {
+          method: { target_rules: on("remera") },
+          ...both,
+        })
+
+        const { off } = await compute(["GORRO60", "REMERA50", "CODIGO10"], {
+          items: [line("gorro", 600), line("remera", 3000, { quantity: 3 })],
+        })
+
+        expect(off).toEqual({
+          gorro: { GORRO60: 360 },
+          remera: { AUTO10: 300, CODIGO10: 270 },
+        })
+      })
+
+      it("finds the bigger discount in a cart with many other products", async () => {
+        const more = [...Array(25)].map((_, i) => `otra${i}`)
+        const once = (code: string, value: number, max: number, ids: string[]) =>
+          create(code, value, {
+            is_automatic: true,
+            method: {
+              allocation: "once",
+              max_quantity: max,
+              target_rules: on(...ids, ...more),
+            },
+          })
+        await once("UNA80", 80, 1, ["medias", "gorro"])
+        await once("DOS70", 70, 2, ["remera", "gorro"])
+        await create("CODIGO50", 50)
+
+        const { off } = await compute(["CODIGO50"], {
+          items: [
+            line("medias", 1500, { quantity: 3 }),
+            line("remera", 3000, { quantity: 2 }),
+            line("gorro", 700),
+            ...more.map((id, i) => line(id, 500 + i * 5, { quantity: 5 })),
+          ],
+        })
+
+        expect(off.remera).toEqual({ DOS70: 2100 })
+        expect(off.gorro).toEqual({ UNA80: 560 })
+      })
+
+      it("weighs a bank promotion under its cap by what the others left", async () => {
+        const both = { combines_with: ["code", "bank"] }
+        await create("BANCO20", 20, {
+          type: PromotionType.BANK,
+          metadata: { bank_max_amount: 500, bank_currency_code: "uyu" },
+          ...both,
+        })
+        await create("CODIGO50", 50, both)
+        await create("AUTO65", 65, { is_automatic: true })
+
+        const { off } = await compute(["BANCO20", "CODIGO50"], {
+          items: [line("remera", 1000)],
+        })
+
+        expect(off).toEqual({ remera: { AUTO65: 650 } })
+      })
+
       it("picks the same one of two equal discounts every time", async () => {
         const alone = { is_automatic: true, combines_with: [] }
         await create("B10", 10, alone)
