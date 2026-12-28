@@ -167,8 +167,7 @@ export const updateProductVariantsWorkflow = createWorkflow(
         const ids = data.input.product_variants
           .filter(
             (variant) =>
-              variant.id &&
-              (isDefined(variant.title) || isDefined(variant.sku))
+              variant.id && (isDefined(variant.title) || isDefined(variant.sku))
           )
           .map((variant) => variant.id!)
 

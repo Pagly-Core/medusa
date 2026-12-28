@@ -275,7 +275,11 @@ describe("the SKU of a default inventory item when its variant's changes", () =>
     sku,
     product: { title: "Geoda" },
     inventory_items: items.map((itemSku, index) => ({
-      inventory: { id: `iitem_${index + 1}`, title: "Geoda · Grande", sku: itemSku },
+      inventory: {
+        id: `iitem_${index + 1}`,
+        title: "Geoda · Grande",
+        sku: itemSku,
+      },
     })),
   })
 
@@ -316,8 +320,6 @@ describe("the SKU of a default inventory item when its variant's changes", () =>
         [variant(null, [null])],
         [{ ...variant("GDA-XL"), title: "Extra grande" }]
       )
-    ).toEqual([
-      { id: "iitem_1", title: "Geoda · Extra grande", sku: "GDA-XL" },
-    ])
+    ).toEqual([{ id: "iitem_1", title: "Geoda · Extra grande", sku: "GDA-XL" }])
   })
 })

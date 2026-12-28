@@ -10,7 +10,9 @@ type VariantsBefore = Parameters<typeof renameDefaultInventoryItems>[0]
  * were renamed, themselves or their products, and give them their variants'
  * new SKUs. `variantsBefore` are the variants as they were.
  */
-export const followVariantNames = (variantsBefore: VariantsBefore | undefined) => {
+export const followVariantNames = (
+  variantsBefore: VariantsBefore | undefined
+) => {
   const variantIds = transform({ variantsBefore }, ({ variantsBefore }) =>
     variantsBefore!.map((variant) => variant.id)
   )

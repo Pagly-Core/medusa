@@ -459,7 +459,7 @@ moduleIntegrationTestRunner<IProductModuleService>({
           await service.updateProductOptionValuesOnProduct({
             product_id: created.id,
             product_option_id: created.options[0].id,
-            add: ["L", "XL"],
+            add: [{ value: "L" }, { value: "XL" }],
           })
 
           const product = await read(created.id)
