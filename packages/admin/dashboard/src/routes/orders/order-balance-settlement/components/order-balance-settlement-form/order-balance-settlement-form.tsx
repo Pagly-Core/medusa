@@ -138,10 +138,14 @@ export const OrderBalanceSettlementForm = ({
   const overLeft = (
     kind: "refund" | "credit_line",
     amount?: number | null
-  ) =>
-    kind === "refund"
-      ? overPaymentLeft(t, activePayment, amount, gives)
-      : overCreditLeft(t, order.currency_code, gives, amount)
+  ) => {
+    // Pagly: one whose answer was lost is already off what the order gives back.
+    const most = extra.isAgain ? undefined : gives
+
+    return kind === "refund"
+      ? overPaymentLeft(t, activePayment, amount, most)
+      : overCreditLeft(t, order.currency_code, most, amount)
+  }
 
   const form = useForm<zod.infer<typeof OrderBalanceSettlementSchema>>({
     defaultValues: {

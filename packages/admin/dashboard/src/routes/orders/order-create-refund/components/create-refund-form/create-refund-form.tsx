@@ -129,6 +129,10 @@ export const CreateRefundForm = ({
   // Pagly: the amount somebody typed, or already pressed with, is never written over.
   const isTheirs = useRef(false)
 
+  // Pagly: one whose answer was lost is already off what the order gives back.
+  const overLeft = (amount?: number | null) =>
+    overPaymentLeft(t, payment, amount, extra.isAgain ? undefined : gives)
+
   const form = useForm<zod.infer<typeof CreateRefundSchema>>({
     defaultValues: {
       amount: isNothingOwed
@@ -137,7 +141,7 @@ export const CreateRefundForm = ({
     },
     resolver: zodResolver(
       refundSchemaOf(t("orders.payment.refundAmountRequired"), (amount) =>
-        overPaymentLeft(t, payment, amount, gives)
+        overLeft(amount)
       )
     ),
   })
@@ -163,7 +167,7 @@ export const CreateRefundForm = ({
   const { mutateAsync, isPending } = useRefundPayment(order.id, payment?.id!)
   const amount = form.watch("amount").float
   const extra = useExtraRefund(order, `${payment?.id} ${amount}`)
-  const over = overPaymentLeft(t, payment, amount, gives)
+  const over = overLeft(amount)
 
   const submitRefund = form.handleSubmit(async (data) => {
     if (!payment) {
