@@ -81,6 +81,13 @@ vi.mock("../../../../../../hooks/use-date", () => ({
   }),
 }))
 
+const cancelIt = vi.hoisted(() => vi.fn())
+vi.mock("../../order-actions", () => ({
+  useOrderActions: () => ({
+    cancel: { label: "orders.actions.cancelOrder", onClick: cancelIt },
+  }),
+}))
+
 vi.mock("../../active-order-return-section", () => ({
   ActiveOrderReturnSection: () => <div data-testid="active-return" />,
 }))
@@ -769,5 +776,54 @@ describe("OrderNextStep", () => {
 
       expect(markButton()).toBeNull()
     })
+  })
+})
+
+// Pagly: what is left to prepare, said once for the whole admin.
+describe("what is left to prepare", () => {
+  const card = orderItem("item_card", {
+    title: "Tarjeta de regalo",
+    product_title: "Tarjeta de regalo",
+    is_giftcard: true,
+    requires_shipping: false,
+    quantity: 1,
+  })
+
+  it("is never a gift card: it issues itself", () => {
+    renderStep(makeOrder({ items: [card], fulfillment_status: "delivered" }))
+    expect(screen.queryByText("orders.nextStep.prepare.title")).toBeNull()
+  })
+
+  it("counts only the products beside it", () => {
+    renderStep(makeOrder({ items: [orderItem("item_mug"), card] }))
+    expect(screen.getByText("2 · UES a domicilio")).toBeTruthy()
+  })
+
+  it("asks to cancel an order whose money all went back, before preparing it", async () => {
+    const refunded = {
+      payment_status: "refunded",
+      payment_collections: [
+        {
+          id: "paycol_1",
+          status: "completed",
+          captured_amount: 2833,
+          refunded_amount: 2833,
+        },
+      ],
+    }
+    renderStep(makeOrder(refunded))
+
+    expect(screen.queryByText("orders.nextStep.prepare.title")).toBeNull()
+    expect(screen.getByText("orders.nextStep.refunded.title")).toBeTruthy()
+    // It can still be sent, by somebody who knows.
+    expect(
+      screen
+        .getByRole("link", { name: "orders.nextStep.refunded.prepare" })
+        .getAttribute("href")
+    ).toBe("/orders/order_1/fulfillment?requires_shipping=true")
+    fireEvent.click(
+      screen.getByRole("button", { name: "orders.actions.cancelOrder" })
+    )
+    expect(cancelIt).toHaveBeenCalledTimes(1)
   })
 })

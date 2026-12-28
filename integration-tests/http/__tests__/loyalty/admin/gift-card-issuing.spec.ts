@@ -469,6 +469,36 @@ medusaIntegrationTestRunner({
         const order = await buyGiftCards(1, { code })
 
         await issuedAfterAll(order.id, 1)
+
+        // Nothing is left to pay or to send, on its page and in the list.
+        const done = { payment_status: "captured", fulfillment_status: "delivered" }
+        const { data: page } = await api.get(
+          `/admin/orders/${order.id}`,
+          adminHeaders
+        )
+        expect(page.order).toMatchObject({ total: 0, ...done })
+        const { data: list } = await api.get(
+          `/admin/orders?id[]=${order.id}&fields=id`,
+          adminHeaders
+        )
+        expect(list.orders).toEqual([expect.objectContaining(done)])
+        // Read to know that, and not asked for.
+        expect(list.orders[0]).not.toHaveProperty("total")
+      })
+
+      it("leaves an order of a gift card and a shirt to be prepared", async () => {
+        const order = await buyGiftCards(1, { withShirt: true })
+        await capture(order.id)
+        await issuedAfterAll(order.id, 1)
+
+        const { data } = await api.get(
+          `/admin/orders/${order.id}`,
+          adminHeaders
+        )
+        expect(data.order).toMatchObject({
+          payment_status: "captured",
+          fulfillment_status: "not_fulfilled",
+        })
       })
 
       it("waits for the rest when a gift card covers only a part", async () => {

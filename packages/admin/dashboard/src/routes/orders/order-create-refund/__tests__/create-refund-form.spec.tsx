@@ -74,6 +74,38 @@ describe("the payment to refund", () => {
   })
 })
 
+describe("a payment that bought a gift card already spent", () => {
+  const show = (amount: number) =>
+    render(
+      <CreateRefundForm
+        order={order}
+        gives={{
+          back: amount
+            ? [{ to: "payment", amount, payment_id: "pay_1", brand: null, last4: null }]
+            : [],
+          kept: 500 - amount,
+          cards: [{ orders: [{ number: "1023" }] }],
+        }}
+      />,
+      {
+        wrapper: ({ children }) => (
+          <MemoryRouter initialEntries={["/?paymentId=pay_1"]}>{children}</MemoryRouter>
+        ),
+      }
+    )
+
+  it("offers only what the card has left, and says why", () => {
+    show(300)
+    expect((screen.getAllByRole("textbox")[0] as HTMLInputElement).value).toMatch(/^300/)
+    expect(screen.getByText("orders.cancelGives.keptOn")).toBeTruthy()
+  })
+
+  it("offers nothing where it has nothing left", () => {
+    show(0)
+    expect((screen.getAllByRole("textbox")[0] as HTMLInputElement).value).toBe("")
+  })
+})
+
 describe("a refund with no payment chosen", () => {
   it("asks for the payment first, over the amount below it", async () => {
     render(<CreateRefundForm order={order} />, { wrapper: MemoryRouter })
