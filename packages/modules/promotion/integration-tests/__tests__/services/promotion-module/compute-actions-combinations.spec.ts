@@ -240,6 +240,147 @@ moduleIntegrationTestRunner({
         expect(off).toEqual({ remera: { REMERAS: 300 } })
       })
 
+      const on = (...ids: string[]) => [
+        {
+          attribute: "items.product.id",
+          operator: "in",
+          values: ids.map((id) => `prod_${id}`),
+        },
+      ]
+
+      const buyGet = (
+        code: string,
+        value: number,
+        [buy, get]: [string[], string[]],
+        { method = {}, ...rest }: Record<string, any> = {}
+      ) =>
+        create(code, value, {
+          type: PromotionType.BUYGET,
+          method: {
+            allocation: "each",
+            max_quantity: 1,
+            buy_rules_min_quantity: 1,
+            apply_to_quantity: 1,
+            buy_rules: on(...buy),
+            target_rules: on(...get),
+            ...method,
+          },
+          ...rest,
+        })
+
+      it("moves a discount on one unit to a product no other discount won", async () => {
+        await create("AUTO30", 30, {
+          is_automatic: true,
+          method: { target_rules: on("medias") },
+        })
+        await create("UNA20", 20, {
+          method: { allocation: "once", max_quantity: 1 },
+        })
+
+        // Alone it goes to the cheapest, the socks, where 30 % wins.
+        const { off } = await compute(["UNA20"], {
+          items: [line("medias", 10), line("gorro", 100)],
+        })
+
+        expect(off).toEqual({ medias: { AUTO30: 3 }, gorro: { UNA20: 20 } })
+      })
+
+      it("moves a buy X get Y to the other product it can give", async () => {
+        await create("AUTO60", 60, {
+          is_automatic: true,
+          method: { target_rules: on("remera") },
+        })
+        await buyGet("LLEVA", 50, [["gorro"], ["remera", "medias"]])
+
+        const { off } = await compute(["LLEVA"], {
+          items: [line("gorro", 1000), line("remera", 1000), line("medias", 900)],
+        })
+
+        expect(off).toEqual({ remera: { AUTO60: 600 }, medias: { LLEVA: 450 } })
+      })
+
+      it("leaves a product to the next discount when the one that won it runs out of units bought", async () => {
+        await buyGet("REMERA50", 50, [["gorro"], ["remera"]], {
+          is_automatic: true,
+        })
+        await buyGet("MEDIAS50", 50, [["gorro"], ["medias"]])
+        await create("AUTO10", 10, { is_automatic: true })
+
+        const { off, actions } = await compute(["MEDIAS50"], {
+          items: [line("gorro", 1000), line("remera", 1000), line("medias", 500)],
+        })
+
+        // One hat bought pays for one of the two.
+        expect(off).toEqual({
+          gorro: { AUTO10: 100 },
+          remera: { REMERA50: 500 },
+          medias: { AUTO10: 50 },
+        })
+        expect(actions).toContainEqual({
+          action: "promotionNotCombined",
+          code: "MEDIAS50",
+        })
+      })
+
+      it("holds no units of a product another buy X get Y won", async () => {
+        await buyGet("DOS60", 60, [["gorro"], ["remera", "medias"]], {
+          method: { max_quantity: 2, apply_to_quantity: 2 },
+        })
+        await buyGet("TRES50", 50, [["taza"], ["remera"]], {
+          method: { max_quantity: 3, apply_to_quantity: 3 },
+        })
+
+        const { off } = await compute(["DOS60", "TRES50"], {
+          items: [
+            line("gorro", 10),
+            line("taza", 10),
+            line("remera", 300, { quantity: 3 }),
+            line("medias", 200),
+          ],
+        })
+
+        expect(off.remera).toEqual({ TRES50: 150 })
+      })
+
+      it("counts a buy X get Y's budget only on what it gives", async () => {
+        await create("AUTO80", 80, {
+          is_automatic: true,
+          method: { target_rules: on("remera") },
+        })
+        await buyGet("LLEVA", 50, [["gorro"], ["remera", "medias"]], {
+          method: { max_quantity: 2, apply_to_quantity: 1 },
+          campaign: {
+            name: "Tope",
+            campaign_identifier: "tope",
+            budget: {
+              type: CampaignBudgetType.SPEND,
+              limit: 600,
+              currency_code: "uyu",
+            },
+          },
+        })
+
+        const { off } = await compute(["LLEVA"], {
+          items: [
+            line("gorro", 2000, { quantity: 2 }),
+            line("remera", 1000),
+            line("medias", 900),
+          ],
+        })
+
+        expect(off).toEqual({ remera: { AUTO80: 800 }, medias: { LLEVA: 450 } })
+      })
+
+      it("picks the same one of two equal discounts every time", async () => {
+        const alone = { is_automatic: true, combines_with: [] }
+        await create("B10", 10, alone)
+        await create("A10", 10, alone)
+
+        const { off } = await compute([], { items: [line("remera", 1000)] })
+
+        expect(off).toEqual({ remera: { A10: 100 } })
+      })
+
       it("keeps the product discount, not the free shipping, when they don't combine", async () => {
         await create("ENVIOGRATIS", 100, {
           method: { target_type: "shipping_methods" },
