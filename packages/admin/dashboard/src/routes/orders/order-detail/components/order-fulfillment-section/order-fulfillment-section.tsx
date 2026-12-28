@@ -27,6 +27,8 @@ import { useStockLocation } from "../../../../../hooks/api/stock-locations"
 import { getVariantTitle } from "../../../../../lib/default-names"
 import { printableLabels } from "../../../../../lib/label-address"
 import type { OrderShipmentPrintPartProps } from "../../../../../lib/order-parts"
+import { getFulfillableQuantity } from "../../../../../lib/order-item"
+import { isRefundedUnprepared } from "../../../../../lib/order-refunded"
 import { getOutboundShippingMethods } from "../../../../../lib/orders"
 import { useExtension } from "../../../../../providers/extension-provider"
 import { FulfillmentSetType } from "../../../../locations/common/constants"
@@ -65,13 +67,15 @@ export const OrderFulfillmentSection = ({
   // counted: one redone in full is "the" shipment again.
   const live = fulfillments.filter((f) => !f.canceled_at)
   const methods = getOutboundShippingMethods(order)
+  // Pagly: with all its money given back, preparing it is offered by the next step alone, which says so.
   const open = order.status !== "canceled"
+  const offers = open && !isRefundedUnprepared(order)
   const toPrepare = (requiresShipping: boolean) =>
-    open &&
+    offers &&
     order.items.some(
       (item) =>
         !!item.requires_shipping === requiresShipping &&
-        item.detail.fulfilled_quantity < item.quantity
+        getFulfillableQuantity(item) > 0
     )
   // What ships and what doesn't are prepared apart: with both, each says which.
   const kinds = [true, false].filter(toPrepare)

@@ -8,6 +8,8 @@ export type LineState = {
   values?: Record<string, number>
 }
 
+const ISSUED = new Set(["captured", "partially_refunded", "refunded"])
+
 /**
  * Pagly: where one product line stands, said on the line itself, so the
  * order page lists each product once instead of again in an unfulfilled
@@ -59,6 +61,13 @@ export const getLineStates = (
           }
         : { key: "orders.lineState.returnRequested", color: "orange" }
     )
+  }
+
+  // Pagly: a gift card issues itself once the order is paid: nobody prepares it.
+  if ((item as { is_giftcard?: boolean }).is_giftcard) {
+    return !states.length && ISSUED.has(order.payment_status)
+      ? [{ key: "orders.lineState.delivered", color: "green" }]
+      : states
   }
 
   const sending = getSendingState(item, order)

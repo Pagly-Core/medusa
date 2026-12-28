@@ -36,9 +36,11 @@ import {
 } from "../../../../../lib/order-owed"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import {
-  getRefundableAmount,
-  getRefundablePayments,
-} from "../../../../../lib/payment"
+  CancelGives,
+  getPaymentLeft,
+  keptWords,
+} from "../../../../../lib/order-cancel"
+import { getRefundablePayments } from "../../../../../lib/payment"
 import {
   ExtraRefundQuestion,
   useExtraRefund,
@@ -98,9 +100,11 @@ const SUBMIT_WORDS = {
 export const OrderBalanceSettlementForm = ({
   order,
   owed,
+  gives,
 }: {
   order: AdminOrder
   owed?: OrderOwed
+  gives?: CancelGives
 }) => {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
@@ -109,6 +113,7 @@ export const OrderBalanceSettlementForm = ({
   const refundable = getRefundablePayments(order)
   const { now, coming } = orderOwed(order, owed)
   const hasOutstandingAmount = now > 0
+  const kept = gives && keptWords(t, gives, order.currency_code)
   const isNothingOwed = owesNothingYet(order, owed)
   // Pagly: the amounts somebody typed, or already pressed with, are never written over.
   const isTheirs = useRef({ refund: false, credit_line: false })
@@ -234,14 +239,15 @@ export const OrderBalanceSettlementForm = ({
 
     form.clearErrors()
 
+    // Pagly: nor is an amount offered where a spent gift card leaves none.
     const toAmount = (value: number) =>
-      isNothingOwed
+      isNothingOwed || (!!kept && !value)
         ? { value: "", float: null }
         : { value: value.toFixed(currency.decimal_digits), float: value }
 
     if (settlementType === "refund") {
       const paymentAmount = activePayment
-        ? getRefundableAmount(activePayment)
+        ? getPaymentLeft(activePayment, gives)
         : 0
 
       form.setValue(
@@ -261,6 +267,8 @@ export const OrderBalanceSettlementForm = ({
     now,
     hasOutstandingAmount,
     isNothingOwed,
+    gives,
+    kept,
     form,
     currency,
   ])
@@ -279,6 +287,7 @@ export const OrderBalanceSettlementForm = ({
       >
         <RouteDrawer.Body className="flex-1 overflow-auto">
           <div className="flex flex-col gap-y-4">
+            {kept && <Text size="small">{kept}</Text>}
             <div className="flex flex-col gap-y-4">
               <Label className="txt-compact-small font-sans font-medium">
                 {t("orders.balanceSettlement.settlementType")}

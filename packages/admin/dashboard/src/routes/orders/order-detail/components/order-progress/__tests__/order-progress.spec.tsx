@@ -4,7 +4,7 @@ import { createContext } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { makeOrder } from "../../../__fixtures__/order"
-import { OrderProgress } from "../order-progress"
+import { OrderProgress, progressSteps } from "../order-progress"
 
 const step = vi.hoisted(() => ({ shown: false, plugin: false }))
 
@@ -36,6 +36,24 @@ const strip = () => {
   render(<OrderProgress order={makeOrder() as any} />)
   return document.querySelector<HTMLElement>("[data-part=order-progress]")!
 }
+
+describe("progressSteps", () => {
+  const current = (over: Record<string, unknown>) =>
+    progressSteps(makeOrder(over))!.find((step) => step.current)?.id
+
+  it("waits to be prepared once paid", () => {
+    expect(current({})).toBe("preparing")
+  })
+
+  it("waits for nothing once all its money went back, with nothing prepared", () => {
+    expect(
+      current({
+        payment_status: "refunded",
+        payment_collections: [{ captured_amount: 2833, refunded_amount: 2833 }],
+      })
+    ).toBeUndefined()
+  })
+})
 
 describe("OrderProgress", () => {
   it("is a bare strip, with no card behind it, when no step waits under it", () => {

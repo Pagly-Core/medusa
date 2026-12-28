@@ -17,7 +17,7 @@ export const OrderCreateRefund = () => {
   })
 
   // Pagly: read before the form, which opens with it.
-  const { owed, isLoading } = useOrderOwed(params.id)
+  const { owed, cancel, isLoading } = useOrderOwed(params.id)
 
   const { plugins = [] } = usePlugins()
   const loyaltyPlugin = getLoyaltyPlugin(plugins)
@@ -30,10 +30,20 @@ export const OrderCreateRefund = () => {
 
       {/* Pagly: a form for each order, or it keeps what was asked about another. */}
       {order && !isLoading && !loyaltyPlugin && (
-        <CreateRefundForm key={order.id} order={order} owed={owed} />
+        <CreateRefundForm
+          key={order.id}
+          order={order}
+          owed={owed}
+          gives={cancel}
+        />
       )}
       {order && !isLoading && loyaltyPlugin && (
-        <OrderBalanceSettlementForm key={order.id} order={order} owed={owed} />
+        <OrderBalanceSettlementForm
+          key={order.id}
+          order={order}
+          owed={owed}
+          gives={cancel}
+        />
       )}
     </RouteDrawer>
   )

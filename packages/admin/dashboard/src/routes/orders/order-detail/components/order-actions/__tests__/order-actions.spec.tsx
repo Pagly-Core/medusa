@@ -32,6 +32,8 @@ const read = vi.hoisted(() => ({
   preview: undefined as any,
   claims: [] as any[],
   owed: undefined as { now: number; coming: number } | undefined,
+  gives: undefined as any,
+  hangs: false,
 }))
 const cancelOrder = vi.hoisted(() => vi.fn())
 
@@ -48,7 +50,7 @@ vi.mock("../../../../../../providers/extension-provider", () => ({
   }),
 }))
 vi.mock("../../../../../../lib/client", () => ({
-  sdk: { client: { fetch: async () => ({ money: { owed: read.owed } }) } },
+  sdk: { client: { fetch: async () => read.hangs ? new Promise(() => {}) : { money: { owed: read.owed, cancel: read.gives } } } },
 }))
 vi.mock("../../../../../../hooks/api/orders", () => ({
   useCancelOrder: () => ({ mutateAsync: cancelOrder }),
@@ -101,7 +103,7 @@ const isOff = (el: HTMLElement) => el.getAttribute("aria-disabled") === "true"
 
 beforeEach(() => {
   zones.current = { "order.reversal": [() => null] }
-  Object.assign(read, { preview: undefined, claims: [], owed: undefined })
+  Object.assign(read, { preview: undefined, claims: [], owed: undefined, gives: undefined, hangs: false })
   cancelOrder.mockReset()
 })
 afterEach(cleanup)
@@ -390,6 +392,83 @@ describe("Más acciones", () => {
     ).toBeTruthy()
     await user.click(ask.getByRole("button", { name: CANCEL }))
     await waitFor(() => expect(cancelOrder).toHaveBeenCalledTimes(1))
+  })
+
+  describe("says what canceling does to the money", () => {
+    const asked = async (gives: any) => {
+      zones.current = { ...zones.current, "order.reversals": [() => null] }
+      read.gives = gives
+      const user = show(makeOrder())
+      await user.click(screen.getByRole("button", { name: MORE }))
+      await user.click(menuItem(CANCEL))
+      const ask = await screen.findByRole("alertdialog")
+      const words = ask.textContent
+      await user.click(
+        within(ask).getByRole("button", { name: "orders.actions.goBack" })
+      )
+      expect(cancelOrder).not.toHaveBeenCalled()
+      return words
+    }
+    const to = (to: string, amount: number, card = {}) => ({
+      to,
+      amount,
+      payment_id: null,
+      brand: null,
+      last4: null,
+      ...card,
+    })
+
+    it("each part and where it goes", async () => {
+      const words = await asked({
+        back: [
+          to("payment", 4660, { payment_id: "pay_1", brand: "Mastercard", last4: "0091" }),
+          to("gift_card", 2000),
+        ],
+        kept: 0,
+        cards: [],
+      })
+      expect(words).toContain("orders.cancelGives.title")
+      expect(words).toMatch(/orders\.cancelGives\.back.*part\.card.*4[.,]660.*Mastercard.*0091.*part\.gift_card.*2[.,]000/)
+      expect(words).not.toContain("orders.cancelGives.kept")
+    })
+
+    it("what a gift card already spent keeps, and on which orders", async () => {
+      const words = await asked({
+        back: [],
+        kept: 5000,
+        cards: [{ orders: [{ number: "1022" }, { number: "1023" }] }],
+      })
+      expect(words).toContain("orders.cancelGives.nothing")
+      expect(words).toMatch(/orders\.cancelGives\.keptOn.*"count":2.*#1022.*#1023.*5[.,]000/)
+    })
+
+    it("as the page last knew it, when reading it again never ends", async () => {
+      zones.current = { ...zones.current, "order.reversals": [() => null] }
+      read.gives = { back: [to("gift_card", 2000)], kept: 0, cards: [] }
+      const user = show(makeOrder())
+      await new Promise((done) => setTimeout(done, 50))
+      read.hangs = true
+      await user.click(screen.getByRole("button", { name: MORE }))
+      vi.useFakeTimers({ toFake: ["setTimeout"], shouldAdvanceTime: true })
+      try {
+        await user.click(menuItem(CANCEL))
+        expect(screen.queryByRole("alertdialog")).toBeNull()
+        await vi.advanceTimersByTimeAsync(5000)
+        const ask = await screen.findByRole("alertdialog")
+        expect(ask.textContent).toMatch(/orders\.cancelGives\.back.*2[.,]000/)
+        await user.click(
+          within(ask).getByRole("button", { name: "orders.actions.goBack" })
+        )
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it("nothing of it on an order nobody paid", async () => {
+      expect(await asked({ back: [], kept: 0, cards: [] })).toContain(
+        "orders.cancelWarning"
+      )
+    })
   })
 
   it.each([

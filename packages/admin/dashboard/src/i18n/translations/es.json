@@ -2164,7 +2164,28 @@
       }
     },
     "headerMeta": "{{date}} · {{channel}} · {{customer}}",
+    "cancelGives": {
+      "title": "¿Cancelar el pedido {{id}}?",
+      "back": "Se devuelven {{parts}}.",
+      "nothing": "No se devuelve nada.",
+      "final": "No se puede deshacer.",
+      "part": {
+        "card": "{{amount}} a la {{brand}} •••• {{last4}}",
+        "payment": "{{amount}} al medio con el que pagó",
+        "by_hand": "{{amount}} a mano, en efectivo o transferencia",
+        "gift_card": "{{amount}} a la tarjeta de regalo con la que pagó",
+        "store_credit": "{{amount}} a su saldo en tu tienda"
+      },
+      "kept": "La tarjeta de regalo de este pedido ya se usó: {{amount}} se quedan en tu tienda.",
+      "keptOn_one": "La tarjeta de regalo de este pedido ya se usó en el pedido {{orders}}: {{amount}} se quedan en tu tienda.",
+      "keptOn_other": "La tarjeta de regalo de este pedido ya se usó en los pedidos {{orders}}: {{amount}} se quedan en tu tienda."
+    },
     "nextStep": {
+      "refunded": {
+        "title": "Devolviste todo el dinero de este pedido",
+        "detail": "Si no lo vas a enviar, cancelalo",
+        "prepare": "Preparar igual"
+      },
       "prepare": {
         "title": "Listo para preparar",
         "detail_one": "{{count}} artículo · {{method}}",
