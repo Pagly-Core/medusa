@@ -467,6 +467,70 @@ moduleIntegrationTestRunner({
         })
       })
 
+      it("leaves a product to the discount that gives more once another buy X get Y took its units", async () => {
+        await buyGet("GORRO60", 60, [["remera"], ["gorro"]])
+        await buyGet("REMERA50", 50, [["gorro", "remera"], ["remera"]], {
+          method: { max_quantity: 2, apply_to_quantity: 1 },
+        })
+        await create("CODIGO30", 30)
+
+        const { off } = await compute(["GORRO60", "REMERA50", "CODIGO30"], {
+          items: [line("gorro", 600), line("remera", 3000, { quantity: 3 })],
+        })
+
+        expect(off).toEqual({
+          gorro: { GORRO60: 360 },
+          remera: { CODIGO30: 900 },
+        })
+      })
+
+      it("gives a product back to a discount on few units when all its units are free again", async () => {
+        const once = (code: string, value: number, max: number, ids: string[]) =>
+          create(code, value, {
+            is_automatic: true,
+            method: {
+              allocation: "once",
+              max_quantity: max,
+              target_rules: on(...ids),
+            },
+          })
+        await once("UNA80", 80, 1, ["medias", "gorro"])
+        await once("DOS70", 70, 2, ["remera", "gorro"])
+        await create("CODIGO50", 50)
+
+        const { off } = await compute(["CODIGO50"], {
+          items: [
+            line("medias", 1500, { quantity: 3 }),
+            line("remera", 3000, { quantity: 2 }),
+            line("gorro", 700),
+          ],
+        })
+
+        expect(off).toEqual({
+          medias: { CODIGO50: 750 },
+          remera: { DOS70: 2100 },
+          gorro: { UNA80: 560 },
+        })
+      })
+
+      it("weighs a discount on few units by what is left to discount after another", async () => {
+        const both = { combines_with: ["code", "automatic"] }
+        await create("TODO50", 50, { is_automatic: true, ...both })
+        await create("UNA50", 50, {
+          method: { allocation: "each", max_quantity: 1 },
+          ...both,
+        })
+        await create("SOLA70", 70, { is_automatic: true })
+
+        // 50% leaves $ 1.000 of the $ 2.000, and half of one $ 1.000 unit is $ 500:
+        // $ 1.500 together, more than the $ 1.400 of the 70%.
+        const { off } = await compute(["UNA50"], {
+          items: [line("remera", 2000, { quantity: 2 })],
+        })
+
+        expect(off).toEqual({ remera: { TODO50: 1000, UNA50: 500 } })
+      })
+
       it("picks the same one of two equal discounts every time", async () => {
         const alone = { is_automatic: true, combines_with: [] }
         await create("B10", 10, alone)
