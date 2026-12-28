@@ -514,8 +514,16 @@ export class ProductRepository extends DALUtils.mikroOrmBaseRepositoryFactory(
           "ppo.deleted_at"
         )
       })
+      .innerJoin(
+        "product_option_value as pov",
+        "pov.id",
+        "ppov.product_option_value_id"
+      )
       .whereIn("ppo.product_id", productIds)
       .whereNull("ppov.deleted_at")
+      // Pagly: in the merchant's order, the options as they were added to the
+      // product and each one's values by rank.
+      .orderBy(["ppo.id", "pov.rank", "pov.id"])
 
     rows.forEach((row) => {
       if (!allowedValueIdsByProduct.has(row.product_id)) {

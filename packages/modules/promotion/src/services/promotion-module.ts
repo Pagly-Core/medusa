@@ -1173,9 +1173,17 @@ export default class PromotionModuleService
           // Pagly: a capped bank promotion gives out only its capped amount,
           // so its adjustments are computed without the budget check, capped,
           // and then checked against the budget once, as a whole.
+          // A bank discount is worked out on the prices the shopper sees, tax
+          // included: the cap and the percentage are what the store announces.
+          const promotionToCompute =
+            promotion.type === PromotionType.BANK
+              ? onPricesWithTax(promotion)
+              : promotion
           const computedActionsForItems =
             ComputeActionUtils.getComputedActionsForItems(
-              bankCap ? withoutCampaign(promotion) : promotion,
+              bankCap
+                ? withoutCampaign(promotionToCompute)
+                : promotionToCompute,
               applicationContext[ApplicationMethodTargetType.ITEMS],
               methodIdPromoValueMap,
               allocationOverride,
@@ -1187,6 +1195,7 @@ export default class PromotionModuleService
             capItemActions(
               computedActionsForItems,
               bankCap.max_amount,
+              applicationContext[ApplicationMethodTargetType.ITEMS] ?? [],
               methodIdPromoValueMap
             )
 
@@ -2417,10 +2426,21 @@ function withoutCampaign<T extends object>(promotion: T): T {
   })
 }
 
+// Pagly: the promotion as the compute-actions helpers read it, with its amounts
+// worked out on prices that include tax, however it was saved.
+function onPricesWithTax<T extends object>(promotion: T): T {
+  return Object.create(promotion, {
+    is_tax_inclusive: { value: true, enumerable: true },
+  })
+}
+
 // Pagly: scales item adjustments down so their sum does not exceed the cap.
+// The adjustments and the cap include tax; the applied amounts, which the
+// promotions after this one read, don't.
 function capItemActions(
   actions: PromotionTypes.ComputeActions[],
   maxAmount: number,
+  items: PromotionTypes.ComputeActionItemLine[],
   appliedPromotionsMap: Map<string, number>
 ) {
   const adjustments = actions.filter(
@@ -2435,13 +2455,19 @@ function capItemActions(
     return
   }
 
+  const itemsById = new Map(items.map((item) => [item.id, item]))
   const ratio = MathBN.div(maxAmount, total)
   for (const action of adjustments) {
+    const item = itemsById.get(action.item_id)!
     const capped = MathBN.mult(action.amount, ratio)
+    const takenBack = MathBN.mult(
+      MathBN.sub(action.amount, capped),
+      MathBN.div(item.subtotal, item.original_total)
+    )
     const applied = appliedPromotionsMap.get(action.item_id) ?? 0
     appliedPromotionsMap.set(
       action.item_id,
-      MathBN.sub(applied, MathBN.sub(action.amount, capped)) as unknown as number
+      MathBN.sub(applied, takenBack) as unknown as number
     )
     action.amount = capped
   }
