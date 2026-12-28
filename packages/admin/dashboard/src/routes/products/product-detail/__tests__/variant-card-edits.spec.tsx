@@ -120,7 +120,6 @@ beforeEach(() => {
       bar = section
       return null
     },
-    save,
   }
 })
 afterEach(() => {
@@ -151,7 +150,7 @@ const add22 = () => {
 const pressSave = async () => {
   let saved: void | false = undefined
   await act(async () => {
-    saved = await bar.onSave()
+    saved = await bar.onSave(save as never)
   })
   return saved
 }
@@ -311,7 +310,7 @@ describe("Variantes y precios, changed where they are", () => {
     expect(screen.getByText("skuTaken")).toBeTruthy()
 
     save.mockRejectedValueOnce(new Error("no"))
-    await expect(bar.onSave()).rejects.toThrow("no")
+    await expect(bar.onSave(save as never)).rejects.toThrow("no")
     expect(cells("sku").map((input) => input.value)).toEqual(["", "TAKEN"])
   })
 

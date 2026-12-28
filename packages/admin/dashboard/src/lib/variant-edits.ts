@@ -28,21 +28,25 @@ export type VariantChange = {
   remove_variants?: string[]
 }
 
+/** Saves all of it or nothing. A code another product has comes back to be marked. */
+export type SendVariantChange = (
+  productId: string,
+  change: VariantChange
+) => Promise<{ takenSku?: string } | void>
+
 export type VariantSaveSection = {
   dirty: boolean
-  /** `false` when something on the card is missing: the bar takes the merchant to it. */
-  onSave: () => Promise<void | false>
+  /**
+   * Called by the save bar with what sends the change; `false` when something
+   * on the card is missing, and the bar takes the merchant to it.
+   */
+  onSave: (send: SendVariantChange) => Promise<void | false>
   onDiscard: () => void
 }
 
 export type VariantEdits = {
   /** Draws nothing: puts the card's changes on the admin's save bar. */
   SaveSection: (section: VariantSaveSection) => ReactNode
-  /** Saves all of it or nothing, and says so. A code another product has comes back to be marked. */
-  save: (
-    productId: string,
-    change: VariantChange
-  ) => Promise<{ takenSku?: string } | void>
 }
 
 /** What saves the card's changes, or undefined while nothing does. */
@@ -51,8 +55,7 @@ export const registeredVariantEdits = (): VariantEdits | undefined => {
     VARIANT_EDITS_KEY
   ] as Partial<VariantEdits> | undefined
 
-  return typeof registered?.SaveSection === "function" &&
-    typeof registered.save === "function"
+  return typeof registered?.SaveSection === "function"
     ? (registered as VariantEdits)
     : undefined
 }

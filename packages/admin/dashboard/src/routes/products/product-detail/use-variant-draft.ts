@@ -3,7 +3,10 @@ import { usePrompt } from "@medusajs/ui"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { registeredVariantEdits } from "../../../lib/variant-edits"
+import {
+  registeredVariantEdits,
+  SendVariantChange,
+} from "../../../lib/variant-edits"
 import { FactProduct, FactVariant } from "./product-facts"
 import { ProductPageFacts } from "./use-product-page-facts"
 import {
@@ -114,13 +117,13 @@ export const useVariantDraft = (live: Shown) => {
     change(dropValue(draft, facts, option, text))
   }
 
-  const save = async (): Promise<void | false> => {
+  const save = async (send: SendVariantChange): Promise<void | false> => {
     setIsTried(true)
     setTakenSku(undefined)
-    if (!edits || problemsOf(draft, facts)) return false
+    if (problemsOf(draft, facts)) return false
     setHeld({ product, facts: page })
     try {
-      const saved = await edits.save(product.id, changeOf(draft, facts))
+      const saved = await send(product.id, changeOf(draft, facts))
       if (saved?.takenSku) {
         setTakenSku(saved.takenSku)
         return false
