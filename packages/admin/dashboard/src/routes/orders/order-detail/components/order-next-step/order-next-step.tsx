@@ -33,12 +33,15 @@ import { useCloseReturn, useReturns } from "../../../../../hooks/api/returns"
 import { useDate } from "../../../../../hooks/use-date"
 import { formatCurrency } from "../../../../../lib/format-currency"
 import { isAmountLessThenRoundingError } from "../../../../../lib/money-amount-helpers"
+import { getFulfillableQuantity } from "../../../../../lib/order-item"
+import { isRefundedUnprepared } from "../../../../../lib/order-refunded"
 import { getOutboundShippingMethods } from "../../../../../lib/orders"
 import { useExtension } from "../../../../../providers/extension-provider"
 import { ExtendedOrder, ExtendedOrderFulfillment } from "../../constants"
 import { ActiveOrderClaimSection } from "../active-order-claim-section"
 import { ActiveOrderExchangeSection } from "../active-order-exchange-section"
 import { ActiveOrderReturnSection } from "../active-order-return-section"
+import { useOrderActions } from "../order-actions"
 import { OrderActiveEditSection } from "../order-active-edit-section"
 
 type OrderNextStepProps = {
@@ -178,10 +181,13 @@ const OwnStep = ({
     order.items.filter(
       (item) =>
         !!item.requires_shipping === requiresShipping &&
-        item.detail.fulfilled_quantity < item.quantity
+        getFulfillableQuantity(item) > 0
     )
   const toShip = unprepared(true)
   const toHand = toShip.length ? [] : unprepared(false)
+  if ((toShip.length || toHand.length) && isRefundedUnprepared(order)) {
+    return <RefundedStep order={order} requiresShipping={!!toShip.length} />
+  }
   if (toShip.length || toHand.length) {
     return (
       <PrepareStep
@@ -262,6 +268,41 @@ const Step = ({
   </Container>
   )
 
+/** Pagly: all its money went back and nothing left: the order is canceled, or somebody prepares it knowing that. */
+const RefundedStep = ({
+  order,
+  requiresShipping,
+}: {
+  order: HttpTypes.AdminOrder
+  requiresShipping: boolean
+}) => {
+  const { t } = useTranslation()
+  const { cancel } = useOrderActions(order)
+
+  return (
+    <Step
+      title={t("orders.nextStep.refunded.title")}
+      detail={t("orders.nextStep.refunded.detail")}
+      action={
+        <>
+          <Button size="small" variant="secondary" asChild>
+            <Link
+              to={`/orders/${order.id}/fulfillment?requires_shipping=${requiresShipping}`}
+            >
+              {t("orders.nextStep.refunded.prepare")}
+            </Link>
+          </Button>
+          {cancel && !cancel.off && (
+            <Button size="small" onClick={cancel.onClick}>
+              {cancel.label}
+            </Button>
+          )}
+        </>
+      }
+    />
+  )
+}
+
 const PrepareStep = ({
   order,
   items,
@@ -273,7 +314,7 @@ const PrepareStep = ({
 }) => {
   const { t } = useTranslation()
   const count = items.reduce(
-    (sum, item) => sum + item.quantity - item.detail.fulfilled_quantity,
+    (sum, item) => sum + getFulfillableQuantity(item),
     0
   )
   const methods = requiresShipping
@@ -319,7 +360,7 @@ const PrepareStep = ({
               </div>
               <Text size="small" weight="plus" className="tabular-nums">
                 {t("orders.nextStep.prepare.quantity", {
-                  count: item.quantity - item.detail.fulfilled_quantity,
+                  count: getFulfillableQuantity(item),
                 })}
               </Text>
             </li>

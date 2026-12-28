@@ -8,7 +8,7 @@ import {
 } from "@medusajs/icons"
 import { AdminOrder } from "@medusajs/types"
 import { toast, usePrompt } from "@medusajs/ui"
-import { ReactNode } from "react"
+import { ReactNode, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -18,6 +18,7 @@ import {
 import { useOrderOwed } from "../../../../../hooks/use-order-owed"
 import { useUnitsKeptByClaims } from "../../../../../hooks/use-units-kept-by-claims"
 import { isAmountLessThenRoundingError } from "../../../../../lib/money-amount-helpers"
+import { cancelWords } from "../../../../../lib/order-cancel"
 import { orderNumber } from "../../../../../lib/order-number"
 import { orderOwed } from "../../../../../lib/order-owed"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
@@ -94,14 +95,32 @@ const useCancel = (order: AdminOrder) => {
   const { t } = useTranslation()
   const prompt = usePrompt()
   const { mutateAsync: cancelOrder } = useCancelOrder(order.id)
+  const { readCancel } = useOrderOwed(order.id)
+  const isAsking = useRef(false)
 
-  return async () => {
-    const confirmed = await prompt({
-      title: t("general.areYouSure"),
-      description: t("orders.cancelWarning", { id: orderNumber(order) ?? "" }),
+  const ask = async () => {
+    // Pagly: what goes back and where, and what a gift card already spent keeps.
+    const gives = await readCancel()
+    const id = orderNumber(order) ?? ""
+    const money = gives && cancelWords(t, gives, order.currency_code)
+
+    return prompt({
+      title: money
+        ? t("orders.cancelGives.title", { id })
+        : t("general.areYouSure"),
+      description: money ?? t("orders.cancelWarning", { id }),
       confirmText: t("orders.actions.cancelOrder"),
       cancelText: t("orders.actions.goBack"),
     })
+  }
+
+  return async () => {
+    if (isAsking.current) {
+      return
+    }
+
+    isAsking.current = true
+    const confirmed = await ask().finally(() => (isAsking.current = false))
 
     if (!confirmed) {
       return

@@ -16,6 +16,8 @@ import { setupTaxStructure } from "../../../../modules/__tests__/fixtures"
 import { createOrderSeeder } from "../../fixtures/order"
 import { createShippingOptionSeeder } from "../../fixtures/shipping"
 import {
+  exportOrdersStep,
+  getOrderDetailWorkflow,
   updateOrderChangeActionsWorkflow,
   updateOrderChangesWorkflow,
   updateOrderShippingMethodsStep,
@@ -63,6 +65,52 @@ medusaIntegrationTestRunner({
           container: getContainer(),
         })
         order = seeder.order
+      })
+
+      it("gives the summary as it is kept to who asks for no total", async () => {
+        // Totals round what is owed: read for the status alone, they changed it.
+        const { id } = await container
+          .resolve(ModuleRegistrationName.ORDER)
+          .createOrders({
+            currency_code: "usd",
+            email: "summary@medusa.js",
+            items: [{ title: "Dust", quantity: 1, unit_price: 0.004 }],
+          })
+        const fields = "id,%2Bsummary"
+        const { data: page } = await api.get(
+          `/admin/orders/${id}?fields=${fields}`,
+          adminHeaders
+        )
+        const { data: list } = await api.get(
+          `/admin/orders?id[]=${id}&fields=${fields}`,
+          adminHeaders
+        )
+
+        for (const read of [page.order, list.orders[0]]) {
+          expect(read.summary.pending_difference).toBe(0.004)
+          // Under a cent, nothing is left to pay.
+          expect(read.payment_status).toBe("captured")
+          expect(read).not.toHaveProperty("total")
+        }
+
+        const exported = createWorkflow("test-export", () => {
+          const file = exportOrdersStep({
+            select: ["id", "summary"],
+            filter: { id: [id] },
+          })
+          return new WorkflowResponse(file)
+        })
+        const { result } = await exported(container).run()
+        const csv = (
+          await container.resolve(Modules.FILE).getAsBuffer(result.id)
+        ).toString("utf-8")
+        const [names, values] = csv
+          .split("\n")
+          .map((row: string) => row.split(","))
+        const said = (name: string) => values[names.indexOf(name)]
+
+        expect(said("Order_ID")).toBe(id)
+        expect(said("Payment Status")).toBe("captured")
       })
 
       it("should search orders by display_id", async () => {
@@ -2038,6 +2086,108 @@ medusaIntegrationTestRunner({
         order = seeder.order
         order = (await api.get(`/admin/orders/${order.id}`, adminHeaders)).data
           .order
+      })
+
+      it("says it is fulfilled in part, whatever fields were asked", async () => {
+        const orderItemId = order.items.find(
+          (i) => i.variant_id === productOverride3.variants[0].id
+        ).id
+        await api.post(
+          `/admin/orders/${order.id}/fulfillments`,
+          {
+            shipping_option_id: seeder.shippingOption.id,
+            location_id: seeder.stockLocation.id,
+            items: [{ id: orderItemId, quantity: 1 }],
+          },
+          adminHeaders
+        )
+
+        const statusWith = async (fields: string) => {
+          const [{ data: page }, { data: list }] = await Promise.all([
+            api.get(`/admin/orders/${order.id}?fields=${fields}`, adminHeaders),
+            api.get(
+              `/admin/orders?id[]=${order.id}&fields=${fields}`,
+              adminHeaders
+            ),
+          ])
+          return [page.order, list.orders[0]].map(
+            ({ fulfillment_status }) => fulfillment_status
+          )
+        }
+        const inPart = ["partially_fulfilled", "partially_fulfilled"]
+
+        expect(await statusWith("id,*items,*items.detail")).toEqual(inPart)
+        expect(
+          await statusWith("id,items.id,items.detail.fulfilled_quantity")
+        ).toEqual(inPart)
+        expect(await statusWith("id")).toEqual(inPart)
+
+        // A workflow's caller may say its lines by their name alone.
+        const { result } = await getOrderDetailWorkflow(container).run({
+          input: { order_id: order.id, fields: ["id", "items"] },
+        })
+        expect(result.fulfillment_status).toBe("partially_fulfilled")
+        expect(result.items).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              title: expect.any(String),
+              detail: expect.objectContaining({ shipped_quantity: 0 }),
+            }),
+          ])
+        )
+
+        // Read to know it, and not asked for.
+        const { data } = await api.get(
+          `/admin/orders/${order.id}?fields=id`,
+          adminHeaders
+        )
+        expect(data.order).not.toHaveProperty("items")
+      })
+
+      it("gives the whole of each line's units when only its items are asked", async () => {
+        const { data: page } = await api.get(
+          `/admin/orders/${order.id}?fields=id,*items`,
+          adminHeaders
+        )
+        const { data: list } = await api.get(
+          `/admin/orders?id[]=${order.id}&fields=id,*items`,
+          adminHeaders
+        )
+
+        for (const { items } of [page.order, list.orders[0]]) {
+          expect(items.length).toBeGreaterThan(0)
+          for (const { detail } of items) {
+            expect(detail).toMatchObject({
+              fulfilled_quantity: 0,
+              shipped_quantity: 0,
+              delivered_quantity: 0,
+              return_requested_quantity: 0,
+            })
+          }
+        }
+      })
+
+      it("gives the whole of each line's units when only those are asked", async () => {
+        const fields = "id,*items.detail"
+        const [{ data: page }, { data: list }] = await Promise.all([
+          api.get(`/admin/orders/${order.id}?fields=${fields}`, adminHeaders),
+          api.get(
+            `/admin/orders?id[]=${order.id}&fields=${fields}`,
+            adminHeaders
+          ),
+        ])
+
+        for (const { items } of [page.order, list.orders[0]]) {
+          expect(items.length).toBeGreaterThan(0)
+          for (const { detail } of items) {
+            expect(detail).toMatchObject({
+              fulfilled_quantity: 0,
+              shipped_quantity: 0,
+              delivered_quantity: 0,
+              return_requested_quantity: 0,
+            })
+          }
+        }
       })
 
       it("should update stock levels correctly when creating partial fulfillment on an order", async () => {
