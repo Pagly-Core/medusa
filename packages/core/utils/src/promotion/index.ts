@@ -56,6 +56,8 @@ export enum ComputedActions {
   PROMOTION_LIMIT_EXCEEDED = "promotionLimitExceeded",
   // Pagly: the cart lacks the attribute a use_by_attribute or spend_by_attribute budget counts by.
   CAMPAIGN_BUDGET_ATTRIBUTE_MISSING = "campaignBudgetAttributeMissing",
+  // Pagly: every line the promotion could discount has a bigger one it does not combine with.
+  PROMOTION_NOT_COMBINED = "promotionNotCombined",
 }
 
 export enum PromotionActions {
