@@ -5,6 +5,7 @@ import {
 } from "@medusajs/framework/types"
 import {
   Modules,
+  PaymentCollectionStatus,
   getSelectsAndRelationsFromObjectArray,
   isPresent,
   removeUndefined,
@@ -79,6 +80,27 @@ export const updatePaymentCollectionStep = createStep(
       Modules.PAYMENT
     )
 
+    // Pagly: a payment that was let go meanwhile isn't held again by undoing
+    // this: its collection keeps the status it has.
+    const held = prevData.filter(({ status }) =>
+      [
+        PaymentCollectionStatus.AUTHORIZED,
+        PaymentCollectionStatus.PARTIALLY_AUTHORIZED,
+      ].includes(status as PaymentCollectionStatus)
+    )
+    const now = held.length
+      ? await paymentModuleService.listPaymentCollections(
+          { id: held.map(({ id }) => id) },
+          { select: ["id"], relations: ["payments"], take: held.length }
+        )
+      : []
+    const letGo = now
+      .filter(
+        ({ payments }) =>
+          !!payments?.length && payments.every((p) => !!p.canceled_at)
+      )
+      .map(({ id }) => id)
+
     await paymentModuleService.upsertPaymentCollections(
       prevData.map((pc) =>
         // Pagly: only what was read: a currency left undefined was refused.
@@ -86,6 +108,7 @@ export const updatePaymentCollectionStep = createStep(
           id: pc.id,
           amount: pc.amount,
           currency_code: pc.currency_code,
+          status: letGo.includes(pc.id) ? undefined : pc.status,
           metadata: pc.metadata,
         })
       )
