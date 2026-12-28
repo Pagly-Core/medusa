@@ -423,7 +423,8 @@ class StoreCreditService
     const transactions: ModuleAccountTransaction[] = [];
 
     for (const data of creditAccountsData) {
-      const { account_id, amount, reference, reference_id, note } = data;
+      const { account_id, amount, reference, reference_id, note, metadata } =
+        data;
 
       if (!account_id) {
         throw new MedusaError(
@@ -454,6 +455,7 @@ class StoreCreditService
             reference,
             reference_id,
             note,
+            metadata,
           },
         ],
         sharedContext
@@ -557,7 +559,8 @@ class StoreCreditService
     );
 
     for (const data of debitAccountsData) {
-      const { account_id, amount, reference, reference_id, note } = data;
+      const { account_id, amount, reference, reference_id, note, metadata } =
+        data;
 
       const amountBN = MathBN.convert(amount);
 
@@ -602,6 +605,7 @@ class StoreCreditService
           reference,
           reference_id,
           note,
+          metadata,
         },
         sharedContext
       );
