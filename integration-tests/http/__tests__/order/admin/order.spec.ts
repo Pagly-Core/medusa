@@ -2167,6 +2167,29 @@ medusaIntegrationTestRunner({
         }
       })
 
+      it("gives the whole of each line's units when only those are asked", async () => {
+        const fields = "id,*items.detail"
+        const [{ data: page }, { data: list }] = await Promise.all([
+          api.get(`/admin/orders/${order.id}?fields=${fields}`, adminHeaders),
+          api.get(
+            `/admin/orders?id[]=${order.id}&fields=${fields}`,
+            adminHeaders
+          ),
+        ])
+
+        for (const { items } of [page.order, list.orders[0]]) {
+          expect(items.length).toBeGreaterThan(0)
+          for (const { detail } of items) {
+            expect(detail).toMatchObject({
+              fulfilled_quantity: 0,
+              shipped_quantity: 0,
+              delivered_quantity: 0,
+              return_requested_quantity: 0,
+            })
+          }
+        }
+      })
+
       it("should update stock levels correctly when creating partial fulfillment on an order", async () => {
         const orderItemId = order.items.find(
           (i) => i.variant_id === productOverride3.variants[0].id
