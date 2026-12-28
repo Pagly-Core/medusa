@@ -269,12 +269,12 @@ describe("renameDefaultInventoryItems", () => {
 
 describe("the SKU of a default inventory item when its variant's changes", () => {
   const { renameDefaultInventoryItems: follow } = defaultInventoryItem
-  const variant = (sku: string | null, items: (string | null)[] = []) => ({
+  const variant = (sku: string | null, items?: (string | null)[]) => ({
     id: "variant_1",
     title: "Grande",
     sku,
     product: { title: "Geoda" },
-    inventory_items: items.map((itemSku, index) => ({
+    inventory_items: items?.map((itemSku, index) => ({
       inventory: {
         id: `iitem_${index + 1}`,
         title: "Geoda · Grande",
@@ -310,7 +310,61 @@ describe("the SKU of a default inventory item when its variant's changes", () =>
 
   it("leaves the item when another one has that SKU", () => {
     expect(
-      follow([variant(null, [null])], [variant("GDA-G")], ["GDA-G"])
+      follow(
+        [variant(null, [null])],
+        [variant("GDA-G")],
+        [{ id: "iitem_9", sku: "GDA-G" }]
+      )
+    ).toEqual([])
+  })
+
+  it("takes the one another item leaves in the same save, and not one it keeps", () => {
+    const named = (id: string, sku: string, itemSku = sku) => ({
+      ...variant(sku),
+      id: `variant_${id}`,
+      inventory_items: [{ inventory: { id: `iitem_${id}`, sku: itemSku } }],
+    })
+    const holders = [
+      { id: "iitem_b", sku: "B" },
+      { id: "iitem_c", sku: "C" },
+    ]
+    const after = [
+      { ...variant("B"), id: "variant_a" },
+      { ...variant("C"), id: "variant_b" },
+    ]
+    const before = [named("a", "A"), named("b", "B")]
+
+    expect(follow(before, after, holders.slice(0, 1))).toEqual([
+      { id: "iitem_a", sku: "B" },
+      { id: "iitem_b", sku: "C" },
+    ])
+    // Something else has C, so the second keeps B and the first can't have it.
+    expect(follow(before, after, holders)).toEqual([])
+  })
+
+  it("leaves an item other variants share", () => {
+    const [pack] = [variant(null, [null])]
+    const shared = {
+      ...pack,
+      inventory_items: [
+        {
+          inventory: {
+            ...pack.inventory_items![0].inventory,
+            variants: [{ id: "variant_1" }, { id: "variant_2" }],
+          },
+        },
+      ],
+    }
+
+    expect(follow([shared], [variant("PACK-3")])).toEqual([])
+  })
+
+  it("leaves an item the same save took off the variant", () => {
+    expect(
+      follow(
+        [variant("GDA-G", ["GDA-G"])],
+        [{ ...variant("GDA-XL"), inventory_items: [] }]
+      )
     ).toEqual([])
   })
 
@@ -318,7 +372,7 @@ describe("the SKU of a default inventory item when its variant's changes", () =>
     expect(
       follow(
         [variant(null, [null])],
-        [{ ...variant("GDA-XL"), title: "Extra grande" }]
+        [{ ...variant("GDA-XL", [null]), title: "Extra grande" }]
       )
     ).toEqual([{ id: "iitem_1", title: "Geoda · Extra grande", sku: "GDA-XL" }])
   })

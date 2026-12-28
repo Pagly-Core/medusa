@@ -470,6 +470,31 @@ moduleIntegrationTestRunner<IProductModuleService>({
           ])
         })
 
+        // Options made before the values had a rank of their own.
+        it("puts a value added later after ones with no rank", async () => {
+          const created = await service.createProducts({
+            title: "Remera",
+            options: [{ title: "Talle", values: ["S", "M"] }],
+          })
+          const [option] = created.options
+
+          await MikroOrmWrapper.forkManager().execute(
+            `update product_option_value set rank = null where option_id = '${option.id}'`
+          )
+          await service.updateProductOptions(option.id, {
+            values: ["S", "M", "L"],
+            ranks: { L: 2 },
+          })
+
+          const { values } = await service.retrieveProductOption(option.id, {
+            relations: ["values"],
+          })
+
+          expect(
+            Object.fromEntries(values.map((row) => [row.value, row.rank]))
+          ).toEqual({ S: 0, M: 1, L: 2 })
+        })
+
         it("is the store's for an option shared between products", async () => {
           const option = await service.createProductOptions({
             title: "Color",
@@ -481,12 +506,14 @@ moduleIntegrationTestRunner<IProductModuleService>({
           const created = await service.createProducts({
             title: "Remera",
             options: [
+              { title: "Metal", values: ["Plata"] },
               { id: option.id, value_ids: [idOf("Negro"), idOf("Azul")] },
               { title: "Talle", values: ["S", "M"] },
             ],
           })
 
           expect(orderOf(await read(created.id))).toEqual([
+            ["Metal", ["Plata"]],
             ["Color", ["Azul", "Negro"]],
             ["Talle", ["S", "M"]],
           ])

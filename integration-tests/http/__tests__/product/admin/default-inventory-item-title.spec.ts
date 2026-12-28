@@ -439,6 +439,58 @@ medusaIntegrationTestRunner({
         expect(await skuOf(created.id)).toEqual("TAZA-2")
       })
 
+      const sized = async () =>
+        (
+          await api.post(
+            "/admin/products",
+            {
+              title: "Remera",
+              options: [{ title: "Talle", values: ["S", "M"] }],
+              variants: ["S", "M"].map((size) => ({
+                title: size,
+                sku: `REM-${size}`,
+                options: { Talle: size },
+                prices: [],
+              })),
+            },
+            adminHeaders
+          )
+        ).data.product
+      const variantId = (product, title: string) =>
+        product.variants.find((variant) => variant.title === title).id
+
+      it("moves with the variants' when a save swaps them", async () => {
+        const created = await sized()
+
+        await api.post(
+          `/admin/products/${created.id}/variants/batch`,
+          {
+            update: [
+              { id: variantId(created, "S"), sku: "REM-X" },
+              { id: variantId(created, "M"), sku: "REM-S" },
+            ],
+          },
+          adminHeaders
+        )
+
+        expect(await skuOf(created.id, "S")).toEqual("REM-X")
+        expect(await skuOf(created.id, "M")).toEqual("REM-S")
+      })
+
+      it("stays with an item the save takes off its variant, which can be counted again", async () => {
+        const created = await sized()
+        const path = `/admin/products/${created.id}/variants/${variantId(created, "S")}`
+
+        await api.post(
+          path,
+          { sku: "REM-CH", manage_inventory: false },
+          adminHeaders
+        )
+        await api.post(path, { manage_inventory: true }, adminHeaders)
+
+        expect(await skuOf(created.id, "S")).toEqual("REM-CH")
+      })
+
       it("saves the variant's and leaves the item's when another item has that SKU", async () => {
         await api.post(
           "/admin/inventory-items",
