@@ -42,6 +42,9 @@ type ComboboxOption = {
 
 export type Value = string[] | string
 
+/** Pagly: whether a text has an ñ, however it is encoded. */
+const hasEnye = (text: string) => /ñ/i.test(text.normalize("NFC"))
+
 const TABLUAR_NUM_WIDTH = 8
 const TAG_BASE_WIDTH = 28
 
@@ -174,7 +177,13 @@ const ComboboxImpl = <T extends Value = string>(
       return options
     }
 
-    return matchSorter(options, defferedSearchValue, {
+    // Pagly: accents can be left out, but an ñ that is typed is a letter of
+    // its own: "Ñ" doesn't find "N".
+    const candidates = hasEnye(defferedSearchValue)
+      ? options.filter((option) => hasEnye(option.label))
+      : options
+
+    return matchSorter(candidates, defferedSearchValue, {
       keys: ["label"],
     })
   }, [options, defferedSearchValue, isSearchControlled, forceHideInput])

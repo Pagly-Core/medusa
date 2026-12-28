@@ -119,6 +119,39 @@ describe("Combobox", () => {
     expect(screen.getByText(/actions.create/).textContent).toContain('"Tazas"')
   })
 
+  // Pagly: a ring with the letter N had it marked when Ñ was typed, and Enter
+  // took N out instead of adding Ñ.
+  it("doesn't take an N for the Ñ that is typed, and still finds accents left out", async () => {
+    const user = userEvent.setup()
+
+    render(
+      <Combobox
+        placeholder="Search..."
+        options={["N", "Ñ chica", "Té"].map((name) => ({
+          value: name,
+          label: name,
+        }))}
+        shouldAlwaysShowCreateOption
+        onCreateOption={vi.fn()}
+      />
+    )
+
+    const input = screen.getByPlaceholderText("Search...")
+    await user.click(input)
+    await user.type(input, "Ñ")
+    expect(screen.queryByText("N")).toBeNull()
+    expect(screen.queryByText("Ñ chica")).not.toBeNull()
+
+    await user.clear(input)
+    await user.type(input, "te")
+    expect(screen.queryByText("Té")).not.toBeNull()
+
+    await user.clear(input)
+    await user.type(input, "n")
+    expect(screen.queryByText("N")).not.toBeNull()
+    expect(screen.queryByText("Ñ chica")).not.toBeNull()
+  })
+
   it("should clear search value upon value selection", async () => {
     const user = userEvent.setup()
 
