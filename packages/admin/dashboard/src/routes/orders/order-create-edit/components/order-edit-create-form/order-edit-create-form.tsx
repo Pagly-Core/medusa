@@ -15,11 +15,16 @@ import { useLeft } from "../../../../../components/modals/hooks/use-left"
 import { Form } from "../../../../../components/common/form"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import {
+  orderEditItemsKey,
   useCancelOrderEdit,
   useConfirmOrderEdit,
   useRequestOrderEdit,
 } from "../../../../../hooks/api/order-edits"
-import { useUpdateOrderChange } from "../../../../../hooks/api/orders"
+import {
+  ordersQueryKeys,
+  useUpdateOrderChange,
+} from "../../../../../hooks/api/orders"
+import { sdk } from "../../../../../lib/client"
 import {
   getStylizedAmount,
   isAmountLessThenRoundingError,
@@ -28,6 +33,19 @@ import { queryClient } from "../../../../../lib/query-client"
 import { isUnheard } from "../../../common/extra-refund"
 import { OrderEditItemsSection } from "./order-edit-items-section"
 import { CreateOrderEditSchemaType, OrderEditCreateSchema } from "./schema"
+
+/** Pagly: once no line of the edit is being saved any more. */
+const linesSaved = (orderId: string) =>
+  new Promise<void>((resolve) => {
+    const check = () => {
+      if (!queryClient.isMutating({ mutationKey: orderEditItemsKey(orderId) })) {
+        stop()
+        resolve()
+      }
+    }
+    const stop = queryClient.getMutationCache().subscribe(check)
+    check()
+  })
 
 type ReturnCreateFormProps = {
   order: AdminOrder
@@ -92,10 +110,24 @@ export const OrderEditCreateForm = ({
     }
   }
 
-  // Pagly: a line that was changed says how, and one taken away may be gone.
-  const isChanged =
-    preview.items.length !== order.items.length ||
-    preview.items.some(({ actions }) => !!actions?.length)
+  // Pagly: a quantity is saved as its field is left, which pressing Confirm
+  // does. A line that was changed says how, and one taken away may be gone.
+  const hasChanges = async () => {
+    await linesSaved(order.id)
+    const { items } = await queryClient
+      .fetchQuery({
+        queryKey: ordersQueryKeys.preview(order.id),
+        queryFn: () => sdk.admin.order.retrievePreview(order.id),
+        staleTime: 0,
+      })
+      .then((read) => read.order)
+      .catch(() => preview)
+
+    return (
+      items.length !== order.items.length ||
+      items.some(({ actions }) => !!actions?.length)
+    )
+  }
   const isAsking = useRef(false)
 
   const handleSubmit = form.handleSubmit(async (data) => {
@@ -103,12 +135,13 @@ export const OrderEditCreateForm = ({
     if (isAsking.current || isApplying.current) {
       return
     }
+    isAsking.current = true
     // Pagly: a blank edit would be applied too, and make the payment again.
-    if (!isChanged) {
+    if (!(await hasChanges())) {
+      isAsking.current = false
       toast.error(t("orders.edits.nothingChanged"))
       return
     }
-    isAsking.current = true
     let isConfirmed = false
 
     try {

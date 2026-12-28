@@ -9,6 +9,12 @@ import { FetchError } from "@medusajs/js-sdk"
 import { reservationItemsQueryKeys } from "./reservations"
 import { inventoryItemsQueryKeys } from "./inventory.tsx"
 
+/** Pagly: what changes an edit's lines, so that applying it can wait for them. */
+export const orderEditItemsKey = (orderId: string) => [
+  "order-edit-items",
+  orderId,
+]
+
 export const useCreateOrderEdit = (
   orderId: string,
   options?: UseMutationOptions<
@@ -149,6 +155,7 @@ export const useAddOrderEditItems = (
   >
 ) => {
   return useMutation({
+    mutationKey: orderEditItemsKey(id),
     mutationFn: (payload: HttpTypes.AdminAddOrderEditItems) =>
       sdk.admin.orderEdit.addItems(id, payload),
     onSuccess: (data: any, variables: any, context: any) => {
@@ -173,6 +180,7 @@ export const useUpdateOrderEditOriginalItem = (
   >
 ) => {
   return useMutation({
+    mutationKey: orderEditItemsKey(id),
     mutationFn: ({
       itemId,
       ...payload
@@ -201,6 +209,7 @@ export const useUpdateOrderEditAddedItem = (
   >
 ) => {
   return useMutation({
+    mutationKey: orderEditItemsKey(id),
     mutationFn: ({
       actionId,
       ...payload
@@ -230,6 +239,7 @@ export const useRemoveOrderEditItem = (
   >
 ) => {
   return useMutation({
+    mutationKey: orderEditItemsKey(id),
     mutationFn: (actionId: string) =>
       sdk.admin.orderEdit.removeAddedItem(id, actionId),
     onSuccess: (data: any, variables: any, context: any) => {
