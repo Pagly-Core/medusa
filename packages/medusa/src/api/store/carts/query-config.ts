@@ -177,10 +177,6 @@ export const allowedStoreCartExtraFields = [
   // Pagly: the storefront groups a mixed cart's shipping by each line's
   // product shipping profile.
   "items.product.shipping_profile.id",
-  // Pagly: the storefront says why a code takes nothing off: it is for the
-  // shipping, it waits for the shopper's email, or a bigger discount won.
-  "promotions.application_method.target_type",
-  "promotions.campaign.budget.attribute",
   "items.adjustments",
   "items.adjustments.cart_id",
   "items.adjustments.item_id",
