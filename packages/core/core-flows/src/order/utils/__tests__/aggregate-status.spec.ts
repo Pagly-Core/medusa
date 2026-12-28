@@ -320,6 +320,14 @@ describe("Aggregate Order Status", () => {
     }
   })
 
+  it("asks for the lines whole when they are asked by their name alone", () => {
+    for (const whole of ["*items", "items", "+items"]) {
+      expect(withStatusFields(["id", whole])).toEqual(
+        withStatusFields(["id", "items.*"])
+      )
+    }
+  })
+
   // Pagly: the lines are read for the status, asked for or not.
   describe("the lines read only for the status", () => {
     const left = (fields: string[]) =>
