@@ -3,14 +3,15 @@ import { deduplicate } from "@medusajs/framework/utils"
 import {
   createWorkflow,
   transform,
+  when,
   WorkflowData,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
 import { useQueryGraphStep } from "../../common"
 import {
-  getLastFulfillmentStatus,
-  getLastPaymentStatus,
   ORDER_STATUS_FIELDS,
+  setStatuses,
+  withoutTotal,
   withoutUnasked,
 } from "../utils/aggregate-status"
 
@@ -98,17 +99,29 @@ export const getOrderDetailWorkflow = createWorkflow(
       options: { throwIfKeyNotFound: true, isList: false },
     }).config({ name: "get-order" })
 
-    const aggregatedOrder = transform({ order, input }, ({ order, input }) => {
-      const order_ = order as OrderDetailDTO
-
-      order_.payment_status = getLastPaymentStatus(
-        order_
-      ) as OrderDetailDTO["payment_status"]
-      order_.fulfillment_status = getLastFulfillmentStatus(
-        order_
-      ) as OrderDetailDTO["fulfillment_status"]
-      return withoutUnasked(order_, input.fields)
+    // Pagly: see `withoutTotal`.
+    const totals = when(
+      "without-total",
+      { order },
+      ({ order }) => !!withoutTotal([order as OrderDetailDTO]).length
+    ).then(() => {
+      const { data } = useQueryGraphStep({
+        entity: "order",
+        filters: variables,
+        fields: ["id", "total"],
+      }).config({ name: "get-order-total" })
+      return data
     })
+
+    const aggregatedOrder = transform(
+      { order, totals, input },
+      ({ order, totals, input }) => {
+        const order_ = order as OrderDetailDTO
+
+        setStatuses(order_, totals)
+        return withoutUnasked(order_, input.fields)
+      }
+    )
 
     return new WorkflowResponse(aggregatedOrder)
   }

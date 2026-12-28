@@ -9,10 +9,9 @@ import {
 /**
  * Pagly: what an order's statuses go by, besides its payment collections and
  * its fulfillments. An order read without them seemed fulfilled whole with
- * only a part prepared, and not paid with nothing to pay.
+ * only a part prepared. Its total is read apart (`withoutTotal`).
  */
 export const ORDER_STATUS_FIELDS = [
-  "total",
   "items.raw_quantity",
   "items.is_giftcard",
   // Whole: one field of it named here would be all that a caller asking for the items gets.
@@ -21,17 +20,52 @@ export const ORDER_STATUS_FIELDS = [
 
 /** Pagly: takes off what was read only to know an order's statuses. */
 export const withoutUnasked = <T>(order: T, fields: string[]): T => {
-  if (fields.includes("*")) {
-    return order
-  }
-  const asked = fields.map((field) => field.replace(/^[+*]/, ""))
-  if (!asked.includes("total")) {
-    delete (order as { total?: unknown }).total
-  }
-  if (!asked.some((field) => field.split(".")[0] === "items")) {
+  const isAsked = fields.some(
+    (field) =>
+      field === "*" || field.replace(/^[+*]/, "").split(".")[0] === "items"
+  )
+  if (!isAsked) {
     delete (order as { items?: unknown }).items
   }
   return order
+}
+
+const hasTotal = (order: { total?: unknown }) =>
+  isDefined(order.total) && order.total !== null
+
+/**
+ * Pagly: the orders whose payment status waits for a total nobody asked for:
+ * those with no payment collection. It is read apart, for them alone. Asked
+ * with the rest it works out all the totals of every order, and changes the
+ * summary that was asked: `pending_difference` is then rounded, and less what
+ * is on its way back.
+ */
+export const withoutTotal = (orders: OrderDetailDTO[]): string[] =>
+  orders
+    .filter(
+      (order) =>
+        !order.payment_collections?.length &&
+        !hasTotal(order) &&
+        !["draft", "canceled"].includes(order.status)
+    )
+    .map(({ id }) => id)
+
+/** Pagly: sets an order's statuses. `totals`: what was read of those in `withoutTotal`. */
+export const setStatuses = (
+  order: OrderDetailDTO,
+  totals: { id: string; total?: unknown }[] = []
+) => {
+  const total = totals.find(({ id }) => id === order.id)?.total
+  const read = (
+    hasTotal(order) ? order : { ...order, total }
+  ) as OrderDetailDTO
+
+  order.payment_status = getLastPaymentStatus(
+    read
+  ) as OrderDetailDTO["payment_status"]
+  order.fulfillment_status = getLastFulfillmentStatus(
+    read
+  ) as OrderDetailDTO["fulfillment_status"]
 }
 
 const currencyEpsilonOf = (order: OrderDetailDTO) =>
@@ -47,8 +81,7 @@ const currencyEpsilonOf = (order: OrderDetailDTO) =>
  */
 const isNothingToPay = (order: OrderDetailDTO) =>
   !order.payment_collections?.length &&
-  isDefined(order.total) &&
-  order.total !== null &&
+  hasTotal(order) &&
   !order.is_draft_order &&
   !["draft", "canceled"].includes(order.status) &&
   MathBN.lte(order.total, currencyEpsilonOf(order))

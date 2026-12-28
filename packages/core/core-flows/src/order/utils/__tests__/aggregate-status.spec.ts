@@ -5,6 +5,8 @@ import {
 import {
   getLastFulfillmentStatus,
   getLastPaymentStatus,
+  setStatuses,
+  withoutTotal,
   withoutUnasked,
 } from "../aggregate-status"
 
@@ -304,21 +306,48 @@ describe("Aggregate Order Status", () => {
     })
   })
 
-  // Pagly: the total and the lines are read for the status, asked for or not.
-  describe("what was read only for the status", () => {
+  // Pagly: the lines are read for the status, asked for or not.
+  describe("the lines read only for the status", () => {
     const left = (fields: string[]) =>
-      Object.keys(withoutUnasked({ id: "order_1", total: 10, items: [] }, fields))
+      Object.keys(withoutUnasked({ id: "order_1", items: [] }, fields))
 
-    it("isn't given to who didn't ask for it", () => {
+    it("aren't given to who didn't ask for them", () => {
       expect(left(["id"])).toEqual(["id"])
-      expect(left(["id", "+total"])).toEqual(["id", "total"])
       expect(left(["id", "*items"])).toEqual(["id", "items"])
-      expect(left(["id", "items.title"])).toEqual(["id", "items"])
+      expect(left(["id", "+items.title"])).toEqual(["id", "items"])
     })
 
-    it("is given to who asked for everything", () => {
-      expect(left(["*"])).toEqual(["id", "total", "items"])
-      expect(left(["*", "items.*"])).toEqual(["id", "total", "items"])
+    it("are given to who asked for everything", () => {
+      expect(left(["*"])).toEqual(["id", "items"])
+    })
+  })
+
+  // Pagly: the total is read apart, for the orders whose status goes by it.
+  describe("the total read only for the status", () => {
+    const order = (over: Record<string, unknown> = {}) =>
+      ({ id: "order_1", status: "pending", currency_code: "uyu", ...over }) as any
+
+    it("is needed with no payment collection and no total", () => {
+      expect(withoutTotal([order(), order({ id: "order_2", payment_collections: [] })])).toEqual(["order_1", "order_2"])
+      expect(
+        withoutTotal([
+          order({ total: 0 }),
+          order({ payment_collections: [{ status: "not_paid" }] }),
+          order({ status: "canceled" }),
+          order({ status: "draft" }),
+        ])
+      ).toEqual([])
+    })
+
+    it("says the status, and isn't put on the order", () => {
+      const paid = order()
+      setStatuses(paid, [{ id: "order_1", total: 0 }])
+      expect(paid.payment_status).toEqual("captured")
+      expect(paid).not.toHaveProperty("total")
+
+      const owed = order()
+      setStatuses(owed, [{ id: "order_1", total: 10 }, { id: "order_2", total: 0 }])
+      expect(owed.payment_status).toEqual("not_paid")
     })
   })
 

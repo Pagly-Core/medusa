@@ -12,9 +12,9 @@ import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
 import { json2csv } from "json-2-csv"
 
 import {
-  getLastFulfillmentStatus,
-  getLastPaymentStatus,
   ORDER_STATUS_FIELDS,
+  setStatuses,
+  withoutTotal,
   withoutUnasked,
 } from "../utils/aggregate-status"
 
@@ -123,12 +123,21 @@ export const exportOrdersStep = createStep(
         break
       }
 
+      // Pagly: see `withoutTotal`.
+      const unpriced = withoutTotal(orders as any)
+      const { data: totals } = unpriced.length
+        ? await query.graph({
+            entity: "order",
+            filters: { id: unpriced },
+            fields: ["id", "total"],
+          })
+        : { data: [] }
+
       for (let i = 0; i < orders.length; i++) {
         const order = orders[i]
         const order_ = order as any
 
-        order_.payment_status = getLastPaymentStatus(order_)
-        order_.fulfillment_status = getLastFulfillmentStatus(order_)
+        setStatuses(order_, totals)
 
         delete order_.version
         delete order.payment_collections
