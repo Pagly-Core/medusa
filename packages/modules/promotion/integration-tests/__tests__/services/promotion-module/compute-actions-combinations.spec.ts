@@ -240,6 +240,40 @@ moduleIntegrationTestRunner({
         expect(off).toEqual({ remera: { REMERAS: 300 } })
       })
 
+      it("keeps the product discount, not the free shipping, when they don't combine", async () => {
+        await create("ENVIOGRATIS", 100, {
+          method: { target_type: "shipping_methods" },
+        })
+        await create("BIENVENIDA10", 10, { combines_with: [] })
+        const codes = ["ENVIOGRATIS", "BIENVENIDA10"]
+        const shipping_methods = [
+          { id: "envio", subtotal: 300, original_total: 300 },
+        ]
+
+        const together = await compute(codes, {
+          items: [line("gorro", 1000)],
+          shipping_methods,
+        })
+        expect(together.off).toEqual({ gorro: { BIENVENIDA10: 100 } })
+        expect(together.actions).toContainEqual({
+          action: "promotionNotCombined",
+          code: "ENVIOGRATIS",
+        })
+
+        // The code takes nothing off this cart, so nothing holds the shipping.
+        const alone = await compute(codes, {
+          items: [line("gorro", 1000, { is_discountable: false })],
+          shipping_methods,
+        })
+        expect(alone.actions).toEqual([
+          expect.objectContaining({
+            action: "addShippingMethodAdjustment",
+            code: "ENVIOGRATIS",
+            amount: 300,
+          }),
+        ])
+      })
+
       it("keeps free shipping beside a product discount from the start", async () => {
         await create("BIENVENIDA10", 10)
         await create("ENVIOGRATIS", 100, {
