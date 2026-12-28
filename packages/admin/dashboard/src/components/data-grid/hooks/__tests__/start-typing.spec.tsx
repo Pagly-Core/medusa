@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { I18nProvider, LocaleNumberInput } from "@medusajs/ui"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { useState } from "react"
+import { RefObject, useState } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 
 vi.mock("../../context", () => {
@@ -32,7 +32,7 @@ const Cell = () => {
     <I18nProvider locale="es">
       <div data-testid="cell" tabIndex={0} {...renderProps.container.innerProps}>
         <LocaleNumberInput
-          ref={ref}
+          ref={ref as RefObject<HTMLInputElement>}
           onBlur={onBlur}
           onFocus={onFocus}
           value={value}
