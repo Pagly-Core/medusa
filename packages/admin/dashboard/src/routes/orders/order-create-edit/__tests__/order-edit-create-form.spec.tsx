@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   cancelled: vi.fn(),
   note: vi.fn(),
   again: vi.fn(),
+  read: vi.fn(),
   left: vi.fn(),
   close: { current: (_done: boolean) => {} },
   prompt: vi.fn(),
@@ -61,18 +62,26 @@ vi.mock("../../../../components/modals", async () => {
     useRouteModal: () => ({ handleSuccess: mocks.left }),
   }
 })
-vi.mock("../../../../lib/query-client", () => ({
-  queryClient: { invalidateQueries: mocks.again },
+vi.mock("../../../../lib/query-client", async () => {
+  const { QueryClient } = await import("@tanstack/react-query")
+  return { queryClient: new QueryClient() }
+})
+vi.mock("../../../../lib/client", () => ({
+  sdk: { admin: { order: { retrievePreview: mocks.read } } },
 }))
 vi.mock("../../../../hooks/api/order-edits", () => {
   const as = (mutateAsync: unknown) => () => ({ mutateAsync, isPending: false })
   return {
+    orderEditItemsKey: (id: string) => ["order-edit-items", id],
     useCancelOrderEdit: () => ({ mutateAsync: mocks.cancelled }),
     useRequestOrderEdit: as(mocks.request),
     useConfirmOrderEdit: as(mocks.confirm),
   }
 })
 vi.mock("../../../../hooks/api/orders", () => ({
+  ordersQueryKeys: {
+    preview: (id: string) => ["orders", "detail", id, "preview"],
+  },
   useUpdateOrderChange: () => ({ mutateAsync: mocks.note }),
 }))
 vi.mock(
@@ -80,6 +89,8 @@ vi.mock(
   () => ({ OrderEditItemsSection: () => null })
 )
 
+import { MutationObserver } from "@tanstack/react-query"
+import { queryClient } from "../../../../lib/query-client"
 import { OrderEditCreateForm } from "../components/order-edit-create-form"
 
 /** An order of `total`, with `paid` in, that would end at `next`. */
@@ -95,21 +106,21 @@ const show = ({
   items?: object[]
 }) => {
   const isApplying = { current: false }
+  const preview = {
+    order_change: { id: "ordch_1" },
+    total: next,
+    items,
+    summary: {
+      transaction_total: paid,
+      pending_difference: next - paid,
+    },
+  } as any
+  mocks.read.mockResolvedValue({ order: preview })
   const { unmount } = render(
     <OrderEditCreateForm
       isApplying={isApplying}
       order={{ id: "order_1", currency_code: "uyu", total, items: [{}] } as any}
-      preview={
-        {
-          order_change: { id: "ordch_1" },
-          total: next,
-          items,
-          summary: {
-            transaction_total: paid,
-            pending_difference: next - paid,
-          },
-        } as any
-      }
+      preview={preview}
     />
   )
   return Object.assign(isApplying, { unmount })
@@ -140,6 +151,8 @@ beforeEach(() => {
   mocks.toast.error.mockReset()
   mocks.toast.warning.mockReset()
   mocks.prompt.mockResolvedValue(true)
+  queryClient.clear()
+  vi.spyOn(queryClient, "invalidateQueries").mockImplementation(mocks.again)
 })
 afterEach(cleanup)
 
@@ -274,6 +287,37 @@ describe("confirming an order's edit", () => {
     )
     expect(mocks.prompt).not.toHaveBeenCalled()
     expect(mocks.request).not.toHaveBeenCalled()
+  })
+
+  // A quantity is saved as its field is left, which pressing this does.
+  it("waits for a change being saved, and asks once the edit has it", async () => {
+    const saved = later()
+    show({ total: 9800, paid: 9800, next: 9800, items: [{ id: "item_1" }] })
+    const saving = new MutationObserver(queryClient, {
+      mutationKey: ["order-edit-items", "order_1"],
+      mutationFn: () => saved.promise,
+    }).mutate()
+    press()
+    await new Promise((done) => setTimeout(done, 20))
+    expect(mocks.toast.error).not.toHaveBeenCalled()
+    expect(mocks.prompt).not.toHaveBeenCalled()
+
+    mocks.read.mockResolvedValue({
+      order: { items: [{ id: "item_1", actions: [{ action: "ITEM_UPDATE" }] }] },
+    })
+    saved.answer()
+    await saving
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1))
+    expect(mocks.toast.error).not.toHaveBeenCalled()
+  })
+
+  it("goes by what it shows when the edit can't be read again", async () => {
+    show({ total: 9800, paid: 9800, next: 10400 })
+    mocks.read.mockRejectedValue(refusal("Failed to fetch"))
+    press()
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1))
   })
 
   it("applies an edit that only takes a line away", async () => {
