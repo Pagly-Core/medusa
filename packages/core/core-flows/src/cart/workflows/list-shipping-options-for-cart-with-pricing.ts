@@ -27,11 +27,11 @@ import {
   filterCartItemsByShippingProfile,
   getCartShippingProfileIds,
 } from "../utils/filter-items-by-shipping-profile"
-import { getShippableItemTotal } from "../utils/shippable-item-total"
 import {
+  cartFieldsForFreeShipping,
   freeShippingStoreFields,
   freeShippingStorePagination,
-  getFreeShippingExcludedProductIds,
+  getFreeShippingItemTotal,
 } from "../utils/free-shipping-exceptions"
 import {
   deliveryProfileFields,
@@ -78,6 +78,7 @@ const flatRateFields = [
 
 const cartFields = [
   ...cartFieldsForCalculateShippingOptionsPrices,
+  ...cartFieldsForFreeShipping,
   "sales_channel_id",
   "item_total",
   "total",
@@ -233,8 +234,8 @@ export const listShippingOptionsForCartWithPricingWorkflow = createWorkflow(
       ({ deliveryQuery }) => getDeliveryShippingProfileIds(deliveryQuery.data[0])
     )
 
-    // Pagly: the products the store's free shipping leaves out, which
-    // free-over doesn't count either.
+    // Pagly: the store's free shipping: the products it leaves out, which
+    // free-over doesn't count either, and the discounts it combines with.
     const freeShippingStoreQuery = useQueryGraphStep({
       entity: "store",
       fields: freeShippingStoreFields,
@@ -242,10 +243,14 @@ export const listShippingOptionsForCartWithPricingWorkflow = createWorkflow(
       pagination: freeShippingStorePagination,
     }).config({ name: "free-shipping-store-query" })
 
-    const excludedProductIds = transform(
-      { freeShippingStoreQuery },
-      ({ freeShippingStoreQuery }) =>
-        getFreeShippingExcludedProductIds(freeShippingStoreQuery.data)
+    const freeShippingItemTotal = transform(
+      { cart, deliveryProfileIds, freeShippingStoreQuery },
+      ({ cart, deliveryProfileIds, freeShippingStoreQuery }) =>
+        getFreeShippingItemTotal(
+          cart,
+          deliveryProfileIds,
+          freeShippingStoreQuery.data
+        )
     )
 
     const scFulfillmentSetQuery = useQueryGraphStep({
@@ -382,15 +387,13 @@ export const listShippingOptionsForCartWithPricingWorkflow = createWorkflow(
         cart,
         initialOptions: initialOptions,
         commonOptions,
-        deliveryProfileIds,
-        excludedProductIds,
+        freeShippingItemTotal,
       },
       ({
         cart,
         initialOptions,
         commonOptions,
-        deliveryProfileIds,
-        excludedProductIds,
+        freeShippingItemTotal,
       }) => {
         const flatRateShippingOptionIds: string[] = []
         const calculatedShippingOptionIds: string[] = []
@@ -411,11 +414,7 @@ export const listShippingOptionsForCartWithPricingWorkflow = createWorkflow(
               context: {
                 ...cart,
                 // Pagly: an `item_total` price rule (free over an amount) counts only the lines that ship.
-                item_total: getShippableItemTotal(
-                  cart.items,
-                  deliveryProfileIds,
-                  excludedProductIds
-                ),
+                item_total: freeShippingItemTotal,
               },
             },
           },
@@ -454,8 +453,7 @@ export const listShippingOptionsForCartWithPricingWorkflow = createWorkflow(
         cart,
         input,
         fulfillmentSetLocationMap,
-        deliveryProfileIds,
-        excludedProductIds,
+        freeShippingItemTotal,
         setCalculatedShippingPricingContextResult,
       },
       ({
@@ -463,8 +461,7 @@ export const listShippingOptionsForCartWithPricingWorkflow = createWorkflow(
         cart,
         input,
         fulfillmentSetLocationMap,
-        deliveryProfileIds,
-        excludedProductIds,
+        freeShippingItemTotal,
         setCalculatedShippingPricingContextResult,
       }) => {
         const optionDataMap = new Map(
@@ -480,11 +477,7 @@ export const listShippingOptionsForCartWithPricingWorkflow = createWorkflow(
                 ...setCalculatedShippingPricingContextResult,
                 ...cart,
                 // Pagly: a carrier's free-over threshold counts only the lines that ship.
-                item_total: getShippableItemTotal(
-                  cart.items,
-                  deliveryProfileIds,
-                  excludedProductIds
-                ),
+                item_total: freeShippingItemTotal,
                 items: filterCartItemsByShippingProfile(
                   cart.items,
                   so.shipping_profile_id

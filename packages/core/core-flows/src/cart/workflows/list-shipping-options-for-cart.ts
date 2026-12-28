@@ -32,11 +32,11 @@ import {
   filterCartItemsByShippingProfile,
   getCartShippingProfileIds,
 } from "../utils/filter-items-by-shipping-profile"
-import { getShippableItemTotal } from "../utils/shippable-item-total"
 import {
+  cartFieldsForFreeShipping,
   freeShippingStoreFields,
   freeShippingStorePagination,
-  getFreeShippingExcludedProductIds,
+  getFreeShippingItemTotal,
 } from "../utils/free-shipping-exceptions"
 import { pickupHasStock } from "../utils/pickup-has-stock"
 import {
@@ -47,6 +47,7 @@ import {
 
 const cartFields = [
   ...cartFieldsForPricingContext,
+  ...cartFieldsForFreeShipping,
   "items.*",
   // Pagly: each line's product profile, for the shipping profile filter below.
   "items.variant.product.shipping_profile.id",
@@ -201,8 +202,8 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
         getDeliveryShippingProfileIds(deliveryQuery.data[0])
     )
 
-    // Pagly: the products the store's free shipping leaves out, which
-    // free-over doesn't count either.
+    // Pagly: the store's free shipping: the products it leaves out, which
+    // free-over doesn't count either, and the discounts it combines with.
     const freeShippingStoreQuery = useQueryGraphStep({
       entity: "store",
       fields: freeShippingStoreFields,
@@ -338,10 +339,10 @@ export const listShippingOptionsForCartWorkflow = createWorkflow(
               ...(setPricingContextResult ? setPricingContextResult : {}),
               // Pagly: an `item_total` price rule (free over an amount) counts only the lines that ship.
               // Set over the hook's, as adding a method (which has no such hook) prices with it.
-              item_total: getShippableItemTotal(
-                cart.items,
+              item_total: getFreeShippingItemTotal(
+                cart,
                 deliveryProfileIds,
-                getFreeShippingExcludedProductIds(freeShippingStoreQuery.data)
+                freeShippingStoreQuery.data
               ),
               currency_code: cart.currency_code,
               region_id: cart.region_id,

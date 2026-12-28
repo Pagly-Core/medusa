@@ -178,7 +178,11 @@ const lineAmounts = (context: PromotionTypes.ComputeActionContext) =>
     )
   )
 
-/** The lines each promotion discounts, by code. */
+/**
+ * The lines each promotion discounts, by code. Items first: a delivery only
+ * takes a discount that combines with every one the items got, so a product
+ * discount is never given up for the shipping.
+ */
 function shareOutLines(
   competing: EligiblePromotion[],
   discounts: Map<string, Map<string, LineDiscount>>,
@@ -186,16 +190,34 @@ function shareOutLines(
 ): Map<string, Set<string>> {
   const won = new Map<string, Set<string>>()
 
-  for (const [id, amount] of lineAmounts(context)) {
-    const candidates = competing.flatMap(({ promotion, combination }) => {
-      const discount = discounts.get(promotion.code!)!.get(id)
-      return discount ? [{ value: promotion.code!, combination, discount }] : []
-    })
+  const shareOut = (
+    lines: { id: string; subtotal: BigNumberInput }[] | undefined,
+    competing: EligiblePromotion[]
+  ) => {
+    for (const { id, subtotal } of lines ?? []) {
+      const candidates = competing.flatMap(({ promotion, combination }) => {
+        const discount = discounts.get(promotion.code!)!.get(id)
+        return discount
+          ? [{ value: promotion.code!, combination, discount }]
+          : []
+      })
 
-    for (const code of pickBestCombination(candidates, amount).values) {
-      won.set(code, (won.get(code) ?? new Set()).add(id))
+      for (const code of pickBestCombination(candidates, subtotal).values) {
+        won.set(code, (won.get(code) ?? new Set()).add(id))
+      }
     }
   }
+
+  shareOut(context.items, competing)
+  const onItems = competing.filter(({ promotion }) => won.has(promotion.code!))
+  shareOut(
+    context.shipping_methods,
+    competing.filter(({ combination }) =>
+      onItems.every((other) =>
+        canPromotionsCombine(combination, other.combination)
+      )
+    )
+  )
 
   return won
 }
