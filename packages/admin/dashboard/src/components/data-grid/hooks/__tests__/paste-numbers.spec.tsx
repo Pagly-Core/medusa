@@ -129,6 +129,13 @@ describe("prices pasted in a grid", () => {
     expect(String(rows()[0].uyu)).toContain("0.125")
   })
 
+  it("takes no price below zero", () => {
+    const { paste, rows } = grid(prices, [{ uyu: 5 }], UYU)
+    paste("-5")
+
+    expect(isNumber(rows()[0].uyu)).toBe(false)
+  })
+
   it("reads each cell with its own currency", () => {
     const { paste, rows } = grid(prices, [{}], UYU, CLP)
     paste("1.250\t0.125\t1.250")
