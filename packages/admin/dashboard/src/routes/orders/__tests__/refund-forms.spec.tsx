@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { ReactNode } from "react"
+import { ReactNode, useState } from "react"
 import { createMemoryRouter, RouterProvider } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -273,6 +273,51 @@ describe("a gift card of the order was spent in part", () => {
 
     expect(await screen.findByText("orders.payment.refundNothingLeft")).toBeTruthy()
     expect(mocks.refund).not.toHaveBeenCalled()
+  })
+
+  // Canceling would give it all back to the first one. The server only asks
+  // that the order gives back no more than 300, whichever payment it is from.
+  it.each([
+    ["the refund form", <CreateRefundForm order={severalPayments} gives={gives} />],
+    ["the balance settlement form", <OrderBalanceSettlementForm order={severalPayments} gives={gives} />],
+  ])("%s takes from another payment what the order can still give back", async (_, form) => {
+    renderAt(form, "?paymentId=pay_other")
+    typeAmount("100")
+    save()
+
+    await waitFor(() =>
+      expect(mocks.refund).toHaveBeenCalledWith("pay_other", expect.objectContaining({ amount: 100 }))
+    )
+  })
+
+  // The order, read again, counts it as given: the server knows it is the same one.
+  it.each([
+    ["the refund form", (of: any) => <CreateRefundForm order={order} gives={of} />],
+    ["the balance settlement form", (of: any) => <OrderBalanceSettlementForm order={order} gives={of} />],
+  ])("%s sends again a refund whose answer was lost", async (_, form) => {
+    mocks.refund.mockRejectedValue(new Error("Failed to fetch"))
+    const Page = () => {
+      const [of, setOf] = useState(gives)
+      return (
+        <>
+          {form(of)}
+          <button onClick={() => setOf({ ...gives, back: [] })}>read again</button>
+        </>
+      )
+    }
+    renderAt(<Page />)
+    typeAmount("300")
+    save()
+    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByText("read again"))
+    save()
+    await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(2))
+
+    // Another amount is another refund.
+    typeAmount("200")
+    save()
+    expect(await screen.findByText("orders.payment.refundNothingLeft")).toBeTruthy()
+    expect(mocks.refund).toHaveBeenCalledTimes(2)
   })
 
   it("gives no more saldo than can still go back", async () => {
