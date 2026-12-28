@@ -23,8 +23,8 @@ vi.mock("../../../../hooks/api/order-edits", () => ({
   useCreateOrderEdit: () => ({ mutateAsync: mocks.begin }),
 }))
 vi.mock("../components/order-edit-create-form", () => ({
-  OrderEditCreateForm: ({ onApplied }: { onApplied: () => void }) => (
-    <button onClick={onApplied}>apply</button>
+  OrderEditCreateForm: ({ onApplying }: { onApplying: () => void }) => (
+    <button onClick={onApplying}>apply</button>
   ),
 }))
 
@@ -54,7 +54,7 @@ describe("the page an order is edited on", () => {
   })
 
   // The order is read again before the page is gone.
-  it("doesn't start another one once its own is applied", () => {
+  it("doesn't start another one once its own is being applied", () => {
     mocks.preview.current = editing
     const { rerender } = render(at())
     fireEvent.click(screen.getByText("apply"))

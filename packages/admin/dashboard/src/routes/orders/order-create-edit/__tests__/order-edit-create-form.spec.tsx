@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   cancel: vi.fn(),
   note: vi.fn(),
   left: vi.fn(),
+  applying: vi.fn(),
   prompt: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn() },
 }))
@@ -80,6 +81,7 @@ const show = ({
 }) =>
   render(
     <OrderEditCreateForm
+      onApplying={mocks.applying}
       order={{ id: "order_1", currency_code: "uyu", total } as any}
       preview={
         {
@@ -126,6 +128,18 @@ describe("confirming an order's edit", () => {
     )
     expect(mocks.toast.success).toHaveBeenCalledWith(
       "orders.edits.toast.confirmedSuccessfully"
+    )
+  })
+
+  // Asking for it reads the order again, which can come back applied before
+  // the confirmation does.
+  it("says that it is applying it before it asks for anything", async () => {
+    show({ total: 9800, paid: 9800, next: 10400 })
+    press()
+
+    await waitFor(() => expect(mocks.left).toHaveBeenCalled())
+    expect(mocks.applying.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.request.mock.invocationCallOrder[0]
     )
   })
 
