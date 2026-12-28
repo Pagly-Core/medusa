@@ -42,6 +42,7 @@ import {
 import { DEFAULT_CAMPAIGN_VALUES } from "../../../../campaigns/common/constants"
 import { RulesFormField } from "../../../common/edit-rules/components/rules-form-field"
 import { AddCampaignPromotionFields } from "../../../promotion-add-campaign/components/add-campaign-promotion-form"
+import { CombinationsField } from "./combinations-field"
 import { Tab } from "./constants"
 import {
   CreatePromotionSchema,
@@ -65,6 +66,7 @@ const defaultValues = {
   rules: [],
   is_tax_inclusive: false,
   limit: undefined,
+  combines_with: undefined,
   application_method: {
     allocation: "each" as ApplicationMethodAllocationValues,
     type: "fixed" as ApplicationMethodTypeValues,
@@ -107,6 +109,7 @@ export const CreatePromotionForm = () => {
         template_id: _templateId,
         application_method,
         rules,
+        combines_with,
         ...promotionData
       } = data
       const {
@@ -167,6 +170,7 @@ export const CreatePromotionForm = () => {
           },
           is_tax_inclusive,
           is_automatic: is_automatic === "true",
+          ...(combines_with ? { metadata: { combines_with } } : {}),
         },
         {
           onSuccess: ({ promotion }) => {
@@ -1038,6 +1042,7 @@ export const CreatePromotionForm = () => {
                       )
                     }}
                   />
+                  <CombinationsField form={form} />
                 </div>
               </div>
             </ProgressTabs.Content>

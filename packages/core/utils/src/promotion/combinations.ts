@@ -108,6 +108,44 @@ export const canPromotionsCombine = (
 ): boolean =>
   a.combines_with.includes(b.kind) && b.combines_with.includes(a.kind)
 
+type DiscountedCart = {
+  items?:
+    | ({ adjustments?: ({ code?: string | null } | null)[] | null } | null)[]
+    | null
+  promotions?:
+    | ((Parameters<typeof getKind>[0] & { code?: string | null }) | null)[]
+    | null
+}
+
+/**
+ * Whether a cart can ship free over an amount: every discount its items have
+ * combines with free shipping, and the store's free shipping
+ * (`freeShippingCombinesWith`, its saved choice) with it. If one doesn't, the
+ * discount stays and the shipping is charged. A code that waits on the cart
+ * without a discount holds nothing.
+ */
+export const combinesWithFreeShipping = (
+  cart: DiscountedCart | null | undefined,
+  freeShippingCombinesWith: unknown
+): boolean => {
+  const applied = new Set(
+    (cart?.items ?? []).flatMap((item) =>
+      (item?.adjustments ?? []).map((adjustment) => adjustment?.code)
+    )
+  )
+  const freeShipping: PromotionCombination = {
+    kind: "shipping",
+    combines_with: readCombinesWith("shipping", freeShippingCombinesWith),
+  }
+
+  return (cart?.promotions ?? []).every(
+    (promotion) =>
+      !promotion?.code ||
+      !applied.has(promotion.code) ||
+      canPromotionsCombine(getPromotionCombination(promotion), freeShipping)
+  )
+}
+
 /**
  * The set of discounts that takes the most off `amount`, among those where
  * every two combine. They apply in the order given, each on what the ones

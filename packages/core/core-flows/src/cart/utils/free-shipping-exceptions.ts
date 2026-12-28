@@ -1,8 +1,4 @@
-import {
-  canPromotionsCombine,
-  getPromotionCombination,
-  readCombinesWith,
-} from "@medusajs/framework/utils"
+import { combinesWithFreeShipping } from "@medusajs/framework/utils"
 import { getShippableItemTotal } from "./shippable-item-total"
 
 /**
@@ -54,7 +50,7 @@ export const getFreeShippingExcludedProductIds = (
     : []
 }
 
-/** The cart fields `allowsFreeShipping` reads. */
+/** The cart fields `allowsFreeShipping` reads. The store's free shipping bar reads the same. */
 export const cartFieldsForFreeShipping = [
   "items.adjustments.code",
   "promotions.code",
@@ -64,50 +60,15 @@ export const cartFieldsForFreeShipping = [
   "promotions.application_method.target_type",
 ]
 
-type CartWithDiscounts = {
-  items?:
-    | ({ adjustments?: ({ code?: string | null } | null)[] | null } | null)[]
-    | null
-  promotions?:
-    | (
-        | (Parameters<typeof getPromotionCombination>[0] & {
-            code?: string | null
-          })
-        | null
-      )[]
-    | null
-}
-
 /**
- * Whether a cart can ship free over an amount: every discount its items have
- * combines with free shipping, and the store's free shipping with it. If one
- * doesn't, the discount stays and the shipping is charged. A code that waits on
- * the cart without a discount holds nothing.
+ * Whether the cart's discounts and the store's free shipping combine
+ * (`combinesWithFreeShipping`).
  */
 export const allowsFreeShipping = (
-  cart: CartWithDiscounts | null | undefined,
+  cart: Parameters<typeof combinesWithFreeShipping>[0],
   stores: StoreRow[] | null | undefined
-): boolean => {
-  const applied = new Set(
-    (cart?.items ?? []).flatMap((item) =>
-      (item?.adjustments ?? []).map((adjustment) => adjustment?.code)
-    )
-  )
-  const freeShipping = {
-    kind: "shipping" as const,
-    combines_with: readCombinesWith(
-      "shipping",
-      getFreeShippingRule(stores)?.combines_with
-    ),
-  }
-
-  return (cart?.promotions ?? []).every(
-    (promotion) =>
-      !promotion?.code ||
-      !applied.has(promotion.code) ||
-      canPromotionsCombine(getPromotionCombination(promotion), freeShipping)
-  )
-}
+): boolean =>
+  combinesWithFreeShipping(cart, getFreeShippingRule(stores)?.combines_with)
 
 /**
  * The total a "free over an amount" threshold is held to: what ships, or
@@ -115,7 +76,7 @@ export const allowsFreeShipping = (
  * delivery costs what it does below every amount.
  */
 export const getFreeShippingItemTotal = (
-  cart: CartWithDiscounts & { items?: Parameters<typeof getShippableItemTotal>[0] },
+  cart: Parameters<typeof combinesWithFreeShipping>[0] & { items?: Parameters<typeof getShippableItemTotal>[0] },
   deliveryProfileIds: readonly string[],
   stores: StoreRow[] | null | undefined
 ): number =>
