@@ -73,10 +73,6 @@ export const useProductPageFacts = (
   )
 
   const { store, isPending: storePending } = useStore()
-  const storeCurrency =
-    store?.supported_currencies?.find((c) => c.is_default)?.currency_code ??
-    store?.supported_currencies?.[0]?.currency_code ??
-    ""
 
   // The running lists first, light; then each one's prices with the variant
   // they belong to (a price-list price carries its price set, not a variant).
@@ -108,7 +104,7 @@ export const useProductPageFacts = (
   const offerData = offerPrices.map((query) => query.data)
 
   const productVariants = (variants ?? []) as FactVariant[]
-  const read = readCurrency(productVariants, storeCurrency)
+  const read = readCurrency(productVariants, store?.supported_currencies)
 
   // Cheap to rebuild: a few lists' prices, kept for this product's variants
   // only (a list's prices cover every product it discounts).

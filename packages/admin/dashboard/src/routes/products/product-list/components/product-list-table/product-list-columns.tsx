@@ -11,6 +11,7 @@ import { productCollections } from "../../../../../lib/product-collections"
 import { seededName } from "../../../../../lib/seeded-names"
 import {
   FactVariant,
+  StoreCurrencies,
   priceRange,
   readAmount,
   readCurrency,
@@ -33,11 +34,11 @@ const STATUS_TONE = {
  */
 export const productPriceLabel = (
   product: Pick<HttpTypes.AdminProduct, "variants">,
-  storeCurrency: string
+  soldIn: StoreCurrencies | undefined
 ): string | null => {
-  if (!storeCurrency) return null
   const variants = (product.variants ?? []) as FactVariant[]
-  const read = readCurrency(variants, storeCurrency)
+  const read = readCurrency(variants, soldIn)
+  if (!read.currency) return null
   const range = priceRange(variants.map((v) => variantPrice(v, read.currency)))
   if (!range) return null
   const format = (amount: number) => readAmount(amount, read)
@@ -52,7 +53,7 @@ export const productPriceLabel = (
  * checkboxes of the plugin's bulk actions.
  */
 export const useProductListColumns = (
-  currency: string,
+  soldIn: StoreCurrencies | undefined,
   {
     selectable = false,
     onDeleted,
@@ -105,7 +106,7 @@ export const useProductListColumns = (
           <div className="w-full text-right">{t("fields.price")}</div>
         ),
         cell: ({ row }) => {
-          const label = productPriceLabel(row.original, currency)
+          const label = productPriceLabel(row.original, soldIn)
           return label ? (
             <div className="txt-compact-small-plus w-full whitespace-nowrap text-right tabular-nums">
               {label}
@@ -174,6 +175,6 @@ export const useProductListColumns = (
         ),
       }),
     ],
-    [t, currency, selectable, onDeleted]
+    [t, soldIn, selectable, onDeleted]
   )
 }

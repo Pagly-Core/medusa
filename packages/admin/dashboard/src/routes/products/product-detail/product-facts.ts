@@ -128,25 +128,37 @@ export type ReadCurrency = {
   currencyDisplay?: "code"
 }
 
+/** The currencies a store sells in, one of them its own. */
+export type StoreCurrencies =
+  | { currency_code: string; is_default?: boolean }[]
+  | null
+
 /**
  * The currency a product's prices are read in: the store's, or the product's
  * own when no variant is priced in the store's, as one sold in dollars by a
- * store in pesos. The store's too while it isn't known, or with no price yet.
+ * store in pesos. Never one the store doesn't sell in: nobody could pay it.
  */
 export const readCurrency = (
   variants: Pick<FactVariant, "prices">[],
-  storeCurrency: string
+  soldIn: StoreCurrencies | undefined
 ): ReadCurrency => {
-  const priced = variants.flatMap((variant) =>
-    (variant.prices ?? []).flatMap((price) => price.currency_code || [])
-  )
-  const own = priced.some(
-    (code) => code.toLowerCase() === storeCurrency.toLowerCase()
-  )
+  const currencies = soldIn ?? []
+  const own = currencies.find((c) => c.is_default) ?? currencies[0]
+  const priced = (currency: string) =>
+    variants.some((variant) =>
+      variant.prices?.some(
+        (price) =>
+          price.currency_code?.toLowerCase() === currency.toLowerCase()
+      )
+    )
+  const other =
+    own && !priced(own.currency_code)
+      ? currencies.find((c) => priced(c.currency_code))
+      : undefined
 
-  return !storeCurrency || own || !priced.length
-    ? { currency: storeCurrency }
-    : { currency: priced[0], currencyDisplay: "code" }
+  return other
+    ? { currency: other.currency_code, currencyDisplay: "code" }
+    : { currency: own?.currency_code ?? "" }
 }
 
 /** An amount as the page and the list write it: "$ 6.000", or "USD 60" beside a store in pesos. */
