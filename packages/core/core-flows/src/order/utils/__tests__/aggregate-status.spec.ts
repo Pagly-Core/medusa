@@ -268,4 +268,107 @@ describe("Aggregate Order Status", () => {
       } as any)
     ).toEqual("canceled")
   })
+
+  // Pagly: an order nothing is left to pay of has no payment collection.
+  describe("an order with no payment collection", () => {
+    const status = (order: Record<string, unknown>) =>
+      getLastPaymentStatus({
+        status: "pending",
+        currency_code: "uyu",
+        payment_collections: [],
+        ...order,
+      } as any)
+
+    it("is paid when nothing is left to pay", () => {
+      // A gift card paid it whole, or a promotion made it free.
+      expect(status({ total: 0 })).toEqual("captured")
+      expect(status({ total: { value: "0" } })).toEqual("captured")
+      // A total keeps fractions of a cent nobody can pay.
+      expect(status({ total: 0.0004 })).toEqual("captured")
+    })
+
+    it("is not paid while something is left to pay", () => {
+      expect(status({ total: 3740 })).toEqual("not_paid")
+    })
+
+    it("is not paid when its total wasn't read", () => {
+      expect(status({})).toEqual("not_paid")
+      expect(status({ total: null })).toEqual("not_paid")
+    })
+
+    it("is not paid while it is a draft, or once canceled", () => {
+      expect(status({ total: 0, status: "draft" })).toEqual("not_paid")
+      expect(status({ total: 0, is_draft_order: true })).toEqual("not_paid")
+      expect(status({ total: 0, status: "canceled" })).toEqual("not_paid")
+    })
+  })
+
+  // Pagly: a gift card issues itself. Nobody prepares it or sends it.
+  describe("an order with gift cards", () => {
+    const line = (quantity: number, fulfilled: number, over = {}) => ({
+      raw_quantity: { value: String(quantity) },
+      detail: { raw_fulfilled_quantity: { value: String(fulfilled) } },
+      ...over,
+    })
+    const card = line(1, 0, { is_giftcard: true })
+    const paid = [
+      { status: "completed", amount: 100, captured_amount: 100 },
+    ]
+
+    it("has all of it sent once the rest is", () => {
+      const at = (over: Record<string, unknown>) =>
+        getLastFulfillmentStatus({
+          items: [line(7, 7), card],
+          fulfillments: [{ packed_at: new Date(), ...over }],
+          payment_collections: paid,
+        } as any)
+
+      expect(at({})).toEqual("fulfilled")
+      expect(at({ shipped_at: new Date() })).toEqual("shipped")
+      expect(at({ delivered_at: new Date() })).toEqual("delivered")
+    })
+
+    it("still waits for a product nobody sent", () => {
+      expect(
+        getLastFulfillmentStatus({
+          items: [line(2, 1), card],
+          fulfillments: [{ shipped_at: new Date() }],
+          payment_collections: paid,
+        } as any)
+      ).toEqual("partially_shipped")
+      expect(
+        getLastFulfillmentStatus({
+          items: [line(2, 0), card],
+          fulfillments: [],
+          payment_collections: paid,
+        } as any)
+      ).toEqual("not_fulfilled")
+    })
+
+    it("is delivered once paid when it has nothing else", () => {
+      const only = (over: Record<string, unknown>) =>
+        getLastFulfillmentStatus({
+          status: "pending",
+          items: [card],
+          fulfillments: [],
+          payment_collections: paid,
+          ...over,
+        } as any)
+
+      expect(only({})).toEqual("delivered")
+      // Paid whole with another gift card.
+      expect(only({ payment_collections: [], total: 0 })).toEqual("delivered")
+      expect(
+        only({ payment_collections: [{ status: "not_paid", amount: 100 }] })
+      ).toEqual("not_fulfilled")
+      expect(
+        only({
+          payment_collections: [
+            { status: "completed", amount: 100, captured_amount: 40 },
+          ],
+        })
+      ).toEqual("not_fulfilled")
+      expect(only({ status: "canceled" })).toEqual("not_fulfilled")
+    })
+  })
 })
