@@ -14,7 +14,8 @@ import { json2csv } from "json-2-csv"
 import {
   getLastFulfillmentStatus,
   getLastPaymentStatus,
-  withoutUnaskedTotal,
+  ORDER_STATUS_FIELDS,
+  withoutUnasked,
 } from "../utils/aggregate-status"
 
 export type ExportOrdersStepInput = {
@@ -89,8 +90,7 @@ export const exportOrdersStep = createStep(
       "id",
       "status",
       "items.*",
-      // Pagly: an order with nothing to pay is paid.
-      "total",
+      ...ORDER_STATUS_FIELDS,
       "customer.*",
       "shipping_address.*",
       "payment_collections.status",
@@ -133,7 +133,7 @@ export const exportOrdersStep = createStep(
         delete order_.version
         delete order.payment_collections
         delete order.fulfillments
-        withoutUnaskedTotal(order_, input.select)
+        withoutUnasked(order_, [...input.select, "items"])
 
         orders[i] = normalizeOrderForExport(order)
       }

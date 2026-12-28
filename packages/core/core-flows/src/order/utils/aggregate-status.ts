@@ -6,11 +6,29 @@ import {
   MathBN,
 } from "@medusajs/framework/utils"
 
-/** Pagly: takes off the total, read to know an order's statuses, where the caller didn't ask for it. */
-export const withoutUnaskedTotal = <T>(order: T, fields: string[]): T => {
+/**
+ * Pagly: what an order's statuses go by, besides its payment collections and
+ * its fulfillments. An order read without them seemed fulfilled whole with
+ * only a part prepared, and not paid with nothing to pay.
+ */
+export const ORDER_STATUS_FIELDS = [
+  "total",
+  "items.raw_quantity",
+  "items.is_giftcard",
+  "items.detail.raw_fulfilled_quantity",
+]
+
+/** Pagly: takes off what was read only to know an order's statuses. */
+export const withoutUnasked = <T>(order: T, fields: string[]): T => {
   const asked = fields.map((field) => field.replace(/^[+*]/, ""))
-  if (!asked.includes("total") && !asked.includes("*")) {
+  if (asked.includes("*")) {
+    return order
+  }
+  if (!asked.includes("total")) {
     delete (order as { total?: unknown }).total
+  }
+  if (!asked.some((field) => field.split(".")[0] === "items")) {
+    delete (order as { items?: unknown }).items
   }
   return order
 }

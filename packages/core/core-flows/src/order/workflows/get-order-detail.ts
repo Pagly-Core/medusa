@@ -10,7 +10,8 @@ import { useQueryGraphStep } from "../../common"
 import {
   getLastFulfillmentStatus,
   getLastPaymentStatus,
-  withoutUnaskedTotal,
+  ORDER_STATUS_FIELDS,
+  withoutUnasked,
 } from "../utils/aggregate-status"
 
 /**
@@ -82,8 +83,7 @@ export const getOrderDetailWorkflow = createWorkflow(
         "version",
         "payment_collections.*",
         "fulfillments.*",
-        // Pagly: an order with nothing to pay is paid.
-        "total",
+        ...ORDER_STATUS_FIELDS,
       ])
     })
 
@@ -107,7 +107,7 @@ export const getOrderDetailWorkflow = createWorkflow(
       order_.fulfillment_status = getLastFulfillmentStatus(
         order_
       ) as OrderDetailDTO["fulfillment_status"]
-      return withoutUnaskedTotal(order_, input.fields)
+      return withoutUnasked(order_, input.fields)
     })
 
     return new WorkflowResponse(aggregatedOrder)
