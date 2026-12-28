@@ -15,7 +15,8 @@ export const ORDER_STATUS_FIELDS = [
   "total",
   "items.raw_quantity",
   "items.is_giftcard",
-  "items.detail.raw_fulfilled_quantity",
+  // Whole: one field of it named here would be all that a caller asking for the items gets.
+  "items.detail.*",
 ]
 
 /** Pagly: takes off what was read only to know an order's statuses. */
