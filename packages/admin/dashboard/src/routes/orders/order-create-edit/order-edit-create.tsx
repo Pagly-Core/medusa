@@ -22,7 +22,7 @@ export const OrderEditCreate = () => {
 
   const { order: preview } = useOrderPreview(id!)
   const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "")
-  // Pagly: once its edit is being applied, the order can be read again with no
+  // Pagly: while its edit is being applied, the order can be read again with no
   // edit left before the page closes, and must not get another.
   const isApplying = useRef(false)
 
@@ -66,7 +66,7 @@ export const OrderEditCreate = () => {
         <OrderEditCreateForm
           order={order}
           preview={preview}
-          onApplying={() => (isApplying.current = true)}
+          isApplying={isApplying}
         />
       )}
     </RouteFocusModal>

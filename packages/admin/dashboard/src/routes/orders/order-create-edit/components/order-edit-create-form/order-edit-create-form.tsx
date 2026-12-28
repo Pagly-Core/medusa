@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AdminOrder, AdminOrderPreview } from "@medusajs/types"
 import { Button, Heading, Input, Switch, toast, usePrompt } from "@medusajs/ui"
+import type { MutableRefObject } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 
@@ -27,14 +28,14 @@ import { CreateOrderEditSchemaType, OrderEditCreateSchema } from "./schema"
 type ReturnCreateFormProps = {
   order: AdminOrder
   preview: AdminOrderPreview
-  /** The edit is about to be applied: the order may be read without it from here. */
-  onApplying?: () => void
+  /** Set while the edit is applied, and left set once it is: the order may be read without it. */
+  isApplying: MutableRefObject<boolean>
 }
 
 export const OrderEditCreateForm = ({
   order,
   preview,
-  onApplying,
+  isApplying,
 }: ReturnCreateFormProps) => {
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
@@ -98,13 +99,14 @@ export const OrderEditCreateForm = ({
 
       // Pagly: asked for, which keeps whether the customer is told, and applied
       // at once: nobody else can accept it.
-      onApplying?.()
+      isApplying.current = true
       await requestOrderEdit({ no_notification: !data.send_notification })
       await confirmOrderEdit()
 
       toast.success(t("orders.edits.toast.confirmedSuccessfully"))
       handleSuccess()
     } catch (e) {
+      isApplying.current = false
       toast.error(t("general.error"), {
         description:
           e instanceof Error ? e.message : t("errorBoundary.defaultTitle"),
@@ -116,7 +118,8 @@ export const OrderEditCreateForm = ({
     <RouteFocusModal.Form
       form={form}
       onClose={(isSubmitSuccessful) => {
-        if (!isSubmitSuccessful) {
+        // Pagly: nor one that is being applied, which would race with it.
+        if (!isSubmitSuccessful && !isApplying.current) {
           cancelOrderEditRequest(undefined, {
             onSuccess: () => {
               toast.success(t("orders.edits.cancelSuccessToast"))
@@ -252,7 +255,12 @@ export const OrderEditCreateForm = ({
           <div className="flex w-full items-center justify-end gap-x-4">
             <div className="flex items-center justify-end gap-x-2">
               <RouteFocusModal.Close asChild>
-                <Button type="button" variant="secondary" size="small">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="small"
+                  disabled={isRequesting || isConfirming}
+                >
                   {t("orders.edits.cancel")}
                 </Button>
               </RouteFocusModal.Close>
