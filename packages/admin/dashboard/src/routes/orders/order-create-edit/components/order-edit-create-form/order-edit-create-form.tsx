@@ -27,14 +27,14 @@ import { CreateOrderEditSchemaType, OrderEditCreateSchema } from "./schema"
 type ReturnCreateFormProps = {
   order: AdminOrder
   preview: AdminOrderPreview
-  /** The edit is in the order, and this is about to close. */
-  onApplied?: () => void
+  /** The edit is about to be applied: the order may be read without it from here. */
+  onApplying?: () => void
 }
 
 export const OrderEditCreateForm = ({
   order,
   preview,
-  onApplied,
+  onApplying,
 }: ReturnCreateFormProps) => {
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
@@ -98,9 +98,9 @@ export const OrderEditCreateForm = ({
 
       // Pagly: asked for, which keeps whether the customer is told, and applied
       // at once: nobody else can accept it.
+      onApplying?.()
       await requestOrderEdit({ no_notification: !data.send_notification })
       await confirmOrderEdit()
-      onApplied?.()
 
       toast.success(t("orders.edits.toast.confirmedSuccessfully"))
       handleSuccess()

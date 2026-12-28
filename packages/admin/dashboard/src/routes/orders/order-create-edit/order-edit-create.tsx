@@ -22,12 +22,13 @@ export const OrderEditCreate = () => {
 
   const { order: preview } = useOrderPreview(id!)
   const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "")
-  // Pagly: the order is read again before the page closes, with no edit left.
-  const isApplied = useRef(false)
+  // Pagly: once its edit is being applied, the order can be read again with no
+  // edit left before the page closes, and must not get another.
+  const isApplying = useRef(false)
 
   useEffect(() => {
     async function run() {
-      if (IS_REQUEST_RUNNING || isApplied.current || !preview) {
+      if (IS_REQUEST_RUNNING || isApplying.current || !preview) {
         return
       }
 
@@ -65,7 +66,7 @@ export const OrderEditCreate = () => {
         <OrderEditCreateForm
           order={order}
           preview={preview}
-          onApplied={() => (isApplied.current = true)}
+          onApplying={() => (isApplying.current = true)}
         />
       )}
     </RouteFocusModal>
