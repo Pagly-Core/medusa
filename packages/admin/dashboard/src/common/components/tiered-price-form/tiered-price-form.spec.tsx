@@ -2,6 +2,8 @@
 import React from "react"
 import { render, screen, fireEvent, cleanup } from "@testing-library/react"
 import { describe, expect, it, vi, afterEach } from "vitest"
+import { CurrencyInput } from "@medusajs/ui"
+import { Controller } from "react-hook-form"
 import { z } from "zod"
 import { TieredPriceForm } from "./tiered-price-form"
 import { CurrencyInfo } from "../../../lib/data/currencies"
@@ -16,7 +18,8 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("@medusajs/icons", () => ({
+vi.mock("@medusajs/icons", async (load) => ({
+  ...((await load()) as object),
   TriangleDownMini: () => <svg data-testid="triangle-down-mini" />,
   XMarkMini: () => <svg data-testid="x-mark-mini" />,
 }))
@@ -182,5 +185,40 @@ describe("TieredPriceForm", () => {
     fireEvent.click(cancelButton)
 
     expect(closeSpy).toHaveBeenCalled()
+  })
+
+  it("doesn't save an amount it can't read, and says so", () => {
+    const onSubmit = vi.fn()
+    const onClose = vi.fn()
+    render(
+      <TieredPriceForm
+        {...defaultProps}
+        onSubmit={onSubmit}
+        onClose={onClose}
+        renderConditionItem={({ index, control }: any) => (
+          <Controller
+            control={control}
+            name={`prices.${index}.amount`}
+            render={({ field: { onChange, ...field } }) => (
+              <CurrencyInput
+                {...field}
+                code="usd"
+                symbol="$"
+                aria-label="amount"
+                onValueChange={(value) => onChange(value ?? "")}
+              />
+            )}
+          />
+        )}
+      />
+    )
+    const amount = screen.getByLabelText("amount")
+    fireEvent.focus(amount)
+    fireEvent.change(amount, { target: { value: "1,2,3" } })
+    fireEvent.click(screen.getByText("actions.save"))
+
+    expect(screen.getByRole("alert").textContent).toBeTruthy()
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })

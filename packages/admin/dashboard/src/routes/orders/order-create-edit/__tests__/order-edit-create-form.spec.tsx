@@ -96,6 +96,7 @@ const show = ({
   const preview = {
     order_change: { id: "ordch_1" },
     total: next,
+    items: [],
     summary: {
       transaction_total: paid,
       pending_difference: next - paid,

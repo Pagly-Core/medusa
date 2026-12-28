@@ -105,21 +105,26 @@ describe.each(["en", "es", "pt-BR"])("an amount typed in %s", (locale) => {
     expect(input.value).toBe(text)
   })
 
-  it.each(["0.125", "1.00.000", "1.000,505", "12.34.56", "10 x 3", "1e5", "€ 5"])(
-    "%s is not saved as another amount",
-    (text) => {
-      const { input, type, leave } = open(locale)
-      const given = type(text)
-      leave()
+  it.each([
+    "0.125",
+    "1.00.000",
+    "1.000,505",
+    "12.34.56",
+    "10 x 3",
+    "1e5",
+    "€ 5",
+  ])("%s is not saved as another amount", (text) => {
+    const { input, type, leave } = open(locale)
+    const given = type(text)
+    leave()
 
-      expect(given.float).toBeNaN()
-      expect(Number(given.value)).toBeNaN()
-      expect(input.value).toBe(text)
-      expect(input.validity.valid).toBe(false)
-      expect(input.getAttribute("aria-invalid")).toBe("true")
-      expect(screen.getByRole("alert").textContent).toBeTruthy()
-    }
-  )
+    expect(given.float).toBeNaN()
+    expect(Number(given.value)).toBeNaN()
+    expect(input.value).toBe(text)
+    expect(input.validity.valid).toBe(false)
+    expect(input.getAttribute("aria-invalid")).toBe("true")
+    expect(screen.getByRole("alert").textContent).toBeTruthy()
+  })
 })
 
 describe("an amount in a currency without cents", () => {
@@ -143,12 +148,12 @@ describe("an amount in a currency with three decimals", () => {
     expect(type("1.250").float).toBeNaN()
     leave()
     expect(screen.getByRole("alert").textContent).toBe(
-      "¿Es 1250 o 1,2500? Escribilo de una de esas dos formas."
+      "¿Es 1250 o 1,25? Escribilo de una de esas dos formas."
     )
     expect(input.value).toBe("1.250")
 
     // Either of the two it offers is taken, and the message goes.
-    expect(type("1,2500").float).toBe(1.25)
+    expect(type("1,25").float).toBe(1.25)
     expect(type("1250").float).toBe(1250)
     leave()
     expect(screen.queryByRole("alert")).toBeNull()
@@ -168,7 +173,7 @@ describe("an amount in a currency with three decimals", () => {
     leave()
 
     expect(screen.getByRole("alert").textContent).toBe(
-      "Is it 1250 or 1.2500? Type it one of those two ways."
+      "Is it 1250 or 1.25? Type it one of those two ways."
     )
   })
 })
@@ -187,9 +192,10 @@ describe("an amount out of the field's range", () => {
 
 describe("what the field shows", () => {
   it("is written the way the admin's language does", () => {
-    expect(open("es", { initial: "1386.50" }).input.value).toBe("1.386,50")
+    const given = { initial: "1386.5", decimalScale: 2 }
+    expect(open("es", given).input.value).toBe("1.386,50")
     cleanup()
-    expect(open("en", { initial: "1386.50" }).input.value).toBe("1,386.50")
+    expect(open("en", given).input.value).toBe("1,386.50")
   })
 
   it("is settled once the field is left", () => {

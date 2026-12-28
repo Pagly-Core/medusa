@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import { ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
+import {
+  ColumnDef,
+  getCoreRowModel,
+  useReactTable,
+} from "@tanstack/react-table"
 import { act, renderHook } from "@testing-library/react"
 import { useForm } from "react-hook-form"
 import { describe, expect, it, vi } from "vitest"

@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { I18nProvider } from "@medusajs/ui"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -48,9 +54,11 @@ const open = (type: "spend" | "usage", limit = 500) => {
 
   return {
     input,
-    type: (text: string) => fireEvent.change(input, { target: { value: text } }),
+    type: (text: string) =>
+      fireEvent.change(input, { target: { value: text } }),
     save: () => fireEvent.click(save),
-    saveByKeyboard: () => fireEvent.keyDown(input, { key: "Enter", ctrlKey: true }),
+    saveByKeyboard: () =>
+      fireEvent.keyDown(input, { key: "Enter", ctrlKey: true }),
   }
 }
 
