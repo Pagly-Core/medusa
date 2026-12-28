@@ -12,10 +12,10 @@ import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
 import { json2csv } from "json-2-csv"
 
 import {
-  ORDER_STATUS_FIELDS,
   setStatuses,
   withoutTotal,
   withoutUnasked,
+  withStatusFields,
 } from "../utils/aggregate-status"
 
 export type ExportOrdersStepInput = {
@@ -86,11 +86,9 @@ export const exportOrdersStep = createStep(
     let hasHeader = false
 
     const fields = deduplicate([
-      ...input.select,
+      ...withStatusFields([...input.select, "items.*"]),
       "id",
       "status",
-      "items.*",
-      ...ORDER_STATUS_FIELDS,
       "customer.*",
       "shipping_address.*",
       "payment_collections.status",

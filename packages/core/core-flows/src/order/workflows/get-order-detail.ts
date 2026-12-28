@@ -9,10 +9,10 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 import { useQueryGraphStep } from "../../common"
 import {
-  ORDER_STATUS_FIELDS,
   setStatuses,
   withoutTotal,
   withoutUnasked,
+  withStatusFields,
 } from "../utils/aggregate-status"
 
 /**
@@ -78,13 +78,12 @@ export const getOrderDetailWorkflow = createWorkflow(
   ): WorkflowResponse<OrderDetailDTO> => {
     const fields = transform(input, ({ fields }) => {
       return deduplicate([
-        ...fields,
+        ...withStatusFields(fields),
         "id",
         "status",
         "version",
         "payment_collections.*",
         "fulfillments.*",
-        ...ORDER_STATUS_FIELDS,
       ])
     })
 

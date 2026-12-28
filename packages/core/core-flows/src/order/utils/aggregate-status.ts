@@ -6,16 +6,24 @@ import {
   MathBN,
 } from "@medusajs/framework/utils"
 
+/** The ways a caller asks for its lines whole. */
+const WHOLE_LINES = ["*", "items", "*items", "items.*"]
+
 /**
- * Pagly: what an order's statuses go by, besides its payment collections and
- * its fulfillments. An order read without them seemed fulfilled whole with
- * only a part prepared. Its total is read apart (`withoutTotal`).
+ * Pagly: the fields a caller asked for, and what an order's statuses go by
+ * besides its payment collections and its fulfillments. An order read without
+ * them seemed fulfilled whole with only a part prepared. Its total is read
+ * apart (`withoutTotal`).
  */
-export const ORDER_STATUS_FIELDS = [
-  "items.raw_quantity",
+export const withStatusFields = (fields: string[]): string[] => [
+  ...fields,
+  "items.quantity",
   "items.is_giftcard",
-  // Whole: one field of it named here would be all that a caller asking for the items gets.
-  "items.detail.*",
+  // One field of `detail` named beside whole lines would be all of it they
+  // get, and the whole of it named beside single fields isn't read.
+  fields.some((field) => WHOLE_LINES.includes(field.replace(/^\+/, "")))
+    ? "items.detail.*"
+    : "items.detail.raw_fulfilled_quantity",
 ]
 
 /** Pagly: takes off what was read only to know an order's statuses. */

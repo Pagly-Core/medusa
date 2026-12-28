@@ -8,6 +8,7 @@ import {
   setStatuses,
   withoutTotal,
   withoutUnasked,
+  withStatusFields,
 } from "../aggregate-status"
 
 describe("Aggregate Order Status", () => {
@@ -304,6 +305,19 @@ describe("Aggregate Order Status", () => {
       expect(status({ total: 0, is_draft_order: true })).toEqual("not_paid")
       expect(status({ total: 0, status: "canceled" })).toEqual("not_paid")
     })
+  })
+
+  // Pagly: how `detail` is asked for goes by how the lines are.
+  it("reads each line's units beside whole lines, and beside single fields of them", () => {
+    const detail = (fields: string[]) =>
+      withStatusFields(fields).filter((field) => field.includes("detail"))
+
+    for (const whole of ["*", "items.*", "*items", "items", "+items"]) {
+      expect(detail(["id", whole])).toEqual(["items.detail.*"])
+    }
+    for (const single of ["id", "items.id", "summary"]) {
+      expect(detail([single])).toEqual(["items.detail.raw_fulfilled_quantity"])
+    }
   })
 
   // Pagly: the lines are read for the status, asked for or not.
