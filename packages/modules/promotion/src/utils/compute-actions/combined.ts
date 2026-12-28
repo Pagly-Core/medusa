@@ -89,28 +89,34 @@ export function computeCombinedActions(
   const barred: BarredLines = new Map()
 
   // The lines are shared out again each time a promotion turns out not to
-  // count somewhere: over its budget it leaves every line to the others, and
-  // a line it lost, or gives nothing on, sends it to its next one. Each round
-  // takes a promotion or a line of one away, so it ends.
+  // count somewhere: a line it lost, or gives nothing on, sends it to its next
+  // one, and over its budget it leaves every line to the others. The budget is
+  // only judged once the lines are settled. A line whose winner gives nothing
+  // on it goes back to the ones that lost it: that happens once for each
+  // promotion and line, and any other round takes a line or a promotion away,
+  // so it ends.
   for (;;) {
     const competing = eligible.filter(
       ({ promotion }) => !refused.has(promotion.code!)
     )
     const outcome = computeRound(competing, barred, context)
 
-    if (outcome.exceeded) {
-      refused.set(outcome.exceeded.code, outcome.exceeded.actions)
-      barred.clear()
+    if (outcome.barredMore) {
       continue
     }
-    if (!outcome.barredMore) {
+    if (!outcome.exceeded) {
       return new Map([...refused, ...outcome.actions])
     }
+    refused.set(outcome.exceeded.code, outcome.exceeded.actions)
+    barred.clear()
   }
 }
 
-/** The lines a promotion no longer competes for, by code. */
-type BarredLines = Map<string, Set<string>>
+/**
+ * The lines a promotion no longer competes for, by code, and why: it lost the
+ * line to a bigger discount, or won it and gave nothing on it.
+ */
+type BarredLines = Map<string, Map<string, "lost" | "empty">>
 
 /** Shares the lines out once, and works out what each promotion gives on the ones it won. */
 function computeRound(
@@ -131,25 +137,20 @@ function computeRound(
   const wonLines = shareOutLines(competing, discounts, context)
   const actions = new Map<string, PromotionTypes.ComputeActions[]>()
   const state = newState()
-  let barredMore = false
-
-  const bar = (code: string, lines: string[]) => {
-    if (lines.length) {
-      barred.set(code, new Set([...(barred.get(code) ?? []), ...lines]))
-      barredMore = true
-    }
-  }
+  const lost: [code: string, line: string][] = []
+  const empty: [code: string, line: string][] = []
+  let exceeded:
+    { code: string; actions: PromotionTypes.ComputeActions[] } | undefined
 
   for (const entry of competing) {
     const code = entry.promotion.code!
     const wanted = [...discounts.get(code)!.keys()]
     const won = wonLines.get(code) ?? new Set<string>()
 
-    if (picksItsUnits(entry.promotion)) {
-      bar(
-        code,
-        wanted.filter((id) => !won.has(id))
-      )
+    // One line at a time: the units it frees may win another it lost.
+    const firstLost = wanted.find((id) => !won.has(id))
+    if (firstLost && picksItsUnits(entry.promotion)) {
+      lost.push([code, firstLost])
     }
     if (!won.size) {
       if (wanted.length || barred.has(code)) {
@@ -162,18 +163,33 @@ function computeRound(
 
     const given = computePromotion(entry, context, state, won)
     if (isBudgetExceeded(given)) {
-      return { actions, exceeded: { code, actions: given }, barredMore }
+      exceeded ??= { code, actions: given }
+      continue
     }
 
     const discounted = new Set(given.map(adjustedLine))
-    bar(
-      code,
-      [...won].filter((id) => !discounted.has(id))
-    )
+    for (const id of won) {
+      if (!discounted.has(id)) {
+        empty.push([code, id])
+      }
+    }
     actions.set(code, given)
   }
 
-  return { actions, barredMore }
+  const bar = (code: string, line: string, why: "lost" | "empty") =>
+    barred.set(code, (barred.get(code) ?? new Map()).set(line, why))
+
+  lost.forEach(([code, line]) => bar(code, line, "lost"))
+  for (const [code, line] of empty) {
+    barred.forEach((lines) => {
+      if (lines.get(line) === "lost") {
+        lines.delete(line)
+      }
+    })
+    bar(code, line, "empty")
+  }
+
+  return { actions, exceeded, barredMore: lost.length + empty.length > 0 }
 }
 
 /**
@@ -190,7 +206,7 @@ type LineDiscount = (remaining: BigNumberInput) => BigNumberInput
 function discountsAlone(
   { promotion }: EligiblePromotion,
   context: PromotionTypes.ComputeActionContext,
-  barred?: Set<string>
+  barred?: Map<string, unknown>
 ): Map<string, LineDiscount> {
   const state = newState()
   const amounts = lineAmounts(context)

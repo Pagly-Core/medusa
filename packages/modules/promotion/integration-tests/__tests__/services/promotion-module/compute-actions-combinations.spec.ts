@@ -293,7 +293,11 @@ moduleIntegrationTestRunner({
         await buyGet("LLEVA", 50, [["gorro"], ["remera", "medias"]])
 
         const { off } = await compute(["LLEVA"], {
-          items: [line("gorro", 1000), line("remera", 1000), line("medias", 900)],
+          items: [
+            line("gorro", 1000),
+            line("remera", 1000),
+            line("medias", 900),
+          ],
         })
 
         expect(off).toEqual({ remera: { AUTO60: 600 }, medias: { LLEVA: 450 } })
@@ -307,7 +311,11 @@ moduleIntegrationTestRunner({
         await create("AUTO10", 10, { is_automatic: true })
 
         const { off, actions } = await compute(["MEDIAS40"], {
-          items: [line("gorro", 1000), line("remera", 1000), line("medias", 500)],
+          items: [
+            line("gorro", 1000),
+            line("remera", 1000),
+            line("medias", 500),
+          ],
         })
 
         // One hat bought pays for one of the two.
@@ -348,7 +356,11 @@ moduleIntegrationTestRunner({
           method: { target_rules: on("remera") },
         })
         await buyGet("LLEVA", 50, [["gorro"], ["remera", "medias"]], {
-          method: { max_quantity: 2, apply_to_quantity: 1, currency_code: "uyu" },
+          method: {
+            max_quantity: 2,
+            apply_to_quantity: 1,
+            currency_code: "uyu",
+          },
           campaign: {
             name: "Tope",
             campaign_identifier: "tope",
