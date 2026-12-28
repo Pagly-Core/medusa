@@ -1,5 +1,6 @@
 import * as zod from "zod"
 
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import { Button, Input, numberForForm, NumberInput, toast } from "@medusajs/ui"
 import { RouteDrawer, useRouteModal } from "../../../../../../components/modals"
 

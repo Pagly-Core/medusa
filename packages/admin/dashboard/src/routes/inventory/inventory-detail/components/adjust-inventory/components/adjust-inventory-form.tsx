@@ -42,6 +42,7 @@ const AttributeGridRow = ({
   )
 }
 
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 export const AdjustInventoryForm = ({
   item,
   level,

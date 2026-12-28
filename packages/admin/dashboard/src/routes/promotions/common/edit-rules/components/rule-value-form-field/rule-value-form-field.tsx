@@ -3,6 +3,7 @@ import {
   HttpTypes,
   RuleTypeValues,
 } from "@medusajs/types"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import { Input, NumberInput } from "@medusajs/ui"
 import { useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"

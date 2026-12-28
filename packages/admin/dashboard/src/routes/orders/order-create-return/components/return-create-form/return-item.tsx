@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import {
   IconButton,
   Input,

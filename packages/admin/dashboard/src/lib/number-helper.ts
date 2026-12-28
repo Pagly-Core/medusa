@@ -1,3 +1,4 @@
+// Pagly: a number typed is read by the ui package's `readNumber`; what read it here is gone.
 import BigNumber from "bignumber.js"
 
 /**

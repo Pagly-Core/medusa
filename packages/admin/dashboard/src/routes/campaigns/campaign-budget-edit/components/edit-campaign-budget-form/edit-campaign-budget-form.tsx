@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AdminCampaign } from "@medusajs/types"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import {
   Button,
   CurrencyInput,

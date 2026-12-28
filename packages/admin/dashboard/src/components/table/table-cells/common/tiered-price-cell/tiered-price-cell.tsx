@@ -1,3 +1,4 @@
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import { useCallback, useMemo, useState } from "react"
 import {
   Control,

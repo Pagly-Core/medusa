@@ -68,6 +68,7 @@ type EditShippingOptionPricingFormProps = {
   shippingOption: HttpTypes.AdminShippingOption
 }
 
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 export function EditShippingOptionsPricingForm({
   shippingOption,
 }: EditShippingOptionPricingFormProps) {

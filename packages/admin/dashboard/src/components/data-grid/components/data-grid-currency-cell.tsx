@@ -1,3 +1,4 @@
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import { useNumberProblem, type NumberFieldOptions } from "@medusajs/ui"
 import { useMemo } from "react"
 import { Controller, ControllerRenderProps, useWatch } from "react-hook-form"

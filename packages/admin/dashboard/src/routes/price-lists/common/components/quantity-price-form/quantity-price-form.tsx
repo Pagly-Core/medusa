@@ -1,3 +1,4 @@
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import { ComponentPropsWithoutRef, forwardRef, ReactNode } from "react"
 import { Control, useWatch } from "react-hook-form"
 import { Trans, useTranslation } from "react-i18next"

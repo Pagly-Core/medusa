@@ -1,3 +1,4 @@
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import {
   LocaleNumberInput,
   NumberInput,

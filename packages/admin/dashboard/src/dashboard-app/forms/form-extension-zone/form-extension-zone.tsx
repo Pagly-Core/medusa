@@ -1,3 +1,4 @@
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import { InlineTip, Input, NumberInput, Switch } from "@medusajs/ui"
 import { ComponentType } from "react"
 import { ControllerRenderProps, UseFormReturn } from "react-hook-form"

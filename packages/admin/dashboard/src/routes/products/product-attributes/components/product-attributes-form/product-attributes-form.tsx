@@ -1,4 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import { Button, Input, numberForForm, NumberInput } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import * as zod from "zod"

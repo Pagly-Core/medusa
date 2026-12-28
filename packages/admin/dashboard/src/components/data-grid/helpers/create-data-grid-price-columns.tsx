@@ -6,6 +6,7 @@ import { FieldPath, FieldValues } from "react-hook-form"
 import { IncludesTaxTooltip } from "../../common/tax-badge/tax-badge"
 import { DataGridReadonlyCell } from "../components/data-grid-readonly-cell"
 import { DataGridCurrencyCell } from "../components/data-grid-currency-cell"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import { amountIn } from "../numbers"
 import { FieldContext } from "../types"
 import { createDataGridHelper } from "./create-data-grid-column-helper"

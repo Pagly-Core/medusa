@@ -20,6 +20,7 @@ import { useCreateGiftCard } from "../../../../hooks/api/gift-cards"
 import { currencies } from "../../../../lib/currencies"
 import { GiftCardCreateSchema } from "./schema"
 
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 export const GiftCardCreateForm = ({
   store,
 }: {

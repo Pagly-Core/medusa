@@ -1,5 +1,6 @@
 import * as zod from "zod"
 
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import {
   Button,
   Heading,

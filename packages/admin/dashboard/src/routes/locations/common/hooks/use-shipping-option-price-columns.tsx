@@ -10,6 +10,7 @@ import {
   DataGrid,
 } from "../../../../components/data-grid"
 import { useHiddenRegionIds } from "../../../../components/data-grid/helpers/get-price-column-regions"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import { amountIn } from "../../../../components/data-grid/numbers"
 import { FieldContext } from "../../../../components/data-grid/types"
 import { ShippingOptionPriceCell } from "../components/shipping-option-price-cell"

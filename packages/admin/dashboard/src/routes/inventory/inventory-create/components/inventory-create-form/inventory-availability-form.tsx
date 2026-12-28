@@ -7,6 +7,7 @@ import {
   DataGrid,
   createDataGridHelper,
 } from "../../../../../components/data-grid"
+// Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import { QUANTITY } from "../../../../../components/data-grid/numbers"
 import { useRouteModal } from "../../../../../components/modals"
 import { CreateInventoryItemSchema } from "./schema"
