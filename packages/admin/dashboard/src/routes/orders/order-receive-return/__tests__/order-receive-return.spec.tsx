@@ -57,11 +57,14 @@ vi.mock("../../../../hooks/api", () => ({
   useStockLocation: () => ({}),
 }))
 vi.mock("../../../../hooks/api/orders", () => ({
-  useOrder: () => ({
+  // The order says it only when asked.
+  useOrder: (_id: string, { fields }: { fields: string }) => ({
     order: {
       id: "order_1",
       currency_code: "uyu",
-      no_notification: read.orderIsQuiet,
+      ...(fields.includes("no_notification") && {
+        no_notification: read.orderIsQuiet,
+      }),
       items: [line("mug"), line("cap")],
     },
   }),
