@@ -1,6 +1,7 @@
 import {
   Buildings,
   Component,
+  CurrencyDollar,
   GlobeEurope,
   PencilSquare,
   Plus,
@@ -39,7 +40,7 @@ import {
   useDeleteVariantLazy,
   useUpdateProductVariant,
 } from "../../../../../hooks/api/products"
-import { isColourOption, swatchHex } from "../../../../../lib/colour-swatches"
+import { isColourOption } from "../../../../../lib/colour-swatches"
 import { LOW_STOCK } from "../../../../../lib/stock-levels"
 import { getVariantTitle } from "../../../../../lib/default-names"
 import { watchEarlyKeys } from "../../../../../lib/scan"
@@ -64,6 +65,16 @@ import {
   variantPrice,
 } from "../../product-facts"
 import { ProductPageFacts } from "../../use-product-page-facts"
+import { inOrder, useVariantDraft, VariantCard } from "../../use-variant-draft"
+import {
+  addOption,
+  DraftRow,
+  fillMissing,
+  missingCombinations,
+} from "../../variant-draft"
+import { GroupFields, NEW_ROW, NewVariantRow } from "./new-variant-row"
+import { VariantOptions } from "./variant-options"
+import { Swatch } from "./variant-swatch"
 
 type Props = {
   product: HttpTypes.AdminProduct
@@ -82,37 +93,72 @@ const ROW =
  * row says its price and its stock, and with two options or more the rows
  * group by the first one. A product in one version shows its price, stock,
  * SKU and barcode as rows instead.
+ *
+ * With the plugin's save (lib/variant-edits) the options take values where
+ * they are and their variants join as rows with fields. Without it the card
+ * links to core's own forms.
  */
+export const ProductVariantSection = ({ product, facts }: Props) => (
+  <VariantsCard key={product.id} product={product} facts={facts} />
+)
 
-export const ProductVariantSection = ({ product, facts }: Props) => {
+const VariantsCard = (live: Props) => {
+  const card = useVariantDraft(live)
+  const SaveSection = card.edits?.SaveSection
+  const isOne = !card.draft.options.length && card.page.variants.length <= 1
+
+  return (
+    <>
+      {SaveSection && (
+        <SaveSection dirty={card.isDirty} onSave={card.save} onDiscard={card.reset} />
+      )}
+      {isOne ? (
+        <OneVersion
+          product={card.product}
+          facts={card.page}
+          onAddOptions={
+            card.edits ? () => card.change(addOption(card.draft)) : undefined
+          }
+        />
+      ) : (
+        <Variants card={card} />
+      )}
+    </>
+  )
+}
+
+const Variants = ({ card }: { card: VariantCard }) => {
   const { t } = useTranslation()
-  // Before the early return: the hooks must run on every render, whatever
-  // the variant count is.
   const [query, setQuery] = useState("")
   const [groupBy, setGroupBy] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  // The groups opened or closed by hand; the others start as they do.
+  const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const { product, page: facts, variants, joining, rows, problems, takenSku } = card
   const options = realOptions(product)
 
-  if (!options.length && facts.variants.length <= 1) {
-    return <OneVersion product={product} facts={facts} />
-  }
-
-  const searchable = facts.variants.length > SEARCH_FROM
+  const searchable = variants.length > SEARCH_FROM
   const needle = query.trim().toLowerCase()
   const shown = needle
-    ? facts.variants.filter((variant) =>
+    ? variants.filter((variant) =>
         [variantName(product, variant), variant.sku ?? ""].some((text) =>
           text.toLowerCase().includes(needle)
         )
       )
-    : facts.variants
+    : variants
   const by = options.find((o) => o.id === groupBy) ?? options[0]
-  const groups = groupVariantsBy(product, shown, by?.id)
+  // What is being typed shows whatever the search says.
+  const listed = card.isDirty ? inOrder(card.draft, [...shown, ...joining]) : shown
+  const groups = groupVariantsBy(product, listed, by?.id)
+  const missing = card.edits ? missingCombinations(card.draft, card.facts).length : 0
+  const isMarked = ({ id }: FactVariant) =>
+    !!problems &&
+    (problems.prices.includes(id) || problems.stocks.includes(id) || problems.skus.includes(id))
   // Only the offers that change what the shopper pays for one of these
   // variants, each named once.
   const offers = [
     ...new Map(
-      facts.variants.flatMap((variant) => {
+      variants.flatMap((variant) => {
         const sale = facts.sales.get(variant.id)
         return sale && shopperPrice(variant, facts.currency, facts.sales)?.offer
           ? [[sale.offer, sale] as const]
@@ -120,7 +166,7 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
       })
     ).values(),
   ]
-  const total = facts.variants
+  const total = variants
     .filter(isTracked)
     .reduce((sum, v) => sum + Math.max(0, v.inventory_quantity ?? 0), 0)
 
@@ -134,12 +180,12 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
   const allState = checkState(allIds, selected)
 
   return (
-    <Container className="divide-y overflow-hidden p-0">
+    <Container data-part="variants-card" className="divide-y overflow-hidden p-0">
       <div className="flex flex-col gap-y-3 p-5">
         <CardHeadingRow
           title={t("products.page.variants.title")}
           facts={[
-            t("products.variantCount", { count: facts.variants.length }),
+            t("products.variantCount", { count: variants.length }),
             t("products.page.variants.inStock", { count: total }),
           ]}
           tools={
@@ -163,7 +209,7 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
                             : "text-ui-fg-subtle hover:text-ui-fg-base"
                         )}
                       >
-                        {option.title}
+                        {option.title.trim() || t("products.page.variants.option")}
                       </button>
                     ))}
                   </div>
@@ -172,30 +218,40 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
               <CardTools
                 product={product}
                 label={t("products.page.variants.editPrices")}
+                editing={
+                  card.edits && {
+                    isOn: card.isEditing,
+                    onToggle: () => card.setIsEditing(!card.isEditing),
+                  }
+                }
               />
             </>
           }
         />
-        <div
-          data-part="variant-options"
-          className="flex flex-wrap items-center gap-x-6 gap-y-2"
-        >
-          {options.map((option) => (
-            <div key={option.id} className="flex flex-wrap items-center gap-1.5">
-              <Text size="small" leading="compact" weight="plus">
-                {`${option.title}:`}
-              </Text>
-              {(option.values ?? []).map((v, i) => (
-                <TagBadge key={`${v.value}-${i}`} className="gap-x-[5px] bg-white">
-                  {isColourOption(option.title) && v.value && (
-                    <Swatch colours={[v.value]} />
-                  )}
-                  {v.value}
-                </TagBadge>
-              ))}
-            </div>
-          ))}
-        </div>
+        {card.edits ? (
+          <VariantOptions card={card} />
+        ) : (
+          <div
+            data-part="variant-options"
+            className="flex flex-wrap items-center gap-x-6 gap-y-2"
+          >
+            {options.map((option) => (
+              <div key={option.id} className="flex flex-wrap items-center gap-1.5">
+                <Text size="small" leading="compact" weight="plus">
+                  {`${option.title}:`}
+                </Text>
+                {(option.values ?? []).map((v, i) => (
+                  <TagBadge key={`${v.value}-${i}`} className="gap-x-[5px] bg-white">
+                    {isColourOption(option.title) && v.value && (
+                      <Swatch colours={[v.value]} />
+                    )}
+                    {v.value}
+                  </TagBadge>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
         {offers.length > 0 && <SaleNote offers={offers} />}
         {searchable && (
           <Input
@@ -243,39 +299,74 @@ export const ProductVariantSection = ({ product, facts }: Props) => {
       )}
       <div className="divide-y">
         {groups
-          ? groups.map((group) => (
-              <VariantGroup
-                key={`${by?.id}-${group.value}-${needle}`}
-                product={product}
-                facts={facts}
-                by={by!}
-                value={group.value}
-                variants={group.variants}
-                startOpen={!!needle || groupsStartOpen(facts.variants) || group === groups[0]}
-                selected={selected}
-                onToggle={toggle}
-              />
-            ))
-          : shown.map((variant) => (
-              <VariantRow
-                key={variant.id}
-                product={product}
-                facts={facts}
-                variant={variant}
-                selected={selected.has(variant.id)}
-                onToggle={(on) => toggle([variant.id], on)}
-              />
-            ))}
+          ? groups.map((group) => {
+              const key = `${by?.id}-${group.value}-${needle}`
+              const news = group.variants.filter(({ id }) => rows.has(id))
+              // A field to be put right is never hidden in a closed group.
+              const isOpen =
+                news.some((v) => isMarked(v) || (!!takenSku && v.sku?.trim() === takenSku)) ||
+                (opened.get(key) ??
+                  (!!needle ||
+                    news.length > 0 ||
+                    groupsStartOpen(variants) ||
+                    group === groups[0]))
+              return (
+                <VariantGroup
+                  key={key}
+                  card={card}
+                  by={by!}
+                  value={group.value}
+                  variants={group.variants}
+                  open={isOpen}
+                  onOpen={(on) => setOpened(new Map(opened).set(key, on))}
+                  selected={selected}
+                  onToggle={toggle}
+                />
+              )
+            })
+          : listed.map((variant) => {
+              const row = rows.get(variant.id)
+              const name = variantName(product, variant)
+              return row ? (
+                <NewVariantRow key={row.key} card={card} row={row} name={name} fullName={name} />
+              ) : (
+                <VariantRow
+                  key={variant.id}
+                  product={product}
+                  facts={facts}
+                  variant={variant}
+                  selected={selected.has(variant.id)}
+                  onToggle={(on) => toggle([variant.id], on)}
+                />
+              )
+            })}
       </div>
-      <div className="px-5 py-3">
-        <Link
-          to="variants/create"
-          className="txt-compact-small-plus text-ui-fg-interactive hover:text-ui-fg-interactive-hover inline-flex items-center gap-x-1.5"
-        >
-          <Plus />
-          {t("products.page.variants.addVariants")}
-        </Link>
-      </div>
+      {card.edits ? (
+        missing > 0 && (
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 px-5 py-3">
+            <Text size="small" className="text-ui-fg-subtle">
+              {t("products.page.variants.missing", { count: missing })}
+            </Text>
+            <button
+              type="button"
+              onClick={() => card.change(fillMissing(card.draft, card.facts))}
+              className="txt-compact-small-plus text-ui-fg-interactive hover:text-ui-fg-interactive-hover min-h-10 md:min-h-0"
+            >
+              {t("products.page.variants.addMissing")}
+            </button>
+          </div>
+        )
+      ) : (
+        <div className="px-5 py-3">
+          <Link
+            to="variants/create"
+            className="txt-compact-small-plus text-ui-fg-interactive hover:text-ui-fg-interactive-hover inline-flex items-center gap-x-1.5"
+          >
+            <Plus />
+            {t("products.page.variants.addVariants")}
+          </Link>
+        </div>
+      )}
     </Container>
   )
 }
@@ -345,34 +436,6 @@ const CardHeadingRow = ({
     <div className="flex items-center gap-x-3">{tools}</div>
   </div>
 )
-
-/** A square of the value's colour; a group of several colours shows them all, diagonally. */
-const Swatch = ({
-  colours,
-  size = "small",
-}: {
-  colours: string[]
-  size?: "small" | "large"
-}) => {
-  const hexes = colours.map(swatchHex).filter((h): h is string => !!h)
-  if (!hexes.length) return null
-  const background =
-    hexes.length === 1
-      ? hexes[0]
-      : `linear-gradient(135deg, ${hexes
-          .map((h, i) => `${h} ${(i / (hexes.length - 1)) * 100}%`)
-          .join(", ")})`
-  return (
-    <span
-      aria-hidden
-      className={clx(
-        "shrink-0 border border-black/10",
-        size === "small" ? "size-2 rounded-[2px]" : "size-[18px] rounded"
-      )}
-      style={{ background }}
-    />
-  )
-}
 
 const BulkBar = ({
   product,
@@ -494,36 +557,62 @@ const Cell = ({
 const CardTools = ({
   product,
   label,
+  editing,
 }: {
   product: HttpTypes.AdminProduct
   label: string
+  /** With the options changed on the card, the pencil is theirs. */
+  editing?: { isOn: boolean; onToggle: () => void }
 }) => {
   const { t } = useTranslation()
   const isTranslationsEnabled = useFeatureFlag("translation")
 
   return (
     <div className="flex items-center gap-x-1">
-      <IconButton size="small" variant="transparent" asChild>
-        <Link to="prices" aria-label={label}>
+      {editing ? (
+        <IconButton
+          type="button"
+          size="small"
+          variant="transparent"
+          aria-label={t("products.page.variants.editOptions")}
+          aria-pressed={editing.isOn}
+          onClick={editing.onToggle}
+          className={clx(editing.isOn && "bg-[#eef1fd] text-[#3f5bd0]")}
+        >
           <PencilSquare />
-        </Link>
-      </IconButton>
+        </IconButton>
+      ) : (
+        <IconButton size="small" variant="transparent" asChild>
+          <Link to="prices" aria-label={label}>
+            <PencilSquare />
+          </Link>
+        </IconButton>
+      )}
       <ActionMenu
         groups={[
           {
             actions: [
+              ...(editing
+                ? [{ label, to: "prices", icon: <CurrencyDollar /> }]
+                : []),
               {
                 label: t("inventory.stock.action"),
                 to: "stock",
                 icon: <Buildings />,
               },
+              ...(editing
+                ? []
+                : [
+                    {
+                      label: t("products.page.variants.addVariant"),
+                      to: "variants/create",
+                      icon: <Plus />,
+                    },
+                  ]),
               {
-                label: t("products.page.variants.addVariant"),
-                to: "variants/create",
-                icon: <Plus />,
-              },
-              {
-                label: t("products.page.variants.editOptions"),
+                label: editing
+                  ? t("products.page.variants.options")
+                  : t("products.page.variants.editOptions"),
                 to: "options/manage",
                 icon: <Component />,
               },
@@ -748,26 +837,29 @@ const VariantRow = ({
 }
 
 const VariantGroup = ({
-  product,
-  facts,
+  card,
   by,
   value,
   variants,
-  startOpen,
+  open,
+  onOpen,
   selected,
   onToggle,
 }: {
-  product: HttpTypes.AdminProduct
-  facts: ProductPageFacts
+  card: VariantCard
   by: { id: string; title: string }
   value: string
+  /** The saved ones and the new ones, in order. */
   variants: FactVariant[]
-  startOpen: boolean
+  open: boolean
+  onOpen: (on: boolean) => void
   selected: Set<string>
   onToggle: (ids: string[], on: boolean) => void
 }) => {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(startOpen)
+  const { product, page: facts, rows } = card
+  const news = variants.flatMap(({ id }): DraftRow[] => rows.get(id) ?? [])
+  const isNew = news.length === variants.length
   const range = priceRange(
     variants.map(
       (v) => shopperPrice(v, facts.currency, facts.sales)?.amount ?? null
@@ -801,8 +893,9 @@ const VariantGroup = ({
       ...v,
       options: (v.options ?? []).filter((o) => o.option_id !== by.id),
     })
-  const ids = variants.map((v) => v.id)
-  const out = variants.filter(
+  const saved = variants.filter((v) => !rows.has(v.id))
+  const ids = saved.map((v) => v.id)
+  const out = saved.filter(
     (v) => isOutOfStock(v) && !isCovered(v, facts.cover)
   ).length
 
@@ -810,23 +903,31 @@ const VariantGroup = ({
     <>
       <div
         className={clx(
-          ROW,
-          "hover:bg-ui-bg-subtle-hover",
-          checkState(ids, selected) === true && "bg-[#f5f6fe]"
+          isNew
+            ? clx(
+                NEW_ROW,
+                news.length > 1
+                  ? "[grid-template-areas:'name_name_name'_'price_stock_stock']"
+                  : "[grid-template-areas:'name_name_name']"
+              )
+            : clx(ROW, "hover:bg-ui-bg-subtle-hover"),
+          !!ids.length && checkState(ids, selected) === true && "bg-[#f5f6fe]"
         )}
       >
-        <Cell area="check">
-          <Checkbox
-            aria-label={value}
-            checked={checkState(ids, selected)}
-            onCheckedChange={(on) => onToggle(ids, !!on)}
-          />
-        </Cell>
+        {!isNew && (
+          <Cell area="check">
+            <Checkbox
+              aria-label={value}
+              checked={checkState(ids, selected)}
+              onCheckedChange={(on) => onToggle(ids, !!on)}
+            />
+          </Cell>
+        )}
         <Cell area="name">
           <button
             type="button"
             aria-expanded={open}
-            onClick={() => setOpen(!open)}
+            onClick={() => onOpen(!open)}
             className="focus-visible:shadow-borders-focus flex min-w-0 items-center gap-x-2.5 rounded outline-none"
           >
             <TriangleRightMini
@@ -843,45 +944,69 @@ const VariantGroup = ({
               {"· "}
               {t("products.page.variants.groupCount", { count: variants.length })}
             </Text>
+            {news.length > 0 && (
+              <StatusBadge tone="blue" dot={false}>
+                {isNew
+                  ? t("products.page.variants.new")
+                  : t("products.page.variants.newCount", { count: news.length })}
+              </StatusBadge>
+            )}
           </button>
         </Cell>
-        <Cell area="price" end>
-          <Text size="small" leading="compact" weight="plus" className="tabular-nums">
-            {range && facts.currency ? (
-              range.min === range.max ? (
-                money(range.min)
-              ) : (
-                t("products.page.summary.range", {
-                  min: money(range.min),
-                  max: money(range.max),
-                })
-              )
-            ) : (
-              <span className="text-ui-fg-muted font-normal">
-                {t("products.page.variants.noPrice")}
-              </span>
-            )}
-          </Text>
-        </Cell>
-        <Cell area="stock" end>
-          <Text size="small" leading="compact" weight="plus" className="tabular-nums">
-            {tracked.length ? (
-              total
-            ) : (
-              <span className="text-ui-fg-muted font-normal">
-                {t("products.page.variants.untracked")}
-              </span>
-            )}
-          </Text>
-          {out > 0 && (
-            <Text size="xsmall" leading="compact" className="text-ui-fg-subtle">
-              {t("products.page.variants.someOut", { count: out })}
-            </Text>
-          )}
-        </Cell>
+        {isNew ? (
+          news.length > 1 && <GroupFields card={card} rows={news} name={value} />
+        ) : (
+          <>
+            <Cell area="price" end>
+              <Text size="small" leading="compact" weight="plus" className="tabular-nums">
+                {range && facts.currency ? (
+                  range.min === range.max ? (
+                    money(range.min)
+                  ) : (
+                    t("products.page.summary.range", {
+                      min: money(range.min),
+                      max: money(range.max),
+                    })
+                  )
+                ) : (
+                  <span className="text-ui-fg-muted font-normal">
+                    {t("products.page.variants.noPrice")}
+                  </span>
+                )}
+              </Text>
+            </Cell>
+            <Cell area="stock" end>
+              <Text size="small" leading="compact" weight="plus" className="tabular-nums">
+                {tracked.length ? (
+                  total
+                ) : (
+                  <span className="text-ui-fg-muted font-normal">
+                    {t("products.page.variants.untracked")}
+                  </span>
+                )}
+              </Text>
+              {out > 0 && (
+                <Text size="xsmall" leading="compact" className="text-ui-fg-subtle">
+                  {t("products.page.variants.someOut", { count: out })}
+                </Text>
+              )}
+            </Cell>
+          </>
+        )}
       </div>
       {open &&
-        variants.map((variant) => (
+        variants.map((variant) => {
+          const row = rows.get(variant.id)
+          return row ? (
+            <NewVariantRow
+              key={row.key}
+              card={card}
+              row={row}
+              name={rest(variant)}
+              fullName={variantName(product, variant)}
+              isChild
+            />
+          ) : (
           <VariantRow
             key={variant.id}
             product={product}
@@ -897,7 +1022,8 @@ const VariantGroup = ({
                 : null
             }
           />
-        ))}
+          )
+        })}
     </>
   )
 }
@@ -1000,7 +1126,14 @@ const VariantMenu = ({
 }
 
 /** A product in one version: its price, stock, SKU and barcode, and a way to add options. */
-const OneVersion = ({ product, facts }: Props) => {
+const OneVersion = ({
+  product,
+  facts,
+  onAddOptions,
+}: Props & {
+  /** Undefined while they are added in core's own form. */
+  onAddOptions?: () => void
+}) => {
   const { t } = useTranslation()
   const variant = facts.variants[0]
 
@@ -1061,11 +1194,17 @@ const OneVersion = ({ product, facts }: Props) => {
         stacked
         label={t("products.page.variants.variants")}
         action={
-          <Button size="small" variant="secondary" asChild>
-            <Link to="options/manage">
+          onAddOptions ? (
+            <Button size="small" variant="secondary" type="button" onClick={onAddOptions}>
               {t("products.page.variants.addOptions")}
-            </Link>
-          </Button>
+            </Button>
+          ) : (
+            <Button size="small" variant="secondary" asChild>
+              <Link to="options/manage">
+                {t("products.page.variants.addOptions")}
+              </Link>
+            </Button>
+          )
         }
       >
         <span className="text-ui-fg-muted">
