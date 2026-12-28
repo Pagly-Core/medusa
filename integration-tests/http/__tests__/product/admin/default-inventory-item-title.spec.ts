@@ -492,6 +492,59 @@ medusaIntegrationTestRunner({
         expect(await skuOf(created.id, "S")).toEqual("REM-CH")
       })
 
+      it.each(["variant", "product"])(
+        "stays when another variant shares the item, saving the %s",
+        async (route) => {
+          const created = (
+            await api.post("/admin/products", oneVersionProduct(), adminHeaders)
+          ).data.product
+          const item = itemOf(await getProduct(created.id), "Default variant")
+          const pack = (
+            await api.post(
+              "/admin/products",
+              {
+                title: "Pack x3",
+                options: [{ title: "Pack", values: ["x3"] }],
+                variants: [
+                  {
+                    title: "x3",
+                    options: { Pack: "x3" },
+                    prices: [],
+                    manage_inventory: true,
+                    inventory_items: [
+                      { inventory_item_id: item.id, required_quantity: 3 },
+                    ],
+                  },
+                ],
+              },
+              adminHeaders
+            )
+          ).data.product
+          const { id } = pack.variants[0]
+
+          expect(itemOf(await getProduct(pack.id), "x3").id).toEqual(item.id)
+
+          if (route === "variant") {
+            await api.post(
+              `/admin/products/${pack.id}/variants/${id}`,
+              { sku: "PACK-3" },
+              adminHeaders
+            )
+          } else {
+            await api.post(
+              `/admin/products/${pack.id}`,
+              { variants: [{ id, sku: "PACK-3" }] },
+              adminHeaders
+            )
+          }
+
+          const saved = await getProduct(pack.id)
+
+          expect(saved.variants[0].sku).toEqual("PACK-3")
+          expect(itemOf(saved, "x3").sku).toBeNull()
+        }
+      )
+
       it("saves the variant's and leaves the item's when another item has that SKU", async () => {
         await api.post(
           "/admin/inventory-items",
