@@ -107,17 +107,17 @@ function line(id: string, actions: any[] = []) {
   }
 }
 
-const show = () =>
-  render(
-    <MemoryRouter initialEntries={["/orders/order_1/returns/ret_1/receive"]}>
-      <Routes>
-        <Route
-          path="/orders/:id/returns/:return_id/receive"
-          element={<OrderReceiveReturn />}
-        />
-      </Routes>
-    </MemoryRouter>
-  )
+const page = () => (
+  <MemoryRouter initialEntries={["/orders/order_1/returns/ret_1/receive"]}>
+    <Routes>
+      <Route
+        path="/orders/:id/returns/:return_id/receive"
+        element={<OrderReceiveReturn />}
+      />
+    </Routes>
+  </MemoryRouter>
+)
+const show = () => render(page())
 
 beforeEach(() => {
   // Two mugs of three are still to come; the cap is back.
@@ -266,6 +266,41 @@ describe("receiving the rest of a return", () => {
       await waitFor(() =>
         expect(update).toHaveBeenCalledWith({ actionId: "act_1", quantity: 1 })
       )
+    })
+
+    it("keeps a quantity it couldn't read when another line is counted", async () => {
+      read.items = [
+        { item_id: "mug", quantity: 3, received_quantity: 1 },
+        { item_id: "cap", quantity: 3, received_quantity: 1 },
+      ]
+      const { rerender } = show()
+      const inputs = () => screen.getAllByRole<HTMLInputElement>("textbox")
+      const unread = inputs().find((input) => input.value === "2")!
+      fireEvent.change(unread, { target: { value: "1,5" } })
+      fireEvent.blur(unread)
+      expect(update).not.toHaveBeenCalled()
+
+      // The other line's quantity is saved, and the whole order is read again.
+      read.preview = {
+        ...read.preview,
+        items: [
+          read.preview.items[0],
+          line("cap", [
+            {
+              id: "act_2",
+              action: "RECEIVE_RETURN_ITEM",
+              details: { quantity: 1 },
+            },
+          ]),
+        ],
+      }
+      rerender(page())
+
+      await waitFor(() =>
+        expect(inputs().map(({ value }) => value).sort()).toEqual(["1", "1,5"])
+      )
+      fireEvent.submit(document.querySelector("form")!)
+      expect(confirm).not.toHaveBeenCalled()
     })
   })
 })

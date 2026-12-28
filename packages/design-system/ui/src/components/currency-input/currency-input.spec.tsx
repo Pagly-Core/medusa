@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import * as React from "react"
 
 import { I18nProvider } from "@/components/i18n-provider"
@@ -229,5 +229,16 @@ describe("what the field shows", () => {
 
     expect(type("")).toEqual({ first: undefined, value: "", float: null })
     expect(input.value).toBe("")
+  })
+
+  it("is no longer marked wrong once it is corrected", () => {
+    const { input, type } = open("es")
+    const box = input.parentElement!
+    type("abc")
+    act(() => void input.checkValidity())
+    expect(box.className).toContain("!shadow-borders-error")
+
+    type("100")
+    expect(box.className).not.toContain("!shadow-borders-error")
   })
 })
