@@ -456,6 +456,9 @@ describe("Más acciones", () => {
         await vi.advanceTimersByTimeAsync(5000)
         const ask = await screen.findByRole("alertdialog")
         expect(ask.textContent).toMatch(/orders\.cancelGives\.back.*2[.,]000/)
+        await user.click(
+          within(ask).getByRole("button", { name: "orders.actions.goBack" })
+        )
       } finally {
         vi.useRealTimers()
       }
