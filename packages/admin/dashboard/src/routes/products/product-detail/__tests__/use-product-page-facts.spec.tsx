@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   store: { store: undefined as unknown, isPending: true },
   lists: [] as unknown[],
   listPrices: {} as Record<string, unknown[]>,
+  variants: undefined as unknown[] | undefined,
+  offerFields: [] as string[],
 }))
 
 vi.mock("../../../../hooks/api/products", () => ({
@@ -26,7 +28,7 @@ vi.mock("../../../../hooks/api/products", () => ({
     state.variantQueries.push(query)
     state.variantOptions.push(options)
     return {
-      variants: [
+      variants: state.variants ?? [
         {
           id: "v1",
           inventory_items: [
@@ -42,18 +44,46 @@ vi.mock("../../../../hooks/api/store", () => ({ useStore: () => state.store }))
 vi.mock("../../../../hooks/api/stock-locations", () => ({
   useStockLocations: () => ({ count: 2 }),
 }))
+// As the route answers: a list's rules are built from its `price_list_rules`,
+// and come empty when those weren't asked for.
 vi.mock("../../../../hooks/api/price-lists", () => ({
-  usePriceLists: () => ({ price_lists: state.lists }),
+  usePriceLists: ({ fields }: { fields: string }) => {
+    const asked = fields.split(",")
+    const withRules = ["attribute", "value"].every((field) =>
+      asked.includes(`price_list_rules.${field}`)
+    )
+    return {
+      price_lists: (state.lists as { rules?: object }[]).map((list) => ({
+        ...list,
+        rules: withRules ? list.rules : {},
+      })),
+    }
+  },
 }))
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useQueries: ({ queries }: { queries: { queryKey: unknown[] }[] }) =>
-    queries.map((q) => ({
-      data: { prices: state.listPrices[String(q.queryKey.at(-1))] ?? [] },
-    })),
+  useQueries: ({
+    queries,
+  }: {
+    queries: { queryKey: unknown[]; queryFn: () => unknown }[]
+  }) =>
+    queries.map((q) => {
+      q.queryFn()
+      return {
+        data: { prices: state.listPrices[String(q.queryKey.at(-1))] ?? [] },
+      }
+    }),
 }))
 vi.mock("../../../../lib/client", () => ({
-  sdk: { admin: { priceList: { prices: vi.fn() } } },
+  sdk: {
+    admin: {
+      priceList: {
+        prices: (_id: string, query: { fields: string }) => {
+          state.offerFields.push(query.fields)
+        },
+      },
+    },
+  },
 }))
 
 import { useProductPageFacts } from "../use-product-page-facts"
@@ -64,6 +94,8 @@ afterEach(() => {
   state.store = { store: undefined, isPending: true }
   state.lists = []
   state.listPrices = {}
+  state.variants = undefined
+  state.offerFields = []
 })
 
 const STORE = {
@@ -136,6 +168,101 @@ describe("useProductPageFacts", () => {
       offer: "Black Week",
       ends_at: null,
       type: "sale",
+    })
+  })
+
+  // Sujetalibros at $ 6.000 read "$ 5.400", which only the club's members pay.
+  it("leaves out a list for one customer group: not everybody pays it", () => {
+    state.store = STORE
+    state.lists = [
+      {
+        id: "plist_members",
+        title: "Beneficio del club",
+        type: "override",
+        status: "active",
+        ends_at: null,
+        rules: { "customer.groups.id": ["cusgroup_1"] },
+      },
+    ]
+    state.listPrices = {
+      plist_members: [
+        {
+          amount: 5400,
+          currency_code: "uyu",
+          price_set: { variant: { id: "v1" } },
+        },
+      ],
+    }
+    const { result } = renderHook(() =>
+      useProductPageFacts({ id: "prod_1" } as any, null)
+    )
+    expect(result.current.sales.size).toBe(0)
+  })
+
+  it("leaves out an offer's price that starts at several units", () => {
+    state.store = STORE
+    state.lists = [
+      {
+        id: "plist_1",
+        title: "Por mayor",
+        type: "sale",
+        status: "active",
+        ends_at: null,
+        rules: {},
+      },
+    ]
+    state.listPrices = {
+      plist_1: [
+        {
+          amount: 990,
+          currency_code: "uyu",
+          min_quantity: 1,
+          price_set: { variant: { id: "v1" } },
+        },
+        {
+          amount: 500,
+          currency_code: "uyu",
+          min_quantity: 10,
+          price_set: { variant: { id: "v1" } },
+        },
+      ],
+    }
+    const { result } = renderHook(() =>
+      useProductPageFacts({ id: "prod_1" } as any, null)
+    )
+    expect(result.current.sales.get("v1")?.amount).toBe(990)
+    expect(state.offerFields[0].split(",")).toContain("min_quantity")
+  })
+
+  describe("the currency a product is read in", () => {
+    const priced = (id: string, currency_code: string) => ({
+      id,
+      prices: [{ amount: 60, currency_code, rules: {} }],
+    })
+    const facts = (variants: unknown[]) => {
+      state.store = STORE
+      state.variants = variants
+      return renderHook(() =>
+        useProductPageFacts({ id: "prod_1" } as any, null)
+      ).result.current
+    }
+
+    it("is the product's own when it has no price in the store's", () => {
+      expect(facts([priced("v1", "usd")])).toMatchObject({
+        currency: "usd",
+        currencyDisplay: "code",
+      })
+    })
+
+    it("is the store's when any variant is priced in it, or none is priced", () => {
+      for (const variants of [
+        [priced("v1", "usd"), priced("v2", "uyu")],
+        [{ id: "v1", prices: [] }],
+      ]) {
+        const read = facts(variants)
+        expect(read.currency).toBe("uyu")
+        expect(read.currencyDisplay).toBeUndefined()
+      }
     })
   })
 

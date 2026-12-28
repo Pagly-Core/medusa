@@ -71,6 +71,21 @@ const renderIn = (node: React.ReactNode) =>
   )
 
 describe("ProductHeader", () => {
+  // In a peso store, "$ 60" would read as sixty pesos.
+  it("names the currency of a price that isn't in the store's", () => {
+    const facts = makeFacts({
+      variants: [
+        makeVariant(null, null, {
+          prices: [{ amount: 60, currency_code: "usd", rules: {} }],
+        }),
+      ],
+      currency: "usd",
+      currencyDisplay: "code",
+    })
+    renderIn(<ProductHeader product={makeProduct()} facts={facts} />)
+    expect(screen.getByText(/USD 60/)).toBeTruthy()
+  })
+
   // Pagly: a tall can in the 50px square showed only a strip of its middle.
   it("shows the main photo whole", () => {
     const { container } = renderIn(
