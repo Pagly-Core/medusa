@@ -23,8 +23,12 @@ vi.mock("../../../../hooks/api/order-edits", () => ({
   useCreateOrderEdit: () => ({ mutateAsync: mocks.begin }),
 }))
 vi.mock("../components/order-edit-create-form", () => ({
-  OrderEditCreateForm: ({ onApplying }: { onApplying: () => void }) => (
-    <button onClick={onApplying}>apply</button>
+  OrderEditCreateForm: ({
+    isApplying,
+  }: {
+    isApplying: { current: boolean }
+  }) => (
+    <button onClick={() => (isApplying.current = true)}>apply</button>
   ),
 }))
 

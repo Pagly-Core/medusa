@@ -12,10 +12,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   confirm: vi.fn(),
-  cancel: vi.fn(),
+  cancelled: vi.fn(),
   note: vi.fn(),
   left: vi.fn(),
-  applying: vi.fn(),
+  close: { current: (_done: boolean) => {} },
   prompt: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn() },
 }))
@@ -40,9 +40,18 @@ vi.mock("../../../../components/modals", async () => {
 
   return {
     RouteFocusModal: Object.assign(Pass, {
-      Form: ({ form, children }: { form: any; children?: ReactNode }) => (
-        <FormProvider {...form}>{children}</FormProvider>
-      ),
+      Form: ({
+        form,
+        children,
+        onClose,
+      }: {
+        form: any
+        children?: ReactNode
+        onClose: (done: boolean) => void
+      }) => {
+        mocks.close.current = onClose
+        return <FormProvider {...form}>{children}</FormProvider>
+      },
       Header: Pass,
       Body: Pass,
       Footer: Pass,
@@ -54,7 +63,7 @@ vi.mock("../../../../components/modals", async () => {
 vi.mock("../../../../hooks/api/order-edits", () => {
   const as = (mutateAsync: unknown) => () => ({ mutateAsync, isPending: false })
   return {
-    useCancelOrderEdit: as(mocks.cancel),
+    useCancelOrderEdit: () => ({ mutateAsync: mocks.cancelled }),
     useRequestOrderEdit: as(mocks.request),
     useConfirmOrderEdit: as(mocks.confirm),
   }
@@ -78,10 +87,11 @@ const show = ({
   total: number
   paid: number
   next: number
-}) =>
+}) => {
+  const isApplying = { current: false }
   render(
     <OrderEditCreateForm
-      onApplying={mocks.applying}
+      isApplying={isApplying}
       order={{ id: "order_1", currency_code: "uyu", total } as any}
       preview={
         {
@@ -95,6 +105,8 @@ const show = ({
       }
     />
   )
+  return isApplying
+}
 
 const press = () =>
   fireEvent.click(screen.getByRole("button", { name: "orders.edits.confirm" }))
@@ -134,13 +146,41 @@ describe("confirming an order's edit", () => {
   // Asking for it reads the order again, which can come back applied before
   // the confirmation does.
   it("says that it is applying it before it asks for anything", async () => {
-    show({ total: 9800, paid: 9800, next: 10400 })
+    const isApplying = show({ total: 9800, paid: 9800, next: 10400 })
+    const said: boolean[] = []
+    mocks.request.mockImplementation(() => said.push(isApplying.current))
     press()
 
     await waitFor(() => expect(mocks.left).toHaveBeenCalled())
-    expect(mocks.applying.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.request.mock.invocationCallOrder[0]
-    )
+    expect(said).toEqual([true])
+    expect(isApplying.current).toBe(true)
+  })
+
+  it("cancels nothing when it is closed while it is being applied", async () => {
+    let answer = () => {}
+    mocks.confirm.mockReturnValue(new Promise<void>((done) => (answer = done)))
+    show({ total: 9800, paid: 9800, next: 10400 })
+    press()
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalled())
+    mocks.close.current(false)
+    answer()
+
+    await waitFor(() => expect(mocks.left).toHaveBeenCalled())
+    expect(mocks.cancelled).not.toHaveBeenCalled()
+  })
+
+  it("cancels the edit when it is closed before that, or after it failed", async () => {
+    mocks.confirm.mockRejectedValue(new Error("No hay stock"))
+    const isApplying = show({ total: 9800, paid: 9800, next: 10400 })
+    mocks.close.current(false)
+    expect(mocks.cancelled).toHaveBeenCalledTimes(1)
+
+    press()
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalled())
+    // The page may start another once this one is gone.
+    expect(isApplying.current).toBe(false)
+    mocks.close.current(false)
+    expect(mocks.cancelled).toHaveBeenCalledTimes(2)
   })
 
   it("stays open and says why when it can't be applied", async () => {
