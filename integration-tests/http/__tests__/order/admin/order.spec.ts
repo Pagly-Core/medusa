@@ -65,6 +65,33 @@ medusaIntegrationTestRunner({
         order = seeder.order
       })
 
+      it("gives the summary as it is kept to who asks for no total", async () => {
+        // Totals round what is owed: read for the status alone, they changed it.
+        const { id } = await container
+          .resolve(ModuleRegistrationName.ORDER)
+          .createOrders({
+            currency_code: "usd",
+            email: "summary@medusa.js",
+            items: [{ title: "Dust", quantity: 1, unit_price: 0.004 }],
+          })
+        const fields = "id,%2Bsummary"
+        const { data: page } = await api.get(
+          `/admin/orders/${id}?fields=${fields}`,
+          adminHeaders
+        )
+        const { data: list } = await api.get(
+          `/admin/orders?id[]=${id}&fields=${fields}`,
+          adminHeaders
+        )
+
+        for (const read of [page.order, list.orders[0]]) {
+          expect(read.summary.pending_difference).toBe(0.004)
+          // Under a cent, nothing is left to pay.
+          expect(read.payment_status).toBe("captured")
+          expect(read).not.toHaveProperty("total")
+        }
+      })
+
       it("should search orders by display_id", async () => {
         let response = await api.get(`/admin/orders`, adminHeaders)
 
