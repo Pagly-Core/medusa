@@ -228,3 +228,77 @@ describe("the refund form opened for a payment the order doesn't have", () => {
     expect(mocks.refund).not.toHaveBeenCalled()
   })
 })
+
+// A gift card the order bought paid 200 of another order: of the 500, the
+// store keeps those 200, and the server refuses more than the other 300.
+describe("a gift card of the order was spent in part", () => {
+  const gives = {
+    back: [
+      { to: "payment", amount: 300, payment_id: PAYMENT_ID, brand: null, last4: null },
+    ],
+    kept: 200,
+    cards: [{ orders: [{ number: "1002" }] }],
+  } as any
+  const cancelled = { back: [], kept: 500, cards: [] } as any
+  const customers = { ...order, customer: { has_account: true } }
+  const amount = () =>
+    (screen.getByRole("textbox", { name: "fields.amount" }) as HTMLInputElement).value
+
+  it.each([
+    ["the refund form", (of: any) => <CreateRefundForm order={order} gives={of} />],
+    ["the balance settlement form", (of: any) => <OrderBalanceSettlementForm order={order} gives={of} />],
+  ])("%s takes no more than the payment has left without it", async (_, form) => {
+    renderAt(form(gives))
+    await waitFor(() => expect(Number(amount())).toBe(300))
+
+    typeAmount("400")
+    save()
+    expect(await screen.findByText("orders.payment.refundOverLeft")).toBeTruthy()
+    expect(mocks.refund).not.toHaveBeenCalled()
+
+    typeAmount("300")
+    save()
+    await waitFor(() =>
+      expect(mocks.refund).toHaveBeenCalledWith(PAYMENT_ID, expect.objectContaining({ amount: 300 }))
+    )
+  })
+
+  it.each([
+    ["the refund form", <CreateRefundForm order={order} gives={cancelled} />],
+    ["the balance settlement form", <OrderBalanceSettlementForm order={order} gives={cancelled} />],
+  ])("%s says when all of it was spent", async (_, form) => {
+    renderAt(form)
+    typeAmount("100")
+    save()
+
+    expect(await screen.findByText("orders.payment.refundNothingLeft")).toBeTruthy()
+    expect(mocks.refund).not.toHaveBeenCalled()
+  })
+
+  it("gives no more saldo than can still go back", async () => {
+    renderAt(<OrderBalanceSettlementForm order={customers} gives={gives} />)
+    fireEvent.click(screen.getAllByRole("radio")[1])
+
+    typeAmount("400")
+    save()
+    expect(await screen.findByText("orders.creditLines.giveOverLeft")).toBeTruthy()
+    expect(mocks.creditLine).not.toHaveBeenCalled()
+
+    typeAmount("300")
+    save()
+    await waitFor(() =>
+      expect(mocks.creditLine).toHaveBeenCalledWith(expect.objectContaining({ amount: -300 }))
+    )
+  })
+
+  it("leaves saldo over what is owed to the server's question when no card was spent", async () => {
+    renderAt(<OrderBalanceSettlementForm order={customers} gives={{ ...gives, kept: 0, cards: [] }} />)
+    fireEvent.click(screen.getAllByRole("radio")[1])
+    typeAmount("400")
+    save()
+
+    await waitFor(() =>
+      expect(mocks.creditLine).toHaveBeenCalledWith(expect.objectContaining({ amount: -400 }))
+    )
+  })
+})
