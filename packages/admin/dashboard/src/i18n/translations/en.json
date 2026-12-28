@@ -110,6 +110,8 @@
     }
   },
   "validation": {
+    "unreadNumber": "We couldn't read {{number}}.",
+    "unreadNumbers": "Check these numbers before you save: {{numbers}}",
     "mustBeInt": "The value must be a whole number.",
     "mustBePositive": "The value must be a positive number.",
     "required": "Required",
@@ -1740,7 +1742,8 @@
         "unheard": "We don't know if the edit was applied: the answer never came. Check the order."
       },
       "validation": {
-        "quantityLowerThanFulfillment": "Cannot set quantity to be less then or equal to fulfilled quantity"
+        "quantityLowerThanFulfillment": "Cannot set quantity to be less then or equal to fulfilled quantity",
+        "quantityMissing": "Enter a quantity"
       }
     },
     "edit": {

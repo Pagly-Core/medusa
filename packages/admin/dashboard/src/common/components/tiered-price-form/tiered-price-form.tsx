@@ -1,12 +1,13 @@
-import React, { useState } from "react"
+import React, { useRef, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Button, Heading, Text } from "@medusajs/ui"
+import { Button, findUnread, Heading, Text } from "@medusajs/ui"
 import { Resolver, useFieldArray, useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
 import { Form } from "../../../components/common/form"
 import { StackedFocusModal } from "../../../components/modals"
 import { KeyboundForm } from "../../../components/utilities/keybound-form"
+import { useNumbersAreRead } from "../../../hooks/use-numbers-are-read"
 import { TieredPriceFormProps, TieredPriceSchema } from "./types"
 import { TieredPriceList } from "./tiered-price-list"
 import { TieredPriceItem } from "./tiered-price-item"
@@ -61,7 +62,22 @@ export const TieredPriceForm = <T extends TieredPriceSchema>({
     remove(index)
   }
 
+  // Pagly: the modal is drawn out of its form, so its fields are looked for here.
+  const page = useRef<HTMLDivElement>(null)
+  const numbersAreRead = useNumbersAreRead(form)
+
+  const open = (indexes: string[]) =>
+    setValue((prev) => [
+      ...new Set([...prev, ...indexes.map((i) => getRuleValue(Number(i)))]),
+    ])
+
   const handleSubmit = async (event?: React.BaseSyntheticEvent) => {
+    event?.preventDefault()
+    if (!numbersAreRead(page.current)) {
+      open(findUnread(form.getValues()).map(({ path }) => path.split(".")[1]))
+      return
+    }
+
     try {
       await form.handleSubmit(
         (values) => {
@@ -69,16 +85,7 @@ export const TieredPriceForm = <T extends TieredPriceSchema>({
           onClose()
         },
         (e) => {
-          const indexesWithErrors = Object.keys(e.prices || {})
-          setValue((prev) => {
-            const values = new Set(prev)
-
-            indexesWithErrors.forEach((index) => {
-              values.add(getRuleValue(Number(index)))
-            })
-
-            return Array.from(values)
-          })
+          open(Object.keys(e.prices || {}))
         }
       )(event)
     } catch (error) {
@@ -104,7 +111,10 @@ export const TieredPriceForm = <T extends TieredPriceSchema>({
         <StackedFocusModal.Content>
           <StackedFocusModal.Header />
           <StackedFocusModal.Body className="size-full overflow-hidden">
-            <div className="flex size-full flex-1 flex-col items-center overflow-y-auto">
+            <div
+              ref={page}
+              className="flex size-full flex-1 flex-col items-center overflow-y-auto"
+            >
               <div className="flex w-full max-w-[720px] flex-col gap-y-8 px-6 py-16">
                 <div className="flex w-full flex-col gap-y-6">
                   <div>

@@ -1,5 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
-import { Button, Input } from "@medusajs/ui"
+import { Button, Input, numberForForm, NumberInput } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import * as zod from "zod"
 import { Form } from "../../../../../components/common/form"
@@ -98,20 +98,13 @@ export const ProductAttributesForm = ({
                     <Form.Item>
                       <Form.Label>{t("products.page.shipping.widthCm")}</Form.Label>
                       <Form.Control>
-                        <Input
-                          type="number"
+                        <NumberInput
                           min={0}
-                          step="any"
-                          value={value || ""}
-                          onChange={(e) => {
-                            const value = e.target.value
-
-                            if (value === "") {
-                              onChange(null)
-                            } else {
-                              onChange(parseFloat(value))
-                            }
-                          }}
+                          decimalsLimit={4}
+                          value={value}
+                          onValueChange={(value) =>
+                            onChange(numberForForm(value))
+                          }
                           {...field}
                         />
                       </Form.Control>
@@ -128,20 +121,13 @@ export const ProductAttributesForm = ({
                     <Form.Item>
                       <Form.Label>{t("products.page.shipping.heightCm")}</Form.Label>
                       <Form.Control>
-                        <Input
-                          type="number"
+                        <NumberInput
                           min={0}
-                          step="any"
-                          value={value || ""}
-                          onChange={(e) => {
-                            const value = e.target.value
-
-                            if (value === "") {
-                              onChange(null)
-                            } else {
-                              onChange(Number(value))
-                            }
-                          }}
+                          decimalsLimit={4}
+                          value={value}
+                          onValueChange={(value) =>
+                            onChange(numberForForm(value))
+                          }
                           {...field}
                         />
                       </Form.Control>
@@ -158,20 +144,13 @@ export const ProductAttributesForm = ({
                     <Form.Item>
                       <Form.Label>{t("products.page.shipping.lengthCm")}</Form.Label>
                       <Form.Control>
-                        <Input
-                          type="number"
+                        <NumberInput
                           min={0}
-                          step="any"
-                          value={value || ""}
-                          onChange={(e) => {
-                            const value = e.target.value
-
-                            if (value === "") {
-                              onChange(null)
-                            } else {
-                              onChange(Number(value))
-                            }
-                          }}
+                          decimalsLimit={4}
+                          value={value}
+                          onValueChange={(value) =>
+                            onChange(numberForForm(value))
+                          }
                           {...field}
                         />
                       </Form.Control>
@@ -188,20 +167,13 @@ export const ProductAttributesForm = ({
                     <Form.Item>
                       <Form.Label>{t("products.page.shipping.weightGrams")}</Form.Label>
                       <Form.Control>
-                        <Input
-                          type="number"
+                        <NumberInput
                           min={0}
-                          step="any"
-                          value={value || ""}
-                          onChange={(e) => {
-                            const value = e.target.value
-
-                            if (value === "") {
-                              onChange(null)
-                            } else {
-                              onChange(Number(value))
-                            }
-                          }}
+                          decimalsLimit={4}
+                          value={value}
+                          onValueChange={(value) =>
+                            onChange(numberForForm(value))
+                          }
                           {...field}
                         />
                       </Form.Control>

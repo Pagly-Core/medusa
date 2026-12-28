@@ -148,6 +148,8 @@
     }
   },
   "validation": {
+    "unreadNumber": "No pudimos leer {{number}}.",
+    "unreadNumbers": "Revisá estos números antes de guardar: {{numbers}}",
     "mustBeInt": "El valor debe ser un número entero.",
     "mustBePositive": "El valor debe ser un número positivo.",
     "required": "Obligatorio",
@@ -1822,7 +1824,8 @@
         "unheard": "No sabemos si la edición se aplicó: la respuesta no llegó. Fijate cómo quedó el pedido."
       },
       "validation": {
-        "quantityLowerThanFulfillment": "No se puede establecer la cantidad menor o igual a la cantidad preparada"
+        "quantityLowerThanFulfillment": "No se puede establecer la cantidad menor o igual a la cantidad preparada",
+        "quantityMissing": "Escribí una cantidad"
       }
     },
     "returns": {

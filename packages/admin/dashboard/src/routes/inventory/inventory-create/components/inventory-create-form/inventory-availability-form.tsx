@@ -7,6 +7,7 @@ import {
   DataGrid,
   createDataGridHelper,
 } from "../../../../../components/data-grid"
+import { QUANTITY } from "../../../../../components/data-grid/numbers"
 import { useRouteModal } from "../../../../../components/modals"
 import { CreateInventoryItemSchema } from "./schema"
 
@@ -67,6 +68,7 @@ const useColumns = () => {
         header: t("fields.inStock"),
         field: (context) => `locations.${context.row.original.id}`,
         type: "number",
+        number: QUANTITY,
         cell: (context) => {
           return <DataGrid.NumberCell placeholder="0" context={context} />
         },

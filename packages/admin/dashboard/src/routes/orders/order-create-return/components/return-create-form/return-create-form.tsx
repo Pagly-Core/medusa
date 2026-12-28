@@ -689,6 +689,11 @@ export const ReturnCreateForm = ({
                     <CurrencyInput
                       id="js-shipping-input"
                       onBlur={() => {
+                        // Pagly: it stays open while it can't be read.
+                        if (Number.isNaN(customShippingAmount.float)) {
+                          return
+                        }
+
                         let actionId
 
                         preview.shipping_methods.forEach((s) => {

@@ -1,11 +1,11 @@
 import { EllipseMiniSolid } from "@medusajs/icons"
-import { Input, Label, clx } from "@medusajs/ui"
+import { clx, isUnread, Label, NumberInput } from "@medusajs/ui"
 import debounce from "lodash.debounce"
 import {
   Popover as RadixPopover,
   RadioGroup as RadixRadioGroup,
 } from "radix-ui"
-import { ChangeEvent, useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { TFunction } from "i18next"
@@ -48,8 +48,7 @@ export const NumberFilter = ({
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const debouncedOnChange = useCallback(
-    debounce((e: ChangeEvent<HTMLInputElement>, operator: Operator) => {
-      const value = e.target.value
+    debounce((value: string, operator: Operator) => {
       const curr = JSON.parse(currentValue?.join(",") || "{}")
       const isCurrentNumber = !isNaN(Number(curr))
 
@@ -89,6 +88,15 @@ export const NumberFilter = ({
     }, 500),
     [selectedParams, currentValue]
   )
+
+  // Pagly: a text that isn't a number yet filters nothing.
+  const onType = (value: string, operator: Operator) => {
+    if (isUnread(value)) {
+      debouncedOnChange.cancel()
+      return
+    }
+    debouncedOnChange(value, operator)
+  }
 
   useEffect(() => {
     return () => {
@@ -200,12 +208,12 @@ export const NumberFilter = ({
                     </Label>
                   </div>
                   <div className="px-2 py-0.5">
-                    <Input
+                    <NumberInput
                       name={GT_KEY}
                       size="small"
-                      type="number"
+                      decimalsLimit={2}
                       defaultValue={getValue(currentValue, "$gt")}
-                      onChange={(e) => debouncedOnChange(e, "$gt")}
+                      onValueChange={(value) => onType(value ?? "", "$gt")}
                     />
                   </div>
                   <div className="px-2 py-1.5">
@@ -214,12 +222,12 @@ export const NumberFilter = ({
                     </Label>
                   </div>
                   <div className="px-2 py-0.5">
-                    <Input
+                    <NumberInput
                       name={LT_KEY}
                       size="small"
-                      type="number"
+                      decimalsLimit={2}
                       defaultValue={getValue(currentValue, "$lt")}
-                      onChange={(e) => debouncedOnChange(e, "$lt")}
+                      onValueChange={(value) => onType(value ?? "", "$lt")}
                     />
                   </div>
                 </div>
@@ -231,12 +239,12 @@ export const NumberFilter = ({
                     </Label>
                   </div>
                   <div className="px-2 py-0.5">
-                    <Input
+                    <NumberInput
                       name={EQ_KEY}
                       size="small"
-                      type="number"
+                      decimalsLimit={2}
                       defaultValue={getValue(currentValue, "$eq")}
-                      onChange={(e) => debouncedOnChange(e, "$eq")}
+                      onValueChange={(value) => onType(value ?? "", "$eq")}
                     />
                   </div>
                 </div>

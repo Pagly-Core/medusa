@@ -8,7 +8,15 @@ import {
   AdminInventoryItem,
   AdminOrderLineItem,
 } from "@medusajs/types"
-import { Alert, Button, Heading, Input, Select, toast } from "@medusajs/ui"
+import {
+  Alert,
+  Button,
+  Heading,
+  Input,
+  isUnread,
+  Select,
+  toast,
+} from "@medusajs/ui"
 import { useForm, useWatch } from "react-hook-form"
 
 import { Form } from "../../../../../components/common/form"
@@ -246,7 +254,8 @@ export function OrderAllocateItemsForm({ order }: OrderAllocateItemsFormProps) {
       form.resetField(`quantity.${lineItem.id}-`, { defaultValue: "" })
     }
 
-    if (hasInventoryKit && isRoot) {
+    // Pagly: a text that couldn't be read says nothing about its parts.
+    if (hasInventoryKit && isRoot && !isUnread(value)) {
       // changed root -> we need to set items to parent quantity x required_quantity
 
       const item = itemsToAllocate.find((i) => i.id === lineItem.id)

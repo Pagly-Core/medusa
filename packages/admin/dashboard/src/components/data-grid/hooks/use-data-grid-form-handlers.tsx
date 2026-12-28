@@ -1,6 +1,8 @@
 import { useCallback } from "react"
 import { FieldValues, Path, PathValue, UseFormReturn } from "react-hook-form"
 
+import { isUnread } from "@medusajs/ui"
+
 import { DataGridMatrix } from "../models"
 import {
   DataGridColumnType,
@@ -79,8 +81,9 @@ export const useDataGridFormHandlers = <
   }
 }
 
-function convertToNumber(value: string | number): number {
-  if (typeof value === "number") {
+/** Pagly: of a value a cell has. A text from outside is read by `readCell`. */
+function convertToNumber(value: string | number): number | string {
+  if (typeof value === "number" || isUnread(value)) {
     return value
   }
 
@@ -117,24 +120,6 @@ function covertToString(value: any): string {
   }
 
   return String(value)
-}
-
-function convertToggleableNumber(value: any): {
-  quantity: number
-  checked: boolean
-  disabledToggle: boolean
-} {
-  let obj = value
-
-  if (typeof obj === "string") {
-    try {
-      obj = JSON.parse(obj)
-    } catch (error) {
-      throw new Error(`String "${value}" cannot be converted to object.`)
-    }
-  }
-
-  return obj
 }
 
 function setValue<
@@ -225,7 +210,7 @@ export function convertArrayToPrimitive(
         return convertToNumber(v)
       })
     case "togglable-number":
-      return values.map(convertToggleableNumber)
+      return values
     case "boolean":
       return values.map(convertToBoolean)
     case "text":

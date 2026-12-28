@@ -1,10 +1,15 @@
-import { clx, Input, Text } from "@medusajs/ui"
-import { ComponentPropsWithoutRef, ElementRef, forwardRef } from "react"
+import {
+  LocaleNumberInput,
+  NumberInput,
+  Text,
+  clx,
+  useNumberHint,
+} from "@medusajs/ui"
+import { ComponentPropsWithoutRef, forwardRef } from "react"
 
-type QuantityInputProps = Omit<
-  ComponentPropsWithoutRef<typeof Input>,
-  "type"
-> & {
+import { QUANTITY } from "../../data-grid/numbers"
+
+type QuantityInputProps = ComponentPropsWithoutRef<typeof NumberInput> & {
   /**
    * The unit the quantity is counted in, e.g. `lb`. When omitted the input is
    * rendered unchanged.
@@ -15,32 +20,31 @@ type QuantityInputProps = Omit<
 /**
  * A number input that renders an inventory item's unit of measure as a suffix,
  * so a fractional quantity reads as `0.25 | lb`.
- *
- * The unit is a sibling of the input rather than an overlay on top of it:
- * padding the input to make room would shrink its content box, and browsers
- * anchor the native number stepper to that box, leaving the stepper floating
- * short of the separator.
  */
 export const QuantityInput = forwardRef<
-  ElementRef<typeof Input>,
+  HTMLInputElement,
   QuantityInputProps
->(({ unitOfMeasure, className, size = "base", ...props }, ref) => {
+>(({ unitOfMeasure, className, size = "base", onProblem, ...props }, ref) => {
+  const { problem, field, hint } = useNumberHint(props, onProblem)
+
   if (!unitOfMeasure) {
     return (
-      <Input
+      <NumberInput
         ref={ref}
-        type="number"
         size={size}
         className={className}
+        decimalsLimit={QUANTITY.decimals}
+        onProblem={onProblem}
         {...props}
       />
     )
   }
 
   const isInvalid =
+    !!problem ||
     props["aria-invalid"] === true || props["aria-invalid"] === "true"
 
-  return (
+  const box = (
     <div
       className={clx(
         "bg-ui-bg-field shadow-borders-base transition-fg flex w-full items-center overflow-hidden rounded-md",
@@ -51,9 +55,11 @@ export const QuantityInput = forwardRef<
         className
       )}
     >
-      <input
+      <LocaleNumberInput
         ref={ref}
-        type="number"
+        decimalsLimit={QUANTITY.decimals}
+        step={1}
+        signs={[unitOfMeasure]}
         className={clx(
           "txt-compact-small text-ui-fg-base placeholder-ui-fg-muted",
           "size-full min-w-0 flex-1 appearance-none bg-transparent px-2 outline-none",
@@ -61,6 +67,7 @@ export const QuantityInput = forwardRef<
           size === "small" ? "py-1" : "py-1.5"
         )}
         {...props}
+        {...field}
       />
       <div className="flex h-full max-w-16 shrink-0 items-center border-l px-2">
         <Text
@@ -73,6 +80,15 @@ export const QuantityInput = forwardRef<
         </Text>
       </div>
     </div>
+  )
+
+  return hint ? (
+    <>
+      {box}
+      {hint}
+    </>
+  ) : (
+    box
   )
 })
 QuantityInput.displayName = "QuantityInput"

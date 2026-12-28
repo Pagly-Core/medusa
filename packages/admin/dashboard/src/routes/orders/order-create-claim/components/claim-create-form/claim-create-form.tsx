@@ -916,6 +916,11 @@ export const ClaimCreateForm = ({
                     <CurrencyInput
                       id="js-shipping-inbound-input"
                       onBlur={() => {
+                        // Pagly: it stays open while it can't be read.
+                        if (Number.isNaN(customInboundShippingAmount.float)) {
+                          return
+                        }
+
                         let actionId
 
                         preview.shipping_methods.forEach((s) => {
@@ -992,6 +997,11 @@ export const ClaimCreateForm = ({
                     <CurrencyInput
                       id="js-shipping-outbound-input"
                       onBlur={() => {
+                        // Pagly: it stays open while it can't be read.
+                        if (Number.isNaN(customOutboundShippingAmount.float)) {
+                          return
+                        }
+
                         let actionId
 
                         preview.shipping_methods.forEach((s) => {

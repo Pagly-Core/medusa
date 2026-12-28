@@ -6,6 +6,7 @@ import {
   Divider,
   Heading,
   IconButton,
+  isUnread,
   Text,
   toast,
   Tooltip,
@@ -781,7 +782,11 @@ const ShippingProfileForm = ({
 const shippingMethodSchema = z.object({
   location_id: z.string(),
   shipping_option_id: z.string(),
-  custom_amount: z.union([z.number(), z.string()]).optional(),
+  // Pagly: its field says why a text can't be read; it isn't saved.
+  custom_amount: z
+    .union([z.number(), z.string()])
+    .refine((amount) => !isUnread(amount))
+    .optional(),
 })
 
 interface ItemsPreviewProps {

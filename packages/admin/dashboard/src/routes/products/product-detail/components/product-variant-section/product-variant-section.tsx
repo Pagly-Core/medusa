@@ -12,13 +12,18 @@ import { HttpTypes } from "@medusajs/types"
 import {
   Button,
   Checkbox,
+  clx,
   Container,
+  currencyDecimals,
+  currencySigns,
   Heading,
   IconButton,
   Input,
+  isUnread,
+  LocaleNumberInput,
   Text,
-  clx,
   toast,
+  useNumberHint,
   usePrompt,
 } from "@medusajs/ui"
 import { ReactNode, useState } from "react"
@@ -35,7 +40,6 @@ import {
   useUpdateProductVariant,
 } from "../../../../../hooks/api/products"
 import { isColourOption, swatchHex } from "../../../../../lib/colour-swatches"
-import { parseLocaleAmount } from "../../../../../lib/number-helper"
 import { LOW_STOCK } from "../../../../../lib/stock-levels"
 import { getVariantTitle } from "../../../../../lib/default-names"
 import { watchEarlyKeys } from "../../../../../lib/scan"
@@ -1131,14 +1135,14 @@ const PriceField = ({
   facts: ProductPageFacts
   variant: FactVariant
 }) => {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const current = variantPrice(variant, facts.currency)
   const [value, setValue] = useState<string | null>(null)
   const { mutateAsync, isPending } = useUpdateProductVariant(
     product.id,
     variant.id
   )
-  const shown = value ?? (current === null ? "" : String(current))
+  const { field, hint } = useNumberHint({})
   const symbol = facts.currencyDisplay
     ? facts.currency.toUpperCase()
     : facts.currency
@@ -1147,7 +1151,9 @@ const PriceField = ({
 
   const save = async () => {
     if (value === null) return
-    const amount = parseLocaleAmount(value, i18n.language)
+    // Pagly: one that can't be read stays, says why, and isn't saved.
+    if (isUnread(value)) return
+    const amount = value === "" ? null : Number(value)
     if (!facts.currency || amount === null || amount === current) {
       setValue(null)
       return
@@ -1182,12 +1188,15 @@ const PriceField = ({
           {symbol && (
             <span className="txt-compact-small-plus text-ui-fg-muted">{symbol}</span>
           )}
-          <input
-            inputMode="decimal"
+          <LocaleNumberInput
+            {...field}
+            decimalsLimit={currencyDecimals(facts.currency ?? "")}
+            signs={currencySigns(facts.currency ?? "", symbol)}
+            min={0}
             disabled={isPending || !facts.currency}
-            value={shown}
+            value={value ?? current}
             placeholder={t("products.page.variants.noPrice")}
-            onChange={(e) => setValue(e.target.value)}
+            onValueChange={(value) => setValue(value ?? "")}
             onBlur={() => void save()}
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur()
@@ -1196,6 +1205,7 @@ const PriceField = ({
             className="txt-compact-small min-w-0 flex-1 bg-transparent tabular-nums outline-none"
           />
         </div>
+        {hint}
       </label>
     </div>
   )

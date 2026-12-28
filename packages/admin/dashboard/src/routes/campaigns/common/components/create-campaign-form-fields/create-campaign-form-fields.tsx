@@ -3,6 +3,8 @@ import {
   DatePicker,
   Heading,
   Input,
+  numberForForm,
+  NumberInput,
   RadioGroup,
   Select,
   Text,
@@ -325,9 +327,7 @@ export const CreateCampaignFormFields = ({
                   {isTypeSpend ? (
                     <CurrencyInput
                       min={0}
-                      onValueChange={(value) =>
-                        onChange(value ? parseInt(value) : "")
-                      }
+                      onValueChange={(value) => onChange(numberForForm(value))}
                       code={currencyValue}
                       symbol={
                         currencyValue ? getCurrencySymbol(currencyValue) : ""
@@ -337,19 +337,12 @@ export const CreateCampaignFormFields = ({
                       disabled={!currency && isTypeSpend}
                     />
                   ) : (
-                    <Input
-                      type="number"
+                    <NumberInput
                       key="usage"
                       {...field}
                       min={0}
                       value={value}
-                      onChange={(e) => {
-                        onChange(
-                          e.target.value === ""
-                            ? null
-                            : parseInt(e.target.value)
-                        )
-                      }}
+                      onValueChange={(value) => onChange(numberForForm(value))}
                     />
                   )}
                 </Form.Control>

@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { HttpTypes } from "@medusajs/types"
-import { Button } from "@medusajs/ui"
+import { Button, isUnread } from "@medusajs/ui"
 import { useMemo } from "react"
 import { useForm } from "react-hook-form"
 import * as zod from "@medusajs/framework/zod"
@@ -18,7 +18,15 @@ export const UpdateDenominationPricesSchema = zod.object({
   variants: zod.array(
     zod.object({
       prices: zod
-        .record(zod.string(), zod.string().or(zod.number()).optional())
+        .record(
+          zod.string(),
+          zod
+            .string()
+            .or(zod.number())
+            .optional()
+            // Pagly: its cell says why a text can't be read; it isn't saved.
+            .refine((price) => !isUnread(price))
+        )
         .optional(),
     })
   ),

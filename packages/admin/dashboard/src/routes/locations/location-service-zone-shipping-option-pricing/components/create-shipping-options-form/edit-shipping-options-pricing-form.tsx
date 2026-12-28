@@ -294,8 +294,7 @@ export function EditShippingOptionsPricingForm({
               size="small"
               className="whitespace-nowrap"
               isLoading={isPending}
-              onClick={handleSubmit}
-              type="button"
+              type="submit"
             >
               {t("actions.save")}
             </Button>

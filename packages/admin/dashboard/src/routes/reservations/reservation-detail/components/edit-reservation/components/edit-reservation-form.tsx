@@ -1,5 +1,12 @@
 import { HttpTypes } from "@medusajs/types"
-import { Button, Select, Text, Textarea, toast } from "@medusajs/ui"
+import {
+  Button,
+  numberForForm,
+  Select,
+  Text,
+  Textarea,
+  toast,
+} from "@medusajs/ui"
 import * as zod from "zod"
 import { RouteDrawer, useRouteModal } from "../../../../../../components/modals"
 
@@ -163,7 +170,6 @@ export const EditReservationForm = ({
                   </Form.Label>
                   <Form.Control>
                     <QuantityInput
-                      step="any"
                       min={0}
                       unitOfMeasure={item.unit_of_measure}
                       max={
@@ -171,15 +177,7 @@ export const EditReservationForm = ({
                         (reservation.quantity || 0)
                       }
                       value={value}
-                      onChange={(e) => {
-                        const value = e.target.value
-
-                        if (value === "") {
-                          onChange(null)
-                        } else {
-                          onChange(parseFloat(value))
-                        }
-                      }}
+                      onValueChange={(value) => onChange(numberForForm(value))}
                       {...field}
                     />
                   </Form.Control>

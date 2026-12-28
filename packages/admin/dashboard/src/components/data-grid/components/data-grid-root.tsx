@@ -147,6 +147,8 @@ export const DataGridRoot = <
     control,
     getValues,
     setValue,
+    getFieldState,
+    clearErrors,
     formState: { errors },
   } = state
 
@@ -557,6 +559,8 @@ export const DataGridRoot = <
     dragEnd,
     setDragEnd,
     setValue,
+    getFieldState,
+    clearErrors,
     execute,
     multiColumnSelection,
   })

@@ -155,9 +155,7 @@ export const GiftCardCreateForm = ({
                             symbol={currentCurrency.symbol_native}
                             decimalScale={currentCurrency.decimal_digits}
                             decimalsLimit={currentCurrency.decimal_digits}
-                            allowDecimals={true}
-                            formatValueOnBlur={true}
-                            allowNegativeValue={false}
+                            min={0}
                             autoComplete="off"
                             tabIndex={-1}
                             onValueChange={(_value, _name, values) => {

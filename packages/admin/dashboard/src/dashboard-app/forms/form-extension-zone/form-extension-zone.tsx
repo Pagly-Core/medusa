@@ -1,4 +1,4 @@
-import { InlineTip, Input, Switch } from "@medusajs/ui"
+import { InlineTip, Input, NumberInput, Switch } from "@medusajs/ui"
 import { ComponentType } from "react"
 import { ControllerRenderProps, UseFormReturn } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -99,7 +99,14 @@ const FormExtensionFieldComponent = ({
       return <Input {...field} placeholder={placeholder} />
     }
     case "number": {
-      return <Input {...field} placeholder={placeholder} type="number" />
+      return (
+        <NumberInput
+          {...field}
+          decimalsLimit={Infinity}
+          onValueChange={(value) => field.onChange(value ?? "")}
+          placeholder={placeholder}
+        />
+      )
     }
     case "boolean": {
       return <Switch className="rtl:rotate-180" dir="ltr" {...field} />

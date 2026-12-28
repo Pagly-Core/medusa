@@ -1,6 +1,13 @@
 import * as zod from "zod"
 
-import { Button, Heading, Text, Textarea, toast } from "@medusajs/ui"
+import {
+  Button,
+  Heading,
+  numberForForm,
+  Text,
+  Textarea,
+  toast,
+} from "@medusajs/ui"
 import {
   RouteFocusModal,
   useRouteModal,
@@ -258,21 +265,12 @@ export const ReservationCreateForm = (props: { inventoryItemId?: string }) => {
                       <Form.Label>{t("fields.quantity")}</Form.Label>
                       <Form.Control>
                         <QuantityInput
-                          step="any"
                           unitOfMeasure={selectedInventoryItem?.unit_of_measure}
                           placeholder={t(
                             "inventory.reservation.quantityPlaceholder"
                           )}
                           value={value}
-                          onChange={(e) => {
-                            const value = e.target.value
-
-                            if (value === "") {
-                              onChange(null)
-                            } else {
-                              onChange(parseFloat(value))
-                            }
-                          }}
+                          onValueChange={(value) => onChange(numberForForm(value))}
                           {...field}
                           disabled={!inventoryItemId || !locationId}
                         />

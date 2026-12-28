@@ -1,3 +1,4 @@
+import type { NumberFieldOptions } from "@medusajs/ui"
 import {
   CellContext,
   ColumnDefTemplate,
@@ -58,8 +59,13 @@ type DataGridHelperColumnsProps<TData, TFieldValues extends FieldValues> = {
   | {
       field: FieldFunction<TData, TFieldValues>
       type: DataGridColumnType
+      /**
+       * Pagly: how a number column's numbers are read, typed or pasted: their
+       * decimals and what may be written beside them. Whole numbers unless told.
+       */
+      number?: NumberFieldOptions
     }
-  | { field?: null | undefined; type?: never }
+  | { field?: null | undefined; type?: never; number?: never }
 )
 
 export function createDataGridHelper<
@@ -78,6 +84,7 @@ export function createDataGridHelper<
       hiddenByDefault,
       field,
       type,
+      number,
       size,
       minSize,
       maxSize,
@@ -94,6 +101,7 @@ export function createDataGridHelper<
           name,
           field,
           type,
+          ...(number ? { number } : {}),
           ...(hiddenByDefault ? { hiddenByDefault: true } : {}),
         },
       }),

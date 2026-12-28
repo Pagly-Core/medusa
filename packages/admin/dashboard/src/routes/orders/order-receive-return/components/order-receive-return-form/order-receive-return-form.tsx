@@ -6,7 +6,16 @@ import {
   AdminOrderPreview,
   AdminReturn,
 } from "@medusajs/types"
-import { Alert, Button, Input, Switch, Text, toast } from "@medusajs/ui"
+import {
+  Alert,
+  Button,
+  isUnread,
+  numberForForm,
+  NumberInput,
+  Switch,
+  Text,
+  toast,
+} from "@medusajs/ui"
 import { useEffect, useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -295,28 +304,25 @@ export function OrderReceiveReturnForm({
                         return (
                           <Form.Item className="w-full">
                             <Form.Control>
-                              <Input
+                              <NumberInput
                                 min={0}
                                 max={toReceive[item.id]}
-                                type="number"
                                 value={value ?? 0}
                                 className="bg-ui-bg-field-component text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                                onChange={(e) => {
-                                  const value =
-                                    e.target.value === ""
-                                      ? null
-                                      : parseFloat(e.target.value)
-
-                                  onChange(value)
-                                }}
+                                onValueChange={(value) =>
+                                  onChange(numberForForm(value))
+                                }
                                 {...field}
                                 onBlur={() => {
                                   field.onBlur()
-                                  handleQuantityChange(
-                                    item.id,
-                                    value ?? null,
-                                    ind
-                                  )
+                                  // Pagly: one that couldn't be read stays in its field.
+                                  if (!isUnread(value)) {
+                                    handleQuantityChange(
+                                      item.id,
+                                      value ?? null,
+                                      ind
+                                    )
+                                  }
                                 }}
                               />
                             </Form.Control>

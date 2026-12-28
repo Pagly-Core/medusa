@@ -169,11 +169,10 @@ function VariantInventoryItemRow({
               <Form.Item>
                 <Form.Control>
                   <QuantityInput
-                    step="any"
                     className="bg-ui-bg-field-component"
                     min={0}
                     value={value}
-                    onChange={onChange}
+                    onValueChange={(value) => onChange(value ?? "")}
                     unitOfMeasure={unitOfMeasure}
                     {...field}
                     placeholder={t(

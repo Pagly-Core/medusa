@@ -1,6 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AdminCampaign } from "@medusajs/types"
-import { Button, CurrencyInput, Input, toast } from "@medusajs/ui"
+import {
+  Button,
+  CurrencyInput,
+  numberForForm,
+  NumberInput,
+  toast,
+} from "@medusajs/ui"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import * as zod from "zod"
@@ -77,7 +83,7 @@ export const EditCampaignBudgetForm = ({
                         <CurrencyInput
                           min={0}
                           onValueChange={(value) =>
-                            onChange(value ? parseInt(value) : null)
+                            onChange(numberForForm(value))
                           }
                           code={campaign.budget?.currency_code}
                           symbol={
@@ -88,21 +94,17 @@ export const EditCampaignBudgetForm = ({
                               : ""
                           }
                           {...field}
-                          value={value || undefined}
+                          value={value}
                         />
                       ) : (
-                        <Input
+                        <NumberInput
                           key="usage"
                           min={0}
                           {...field}
-                          value={value ?? undefined}
-                          onChange={(e) => {
-                            onChange(
-                              e.target.value === ""
-                                ? null
-                                : parseInt(e.target.value)
-                            )
-                          }}
+                          value={value}
+                          onValueChange={(value) =>
+                            onChange(numberForForm(value))
+                          }
                         />
                       )}
                     </Form.Control>
