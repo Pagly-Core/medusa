@@ -5,6 +5,7 @@ import {
 import {
   getLastFulfillmentStatus,
   getLastPaymentStatus,
+  withoutUnasked,
 } from "../aggregate-status"
 
 describe("Aggregate Order Status", () => {
@@ -300,6 +301,24 @@ describe("Aggregate Order Status", () => {
       expect(status({ total: 0, status: "draft" })).toEqual("not_paid")
       expect(status({ total: 0, is_draft_order: true })).toEqual("not_paid")
       expect(status({ total: 0, status: "canceled" })).toEqual("not_paid")
+    })
+  })
+
+  // Pagly: the total and the lines are read for the status, asked for or not.
+  describe("what was read only for the status", () => {
+    const left = (fields: string[]) =>
+      Object.keys(withoutUnasked({ id: "order_1", total: 10, items: [] }, fields))
+
+    it("isn't given to who didn't ask for it", () => {
+      expect(left(["id"])).toEqual(["id"])
+      expect(left(["id", "+total"])).toEqual(["id", "total"])
+      expect(left(["id", "*items"])).toEqual(["id", "items"])
+      expect(left(["id", "items.title"])).toEqual(["id", "items"])
+    })
+
+    it("is given to who asked for everything", () => {
+      expect(left(["*"])).toEqual(["id", "total", "items"])
+      expect(left(["*", "items.*"])).toEqual(["id", "total", "items"])
     })
   })
 

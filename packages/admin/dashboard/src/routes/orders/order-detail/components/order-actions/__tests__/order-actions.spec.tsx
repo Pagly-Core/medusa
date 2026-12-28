@@ -33,6 +33,7 @@ const read = vi.hoisted(() => ({
   claims: [] as any[],
   owed: undefined as { now: number; coming: number } | undefined,
   gives: undefined as any,
+  hangs: false,
 }))
 const cancelOrder = vi.hoisted(() => vi.fn())
 
@@ -49,7 +50,7 @@ vi.mock("../../../../../../providers/extension-provider", () => ({
   }),
 }))
 vi.mock("../../../../../../lib/client", () => ({
-  sdk: { client: { fetch: async () => ({ money: { owed: read.owed, cancel: read.gives } }) } },
+  sdk: { client: { fetch: async () => read.hangs ? new Promise(() => {}) : { money: { owed: read.owed, cancel: read.gives } } } },
 }))
 vi.mock("../../../../../../hooks/api/orders", () => ({
   useCancelOrder: () => ({ mutateAsync: cancelOrder }),
@@ -102,7 +103,7 @@ const isOff = (el: HTMLElement) => el.getAttribute("aria-disabled") === "true"
 
 beforeEach(() => {
   zones.current = { "order.reversal": [() => null] }
-  Object.assign(read, { preview: undefined, claims: [], owed: undefined, gives: undefined })
+  Object.assign(read, { preview: undefined, claims: [], owed: undefined, gives: undefined, hangs: false })
   cancelOrder.mockReset()
 })
 afterEach(cleanup)
@@ -439,6 +440,23 @@ describe("Más acciones", () => {
       })
       expect(words).toContain("orders.cancelGives.nothing")
       expect(words).toMatch(/orders\.cancelGives\.keptOn.*"count":2.*#1022.*#1023.*5[.,]000/)
+    })
+
+    it("as the page last knew it, when reading it again never ends", async () => {
+      zones.current = { ...zones.current, "order.reversals": [() => null] }
+      read.gives = { back: [to("gift_card", 2000)], kept: 0, cards: [] }
+      const user = show(makeOrder())
+      await new Promise((done) => setTimeout(done, 50))
+      read.hangs = true
+      await user.click(screen.getByRole("button", { name: MORE }))
+      vi.useFakeTimers({ toFake: ["setTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 500 })
+      try {
+        await user.click(menuItem(CANCEL))
+        const ask = await screen.findByRole("alertdialog", {}, { timeout: 10_000 })
+        expect(ask.textContent).toMatch(/orders\.cancelGives\.back.*2[.,]000/)
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it("nothing of it on an order nobody paid", async () => {
