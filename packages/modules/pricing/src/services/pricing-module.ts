@@ -1833,11 +1833,13 @@ const isTaxInclusive = (
     return regionPreference.is_tax_inclusive
   }
 
-  if (currencyPreference) {
-    return currencyPreference.is_tax_inclusive
-  }
-
-  return false
+  // Pagly: a region whose prices include tax says so of a price in any
+  // currency, not only of one with a rule for that region. Its "no" is what
+  // every region is created with, so it leaves the currency's answer as it was.
+  return (
+    !!regionPreference?.is_tax_inclusive ||
+    !!currencyPreference?.is_tax_inclusive
+  )
 }
 
 const hashPrice = (
