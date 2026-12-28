@@ -252,13 +252,9 @@ export const useOrderLineItems = (
 }
 
 /** Reads again what preparing an order changes: the order, its reservations and the stock. */
-export const refreshPreparedOrder = (orderId: string) => {
+export const refreshPreparedOrder = () => {
   queryClient.invalidateQueries({
     queryKey: ordersQueryKeys.all,
-  })
-
-  queryClient.invalidateQueries({
-    queryKey: ordersQueryKeys.preview(orderId),
   })
 
   queryClient.invalidateQueries({
@@ -276,19 +272,12 @@ export const refreshPreparedOrder = (orderId: string) => {
  * starts from what was prepared. The rest waits, stale, until it is seen.
  */
 export const refreshLeftOrder = (orderId: string) => {
-  refreshPreparedOrder(orderId)
+  refreshPreparedOrder()
 
-  queryClient.invalidateQueries({
-    queryKey: ordersQueryKeys.changes(orderId),
+  queryClient.refetchQueries({
+    queryKey: ordersQueryKeys.detail(orderId),
+    type: "inactive",
   })
-
-  for (const queryKey of [
-    ordersQueryKeys.detail(orderId),
-    ordersQueryKeys.preview(orderId),
-    ordersQueryKeys.changes(orderId),
-  ]) {
-    queryClient.refetchQueries({ queryKey, type: "inactive" })
-  }
 }
 
 export const useCreateOrderFulfillment = (
@@ -303,7 +292,7 @@ export const useCreateOrderFulfillment = (
     mutationFn: (payload: HttpTypes.AdminCreateOrderFulfillment) =>
       sdk.admin.order.createFulfillment(orderId, payload),
     onSuccess: (data: any, variables: any, context: any) => {
-      refreshPreparedOrder(orderId)
+      refreshPreparedOrder()
 
       options?.onSuccess?.(data, variables, context)
     },

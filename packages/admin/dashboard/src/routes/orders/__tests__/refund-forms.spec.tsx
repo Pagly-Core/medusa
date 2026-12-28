@@ -71,6 +71,19 @@ const order = {
   ],
 } as any
 
+/** Two to choose from: the only one would come chosen. */
+const severalPayments = {
+  ...order,
+  payment_collections: [
+    {
+      payments: [
+        ...order.payment_collections[0].payments,
+        { ...order.payment_collections[0].payments[0], id: "pay_other", amount: 300 },
+      ],
+    },
+  ],
+} as any
+
 const renderAt = (element: JSX.Element, search = "") =>
   render(<RouterProvider router={createMemoryRouter([{ path: "*", element }], { initialEntries: [`/orders/order_1/refund${search}`] })} />)
 
@@ -88,8 +101,8 @@ const typeAmount = (value: string) => {
 // POST /admin/payments/undefined/refund, and the only feedback was the
 // server's English toast.
 describe.each([
-  ["the refund form", (search?: string) => renderAt(<CreateRefundForm order={order} />, search)],
-  ["the balance settlement form", (search?: string) => renderAt(<OrderBalanceSettlementForm order={order} />, search)],
+  ["the refund form", (search?: string) => renderAt(<CreateRefundForm order={severalPayments} />, search)],
+  ["the balance settlement form", (search?: string) => renderAt(<OrderBalanceSettlementForm order={severalPayments} />, search)],
 ])("%s", (_, open) => {
   it("asks for the payment, and sends nothing, when none is chosen", async () => {
     open()
@@ -121,7 +134,7 @@ describe.each([
     expect(await screen.findByText("orders.payment.selectPaymentRequired")).toBeTruthy()
 
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" })
-    fireEvent.click(await screen.findByRole("option"))
+    fireEvent.click((await screen.findAllByRole("option"))[0])
     // The payment brings what is left to refund: nothing to type.
     // Guardar comes back once the form has nothing left to fix.
     await waitFor(() =>
@@ -206,7 +219,7 @@ describe("the balance settlement form, as credit for the customer", () => {
 // order's payments instead (review of Pagly-Core/medusa#89).
 describe("the refund form opened for a payment the order doesn't have", () => {
   it("offers the order's payments and sends nothing until one is chosen", async () => {
-    renderAt(<CreateRefundForm order={order} />, "?paymentId=pay_not_this_orders")
+    renderAt(<CreateRefundForm order={severalPayments} />, "?paymentId=pay_not_this_orders")
     typeAmount("100")
 
     save()
