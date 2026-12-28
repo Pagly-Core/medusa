@@ -20,6 +20,7 @@ export const withStatusFields = (fields: string[]): string[] => {
   return [
     ...asked,
     "items.quantity",
+    "items.raw_quantity",
     "items.is_giftcard",
     // One field of `detail` named beside whole lines would be all of it they
     // get, and the whole of it named beside single fields isn't read.
