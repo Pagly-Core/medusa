@@ -48,6 +48,7 @@ import { sdk } from "../../../../../lib/client"
 import { currencies } from "../../../../../lib/data/currencies"
 import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
 import { ReturnShippingPlaceholder } from "../../../common/placeholders"
+import { tellsCustomer } from "../../../common/tells-customer"
 import { AddReturnItemsTable } from "../add-return-items-table"
 import { ReturnItem } from "./return-item"
 import { ReturnCreateSchema, ReturnCreateSchemaType } from "./schema"
@@ -186,7 +187,8 @@ export const ReturnCreateForm = ({
         })),
         option_id: method ? method.shipping_option_id! : "",
         location_id: activeReturn?.location_id,
-        send_notification: false,
+        // Pagly: as the order says, not off.
+        send_notification: tellsCustomer(order),
       })
     },
     resolver: zodResolver(ReturnCreateSchema),

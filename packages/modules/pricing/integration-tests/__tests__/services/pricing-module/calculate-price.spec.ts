@@ -2915,6 +2915,8 @@ moduleIntegrationTestRunner<IPricingModuleService>({
             ])
           })
 
+          // Pagly: the sale price (232) has no region rule, and upstream answered
+          // the currency's "no" for it. The region's "yes" covers it now.
           it("should return the appropriate tax inclusive setting for each calculated and original price", async () => {
             await createPriceLists(service, {}, {})
             await (service as any).createPricePreferences([
@@ -2943,7 +2945,7 @@ moduleIntegrationTestRunner<IPricingModuleService>({
             expect(priceSetsResult).toEqual([
               expect.objectContaining({
                 id: "price-set-PLN",
-                is_calculated_price_tax_inclusive: false,
+                is_calculated_price_tax_inclusive: true,
                 calculated_amount: 232,
                 raw_calculated_amount: {
                   value: "232",
@@ -2958,6 +2960,69 @@ moduleIntegrationTestRunner<IPricingModuleService>({
                 currency_code: "pln",
               }),
             ])
+          })
+
+          // Pagly: a region whose prices include tax says so of every price
+          // shown there, whatever the currency's preference is.
+          describe("a price with no rule for the region", () => {
+            const answers = async (preferences: {
+              currency?: boolean
+              region?: boolean
+              other?: boolean
+            }) => {
+              const rows = [
+                ["currency_code", "pln", preferences.currency],
+                ["region_id", "UY", preferences.region],
+                ["region_id", "DE", preferences.other],
+              ].filter(([, , value]) => value !== undefined)
+
+              await (service as any).createPricePreferences(
+                rows.map(([attribute, value, is_tax_inclusive]) => ({
+                  attribute,
+                  value,
+                  is_tax_inclusive,
+                }))
+              )
+
+              const [price] = await service.calculatePrices(
+                { id: ["price-set-PLN"] },
+                { context: { currency_code: "pln", region_id: "UY" } }
+              )
+
+              // The price of the currency, not one of a region's own.
+              expect(price.calculated_amount).toEqual(1000)
+              expect(price.is_original_price_tax_inclusive).toEqual(
+                price.is_calculated_price_tax_inclusive
+              )
+
+              return price.is_calculated_price_tax_inclusive
+            }
+
+            it("should include tax when the region's prices do and the currency says nothing", async () => {
+              expect(await answers({ region: true })).toEqual(true)
+            })
+
+            it("should include tax when the region's prices do and the currency's don't", async () => {
+              expect(await answers({ region: true, currency: false })).toEqual(
+                true
+              )
+            })
+
+            it("should ask the currency when the region's prices don't include tax", async () => {
+              expect(await answers({ region: false, currency: true })).toEqual(
+                true
+              )
+            })
+
+            it("should not include tax when neither does", async () => {
+              expect(await answers({ region: false, currency: false })).toEqual(
+                false
+              )
+            })
+
+            it("should not take another region's answer", async () => {
+              expect(await answers({ other: true })).toEqual(false)
+            })
           })
         })
       })

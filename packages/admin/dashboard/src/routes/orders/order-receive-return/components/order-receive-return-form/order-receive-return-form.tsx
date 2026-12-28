@@ -26,6 +26,7 @@ import {
 } from "../../../../../hooks/api/returns"
 import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
 import { getUnitsToReceive } from "../../../../../lib/rma"
+import { tellsCustomer } from "../../../common/tells-customer"
 import { ReceiveReturnSchema } from "./constants"
 import DismissedQuantity, { DismissedQuantityForm } from "./dismissed-quantity"
 
@@ -101,7 +102,8 @@ export function OrderReceiveReturnForm({
         .map((i) => ({
           item_id: i.id,
         })),
-      send_notification: false,
+      // Pagly: as the order says, not off.
+      send_notification: tellsCustomer(order, orderReturn),
     },
     resolver: zodResolver(ReceiveReturnSchema),
   })
