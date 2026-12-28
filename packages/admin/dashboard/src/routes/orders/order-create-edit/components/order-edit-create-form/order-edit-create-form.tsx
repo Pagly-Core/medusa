@@ -28,6 +28,7 @@ import { queryClient } from "../../../../../lib/query-client"
 import { isUnheard } from "../../../common/extra-refund"
 import { OrderEditItemsSection } from "./order-edit-items-section"
 import { CreateOrderEditSchemaType, OrderEditCreateSchema } from "./schema"
+import { useTypedQuantities } from "./use-typed-quantities"
 
 type ReturnCreateFormProps = {
   order: AdminOrder
@@ -93,6 +94,7 @@ export const OrderEditCreateForm = ({
   }
 
   const isAsking = useRef(false)
+  const quantities = useTypedQuantities()
 
   const handleSubmit = form.handleSubmit(async (data) => {
     // Pagly: pressed twice, or sent again by the keyboard while the button waits.
@@ -100,6 +102,20 @@ export const OrderEditCreateForm = ({
       return
     }
     isAsking.current = true
+
+    // Pagly: a quantity is saved when its field is left, and Ctrl+Enter
+    // doesn't leave it. One that was refused, and says why, stops the edit.
+    const field = document.activeElement
+    if (field instanceof HTMLInputElement) {
+      field.blur()
+    }
+    const problem = await quantities.settle(preview.items.map(({ id }) => id))
+    if (problem) {
+      isAsking.current = false
+      toast.error(problem)
+      return
+    }
+
     let isConfirmed = false
 
     try {
@@ -170,7 +186,11 @@ export const OrderEditCreateForm = ({
           <div className="mt-16 w-[720px] max-w-[100%] px-4 md:p-0">
             <Heading level="h1">{t("orders.edits.create")}</Heading>
 
-            <OrderEditItemsSection preview={preview} order={order} />
+            <OrderEditItemsSection
+              preview={preview}
+              order={order}
+              quantities={quantities}
+            />
 
             {/* TOTALS SECTION*/}
             <div className="mt-8 border-y border-dotted py-4">
