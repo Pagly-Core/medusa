@@ -305,8 +305,6 @@ export function OrderReceiveReturnForm({
                           <Form.Item className="w-full">
                             <Form.Control>
                               <NumberInput
-                                min={0}
-                                max={toReceive[item.id]}
                                 value={value ?? 0}
                                 className="bg-ui-bg-field-component text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                 onValueChange={(value) =>

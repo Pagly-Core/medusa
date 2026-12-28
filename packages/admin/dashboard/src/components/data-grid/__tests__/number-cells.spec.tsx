@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { I18nProvider } from "@medusajs/ui"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "@testing-library/react"
 import { ReactNode } from "react"
 import { useForm } from "react-hook-form"
 import { afterEach, describe, expect, it, vi } from "vitest"

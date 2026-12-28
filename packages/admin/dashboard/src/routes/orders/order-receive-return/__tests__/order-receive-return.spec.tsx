@@ -171,8 +171,8 @@ describe("receiving the rest of a return", () => {
       show()
 
       expect(screen.getByText("2x")).toBeTruthy()
-      expect(screen.getAllByRole("spinbutton")).toHaveLength(1)
-      expect((screen.getByRole("spinbutton") as HTMLInputElement).value).toBe(
+      expect(screen.getAllByRole("textbox")).toHaveLength(1)
+      expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(
         "2"
       )
     })
@@ -191,7 +191,7 @@ describe("receiving the rest of a return", () => {
         },
       ]
       show()
-      const input = screen.getByRole("spinbutton") as HTMLInputElement
+      const input = screen.getByRole("textbox") as HTMLInputElement
 
       fireEvent.change(input, { target: { value: "2" } })
       fireEvent.blur(input)
@@ -206,7 +206,7 @@ describe("receiving the rest of a return", () => {
       show()
       fireEvent.click(document.querySelector("button[aria-haspopup=dialog]")!)
       const damaged = screen
-        .getAllByRole("spinbutton", { hidden: true })
+        .getAllByRole("textbox", { hidden: true })
         .at(-1)!
       const type = (value: string) => {
         fireEvent.change(damaged, { target: { value } })
@@ -248,7 +248,7 @@ describe("receiving the rest of a return", () => {
 
     it("takes no more than that, and goes back to what it was", async () => {
       show()
-      const input = screen.getByRole("spinbutton") as HTMLInputElement
+      const input = screen.getByRole("textbox") as HTMLInputElement
 
       fireEvent.change(input, { target: { value: "3" } })
       fireEvent.blur(input)

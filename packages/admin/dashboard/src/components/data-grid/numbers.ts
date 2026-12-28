@@ -27,11 +27,7 @@ export const amountIn = (code: string): NumberFieldOptions => {
 
   return {
     decimals: currency?.decimal_digits ?? 2,
-    signs: currencySigns(
-      code,
-      currency?.symbol ?? "",
-      currency?.symbol_native ?? ""
-    ),
+    signs: currencySigns(code, currency?.symbol_native ?? ""),
   }
 }
 

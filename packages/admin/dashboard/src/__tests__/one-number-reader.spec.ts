@@ -21,7 +21,7 @@ const files = SOURCES.flatMap((source) =>
 const having = (pattern: RegExp) =>
   files
     .filter((file) => pattern.test(readFileSync(file, "utf8")))
-    .map((file) => file.slice(PACKAGES.length + 1).replaceAll("\\", "/"))
+    .map((file) => file.slice(PACKAGES.length + 1).replace(/\\/g, "/"))
 
 /**
  * Every number typed in the admin goes through the ui package's `readNumber`.

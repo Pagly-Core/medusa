@@ -156,8 +156,6 @@ function DismissedQuantity({
                 <Form.Item className="w-full">
                   <Form.Control>
                     <NumberInput
-                      min={0}
-                      max={toReceive}
                       value={value}
                       className="bg-ui-bg-field-component text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       onValueChange={(value) => onChange(numberForForm(value))}

@@ -46,7 +46,7 @@ const grid = (
   from: DataGridCoordinates,
   to = from
 ) => {
-  const container = { current: document.createElement("div") }
+  const container = { current: document.body }
   const { result } = renderHook(() => {
     const form = useForm<any>({ defaultValues: { rows } })
     const table = useReactTable<Row>({

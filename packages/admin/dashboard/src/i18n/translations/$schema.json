@@ -482,6 +482,12 @@
     "validation": {
       "type": "object",
       "properties": {
+        "unreadNumber": {
+          "type": "string"
+        },
+        "unreadNumbers": {
+          "type": "string"
+        },
         "mustBeInt": {
           "type": "string"
         },
@@ -517,6 +523,8 @@
         }
       },
       "required": [
+        "unreadNumber",
+        "unreadNumbers",
         "mustBeInt",
         "mustBePositive",
         "required",
@@ -6956,9 +6964,12 @@
               "properties": {
                 "quantityLowerThanFulfillment": {
                   "type": "string"
+                },
+                "quantityMissing": {
+                  "type": "string"
                 }
               },
-              "required": ["quantityLowerThanFulfillment"],
+              "required": ["quantityLowerThanFulfillment", "quantityMissing"],
               "additionalProperties": false
             }
           },

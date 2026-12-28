@@ -85,7 +85,7 @@ const pickLocation = async () => {
   fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" })
   fireEvent.click(await screen.findByRole("option"))
 }
-const boxes = () => screen.getAllByRole<HTMLInputElement>("spinbutton")
+const boxes = () => screen.getAllByRole<HTMLInputElement>("textbox")
 const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } })
 
 afterEach(() => {
