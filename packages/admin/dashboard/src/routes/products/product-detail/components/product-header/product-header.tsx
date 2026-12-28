@@ -18,11 +18,10 @@ import {
   useDeleteProduct,
   useUpdateProduct,
 } from "../../../../../hooks/api/products"
-import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
 import { useStorefrontHref } from "../../../../../lib/storefront"
 import { useExtension } from "../../../../../providers/extension-provider"
 import { useFeatureFlag } from "../../../../../providers/feature-flag-provider"
-import { getSummary } from "../../product-facts"
+import { getSummary, readAmount } from "../../product-facts"
 import { ProductPageFacts } from "../../use-product-page-facts"
 
 /** What a plugin part in `product.details.header` receives. */
@@ -76,8 +75,7 @@ export const ProductHeader = ({
     sales: facts.sales,
   })
 
-  const money = (amount: number) =>
-    getLocaleAmount(amount, facts.currency, { wholeWithoutCents: true })
+  const money = (amount: number) => readAmount(amount, facts)
 
   const line: ReactNode[] = []
   if (summary.price && facts.currency) {

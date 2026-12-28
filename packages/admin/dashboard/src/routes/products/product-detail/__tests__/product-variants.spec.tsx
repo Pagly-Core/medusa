@@ -78,6 +78,7 @@ afterEach(() => {
   cleanup()
   prompt.mockClear()
   deleteVariant.mockClear()
+  updateVariant.mockClear()
 })
 
 // Testing Library reads the page's no-break spaces as spaces.
@@ -559,6 +560,35 @@ describe("Precio y stock, the price field", () => {
         expect.objectContaining({ id: "price_2", amount: 30, currency_code: "usd" }),
       ])
     )
+  })
+})
+
+describe("Precio y stock, a product with no price in the store's currency", () => {
+  it("shows and saves its own currency's price", async () => {
+    renderIn(
+      <ProductVariantSection
+        product={makeProduct({ title: "Asesoría", options: [DEFAULT_OPTION] })}
+        facts={makeFacts({
+          currency: "usd",
+          currencyDisplay: "code",
+          variants: [
+            makeVariant(null, null, {
+              prices: [{ id: "price_usd", amount: 60, currency_code: "usd", rules: {} }],
+              options: [{ option_id: "opt_default", value: "Default option value" }],
+            }),
+          ],
+        })}
+      />
+    )
+    expect(screen.getByText("USD")).toBeTruthy()
+    const input = screen.getByRole("textbox") as HTMLInputElement
+    expect(input.value).toBe("60")
+    fireEvent.change(input, { target: { value: "75" } })
+    fireEvent.blur(input)
+    await vi.waitFor(() => expect(updateVariant).toHaveBeenCalled())
+    expect(updateVariant.mock.calls[0][0].prices).toEqual([
+      { id: "price_usd", amount: 75, currency_code: "usd" },
+    ])
   })
 })
 
