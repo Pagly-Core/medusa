@@ -22,22 +22,24 @@ const _orderKeys = queryKeysFactory(ORDERS_QUERY_KEY) as TQueryKey<"orders"> & {
   shippingOptions: (orderId: string) => any
 }
 
+// Pagly: under the order's own key, so whoever says that the orders changed
+// (the chat says only ["orders"]) has these read again too.
 _orderKeys.preview = function (id: string) {
-  return [this.detail(id), "preview"]
+  return [...this.detail(id), "preview"]
 }
 
 _orderKeys.changes = function (id: string) {
-  return [this.detail(id), "changes"]
+  return [...this.detail(id), "changes"]
 }
 
 _orderKeys.lineItems = function (id: string, query?: any) {
-  return [this.detail(id), query ? { query } : undefined, "lineItems"].filter(
+  return [...this.detail(id), query ? { query } : undefined, "lineItems"].filter(
     (k) => !!k
   )
 }
 
 _orderKeys.shippingOptions = function (id: string) {
-  return [this.detail(id), "shippingOptions"]
+  return [...this.detail(id), "shippingOptions"]
 }
 
 export const ordersQueryKeys = _orderKeys
