@@ -58,10 +58,6 @@ export const ProductListTable = () => {
   )
 
   const { store } = useStore()
-  const currency =
-    store?.supported_currencies?.find((c) => c.is_default)?.currency_code ??
-    store?.supported_currencies?.[0]?.currency_code ??
-    ""
 
   // The page header's tabs stand for the status filter, so it leaves the filter menu.
   const filters = useProductTableFilters().filter((f) => f.key !== "status")
@@ -73,7 +69,7 @@ export const ProductListTable = () => {
     total: count ?? 0,
     page: (products ?? []).map((product) => product.id),
   })
-  const columns = useProductListColumns(currency, {
+  const columns = useProductListColumns(store?.supported_currencies, {
     selectable: !!bulk,
     onDeleted: ticked.forget,
   })

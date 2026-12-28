@@ -403,59 +403,55 @@ export default class PricingModuleService
     const priceIds: string[] = []
     pricesSetPricesMap.forEach(
       (prices: PricingTypes.CalculatedPriceSetDTO[], key) => {
-        const priceListPrice = prices.find((p) => p.price_list_id)
-        const defaultPrice = prices?.find((p) => !p.price_list_id)
-        if (!prices.length || (!priceListPrice && !defaultPrice)) {
-          pricesSetPricesMap.delete(key)
-          return
+        const defaultPrice = prices.find((p) => !p.price_list_id)
+
+        /**
+         * Pagly: a list's conditions say who gets it, not that it beats another
+         * list, so between lists the lowest price wins. Conditions decide only
+         * inside a list: its rows come most specific first, and the first one is
+         * the price that list gives this customer.
+         */
+        const priceByList = new Map<string, PricingTypes.CalculatedPriceSetDTO>()
+        for (const price of prices) {
+          if (price.price_list_id && !priceByList.has(price.price_list_id)) {
+            priceByList.set(price.price_list_id, price)
+          }
         }
+        const lowestIn = (type: PriceListType) =>
+          Array.from(priceByList.values())
+            .filter((price) => price.price_list_type === type)
+            .reduce<PricingTypes.CalculatedPriceSetDTO | undefined>(
+              (lowest, price) =>
+                lowest && MathBN.lte(lowest.amount!, price.amount!)
+                  ? lowest
+                  : price,
+              undefined
+            )
 
         /**
          * The original price is the customer's real (non-sale) reference price.
-         * It is the matching OVERRIDE price list price if one applies, otherwise
-         * the default price. Resolving it over the non-sale subset (rather than
-         * defaulting to the base price) ensures a stacked SALE does not anchor the
-         * reference to the base price when the customer has an OVERRIDE.
+         * It is the lowest matching OVERRIDE price list price if one applies, even
+         * above the default price; otherwise it is the default price. A stacked
+         * SALE never anchors the reference to the base price when the customer has
+         * an OVERRIDE.
          */
-        const nonSalePrices = prices.filter(
-          (p) => p.price_list_type !== PriceListType.SALE
-        )
-        const nonSalePriceListPrice = nonSalePrices.find((p) => p.price_list_id)
-
-        let calculatedPrice: PricingTypes.CalculatedPriceSetDTO | undefined =
-          defaultPrice
-        let originalPrice: PricingTypes.CalculatedPriceSetDTO | undefined =
-          nonSalePriceListPrice ?? defaultPrice
+        const originalPrice = lowestIn(PriceListType.OVERRIDE) ?? defaultPrice
 
         /**
-         * When deciding which price to use we follow the following logic:
-         * - If the price list is of type OVERRIDE, we always use the price list price.
-         *   - If there are multiple price list prices of type OVERRIDE, we use the one with the lowest amount.
-         * - If the price list is of type SALE, we use the lowest price between the price list price and the original price
-         *   (the matching OVERRIDE price list price if any, otherwise the default price)
+         * The customer pays the lowest matching SALE price list price, unless the
+         * original price is lower.
          */
-        if (priceListPrice) {
-          switch (priceListPrice.price_list_type) {
-            case PriceListType.OVERRIDE:
-              calculatedPrice = priceListPrice
-              originalPrice = priceListPrice
-              break
-            case PriceListType.SALE: {
-              let lowestPrice = priceListPrice
+        const salePrice = lowestIn(PriceListType.SALE)
+        const calculatedPrice =
+          salePrice &&
+          (!originalPrice ||
+            MathBN.lte(salePrice.amount!, originalPrice.amount!))
+            ? salePrice
+            : originalPrice
 
-              if (originalPrice?.amount && priceListPrice.amount) {
-                lowestPrice = MathBN.lte(
-                  priceListPrice.amount,
-                  originalPrice.amount
-                )
-                  ? priceListPrice
-                  : originalPrice
-              }
-
-              calculatedPrice = lowestPrice
-              break
-            }
-          }
+        if (!calculatedPrice) {
+          pricesSetPricesMap.delete(key)
+          return
         }
 
         pricesSetPricesMap.set(key, { calculatedPrice, originalPrice })
@@ -1837,11 +1833,13 @@ const isTaxInclusive = (
     return regionPreference.is_tax_inclusive
   }
 
-  if (currencyPreference) {
-    return currencyPreference.is_tax_inclusive
-  }
-
-  return false
+  // Pagly: a region whose prices include tax says so of a price in any
+  // currency, not only of one with a rule for that region. Its "no" is what
+  // every region is created with, so it leaves the currency's answer as it was.
+  return (
+    !!regionPreference?.is_tax_inclusive ||
+    !!currencyPreference?.is_tax_inclusive
+  )
 }
 
 const hashPrice = (

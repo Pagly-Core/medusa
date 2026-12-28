@@ -5,6 +5,7 @@ import {
   getVariantTitle,
   isDefaultOption,
 } from "../../../lib/default-names"
+import { getLocaleAmount } from "../../../lib/money-amount-helpers"
 
 /**
  * Pagly: the product page's facts, worked out once from the product and its
@@ -120,6 +121,52 @@ export const variantPrice = (
 
   return price ? price.amount : null
 }
+
+export type ReadCurrency = {
+  currency: string
+  /** Set when it isn't the store's: a bare "$" would read as the store's own. */
+  currencyDisplay?: "code"
+}
+
+/** The currencies a store sells in, one of them its own. */
+export type StoreCurrencies =
+  | { currency_code: string; is_default?: boolean }[]
+  | null
+
+/**
+ * The currency a product's prices are read in: the store's, or the product's
+ * own when no variant is priced in the store's, as one sold in dollars by a
+ * store in pesos. Never one the store doesn't sell in: nobody could pay it.
+ */
+export const readCurrency = (
+  variants: Pick<FactVariant, "prices">[],
+  soldIn: StoreCurrencies | undefined
+): ReadCurrency => {
+  const currencies = soldIn ?? []
+  const own = currencies.find((c) => c.is_default) ?? currencies[0]
+  const priced = (currency: string) =>
+    variants.some((variant) =>
+      variant.prices?.some(
+        (price) =>
+          price.currency_code?.toLowerCase() === currency.toLowerCase()
+      )
+    )
+  const other =
+    own && !priced(own.currency_code)
+      ? currencies.find((c) => priced(c.currency_code))
+      : undefined
+
+  return other
+    ? { currency: other.currency_code, currencyDisplay: "code" }
+    : { currency: own?.currency_code ?? "" }
+}
+
+/** An amount as the page and the list write it: "$ 6.000", or "USD 60" beside a store in pesos. */
+export const readAmount = (
+  amount: number,
+  { currency, currencyDisplay }: ReadCurrency
+): string =>
+  getLocaleAmount(amount, currency, { wholeWithoutCents: true, currencyDisplay })
 
 export const CODE_FIELDS = ["barcode", "ean", "upc"] as const
 
