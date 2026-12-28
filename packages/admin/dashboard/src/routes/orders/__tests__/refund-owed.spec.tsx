@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   refund: vi.fn(),
   credit: vi.fn(),
+  changes: vi.fn(),
   left: vi.fn(),
   toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
   order: { current: {} as any },
@@ -44,10 +45,17 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (
       key: string,
-      values?: { amount?: string; count?: number; order?: string }
+      values?: {
+        amount?: string
+        count?: number
+        order?: string
+        left?: string
+      }
     ) =>
       values?.amount || values?.order
-        ? `${key} ${values.amount ?? values.order}`
+        ? [key, values.amount ?? values.order, values.left]
+            .filter(Boolean)
+            .join(" ")
         : values?.count
         ? `${key}_${values.count === 1 ? "one" : "other"}`
         : key,
@@ -68,6 +76,7 @@ vi.mock("../../../lib/client", () => ({
         }),
         retrievePreview: async () => ({ order: mocks.order.current }),
         createCreditLine: mocks.credit,
+        listChanges: mocks.changes,
       },
       payment: { refund: mocks.refund },
       plugin: { list: async () => ({ plugins: mocks.plugins.current }) },
@@ -111,6 +120,8 @@ import { queryClient } from "../../../lib/query-client"
 import { OrderCreateRefund } from "../order-create-refund/order-create-refund"
 import { OrderSummarySection } from "../order-detail/components/order-summary-section"
 
+/** A refund goes with a key of its own, so sent again it is the same one. */
+const KEY = expect.stringMatching(/^[0-9a-f]{32}$/)
 const PAYMENT = "pay_01JABCDEFGHIJKLMNOPQRSTUVW"
 const LOYALTY = [{ name: "@medusajs/loyalty-plugin" }]
 
@@ -199,6 +210,7 @@ const readAgain = () =>
 const settled = () => waitFor(() => expect(queryClient.isFetching()).toBe(0))
 
 beforeEach(() => {
+  localStorage.clear()
   queryClient.clear()
   queryClient.setDefaultOptions({ queries: { retry: false } })
   mocks.order.current = orderOf(-1290)
@@ -209,6 +221,7 @@ beforeEach(() => {
     mocks.fetch,
     mocks.refund,
     mocks.credit,
+    mocks.changes,
     mocks.left,
     mocks.toast.success,
     mocks.toast.warning,
@@ -417,7 +430,7 @@ describe.each([
     await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
     expect(mocks.refund.mock.calls[0].slice(0, 2)).toEqual([
       PAYMENT,
-      { amount: 800, note: undefined },
+      { amount: 800, note: undefined, idempotency_key: KEY },
     ])
   })
 
@@ -440,7 +453,7 @@ describe.each([
 
     expect(mocks.refund.mock.calls[0]).toEqual([
       PAYMENT,
-      { amount: 800, note: undefined },
+      { amount: 800, note: undefined, idempotency_key: KEY },
       undefined,
       undefined,
     ])
@@ -454,7 +467,7 @@ describe.each([
     await waitFor(() => expect(mocks.left).toHaveBeenCalledTimes(1))
     expect(mocks.refund.mock.calls[1]).toEqual([
       PAYMENT,
-      { amount: 800, note: undefined },
+      { amount: 800, note: undefined, idempotency_key: KEY },
       undefined,
       { "x-pagly-extra-refund": "yes-1" },
     ])
@@ -551,7 +564,7 @@ describe.each([
     await waitFor(() => expect(mocks.refund).toHaveBeenCalledTimes(1))
     expect(mocks.refund.mock.calls[0].slice(0, 2)).toEqual([
       PAYMENT,
-      { amount: 500, note: undefined },
+      { amount: 500, note: undefined, idempotency_key: KEY },
     ])
   })
 
@@ -739,16 +752,21 @@ describe.each([
       [
         "a refusal",
         () => new FetchError("No se puede", "Bad Request", 400, "order_busy"),
+        "No se puede",
       ],
-      ["an answer that got lost", () => new TypeError("No se puede")],
+      [
+        "an answer that got lost",
+        () => new TypeError("Failed to fetch"),
+        expect.stringMatching(/^orders\.payment\.answerLost .*800/),
+      ],
     ])(
       "says %s with its order, and not that nothing went",
-      async (_, error) => {
+      async (_, error, words) => {
         const sent = await closed()
         sent.refuse(error())
 
         await waitFor(() =>
-          expect(mocks.toast.error.mock.calls).toEqual([["No se puede", ORDER]])
+          expect(mocks.toast.error.mock.calls).toEqual([[words, ORDER]])
         )
         expect(mocks.toast.warning).not.toHaveBeenCalled()
       }
@@ -962,7 +980,12 @@ describe("saldo in place of money", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(EXTRA)
     expect(mocks.credit.mock.calls[0]).toEqual([
       "order_1",
-      { amount: -800, reference: "refund", reference_id: "order_1" },
+      {
+        amount: -800,
+        reference: "refund",
+        reference_id: "order_1",
+        idempotency_key: KEY,
+      },
       undefined,
       undefined,
     ])
@@ -1131,5 +1154,255 @@ describe("saldo in place of money", () => {
         .getByRole("radio", { name: /creditLine$/ })
         .hasAttribute("disabled")
     ).toBe(true)
+  })
+})
+
+/** What was given can't be given again by pressing again. */
+describe.each([
+  ["the refund form", "refund", []],
+  ["the form of a store with saldo, in money", "refund", LOYALTY],
+  ["the form of a store with saldo, in saldo", "saldo", LOYALTY],
+])("an answer that was lost, on %s", (_, kind, plugins) => {
+  const inSaldo = kind === "saldo"
+  const words = inSaldo ? "orders.creditLines" : "orders.payment"
+  const sent = inSaldo ? mocks.credit : mocks.refund
+  const LOST = () => new TypeError("Failed to fetch")
+
+  const amount = () =>
+    screen.getByRole("textbox", { name: "fields.amount" }) as HTMLInputElement
+  const press = () =>
+    fireEvent.click(screen.getByRole("button", { name: SUBMIT }))
+  const type = (value: string) =>
+    fireEvent.change(amount(), { target: { value } })
+  const open = async () => {
+    cleanup()
+    mocks.plugins.current = plugins
+    show(<OrderCreateRefund />, `/orders/order_1/refund?paymentId=${PAYMENT}`)
+    await screen.findByRole("textbox", { name: "fields.amount" })
+    if (inSaldo) {
+      fireEvent.click(screen.getByRole("radio", { name: /creditLine$/ }))
+    }
+    await settled()
+  }
+  const give = async (value: string) => {
+    type(value)
+    const times = sent.mock.calls.length + 1
+    press()
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(times))
+    await settled()
+  }
+  const bodies = () =>
+    sent.mock.calls.map(([, { amount, idempotency_key }]) => ({
+      amount: Math.abs(amount),
+      key: idempotency_key,
+    }))
+  const lose = async (value: string) => {
+    sent.mockRejectedValueOnce(LOST())
+    await give(value)
+  }
+  /** The order as the server has it, with what was given by its key. */
+  const has = (key: string, value: number, status = "succeeded") => {
+    if (inSaldo) {
+      mocks.changes.mockResolvedValue({
+        order_changes: [
+          { status: "confirmed", metadata: { idempotency_key: key } },
+        ],
+      })
+      return
+    }
+    const order = orderOf(0)
+    order.payment_collections[0].payments[0].refunds = [
+      { id: "ref_1", amount: value, idempotency_key: key, status },
+    ] as any
+    mocks.order.current = order
+  }
+
+  beforeEach(() => {
+    owes({ now: 1290, coming: 0 })
+    mocks.changes.mockResolvedValue({ order_changes: [] })
+    mocks.refund.mockResolvedValue({ payment: {} })
+    mocks.credit.mockResolvedValue({ order: {} })
+  })
+
+  it("says that nobody knows, and that pressing again doesn't give it twice", async () => {
+    await open()
+    await lose("300")
+
+    expect(mocks.toast.error.mock.calls).toEqual([
+      [expect.stringMatching(new RegExp(`^${words}.answerLost .*300`))],
+    ])
+    expect(mocks.left).not.toHaveBeenCalled()
+  })
+
+  it("sends the same one when it is pressed again, and says it was made once", async () => {
+    await open()
+    await lose("300")
+    await give("300")
+
+    const [first, again] = bodies()
+    expect(first).toEqual({ amount: 300, key: KEY })
+    expect(again).toEqual(first)
+    expect(mocks.toast.success.mock.calls).toEqual([
+      [expect.stringMatching(new RegExp(`^${words}.madeOnce .*300`))],
+    ])
+    expect(mocks.left).toHaveBeenCalledTimes(1)
+  })
+
+  it("sends the same one after the page is loaded again", async () => {
+    await open()
+    await lose("300")
+    has(bodies()[0].key, 300)
+    await open()
+    await give("300")
+
+    const [first, again] = bodies()
+    expect(again).toEqual(first)
+  })
+
+  it("is a new one after the first was confirmed", async () => {
+    await open()
+    await give("300")
+    await open()
+    await give("300")
+
+    const [first, second] = bodies()
+    expect(second).toEqual({ amount: 300, key: KEY })
+    expect(second.key).not.toEqual(first.key)
+  })
+
+  it("sends the same one after a refusal", async () => {
+    await open()
+    sent.mockRejectedValueOnce(
+      new FetchError("La tarjeta no contestó", "Bad Request", 400, "refund_no")
+    )
+    await give("300")
+    await give("300")
+
+    const [first, again] = bodies()
+    expect(again).toEqual(first)
+    expect(mocks.toast.success.mock.calls[0][0]).not.toMatch(/madeOnce/)
+  })
+
+  it("is another one for another amount, with nothing lost", async () => {
+    await open()
+    sent.mockRejectedValueOnce(
+      new FetchError("La tarjeta no contestó", "Bad Request", 400, "refund_no")
+    )
+    await give("300")
+    await give("200")
+
+    const [first, second] = bodies()
+    expect(second).toEqual({ amount: 200, key: KEY })
+    expect(second.key).not.toEqual(first.key)
+  })
+
+  it("reads the order before it sends another amount, and says what was made and what is left", async () => {
+    await open()
+    await lose("300")
+    has(bodies()[0].key, 300)
+    type("200")
+    press()
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      new RegExp(
+        inSaldo ? `^${words}.wasMade .*300` : `^${words}.wasMade .*300.*1[.,]?700`
+      )
+    )
+    await settled()
+    expect(sent).toHaveBeenCalledTimes(1)
+    expect(amount().value).toMatch(/^200/)
+
+    await give("200")
+    expect(bodies()[1]).toEqual({ amount: 200, key: KEY })
+    expect(bodies()[1].key).not.toEqual(bodies()[0].key)
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  it("says that the order doesn't have the first one, and keeps it the same if it is wanted after all", async () => {
+    await open()
+    await lose("300")
+    type("200")
+    press()
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      new RegExp(`^${words}.wasNotMade .*300`)
+    )
+    await settled()
+    expect(sent).toHaveBeenCalledTimes(1)
+
+    await give("300")
+    const [first, again] = bodies()
+    expect(again).toEqual(first)
+  })
+
+  it("sends nothing else when the order can't be read", async () => {
+    await open()
+    await lose("300")
+    mocks.toast.error.mockClear()
+    mocks.changes.mockRejectedValue(LOST())
+    mocks.order.current = Promise.reject(LOST())
+    mocks.order.current.catch(() => {})
+    type("200")
+    press()
+
+    await waitFor(() =>
+      expect(mocks.toast.error.mock.calls).toEqual([[`${words}.readFailed`]])
+    )
+    expect(sent).toHaveBeenCalledTimes(1)
+    mocks.order.current = orderOf(-1290)
+  })
+
+  it("says that it is still being made, and sends the same one next", async () => {
+    await open()
+    sent.mockRejectedValueOnce(
+      new FetchError("Conflict", "Conflict", 409, "invalid_state_error")
+    )
+    await give("300")
+
+    expect(mocks.toast.error.mock.calls).toEqual([
+      [expect.stringMatching(new RegExp(`^${words}.stillGoing .*300`))],
+    ])
+    await give("300")
+    const [first, again] = bodies()
+    expect(again).toEqual(first)
+  })
+
+  if (!inSaldo) {
+    it("sends nothing else while the first one is still being made", async () => {
+      await open()
+      await lose("300")
+      has(bodies()[0].key, 300, "pending")
+
+      for (const _ of [1, 2]) {
+        type("200")
+        press()
+        await waitFor(() =>
+          expect(screen.getByRole("alert").textContent).toMatch(
+            new RegExp(`^${words}.stillGoing .*300`)
+          )
+        )
+        await settled()
+      }
+      expect(sent).toHaveBeenCalledTimes(1)
+    })
+  }
+
+  it("keeps it by itself when the browser keeps nothing", async () => {
+    const broken = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("QuotaExceededError")
+      })
+    try {
+      await open()
+      await lose("300")
+      await give("300")
+
+      const [first, again] = bodies()
+      expect(first).toEqual({ amount: 300, key: KEY })
+      expect(again).toEqual(first)
+    } finally {
+      broken.mockRestore()
+    }
   })
 })
