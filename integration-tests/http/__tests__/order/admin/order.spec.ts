@@ -2040,6 +2040,48 @@ medusaIntegrationTestRunner({
           .order
       })
 
+      it("says it is fulfilled in part, whatever fields were asked", async () => {
+        const orderItemId = order.items.find(
+          (i) => i.variant_id === productOverride3.variants[0].id
+        ).id
+        await api.post(
+          `/admin/orders/${order.id}/fulfillments`,
+          {
+            shipping_option_id: seeder.shippingOption.id,
+            location_id: seeder.stockLocation.id,
+            items: [{ id: orderItemId, quantity: 1 }],
+          },
+          adminHeaders
+        )
+
+        const statusWith = async (fields: string) => {
+          const [{ data: page }, { data: list }] = await Promise.all([
+            api.get(`/admin/orders/${order.id}?fields=${fields}`, adminHeaders),
+            api.get(
+              `/admin/orders?id[]=${order.id}&fields=${fields}`,
+              adminHeaders
+            ),
+          ])
+          return [page.order, list.orders[0]].map(
+            ({ fulfillment_status }) => fulfillment_status
+          )
+        }
+        const inPart = ["partially_fulfilled", "partially_fulfilled"]
+
+        expect(await statusWith("id,*items,*items.detail")).toEqual(inPart)
+        expect(
+          await statusWith("id,items.id,items.detail.fulfilled_quantity")
+        ).toEqual(inPart)
+        expect(await statusWith("id")).toEqual(inPart)
+
+        // Read to know it, and not asked for.
+        const { data } = await api.get(
+          `/admin/orders/${order.id}?fields=id`,
+          adminHeaders
+        )
+        expect(data.order).not.toHaveProperty("items")
+      })
+
       it("should update stock levels correctly when creating partial fulfillment on an order", async () => {
         const orderItemId = order.items.find(
           (i) => i.variant_id === productOverride3.variants[0].id
