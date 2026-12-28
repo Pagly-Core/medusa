@@ -204,6 +204,7 @@ export const useOrderListColumns = (
           const { label, color } = getOrderFulfillmentStatus(
             t,
             row.original.fulfillment_status,
+            // Pagly: a canceled order says so in place of its preparation.
             row.original.status
           )
           return <StatusBadge tone={TONE[color] ?? "grey"}>{label}</StatusBadge>

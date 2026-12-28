@@ -96,6 +96,7 @@ export const useOrderTableColumns = (props: UseOrderTableColumnsProps) => {
           return (
             <FulfillmentStatusCell
               status={status}
+              // Pagly: a canceled order says so in place of its preparation.
               orderStatus={row.original.status}
             />
           )
