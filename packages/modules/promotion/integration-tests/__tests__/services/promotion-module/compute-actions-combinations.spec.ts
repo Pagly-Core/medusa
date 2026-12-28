@@ -624,6 +624,33 @@ moduleIntegrationTestRunner({
         expect(off).toEqual({ remera: { AUTO65: 650 } })
       })
 
+      it("gives a percentage back the product a buy X get Y left", async () => {
+        const some = ["medias", "remera", "taza"]
+        await buyGet("CODIGO2X1", 100, [["taza"], ["remera"]], {
+          method: { max_quantity: 2, apply_to_quantity: 1 },
+        })
+        await buyGet("AUTO2X1", 100, [some, ["gorro", ...some]], {
+          is_automatic: true,
+          combines_with: ["code"],
+          method: { max_quantity: 2, apply_to_quantity: 1 },
+        })
+        await create("CODIGO60", 60, {
+          combines_with: ["automatic"],
+          method: { target_rules: on("gorro", "medias", "taza") },
+        })
+
+        const { off } = await compute(["CODIGO2X1", "CODIGO60"], {
+          items: [
+            line("gorro", 1200),
+            line("medias", 1710),
+            line("remera", 520),
+            line("taza", 2260, { quantity: 2 }),
+          ],
+        })
+
+        expect(off.gorro).toEqual({ CODIGO60: 720 })
+      })
+
       it("picks the same one of two equal discounts every time", async () => {
         const alone = { is_automatic: true, combines_with: [] }
         await create("B10", 10, alone)
