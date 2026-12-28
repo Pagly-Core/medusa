@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { TooltipProvider } from "@medusajs/ui"
+import { I18nProvider, TooltipProvider } from "@medusajs/ui"
 import {
   act,
   cleanup,
@@ -88,14 +88,16 @@ const variants = SIZES.flatMap((size) =>
 )
 
 const page = (over: { product?: unknown; variants?: unknown[] } = {}) => (
-  <MemoryRouter>
-    <TooltipProvider>
-      <ProductVariantSection
-        product={(over.product ?? product) as never}
-        facts={makeFacts({ variants: (over.variants ?? variants) as never })}
-      />
-    </TooltipProvider>
-  </MemoryRouter>
+  <I18nProvider locale="es-UY">
+    <MemoryRouter>
+      <TooltipProvider>
+        <ProductVariantSection
+          product={(over.product ?? product) as never}
+          facts={makeFacts({ variants: (over.variants ?? variants) as never })}
+        />
+      </TooltipProvider>
+    </MemoryRouter>
+  </I18nProvider>
 )
 
 beforeEach(() => {
@@ -212,7 +214,7 @@ describe("Variantes y precios, changed where they are", () => {
     fireEvent.click(button("addValue metal"))
     enter(field("addValue metal"), "Vermeil")
     expect(within(button(/^18/)).getByText("newCount 1")).toBeTruthy()
-    expect(within(button(/^22/)).getByText("groupCount 3")).toBeTruthy()
+    expect(within(button(/^22/)).getByText(/groupCount 3$/)).toBeTruthy()
   })
 
   it("leaves a combination out, and offers it below", () => {
@@ -355,7 +357,7 @@ describe("Variantes y precios, changed where they are", () => {
     fireEvent.click(button("addOptions"))
     expect(document.activeElement).toBe(field("optionName"))
     enter(field("addValue value"), "S, M")
-    expect(cells("price").map((input) => input.value)).toEqual(["1290"])
+    expect(cells("price").map((input) => input.value)).toEqual(["1.290"])
     fireEvent.click(button("removeOption"))
     expect(button("addOptions")).toBeTruthy()
     expect(bar.dirty).toBe(false)
