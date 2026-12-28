@@ -6075,6 +6075,24 @@
             "giveAnyway": {
               "type": "string"
             },
+            "madeOnce": {
+              "type": "string"
+            },
+            "answerLost": {
+              "type": "string"
+            },
+            "stillGoing": {
+              "type": "string"
+            },
+            "wasMade": {
+              "type": "string"
+            },
+            "wasNotMade": {
+              "type": "string"
+            },
+            "readFailed": {
+              "type": "string"
+            },
             "giveOverLeft": {
               "type": "string"
             },
@@ -6168,6 +6186,12 @@
             "createCreditLine",
             "createCreditLineSuccess",
             "giveAnyway",
+            "madeOnce",
+            "answerLost",
+            "stillGoing",
+            "wasMade",
+            "wasNotMade",
+            "readFailed",
             "giveOverLeft",
             "giveNothingLeft",
             "give",
@@ -6822,6 +6846,27 @@
             "refundAnyway": {
               "type": "string"
             },
+            "madeOnce": {
+              "type": "string"
+            },
+            "answerLost": {
+              "type": "string"
+            },
+            "stillGoing": {
+              "type": "string"
+            },
+            "wasMade": {
+              "type": "string"
+            },
+            "wasMadeNothingLeft": {
+              "type": "string"
+            },
+            "wasNotMade": {
+              "type": "string"
+            },
+            "readFailed": {
+              "type": "string"
+            },
             "manualProvider": {
               "type": "string"
             }
@@ -6861,6 +6906,13 @@
             "refundOverLeft",
             "refundNothingLeft",
             "refundAnyway",
+            "madeOnce",
+            "answerLost",
+            "stillGoing",
+            "wasMade",
+            "wasMadeNothingLeft",
+            "wasNotMade",
+            "readFailed",
             "manualProvider"
           ],
           "additionalProperties": false

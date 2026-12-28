@@ -167,7 +167,11 @@ export const CreateRefundForm = ({
 
   const { mutateAsync, isPending } = useRefundPayment(order.id, payment?.id!)
   const amount = form.watch("amount").float
-  const extra = useExtraRefund(order, `${payment?.id} ${amount}`)
+  const extra = useExtraRefund(
+    order,
+    { kind: "refund", payment_id: payment?.id ?? null, amount: amount ?? 0 },
+    gives
+  )
   const over = overLeft(amount)
 
   const submitRefund = form.handleSubmit(async (data) => {
@@ -177,13 +181,8 @@ export const CreateRefundForm = ({
 
     isTheirs.current = true
 
-    await extra.send(
-      (confirm) =>
-        mutateAsync({ amount: data.amount.float!, note: data.note, confirm }),
-      t("orders.payment.refundPaymentSuccess", {
-        amount: formatCurrency(data.amount.float!, payment.currency_code),
-      }),
-      "orders.refundClosed.notRefunded"
+    await extra.send((sent) =>
+      mutateAsync({ amount: data.amount.float!, note: data.note, ...sent })
     )
   })
 
@@ -296,7 +295,7 @@ export const CreateRefundForm = ({
                           isTheirs.current ||= float !== field.value.float
                           onChange({ value: values?.value ?? "", float })
                         }}
-                        readOnly={isPending}
+                        readOnly={isPending || extra.isReading}
                         autoFocus
                       />
                     </Form.Control>
@@ -328,6 +327,9 @@ export const CreateRefundForm = ({
         </RouteDrawer.Body>
 
         <RouteDrawer.Footer className="flex-col items-stretch gap-y-3">
+          {extra.notices.map((notice) => (
+            <ExtraRefundQuestion key={notice}>{notice}</ExtraRefundQuestion>
+          ))}
           {extra.question && (
             <ExtraRefundQuestion>
               {over ?? extra.question.message}
@@ -341,7 +343,7 @@ export const CreateRefundForm = ({
             </RouteDrawer.Close>
 
             <Button
-              isLoading={isPending}
+              isLoading={isPending || extra.isReading}
               type="submit"
               variant="primary"
               size="small"

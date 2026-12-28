@@ -25,7 +25,7 @@ import {
   isAmountLessThenRoundingError,
 } from "../../../../../lib/money-amount-helpers"
 import { queryClient } from "../../../../../lib/query-client"
-import { isUnheard } from "../../../common/extra-refund"
+import { isUnheard } from "../../../common/unheard"
 import { OrderEditItemsSection } from "./order-edit-items-section"
 import { CreateOrderEditSchemaType, OrderEditCreateSchema } from "./schema"
 import { useTypedQuantities } from "./use-typed-quantities"

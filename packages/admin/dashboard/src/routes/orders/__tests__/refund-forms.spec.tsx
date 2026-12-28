@@ -51,6 +51,7 @@ import { CreateRefundForm } from "../order-create-refund/components/create-refun
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   mocks.refund.mockReset().mockResolvedValue(undefined)
   mocks.creditLine.mockReset().mockResolvedValue(undefined)
 })
