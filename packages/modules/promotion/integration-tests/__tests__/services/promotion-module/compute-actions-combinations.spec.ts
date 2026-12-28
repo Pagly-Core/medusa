@@ -348,7 +348,7 @@ moduleIntegrationTestRunner({
           method: { target_rules: on("remera") },
         })
         await buyGet("LLEVA", 50, [["gorro"], ["remera", "medias"]], {
-          method: { max_quantity: 2, apply_to_quantity: 1 },
+          method: { max_quantity: 2, apply_to_quantity: 1, currency_code: "uyu" },
           campaign: {
             name: "Tope",
             campaign_identifier: "tope",
