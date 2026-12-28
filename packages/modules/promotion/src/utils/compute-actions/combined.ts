@@ -272,36 +272,41 @@ function otherShares(
       amounts.get(line)!
     ).discount
 
-  const shares: [key: string, barred: BarredLines][] = []
+  const shares: { gain: number; key: string; barred: BarredLines }[] = []
+  const share = (line: string, code: string, most: BigNumberInput) => ({
+    gain: MathBN.sub(most, applied.get(line) ?? 0).toNumber(),
+    key: `${line} ${code}`,
+  })
+
   for (const { promotion } of competing) {
     const code = promotion.code!
-    if (!picksItsUnits(promotion)) {
-      continue
-    }
 
-    // It won the line, but the others alone take as much off it.
-    for (const line of wonLines.get(code) ?? []) {
+    // It won the line, but the others alone take as much off it. Its units may
+    // be worth more elsewhere.
+    const won = picksItsUnits(promotion) ? wonLines.get(code) : undefined
+    for (const line of won ?? []) {
       const lostBy = [...barred.keys()].filter(
         (other) => barred.get(other)!.get(line) === "lost"
       )
-      const most = mostOff(line, lostBy, code)
-      if (MathBN.gte(most, MathBN.sub(applied.get(line) ?? 0, 0.01))) {
-        shares.push([`${line} ${code}`, giveUp(barred, { code, line }, "lost")])
+      const other = share(line, code, mostOff(line, lostBy, code))
+      if (other.gain >= -0.01) {
+        shares.push({ ...other, barred: giveUp(barred, { code, line }, "lost") })
       }
     }
     // It has no part in the line, and would win it now.
     for (const line of barred.get(code)?.keys() ?? []) {
-      const more = MathBN.sub(mostOff(line, [code]), applied.get(line) ?? 0)
-      if (MathBN.gt(more, 0.01)) {
-        shares.push([`${line} ${code}`, withBar(barred, { code, line })])
+      const other = share(line, code, mostOff(line, [code]))
+      if (other.gain > 0.01) {
+        shares.push({ ...other, barred: withBar(barred, { code, line }) })
       }
     }
   }
 
-  // Whatever order the cart's lines come in, the same ones are tried first.
+  // The tries are few: the most to gain first, and the same ones whatever
+  // order the cart's lines come in.
   return shares
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([, share]) => share)
+    .sort((a, b) => b.gain - a.gain || (a.key < b.key ? -1 : 1))
+    .map(({ barred }) => barred)
 }
 
 /** Works out what each promotion gives on the lines it won. */
