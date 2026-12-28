@@ -1,5 +1,5 @@
 import { toast } from "@medusajs/ui"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate, useParams } from "react-router-dom"
 
@@ -22,10 +22,12 @@ export const OrderEditCreate = () => {
 
   const { order: preview } = useOrderPreview(id!)
   const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "")
+  // Pagly: the order is read again before the page closes, with no edit left.
+  const isApplied = useRef(false)
 
   useEffect(() => {
     async function run() {
-      if (IS_REQUEST_RUNNING || !preview) {
+      if (IS_REQUEST_RUNNING || isApplied.current || !preview) {
         return
       }
 
@@ -60,7 +62,11 @@ export const OrderEditCreate = () => {
   return (
     <RouteFocusModal>
       {preview && order && (
-        <OrderEditCreateForm order={order} preview={preview} />
+        <OrderEditCreateForm
+          order={order}
+          preview={preview}
+          onApplied={() => (isApplied.current = true)}
+        />
       )}
     </RouteFocusModal>
   )

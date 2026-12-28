@@ -13,21 +13,28 @@ import { Form } from "../../../../../components/common/form"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import {
   useCancelOrderEdit,
+  useConfirmOrderEdit,
   useRequestOrderEdit,
 } from "../../../../../hooks/api/order-edits"
 import { useUpdateOrderChange } from "../../../../../hooks/api/orders"
-import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
+import {
+  getStylizedAmount,
+  isAmountLessThenRoundingError,
+} from "../../../../../lib/money-amount-helpers"
 import { OrderEditItemsSection } from "./order-edit-items-section"
 import { CreateOrderEditSchemaType, OrderEditCreateSchema } from "./schema"
 
 type ReturnCreateFormProps = {
   order: AdminOrder
   preview: AdminOrderPreview
+  /** The edit is in the order, and this is about to close. */
+  onApplied?: () => void
 }
 
 export const OrderEditCreateForm = ({
   order,
   preview,
+  onApplied,
 }: ReturnCreateFormProps) => {
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
@@ -42,7 +49,10 @@ export const OrderEditCreateForm = ({
   const { mutateAsync: requestOrderEdit, isPending: isRequesting } =
     useRequestOrderEdit(order.id)
 
-  const isRequestRunning = isCanceling || isRequesting
+  const { mutateAsync: confirmOrderEdit, isPending: isConfirming } =
+    useConfirmOrderEdit(order.id)
+
+  const isRequestRunning = isCanceling || isRequesting || isConfirming
 
   const { mutateAsync: updateOrderChange } = useUpdateOrderChange(
     preview?.order_change?.id ?? ""
@@ -63,6 +73,11 @@ export const OrderEditCreateForm = ({
 
   const prompt = usePrompt()
 
+  // Pagly: what is left once the change is in, to collect or to give back.
+  const left = preview.summary.pending_difference
+  const goesBack =
+    left < 0 && !isAmountLessThenRoundingError(left, order.currency_code)
+
   const handleSubmit = form.handleSubmit(async (data) => {
     try {
       const res = await prompt({
@@ -81,9 +96,13 @@ export const OrderEditCreateForm = ({
         await updateOrderChange({ internal_note: data.note })
       }
 
+      // Pagly: asked for, which keeps whether the customer is told, and applied
+      // at once: nobody else can accept it.
       await requestOrderEdit({ no_notification: !data.send_notification })
+      await confirmOrderEdit()
+      onApplied?.()
 
-      toast.success(t("orders.edits.createSuccessToast"))
+      toast.success(t("orders.edits.toast.confirmedSuccessfully"))
       handleSuccess()
     } catch (e) {
       toast.error(t("general.error"), {
@@ -140,15 +159,29 @@ export const OrderEditCreateForm = ({
                 </span>
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-dotted pt-4">
-                <span className="txt-small font-medium">
-                  {t("orders.exchanges.refundAmount")}
+              <div className="mb-2 flex items-center justify-between">
+                <span className="txt-small text-ui-fg-subtle">
+                  {t("orders.edits.amountPaid")}
                 </span>
-                <span className="txt-small font-medium">
+
+                <span className="txt-small text-ui-fg-subtle">
                   {getStylizedAmount(
-                    preview.summary.pending_difference,
+                    preview.summary.transaction_total,
                     order.currency_code
                   )}
+                </span>
+              </div>
+
+              <div className="mt-4 flex items-center justify-between border-t border-dotted pt-4">
+                <span className="txt-small font-medium">
+                  {t(
+                    goesBack
+                      ? "orders.edits.toGiveBack"
+                      : "orders.edits.leftToCollect"
+                  )}
+                </span>
+                <span className="txt-small font-medium">
+                  {getStylizedAmount(Math.abs(left), order.currency_code)}
                 </span>
               </div>
             </div>

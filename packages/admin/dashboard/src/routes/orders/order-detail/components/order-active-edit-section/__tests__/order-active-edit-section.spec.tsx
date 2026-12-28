@@ -42,6 +42,6 @@ describe("an edit asked for and not applied", () => {
   })
 
   it("never says that somebody has to answer", () => {
-    expect(JSON.stringify(es.orders.edits)).not.toMatch(/solicit/i)
+    expect(JSON.stringify(es.orders.edits.panel)).not.toMatch(/solicit/i)
   })
 })

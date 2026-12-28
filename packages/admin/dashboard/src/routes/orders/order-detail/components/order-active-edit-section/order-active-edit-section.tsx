@@ -184,7 +184,7 @@ export const OrderActiveEditSection = ({
                 variant="secondary"
                 onClick={onConfirmOrderEdit}
               >
-                {t("actions.forceConfirm")}
+                {t("orders.edits.panel.apply")}
               </Button>
             )}
             <Button
