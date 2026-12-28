@@ -19,14 +19,15 @@ import { DataGridColumnType } from "./types"
  * measure that is sold in fractions of itself. Four decimals covers the common
  * cases (quarters, eighths, sixteenths) without inviting float noise.
  */
-export const QUANTITY: NumberFieldOptions = { decimals: 4 }
+export const QUANTITY: NumberFieldOptions = { decimals: 4, min: 0 }
 
-/** An amount in a currency: its decimals, and its sign written beside it. */
+/** A price in a currency: its decimals, and its sign written beside it. */
 export const amountIn = (code: string): NumberFieldOptions => {
   const currency = currencies[code.toUpperCase()]
 
   return {
     decimals: currency?.decimal_digits ?? 2,
+    min: 0,
     signs: currencySigns(code, currency?.symbol_native ?? ""),
   }
 }
