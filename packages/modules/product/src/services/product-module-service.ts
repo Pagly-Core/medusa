@@ -1388,14 +1388,19 @@ export default class ProductModuleService
       )
       let nextRank =
         Math.max(-1, ...[...knownRanks.values()].map((rank) => rank ?? -1)) + 1
+      const givenRanks = Object.values(opt.ranks ?? {})
 
       for (const v of opt.values ?? []) {
         const value = isString(v) ? v : (v as { value: string }).value
 
         if (knownRanks.has(value) && knownRanks.get(value) === undefined) {
+          while (givenRanks.includes(nextRank)) {
+            nextRank++
+          }
           knownRanks.set(value, nextRank++)
         }
       }
+      nextRank = Math.max(nextRank, ...givenRanks.map((rank) => rank + 1))
 
       let normalizedValues
       if (opt.values) {
