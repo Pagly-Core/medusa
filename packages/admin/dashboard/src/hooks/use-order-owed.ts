@@ -7,8 +7,11 @@ import type { CancelGives } from "../lib/order-cancel"
 import { OrderOwed } from "../lib/order-owed"
 import { useExtension } from "../providers/extension-provider"
 
-/** How long the page waits for the plugin before showing core's own amount. */
+/** How long the page waits for the plugin before going on with what it has. */
 const WAIT_MS = 5000
+
+const wait = (ms: number) =>
+  new Promise<undefined>((done) => setTimeout(() => done(undefined), ms))
 
 /**
  * What an order owes its customer, from the plugin that keeps its returns
@@ -56,9 +59,18 @@ export const useOrderOwed = (orderId?: string) => {
         : undefined,
     /** What canceling the order gives back. */
     cancel: data?.money?.cancel ?? undefined,
-    /** The same, read again: a gift card can be spent while the page is open. */
-    readCancel: async () =>
-      enabled ? (await refetch()).data?.money?.cancel ?? undefined : undefined,
+    /**
+     * The same, read again: a gift card can be spent while the page is open.
+     * One that takes too long gives what the page already knew; the server
+     * holds the rule either way.
+     */
+    readCancel: async () => {
+      if (!enabled) {
+        return undefined
+      }
+      const read = await Promise.race([refetch(), wait(WAIT_MS)])
+      return (read ? read.data : data)?.money?.cancel ?? undefined
+    },
     // Only the first read is waited for: reading again after one that failed closes no form.
     isLoading: isLoading && !isFetched && !isLate,
   }

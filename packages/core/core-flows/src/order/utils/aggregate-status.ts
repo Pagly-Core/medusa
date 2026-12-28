@@ -21,10 +21,10 @@ export const ORDER_STATUS_FIELDS = [
 
 /** Pagly: takes off what was read only to know an order's statuses. */
 export const withoutUnasked = <T>(order: T, fields: string[]): T => {
-  const asked = fields.map((field) => field.replace(/^[+*]/, ""))
-  if (asked.includes("*")) {
+  if (fields.includes("*")) {
     return order
   }
+  const asked = fields.map((field) => field.replace(/^[+*]/, ""))
   if (!asked.includes("total")) {
     delete (order as { total?: unknown }).total
   }

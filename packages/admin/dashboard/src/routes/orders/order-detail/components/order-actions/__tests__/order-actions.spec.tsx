@@ -449,10 +449,12 @@ describe("Más acciones", () => {
       await new Promise((done) => setTimeout(done, 50))
       read.hangs = true
       await user.click(screen.getByRole("button", { name: MORE }))
-      vi.useFakeTimers({ toFake: ["setTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 500 })
+      vi.useFakeTimers({ toFake: ["setTimeout"], shouldAdvanceTime: true })
       try {
         await user.click(menuItem(CANCEL))
-        const ask = await screen.findByRole("alertdialog", {}, { timeout: 10_000 })
+        expect(screen.queryByRole("alertdialog")).toBeNull()
+        await vi.advanceTimersByTimeAsync(5000)
+        const ask = await screen.findByRole("alertdialog")
         expect(ask.textContent).toMatch(/orders\.cancelGives\.back.*2[.,]000/)
       } finally {
         vi.useRealTimers()
