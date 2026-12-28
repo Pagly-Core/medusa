@@ -1152,8 +1152,13 @@ export default class ProductModuleService
     @MedusaContext() sharedContext: Context = {}
   ): Promise<InferEntityType<typeof ProductOption>[]> {
     const normalizedInput = data.map((opt) => {
+      // A product's own options come here with their values as objects.
+      const names = (opt.values ?? []).map((v) =>
+        isString(v) ? v : (v as { value: string }).value
+      )
+
       Object.keys(opt.ranks ?? []).forEach((value) => {
-        if (!opt.values.includes(value)) {
+        if (!names.includes(value)) {
           throw new MedusaError(
             MedusaError.Types.INVALID_DATA,
             `Value "${value}" is assigned a rank but is not defined in the list of values.`
@@ -1163,13 +1168,11 @@ export default class ProductModuleService
 
       return {
         ...opt,
-        values: opt.values?.map((v) => {
+        values: opt.values?.map((v, index) => {
           // Normalize each value into an object and attach rank if available
           const valueObj = isString(v) ? { value: v } : v
-          const rank =
-            opt.ranks && isString(v)
-              ? opt.ranks[v]
-              : opt.ranks?.[valueObj.value]
+          // Pagly: with no ranks, the order the values are given in is theirs.
+          const rank = opt.ranks ? opt.ranks[names[index]] : index
 
           return rank !== undefined ? { ...valueObj, rank } : valueObj
         }),
@@ -1375,6 +1378,12 @@ export default class ProductModuleService
         })
       }
 
+      // Pagly: a value added with no rank goes after the ones there are.
+      let nextRank = Math.max(
+        dbValues.length,
+        ...dbValues.map((dbVal) => (dbVal.rank ?? -1) + 1)
+      )
+
       let normalizedValues
       if (opt.values) {
         // If new values are provided → normalize and apply ranks
@@ -1397,7 +1406,9 @@ export default class ProductModuleService
             (dbVal) => dbVal.value === rankedValue.value
           )
           if (!dbVal) {
-            return rankedValue
+            return rank !== undefined
+              ? rankedValue
+              : { ...rankedValue, rank: nextRank++ }
           }
 
           return {
@@ -1764,12 +1775,21 @@ export default class ProductModuleService
     }
 
     const pposToCreate: Array<{
+      id: string
       product_id: string
       product_option_id: string
     }> = []
 
-    for (const pair of pairs) {
+    // Pagly: a product's options are read by the id of their link, so the ids
+    // follow the order the options are given in. Ids made in the same
+    // millisecond have no order of their own.
+    const linkIds = pairs
+      .map(() => generateEntityId(undefined, "prodopt"))
+      .sort()
+
+    for (const [index, pair] of pairs.entries()) {
       pposToCreate.push({
+        id: linkIds[index],
         product_id: pair.product_id,
         product_option_id: pair.product_option_id,
       })
@@ -3524,6 +3544,8 @@ export default class ProductModuleService
                 value: value,
               }
             }),
+            // Pagly: the ranks given with a new product's option are kept.
+            ...((option as any).ranks ? { ranks: (option as any).ranks } : {}),
             is_exclusive: (option as any).is_exclusive ?? true, // Always default to true for options created from product creation
             ...((option as any).id ? { id: (option as any).id } : {}),
             // Preserve the per-product value subset so downstream variant
@@ -4138,6 +4160,10 @@ export default class ProductModuleService
     }
   }
 
+  /**
+   * Leaves in each product's options the values the product uses, and puts
+   * the options and their values in order.
+   */
   private async filterOptionValues(
     products: FilterableProduct | FilterableProduct[],
     sharedContext: Context = {}
@@ -4171,18 +4197,30 @@ export default class ProductModuleService
       )
 
     for (const product of productsWithOptions) {
-      const allowedValueIds =
-        allowedValueIdsByProduct.get(product.id) ?? new Set<string>()
+      // Pagly: the values come from the database in the merchant's order.
+      const placeOf = new Map(
+        [...(allowedValueIdsByProduct.get(product.id) ?? [])].map(
+          (id, index) => [id, index]
+        )
+      )
+      const last = placeOf.size
 
       const options = product.options ?? []
 
       for (const option of options) {
         const values = option.values ?? []
 
-        option.values = values.filter((value) => allowedValueIds.has(value.id))
+        option.values = values
+          .filter((value) => placeOf.has(value.id))
+          .sort((a, b) => placeOf.get(a.id)! - placeOf.get(b.id)!)
       }
 
-      product.options = options
+      const placeOfOption = (option: (typeof options)[number]) =>
+        placeOf.get(option.values?.[0]?.id ?? "") ?? last
+
+      product.options = [...options].sort(
+        (a, b) => placeOfOption(a) - placeOfOption(b)
+      )
     }
   }
 

@@ -73,11 +73,12 @@ export const createDefaultInventoryItem = (
   }
 }
 
-// Pagly: a variant as the rename check reads it: its title, its product's and
-// the inventory items linked to it
+// Pagly: a variant as the rename check reads it: its title and SKU, its
+// product's title and the inventory items linked to it
 type NamedVariant = {
   id: string
   title?: string | null
+  sku?: string | null
   product?: { title?: string | null } | null
   inventory_items?:
     | {
@@ -85,21 +86,28 @@ type NamedVariant = {
           id: string
           title?: string | null
           description?: string | null
+          sku?: string | null
         } | null
       }[]
     | null
 }
 
 /**
- * Pagly: the default inventory items to rename after variants or their
- * products were renamed. An item that still has the name it was given follows
- * the new one; an item the merchant renamed keeps theirs.
+ * Pagly: the default inventory items to change after variants or their
+ * products were renamed, or a variant's SKU changed. An item that still has
+ * the name it was given follows the new one, and one that still has its
+ * variant's SKU, or none as its variant, follows that; an item the merchant
+ * renamed or gave a SKU of its own keeps theirs.
+ *
+ * Two items can't have one SKU, so an item doesn't take one of `takenSkus`,
+ * and the items of a variant made of several are left alone.
  */
 export const renameDefaultInventoryItems = (
   before: NamedVariant[],
-  after: Omit<NamedVariant, "inventory_items">[]
+  after: Omit<NamedVariant, "inventory_items">[],
+  takenSkus: string[] = []
 ): InventoryTypes.UpdateInventoryItemInput[] => {
-  const renames = new Map<string, InventoryTypes.UpdateInventoryItemInput>()
+  const changes = new Map<string, InventoryTypes.UpdateInventoryItemInput>()
 
   for (const previous of before) {
     const current = after.find((variant) => variant.id === previous.id)
@@ -110,23 +118,37 @@ export const renameDefaultInventoryItems = (
 
     const oldTitle = inventoryItemTitle(previous.title, previous.product?.title)
     const newTitle = inventoryItemTitle(current.title, current.product?.title)
-
-    if (!oldTitle || !newTitle || oldTitle === newTitle) {
-      continue
-    }
+    const renamed = !!oldTitle && !!newTitle && oldTitle !== newTitle
+    const newSku = current.sku || null
+    const followsSku =
+      previous.inventory_items?.length === 1 &&
+      newSku !== (previous.sku || null) &&
+      !(newSku && takenSkus.includes(newSku))
 
     for (const { inventory } of previous.inventory_items ?? []) {
-      if (!inventory || inventory.title !== oldTitle) {
+      if (!inventory) {
         continue
       }
 
-      renames.set(inventory.id, {
-        id: inventory.id,
-        title: newTitle,
-        ...(inventory.description === oldTitle && { description: newTitle }),
-      })
+      const change = {
+        ...(renamed &&
+          inventory.title === oldTitle && {
+            title: newTitle,
+            ...(inventory.description === oldTitle && {
+              description: newTitle,
+            }),
+          }),
+        ...(followsSku &&
+          (inventory.sku || null) === (previous.sku || null) && {
+            sku: newSku,
+          }),
+      }
+
+      if (Object.keys(change).length) {
+        changes.set(inventory.id, { id: inventory.id, ...change })
+      }
     }
   }
 
-  return [...renames.values()]
+  return [...changes.values()]
 }
