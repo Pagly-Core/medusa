@@ -1811,7 +1811,6 @@
       "cancelSuccessToast": "Edición de pedido cancelada",
       "createSuccessToast": "Solicitud de edición de pedido creada",
       "activeChangeError": "Ya existe un cambio de pedido activo (devolución, reclamación, intercambio, etc.). Por favor, terminá o cancelá el cambio antes de editar el pedido.",
-      "nothingChanged": "Todavía no cambiaste nada.",
       "panel": {
         "title": "Edición de pedido sin aplicar",
         "titlePending": "Edición de pedido pendiente",

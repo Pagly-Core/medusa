@@ -6915,9 +6915,6 @@
             "activeChangeError": {
               "type": "string"
             },
-            "nothingChanged": {
-              "type": "string"
-            },
             "panel": {
               "type": "object",
               "properties": {
@@ -6987,7 +6984,6 @@
             "cancelSuccessToast",
             "createSuccessToast",
             "activeChangeError",
-            "nothingChanged",
             "panel",
             "toast",
             "validation"
