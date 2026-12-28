@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   cancelled: vi.fn(),
   note: vi.fn(),
+  preview: vi.fn(),
   left: vi.fn(),
   close: { current: (_done: boolean) => {} },
   prompt: vi.fn(),
@@ -60,6 +61,9 @@ vi.mock("../../../../components/modals", async () => {
     useRouteModal: () => ({ handleSuccess: mocks.left }),
   }
 })
+vi.mock("../../../../lib/client", () => ({
+  sdk: { admin: { order: { retrievePreview: mocks.preview } } },
+}))
 vi.mock("../../../../hooks/api/order-edits", () => {
   const as = (mutateAsync: unknown) => () => ({ mutateAsync, isPending: false })
   return {
@@ -89,7 +93,7 @@ const show = ({
   next: number
 }) => {
   const isApplying = { current: false }
-  render(
+  const { unmount } = render(
     <OrderEditCreateForm
       isApplying={isApplying}
       order={{ id: "order_1", currency_code: "uyu", total } as any}
@@ -105,8 +109,18 @@ const show = ({
       }
     />
   )
-  return isApplying
+  return Object.assign(isApplying, { unmount })
 }
+
+/** An answer that comes when the test says so. */
+const later = () => {
+  let answer = () => {}
+  const promise = new Promise<void>((done) => (answer = done))
+  return { promise, answer: () => answer() }
+}
+
+const refusal = (message: string, status?: number) =>
+  Object.assign(new Error(message), { status })
 
 const press = () =>
   fireEvent.click(screen.getByRole("button", { name: "orders.edits.confirm" }))
@@ -122,6 +136,9 @@ beforeEach(() => {
   mocks.toast.success.mockReset()
   mocks.toast.error.mockReset()
   mocks.prompt.mockResolvedValue(true)
+  mocks.preview.mockResolvedValue({
+    order: { order_change: { id: "ordch_1" } },
+  })
 })
 afterEach(cleanup)
 
@@ -157,20 +174,99 @@ describe("confirming an order's edit", () => {
   })
 
   it("cancels nothing when it is closed while it is being applied", async () => {
-    let answer = () => {}
-    mocks.confirm.mockReturnValue(new Promise<void>((done) => (answer = done)))
-    show({ total: 9800, paid: 9800, next: 10400 })
+    const confirmed = later()
+    mocks.confirm.mockReturnValue(confirmed.promise)
+    const { unmount } = show({ total: 9800, paid: 9800, next: 10400 })
     press()
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalled())
     mocks.close.current(false)
-    answer()
+    unmount()
+    confirmed.answer()
 
-    await waitFor(() => expect(mocks.left).toHaveBeenCalled())
+    // It says that it went, and moves nobody: they are elsewhere by now.
+    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalled())
+    expect(mocks.cancelled).not.toHaveBeenCalled()
+    expect(mocks.left).not.toHaveBeenCalled()
+  })
+
+  it("cancels nothing when it is closed while its note is being saved", async () => {
+    const saved = later()
+    mocks.note.mockReturnValue(saved.promise)
+    show({ total: 9800, paid: 9800, next: 10400 })
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Cambio de talle" },
+    })
+    press()
+    await waitFor(() => expect(mocks.note).toHaveBeenCalled())
+    mocks.close.current(false)
+    saved.answer()
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalled())
     expect(mocks.cancelled).not.toHaveBeenCalled()
   })
 
+  it("is applied once, however many times it is sent", async () => {
+    const confirmed = later()
+    mocks.confirm.mockReturnValue(confirmed.promise)
+    show({ total: 9800, paid: 9800, next: 10400 })
+    press()
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalled())
+    fireEvent.submit(
+      screen
+        .getByRole("button", { name: "orders.edits.confirm" })
+        .closest("form")!
+    )
+    await new Promise((done) => setTimeout(done, 20))
+    confirmed.answer()
+
+    await waitFor(() => expect(mocks.left).toHaveBeenCalled())
+    expect(mocks.prompt).toHaveBeenCalledTimes(1)
+    expect(mocks.confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it("says that it went when only the answer got lost", async () => {
+    mocks.confirm.mockRejectedValue(refusal("Failed to fetch"))
+    mocks.preview.mockResolvedValue({ order: { order_change: null } })
+    const isApplying = show({ total: 9800, paid: 9800, next: 10400 })
+    press()
+
+    await waitFor(() => expect(mocks.left).toHaveBeenCalledTimes(1))
+    expect(mocks.toast.success).toHaveBeenCalledWith(
+      "orders.edits.toast.confirmedSuccessfully"
+    )
+    expect(mocks.toast.error).not.toHaveBeenCalled()
+    expect(isApplying.current).toBe(true)
+  })
+
+  it("stays open when the answer got lost and the edit is still there, or nobody knows", async () => {
+    mocks.confirm.mockRejectedValue(refusal("Failed to fetch"))
+    const isApplying = show({ total: 9800, paid: 9800, next: 10400 })
+    press()
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(isApplying.current).toBe(false))
+
+    mocks.preview.mockRejectedValue(refusal("Failed to fetch"))
+    press()
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledTimes(2))
+    expect(mocks.left).not.toHaveBeenCalled()
+    expect(mocks.toast.success).not.toHaveBeenCalled()
+  })
+
+  it("closes, saying why, when somebody else took the edit away", async () => {
+    mocks.request.mockRejectedValue(refusal("No hay una edición", 400))
+    mocks.preview.mockResolvedValue({ order: { order_change: null } })
+    show({ total: 9800, paid: 9800, next: 10400 })
+    press()
+
+    await waitFor(() => expect(mocks.left).toHaveBeenCalledTimes(1))
+    expect(mocks.toast.error).toHaveBeenCalledWith("general.error", {
+      description: "No hay una edición",
+    })
+    expect(mocks.toast.success).not.toHaveBeenCalled()
+  })
+
   it("cancels the edit when it is closed before that, or after it failed", async () => {
-    mocks.confirm.mockRejectedValue(new Error("No hay stock"))
+    mocks.confirm.mockRejectedValue(refusal("No hay stock", 400))
     const isApplying = show({ total: 9800, paid: 9800, next: 10400 })
     mocks.close.current(false)
     expect(mocks.cancelled).toHaveBeenCalledTimes(1)
@@ -178,13 +274,13 @@ describe("confirming an order's edit", () => {
     press()
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalled())
     // The page may start another once this one is gone.
-    expect(isApplying.current).toBe(false)
+    await waitFor(() => expect(isApplying.current).toBe(false))
     mocks.close.current(false)
     expect(mocks.cancelled).toHaveBeenCalledTimes(2)
   })
 
   it("stays open and says why when it can't be applied", async () => {
-    mocks.confirm.mockRejectedValue(new Error("No hay stock"))
+    mocks.confirm.mockRejectedValue(refusal("No hay stock", 400))
     show({ total: 9800, paid: 9800, next: 10400 })
     press()
 
