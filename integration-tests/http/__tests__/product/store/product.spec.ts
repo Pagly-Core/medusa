@@ -2847,14 +2847,16 @@ medusaIntegrationTestRunner({
           )
         ).toEqual("40.9")
 
+        // Pagly: this price has no rule for the region, whose prices include
+        // tax. Upstream asked the euros' own "no", and answered 45 and 49.5.
         expect(products[1].variants).toEqual(
           expect.arrayContaining([
             expect.objectContaining({
               calculated_price: expect.objectContaining({
                 currency_code: "eur",
                 calculated_amount: 45,
-                calculated_amount_without_tax: 45,
-                calculated_amount_with_tax: 49.5,
+                calculated_amount_without_tax: expect.closeTo(45 / 1.1, 6),
+                calculated_amount_with_tax: 45,
               }),
             }),
           ])
@@ -2903,6 +2905,8 @@ medusaIntegrationTestRunner({
         ).data.products
 
         expect(products.length).toBe(2)
+        // Pagly: the sale price has no rule for the region, whose prices
+        // include tax. Upstream asked the euros' own "no": 38.5 and 35.
         expect(products[0].variants).toEqual(
           expect.arrayContaining([
             expect.objectContaining({
@@ -2911,8 +2915,8 @@ medusaIntegrationTestRunner({
                 calculated_amount: 35,
                 original_amount: 45,
                 is_calculated_price_price_list: true,
-                calculated_amount_with_tax: 38.5,
-                calculated_amount_without_tax: 35,
+                calculated_amount_with_tax: 35,
+                calculated_amount_without_tax: expect.closeTo(35 / 1.1, 6),
                 original_amount_with_tax: 45,
                 original_amount_without_tax: 40.90909090909091,
               }),
