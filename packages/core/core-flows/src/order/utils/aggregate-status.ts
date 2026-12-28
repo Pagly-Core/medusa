@@ -6,6 +6,34 @@ import {
   MathBN,
 } from "@medusajs/framework/utils"
 
+/** Pagly: takes off the total, read to know an order's statuses, where the caller didn't ask for it. */
+export const withoutUnaskedTotal = <T>(order: T, fields: string[]): T => {
+  const asked = fields.map((field) => field.replace(/^[+*]/, ""))
+  if (!asked.includes("total") && !asked.includes("*")) {
+    delete (order as { total?: unknown }).total
+  }
+  return order
+}
+
+const currencyEpsilonOf = (order: OrderDetailDTO) =>
+  getEpsilonFromDecimalPrecision(
+    defaultCurrencies[order.currency_code?.toUpperCase() as string]
+      ?.decimal_digits
+  )
+
+/**
+ * Pagly: whether a placed order has nothing to pay and never had: gift cards
+ * or store credit paid it whole, or a promotion made it free. Such an order
+ * has no payment collection.
+ */
+const isNothingToPay = (order: OrderDetailDTO) =>
+  !order.payment_collections?.length &&
+  isDefined(order.total) &&
+  order.total !== null &&
+  !order.is_draft_order &&
+  !["draft", "canceled"].includes(order.status) &&
+  MathBN.lte(order.total, currencyEpsilonOf(order))
+
 export const getLastPaymentStatus = (order: OrderDetailDTO) => {
   const PaymentStatus = {
     NOT_PAID: "not_paid",
@@ -20,10 +48,12 @@ export const getLastPaymentStatus = (order: OrderDetailDTO) => {
     PARTIALLY_AUTHORIZED: "partially_authorized",
   }
 
-  const upperCurCode = order.currency_code?.toUpperCase() as string
-  const currencyEpsilon = getEpsilonFromDecimalPrecision(
-    defaultCurrencies[upperCurCode]?.decimal_digits
-  )
+  // Pagly: an order with nothing to pay is as paid as any.
+  if (isNothingToPay(order)) {
+    return PaymentStatus.CAPTURED
+  }
+
+  const currencyEpsilon = currencyEpsilonOf(order)
 
   let paymentStatus = {}
   for (const status in PaymentStatus) {
@@ -152,11 +182,15 @@ export const getLastFulfillmentStatus = (order: OrderDetailDTO) => {
   const totalFulfillmentsExceptCanceled =
     totalFulfillments - fulfillmentStatus[FulfillmentStatus.CANCELED]
 
+  // Pagly: a gift card issues itself, so nobody prepares it or sends it.
+  const items = order.items || []
+  const toSend = items.filter((item) => !item?.is_giftcard)
+
   // Whenever there are any unfulfilled items in the order, it should be
   // considered partially_[STATUS] where status is picked up from the hierarchy
   // of statuses
   const hasUnfulfilledItems =
-    (order.items || [])?.filter(
+    toSend.filter(
       (i) =>
         isDefined(i?.detail?.raw_fulfilled_quantity) &&
         MathBN.lt(i.detail.raw_fulfilled_quantity, i.raw_quantity)
@@ -203,6 +237,18 @@ export const getLastFulfillmentStatus = (order: OrderDetailDTO) => {
     fulfillmentStatus[FulfillmentStatus.CANCELED] === totalFulfillments
   ) {
     return FulfillmentStatus.CANCELED
+  }
+
+  // Pagly: an order of gift cards alone is done once it is paid, when they are issued.
+  if (
+    items.length &&
+    !toSend.length &&
+    order.status !== "canceled" &&
+    ["captured", "partially_refunded", "refunded"].includes(
+      getLastPaymentStatus(order)
+    )
+  ) {
+    return FulfillmentStatus.DELIVERED
   }
 
   return FulfillmentStatus.NOT_FULFILLED

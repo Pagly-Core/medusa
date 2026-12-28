@@ -10,6 +10,7 @@ import { useRemoteQueryStep } from "../../common"
 import {
   getLastFulfillmentStatus,
   getLastPaymentStatus,
+  withoutUnaskedTotal,
 } from "../utils/aggregate-status"
 
 /**
@@ -123,6 +124,8 @@ export const getOrdersListWorkflow = createWorkflow(
         "status",
         "version",
         "items.*",
+        // Pagly: an order with nothing to pay is paid.
+        "total",
         "payment_collections.status",
         "payment_collections.amount",
         "payment_collections.captured_amount",
@@ -173,6 +176,7 @@ export const getOrdersListWorkflow = createWorkflow(
             // @ts-ignore
             delete order_.fulfillments
           }
+          withoutUnaskedTotal(order_, fields)
         }
 
         return orders
