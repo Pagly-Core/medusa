@@ -40,7 +40,6 @@ import { LOW_STOCK } from "../../../../../lib/stock-levels"
 import { getVariantTitle } from "../../../../../lib/default-names"
 import { watchEarlyKeys } from "../../../../../lib/scan"
 import {
-  getLocaleAmount,
   getNativeSymbol,
 } from "../../../../../lib/money-amount-helpers"
 import { useFeatureFlag } from "../../../../../providers/feature-flag-provider"
@@ -53,6 +52,7 @@ import {
   isOutOfStock,
   isTracked,
   priceRange,
+  readAmount,
   realOptions,
   shopperPrice,
   variantCodes,
@@ -582,8 +582,7 @@ const SaleNote = ({ offers }: { offers: SalePrice[] }) => {
 }
 
 const usePrice = (facts: ProductPageFacts) => {
-  const money = (amount: number) =>
-    getLocaleAmount(amount, facts.currency, { wholeWithoutCents: true })
+  const money = (amount: number) => readAmount(amount, facts)
 
   return (variant: FactVariant): ReactNode => {
     const price = shopperPrice(variant, facts.currency, facts.sales)
@@ -770,8 +769,7 @@ const VariantGroup = ({
       (v) => shopperPrice(v, facts.currency, facts.sales)?.amount ?? null
     )
   )
-  const money = (amount: number) =>
-    getLocaleAmount(amount, facts.currency, { wholeWithoutCents: true })
+  const money = (amount: number) => readAmount(amount, facts)
   const tracked = variants.filter(isTracked)
   const total = tracked.reduce(
     (sum, v) => sum + Math.max(0, v.inventory_quantity ?? 0),
@@ -1141,7 +1139,11 @@ const PriceField = ({
     variant.id
   )
   const shown = value ?? (current === null ? "" : String(current))
-  const symbol = facts.currency ? getNativeSymbol(facts.currency) : ""
+  const symbol = facts.currencyDisplay
+    ? facts.currency.toUpperCase()
+    : facts.currency
+    ? getNativeSymbol(facts.currency)
+    : ""
 
   const save = async () => {
     if (value === null) return

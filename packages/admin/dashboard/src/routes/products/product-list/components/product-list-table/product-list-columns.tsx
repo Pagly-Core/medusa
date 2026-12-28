@@ -7,10 +7,15 @@ import { StatusBadge, TagBadge } from "../../../../../components/common/status-b
 import { Thumbnail } from "../../../../../components/common/thumbnail"
 import { selectColumn } from "../../../../../components/table/selection-bar"
 import { PlaceholderCell } from "../../../../../components/table/table-cells/common/placeholder-cell"
-import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
 import { productCollections } from "../../../../../lib/product-collections"
 import { seededName } from "../../../../../lib/seeded-names"
-import { priceRange, variantPrice } from "../../../product-detail/product-facts"
+import {
+  FactVariant,
+  priceRange,
+  readAmount,
+  readCurrency,
+  variantPrice,
+} from "../../../product-detail/product-facts"
 import { ProductActions } from "./product-list-table-actions"
 
 const columnHelper = createColumnHelper<HttpTypes.AdminProduct>()
@@ -22,18 +27,20 @@ const STATUS_TONE = {
   rejected: "red",
 } as const
 
-/** "$1,400 - $1,600", or one price when every variant costs the same. */
+/**
+ * "$1,400 - $1,600", or one price when every variant costs the same. In the
+ * product's own currency when it has no price in the store's: "USD 60".
+ */
 export const productPriceLabel = (
   product: Pick<HttpTypes.AdminProduct, "variants">,
-  currency: string
+  storeCurrency: string
 ): string | null => {
-  if (!currency) return null
-  const range = priceRange(
-    (product.variants ?? []).map((v) => variantPrice(v as any, currency))
-  )
+  if (!storeCurrency) return null
+  const variants = (product.variants ?? []) as FactVariant[]
+  const read = readCurrency(variants, storeCurrency)
+  const range = priceRange(variants.map((v) => variantPrice(v, read.currency)))
   if (!range) return null
-  const format = (amount: number) =>
-    getLocaleAmount(amount, currency, { wholeWithoutCents: true })
+  const format = (amount: number) => readAmount(amount, read)
   return range.min === range.max
     ? format(range.min)
     : `${format(range.min)} - ${format(range.max)}`

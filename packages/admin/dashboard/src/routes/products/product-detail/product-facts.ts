@@ -5,6 +5,7 @@ import {
   getVariantTitle,
   isDefaultOption,
 } from "../../../lib/default-names"
+import { getLocaleAmount } from "../../../lib/money-amount-helpers"
 
 /**
  * Pagly: the product page's facts, worked out once from the product and its
@@ -120,6 +121,40 @@ export const variantPrice = (
 
   return price ? price.amount : null
 }
+
+export type ReadCurrency = {
+  currency: string
+  /** Set when it isn't the store's: a bare "$" would read as the store's own. */
+  currencyDisplay?: "code"
+}
+
+/**
+ * The currency a product's prices are read in: the store's, or the product's
+ * own when no variant is priced in the store's, as one sold in dollars by a
+ * store in pesos. The store's too while it isn't known, or with no price yet.
+ */
+export const readCurrency = (
+  variants: Pick<FactVariant, "prices">[],
+  storeCurrency: string
+): ReadCurrency => {
+  const priced = variants.flatMap((variant) =>
+    (variant.prices ?? []).flatMap((price) => price.currency_code || [])
+  )
+  const own = priced.some(
+    (code) => code.toLowerCase() === storeCurrency.toLowerCase()
+  )
+
+  return !storeCurrency || own || !priced.length
+    ? { currency: storeCurrency }
+    : { currency: priced[0], currencyDisplay: "code" }
+}
+
+/** An amount as the page and the list write it: "$ 6.000", or "USD 60" beside a store in pesos. */
+export const readAmount = (
+  amount: number,
+  { currency, currencyDisplay }: ReadCurrency
+): string =>
+  getLocaleAmount(amount, currency, { wholeWithoutCents: true, currencyDisplay })
 
 export const CODE_FIELDS = ["barcode", "ean", "upc"] as const
 
