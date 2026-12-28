@@ -47,6 +47,25 @@ vi.mock("../../../../hooks/api/products", () => ({
   useDeleteVariantLazy: () => ({ mutateAsync: vi.fn() }),
   useUpdateProductVariant: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
+const { sells } = vi.hoisted(() => ({
+  sells: {
+    store: {
+      default_location_id: "sloc_shop",
+      default_sales_channel_id: "sc_web",
+    } as Record<string, unknown>,
+    stock_locations: [] as Record<string, unknown>[],
+    asked: false,
+  },
+}))
+vi.mock("../../../../hooks/api/store", () => ({
+  useStore: () => ({ store: sells.store }),
+}))
+vi.mock("../../../../hooks/api/stock-locations", () => ({
+  useStockLocations: (_: unknown, options: { enabled: boolean }) => {
+    sells.asked ||= options.enabled
+    return options.enabled ? { stock_locations: sells.stock_locations } : {}
+  },
+}))
 vi.mock("../../../../components/common/action-menu", () => ({
   ActionMenu: ({
     groups,
@@ -128,6 +147,8 @@ afterEach(() => {
   save.mockReset()
   save.mockResolvedValue(undefined)
   prompt.mockClear()
+  sells.stock_locations = []
+  sells.asked = false
   prompt.mockResolvedValue(true)
 })
 
@@ -408,5 +429,79 @@ describe("Variantes y precios, changed where they are", () => {
     expect(screen.getByText("options > options/manage")).toBeTruthy()
     expect(screen.queryByText(/variants\/create/)).toBeNull()
     expect(screen.queryByRole("link", { name: "addVariants" })).toBeNull()
+  })
+})
+
+describe("where the new variants' units go", () => {
+  const place = (id: string, name: string, channel = "sc_web") => ({
+    id,
+    name,
+    sales_channels: [{ id: channel }],
+  })
+  const PLACES = [
+    place("sloc_store", "Depósito"),
+    place("sloc_shop", "Local"),
+    place("sloc_other", "Feria", "sc_other"),
+  ]
+  const kept = (...ids: string[]) =>
+    variants.map((variant, i) => ({
+      ...variant,
+      inventory_items: ids.length
+        ? [
+            {
+              inventory: {
+                location_levels: [{ location_id: ids[i % ids.length] }],
+              },
+            },
+          ]
+        : [],
+    }))
+  const picker = () => screen.queryByRole("combobox", { name: "stockPlace" })
+  const sent = async () => {
+    add22()
+    fireEvent.change(field(/^stockOfAll 22/), { target: { value: "4" } })
+    await pressSave()
+    return save.mock.calls[0][1] as { location_id?: string }
+  }
+
+  it("asks nothing in a store with one place", async () => {
+    sells.stock_locations = [PLACES[0], PLACES[2]]
+    render(page())
+    expect(sells.asked).toBe(false)
+    const change = await sent()
+    expect(sells.asked).toBe(true)
+    expect(change).not.toHaveProperty("location_id")
+  })
+
+  it("starts at the store's own among the places that sell", async () => {
+    sells.stock_locations = PLACES
+    render(page())
+    expect(picker()).toBeNull()
+    add22()
+    expect(picker()!.textContent).toBe("Local")
+    fireEvent.change(field(/^stockOfAll 22/), { target: { value: "4" } })
+    await pressSave()
+    expect(save.mock.calls[0][1]).toMatchObject({ location_id: "sloc_shop" })
+  })
+
+  it("starts where the other variants are, when that is one place", async () => {
+    sells.stock_locations = PLACES
+    render(page({ variants: kept("sloc_store") }))
+    expect(await sent()).toMatchObject({ location_id: "sloc_store" })
+  })
+
+  it("starts at the store's own when they are in several", async () => {
+    sells.stock_locations = PLACES
+    render(page({ variants: kept("sloc_store", "sloc_shop") }))
+    expect(await sent()).toMatchObject({ location_id: "sloc_shop" })
+  })
+
+  it("asks nothing for variants that don't count stock", () => {
+    sells.stock_locations = PLACES
+    render(
+      page({ variants: variants.map((v) => ({ ...v, manage_inventory: false })) })
+    )
+    add22()
+    expect(picker()).toBeNull()
   })
 })
