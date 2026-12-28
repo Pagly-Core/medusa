@@ -6915,6 +6915,9 @@
             "activeChangeError": {
               "type": "string"
             },
+            "nothingChanged": {
+              "type": "string"
+            },
             "panel": {
               "type": "object",
               "properties": {
@@ -6939,9 +6942,16 @@
                 },
                 "confirmedSuccessfully": {
                   "type": "string"
+                },
+                "unheard": {
+                  "type": "string"
                 }
               },
-              "required": ["canceledSuccessfully", "confirmedSuccessfully"],
+              "required": [
+                "canceledSuccessfully",
+                "confirmedSuccessfully",
+                "unheard"
+              ],
               "additionalProperties": false
             },
             "validation": {
@@ -6977,6 +6987,7 @@
             "cancelSuccessToast",
             "createSuccessToast",
             "activeChangeError",
+            "nothingChanged",
             "panel",
             "toast",
             "validation"
