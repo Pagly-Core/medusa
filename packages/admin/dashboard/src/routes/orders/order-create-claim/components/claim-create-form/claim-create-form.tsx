@@ -14,6 +14,7 @@ import {
   IconButton,
   Switch,
   Text,
+  isUnread,
   toast,
   Tooltip,
   usePrompt,
@@ -337,7 +338,11 @@ export const ClaimCreateForm = ({
       existingItemsMap[i.id] = true
 
       if (ind > -1) {
-        if (inboundItems[ind].quantity !== i.detail.return_requested_quantity) {
+        // Pagly: one that couldn't be read stays, and goes on saying why.
+        if (
+          inboundItems[ind].quantity !== i.detail.return_requested_quantity &&
+          !isUnread(form.getValues(`inbound_items.${ind}.quantity`))
+        ) {
           const returnItemAction = i.actions?.find(
             (a) => a.action === "RETURN_ITEM"
           )

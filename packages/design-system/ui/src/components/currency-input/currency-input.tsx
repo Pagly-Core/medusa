@@ -105,6 +105,8 @@ const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputProps>(
 
     const box = (
       <div
+        // Pagly: what is wrong now is asked again when it is saved.
+        onChange={() => setValid(true)}
         onClick={() => {
           if (innerRef.current) {
             innerRef.current.focus()

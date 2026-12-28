@@ -128,15 +128,23 @@ export function OrderReceiveReturnForm({
           (a) => a.action === "RECEIVE_DAMAGED_RETURN_ITEM"
         )
 
-        form.setValue(
-          `items.${index}.quantity`,
-          receivedAction?.details?.quantity as number,
-          { shouldTouch: true, shouldDirty: true }
-        )
-        form.setValue(
+        const set = (
+          name: `items.${number}.${"quantity" | "dismissed_quantity"}`,
+          quantity: unknown
+        ) => {
+          // Pagly: one that couldn't be read stays, and goes on saying why.
+          if (!isUnread(form.getValues(name))) {
+            form.setValue(name, quantity as number, {
+              shouldTouch: true,
+              shouldDirty: true,
+            })
+          }
+        }
+
+        set(`items.${index}.quantity`, receivedAction?.details?.quantity)
+        set(
           `items.${index}.dismissed_quantity`,
-          dismissedAction?.details?.quantity as number,
-          { shouldTouch: true, shouldDirty: true }
+          dismissedAction?.details?.quantity
         )
       })
   }, [previewItems])
