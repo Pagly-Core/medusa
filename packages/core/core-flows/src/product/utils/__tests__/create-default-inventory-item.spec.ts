@@ -266,3 +266,58 @@ describe("renameDefaultInventoryItems", () => {
     ).toEqual([])
   })
 })
+
+describe("the SKU of a default inventory item when its variant's changes", () => {
+  const { renameDefaultInventoryItems: follow } = defaultInventoryItem
+  const variant = (sku: string | null, items: (string | null)[] = []) => ({
+    id: "variant_1",
+    title: "Grande",
+    sku,
+    product: { title: "Geoda" },
+    inventory_items: items.map((itemSku, index) => ({
+      inventory: { id: `iitem_${index + 1}`, title: "Geoda · Grande", sku: itemSku },
+    })),
+  })
+
+  it("is set when the variant gets its first one", () => {
+    expect(follow([variant(null, [null])], [variant("GDA-G")])).toEqual([
+      { id: "iitem_1", sku: "GDA-G" },
+    ])
+  })
+
+  it("follows a changed one, and one taken away", () => {
+    expect(follow([variant("GDA-G", ["GDA-G"])], [variant("GDA-XL")])).toEqual([
+      { id: "iitem_1", sku: "GDA-XL" },
+    ])
+    expect(follow([variant("GDA-G", ["GDA-G"])], [variant(null)])).toEqual([
+      { id: "iitem_1", sku: null },
+    ])
+  })
+
+  it("leaves an item with a SKU of its own", () => {
+    expect(
+      follow([variant("GDA-G", ["DEPOSITO-7"])], [variant("GDA-XL")])
+    ).toEqual([])
+  })
+
+  it("leaves the items of a variant made of several", () => {
+    expect(follow([variant(null, [null, null])], [variant("KIT")])).toEqual([])
+  })
+
+  it("leaves the item when another one has that SKU", () => {
+    expect(
+      follow([variant(null, [null])], [variant("GDA-G")], ["GDA-G"])
+    ).toEqual([])
+  })
+
+  it("changes the name and the SKU at once", () => {
+    expect(
+      follow(
+        [variant(null, [null])],
+        [{ ...variant("GDA-XL"), title: "Extra grande" }]
+      )
+    ).toEqual([
+      { id: "iitem_1", title: "Geoda · Extra grande", sku: "GDA-XL" },
+    ])
+  })
+})

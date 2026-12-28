@@ -376,6 +376,122 @@ moduleIntegrationTestRunner<IProductModuleService>({
           )
         })
       })
+
+      // Pagly: the shop shows a product's options and values in this order.
+      describe("the order of a product's options and values", () => {
+        const sizes = ["Chica", "Mediana", "Grande", "Extra grande"]
+        const names = ["Metal", "Talle", "Piedra", "Largo", "Grabado"]
+
+        const orderOf = (product) =>
+          product.options.map((option) => [
+            option.title,
+            option.values.map((value) => value.value),
+          ])
+
+        const read = async (id: string) => {
+          const config = { relations: ["options", "options.values"] }
+          const [listed] = await service.listProducts({ id }, config)
+          const [[counted]] = await service.listAndCountProducts({ id }, config)
+          const retrieved = await service.retrieveProduct(id, config)
+
+          expect(orderOf(listed)).toEqual(orderOf(retrieved))
+          expect(orderOf(counted)).toEqual(orderOf(retrieved))
+
+          return retrieved
+        }
+
+        it("is the order they were given in", async () => {
+          const given = names.map((title) => ({ title, values: sizes }))
+          const created = await service.createProducts({
+            title: "Anillo",
+            options: given,
+          })
+          const expected = names.map((title) => [title, sizes])
+
+          expect(orderOf(created)).toEqual(expected)
+
+          const product = await read(created.id)
+
+          expect(orderOf(product)).toEqual(expected)
+          expect(
+            product.options.map((option) => option.values.map((v) => v.rank))
+          ).toEqual(names.map(() => [0, 1, 2, 3]))
+        })
+
+        it("is the ranks given with a new product's option", async () => {
+          const created = await service.createProducts({
+            title: "Remera",
+            options: [
+              {
+                title: "Talle",
+                values: ["L", "S", "M"],
+                ranks: { S: 0, M: 1, L: 2 },
+              },
+            ],
+          })
+
+          expect(orderOf(await read(created.id))).toEqual([
+            ["Talle", ["S", "M", "L"]],
+          ])
+        })
+
+        it("follows the ranks when they change", async () => {
+          const created = await service.createProducts({
+            title: "Remera",
+            options: [{ title: "Talle", values: ["L", "S", "M"] }],
+          })
+
+          await service.updateProductOptions(created.options[0].id, {
+            ranks: { S: 0, M: 1, L: 2 },
+          })
+
+          expect(orderOf(await read(created.id))).toEqual([
+            ["Talle", ["S", "M", "L"]],
+          ])
+        })
+
+        it("puts a value added later after the ones there were", async () => {
+          const created = await service.createProducts({
+            title: "Remera",
+            options: [{ title: "Talle", values: ["S", "M"] }],
+          })
+
+          await service.updateProductOptionValuesOnProduct({
+            product_id: created.id,
+            product_option_id: created.options[0].id,
+            add: ["L", "XL"],
+          })
+
+          const product = await read(created.id)
+
+          expect(orderOf(product)).toEqual([["Talle", ["S", "M", "L", "XL"]]])
+          expect(product.options[0].values.map((v) => v.rank)).toEqual([
+            0, 1, 2, 3,
+          ])
+        })
+
+        it("is the store's for an option shared between products", async () => {
+          const option = await service.createProductOptions({
+            title: "Color",
+            values: ["Negro", "Blanco", "Azul"],
+            ranks: { Azul: 0, Blanco: 1, Negro: 2 },
+          })
+          const idOf = (name: string) =>
+            option.values.find((value) => value.value === name)!.id
+          const created = await service.createProducts({
+            title: "Remera",
+            options: [
+              { id: option.id, value_ids: [idOf("Negro"), idOf("Azul")] },
+              { title: "Talle", values: ["S", "M"] },
+            ],
+          })
+
+          expect(orderOf(await read(created.id))).toEqual([
+            ["Color", ["Azul", "Negro"]],
+            ["Talle", ["S", "M"]],
+          ])
+        })
+      })
     })
   },
 })
