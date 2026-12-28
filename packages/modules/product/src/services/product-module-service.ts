@@ -1378,11 +1378,24 @@ export default class ProductModuleService
         })
       }
 
-      // Pagly: a value added with no rank goes after the ones there are.
-      let nextRank = Math.max(
-        dbValues.length,
-        ...dbValues.map((dbVal) => (dbVal.rank ?? -1) + 1)
+      // Pagly: a value with no rank goes after the ones that have one, those
+      // the option has before the ones being added.
+      const knownRanks = new Map(
+        dbValues.map((dbVal) => [
+          dbVal.value,
+          opt.ranks?.[dbVal.value] ?? dbVal.rank ?? undefined,
+        ])
       )
+      let nextRank =
+        Math.max(-1, ...[...knownRanks.values()].map((rank) => rank ?? -1)) + 1
+
+      for (const v of opt.values ?? []) {
+        const value = isString(v) ? v : (v as { value: string }).value
+
+        if (knownRanks.has(value) && knownRanks.get(value) === undefined) {
+          knownRanks.set(value, nextRank++)
+        }
+      }
 
       let normalizedValues
       if (opt.values) {
@@ -1414,6 +1427,7 @@ export default class ProductModuleService
           return {
             id: dbVal.id,
             ...rankedValue,
+            rank: rank ?? knownRanks.get(dbVal.value),
           }
         })
       } else if (opt.ranks) {
@@ -3148,22 +3162,15 @@ export default class ProductModuleService
     const linkPairs: ProductTypes.ProductOptionProductPair[] = []
     for (const product of createdProducts) {
       const hydratedProduct = productIdHydratedData.get(product.id)
-      const existingOptions: { id: string; value_ids?: string[] }[] = []
-
-      if (hydratedProduct?.options?.length) {
-        for (const option of hydratedProduct.options) {
-          if ("id" in option) {
-            existingOptions.push({
-              id: option.id,
-              value_ids: option.value_ids,
-            })
-          }
-        }
-      }
-
-      const newOptionIds = productToOptionIdsMap.get(product.id) ?? []
-      const newOptions = newOptionIds.map((id) => ({ id }))
-      const allOptions = [...existingOptions, ...newOptions]
+      const newOptionIds = [...(productToOptionIdsMap.get(product.id) ?? [])]
+      // Pagly: linked and new options keep the order they are given in.
+      const allOptions: { id: string; value_ids?: string[] }[] = (
+        hydratedProduct?.options ?? []
+      ).map((option) =>
+        "id" in option
+          ? { id: option.id, value_ids: option.value_ids }
+          : { id: newOptionIds.shift()! }
+      )
 
       for (const option of allOptions) {
         const pair: ProductTypes.ProductOptionProductPair = {

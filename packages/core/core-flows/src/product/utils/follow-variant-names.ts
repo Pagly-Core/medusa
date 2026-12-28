@@ -19,7 +19,13 @@ export const followVariantNames = (
 
   const variantsAfter = useRemoteQueryStep({
     entry_point: "product_variant",
-    fields: ["id", "title", "sku", "product.title"],
+    fields: [
+      "id",
+      "title",
+      "sku",
+      "product.title",
+      "inventory_items.inventory.id",
+    ],
     variables: { filters: { id: variantIds } },
   }).config({ name: "get-variant-names-after-update" })
 
@@ -36,7 +42,7 @@ export const followVariantNames = (
 
   const itemsWithThem = useRemoteQueryStep({
     entry_point: "inventory_items",
-    fields: ["sku"],
+    fields: ["id", "sku"],
     variables: { filters: { sku: newSkus } },
   }).config({ name: "get-inventory-items-with-new-skus" })
 
@@ -46,9 +52,22 @@ export const followVariantNames = (
       renameDefaultInventoryItems(
         data.variantsBefore!,
         data.variantsAfter,
-        data.itemsWithThem.map((item) => item.sku)
+        data.itemsWithThem
       )
   )
+
+  // A SKU that moves from one item to another is let go before it is taken.
+  const letGo = transform({ changes, itemsWithThem }, (data) =>
+    data.itemsWithThem
+      .filter(({ id }) =>
+        data.changes.some((change) => change.id === id && "sku" in change)
+      )
+      .map(({ id }) => ({ id, sku: null }))
+  )
+
+  updateInventoryItemsStep(letGo).config({
+    name: "let-go-of-inventory-item-skus",
+  })
 
   updateInventoryItemsStep(changes).config({
     name: "rename-default-inventory-items",

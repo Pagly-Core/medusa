@@ -488,6 +488,7 @@ export const updateProductsWorkflow = createWorkflow(
           "variants.inventory_items.inventory.title",
           "variants.inventory_items.inventory.description",
           "variants.inventory_items.inventory.sku",
+          "variants.inventory_items.inventory.variants.id",
         ],
         variables: { filters: renameFilters },
       }).config({ name: "get-variant-names-before-update" })

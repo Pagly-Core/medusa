@@ -87,6 +87,7 @@ type NamedVariant = {
           title?: string | null
           description?: string | null
           sku?: string | null
+          variants?: { id: string }[] | null
         } | null
       }[]
     | null
@@ -99,13 +100,15 @@ type NamedVariant = {
  * variant's SKU, or none as its variant, follows that; an item the merchant
  * renamed or gave a SKU of its own keeps theirs.
  *
- * Two items can't have one SKU, so an item doesn't take one of `takenSkus`,
- * and the items of a variant made of several are left alone.
+ * Two items can't have one SKU, so an item only takes one that no other item
+ * has (`skuHolders`), or that its holder leaves in the same save. The items of
+ * a variant made of several, one other variants share and one the save took
+ * off its variant keep their SKUs.
  */
 export const renameDefaultInventoryItems = (
   before: NamedVariant[],
-  after: Omit<NamedVariant, "inventory_items">[],
-  takenSkus: string[] = []
+  after: NamedVariant[],
+  skuHolders: { id: string; sku?: string | null }[] = []
 ): InventoryTypes.UpdateInventoryItemInput[] => {
   const changes = new Map<string, InventoryTypes.UpdateInventoryItemInput>()
 
@@ -120,10 +123,12 @@ export const renameDefaultInventoryItems = (
     const newTitle = inventoryItemTitle(current.title, current.product?.title)
     const renamed = !!oldTitle && !!newTitle && oldTitle !== newTitle
     const newSku = current.sku || null
+    const linked = current.inventory_items?.map(
+      ({ inventory }) => inventory?.id
+    )
     const followsSku =
       previous.inventory_items?.length === 1 &&
-      newSku !== (previous.sku || null) &&
-      !(newSku && takenSkus.includes(newSku))
+      newSku !== (previous.sku || null)
 
     for (const { inventory } of previous.inventory_items ?? []) {
       if (!inventory) {
@@ -139,6 +144,8 @@ export const renameDefaultInventoryItems = (
             }),
           }),
         ...(followsSku &&
+          (linked?.includes(inventory.id) ?? true) &&
+          (inventory.variants?.length ?? 1) === 1 &&
           (inventory.sku || null) === (previous.sku || null) && {
             sku: newSku,
           }),
@@ -149,6 +156,31 @@ export const renameDefaultInventoryItems = (
       }
     }
   }
+
+  // One item that keeps its SKU can keep another from changing, and so on.
+  let blocked: InventoryTypes.UpdateInventoryItemInput | undefined
+  do {
+    blocked = [...changes.values()].find(
+      ({ id, sku }) =>
+        sku &&
+        skuHolders.some(
+          (holder) =>
+            holder.sku === sku &&
+            holder.id !== id &&
+            changes.get(holder.id)?.sku === undefined
+        )
+    )
+
+    if (blocked) {
+      const { sku, ...rest } = blocked
+
+      if (Object.keys(rest).length > 1) {
+        changes.set(blocked.id, rest)
+      } else {
+        changes.delete(blocked.id)
+      }
+    }
+  } while (blocked)
 
   return [...changes.values()]
 }

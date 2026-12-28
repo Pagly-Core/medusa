@@ -479,7 +479,8 @@ medusaIntegrationTestRunner({
 
       it("stays with an item the save takes off its variant, which can be counted again", async () => {
         const created = await sized()
-        const path = `/admin/products/${created.id}/variants/${variantId(created, "S")}`
+        const id = variantId(created, "S")
+        const path = `/admin/products/${created.id}/variants/${id}`
 
         await api.post(
           path,
