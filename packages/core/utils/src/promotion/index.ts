@@ -69,3 +69,5 @@ export enum RuleType {
   TARGET_RULES = "target_rules",
   BUY_RULES = "buy_rules",
 }
+
+export * from "./combinations"
