@@ -92,6 +92,14 @@ describe("OrderGeneralSection as the header", () => {
     expect(actions.lastElementChild).toBe(corner)
   })
 
+  it("says nothing of preparing an order once it is canceled", () => {
+    const { container } = renderHeader(
+      makeOrder({ status: "canceled", fulfillment_status: "not_fulfilled" })
+    )
+    expect(container.textContent).toContain("orders.status.canceled")
+    expect(container.textContent).not.toContain("orders.fulfillment.status")
+  })
+
   it("links to the orders placed before and after this one", () => {
     renderHeader()
     expect(
