@@ -27,6 +27,14 @@ Object.assign(globalThis, {
   __JWT_TOKEN_STORAGE_KEY__: undefined,
 })
 
+// The dashboard's own helpers, as its build hands them to the plugin.
+vi.mock("@medusajs/dashboard/lib", async () => ({
+  ...(await import("../../../../../admin/dashboard/src/lib/money-amount-helpers")),
+  ...(await import("../../../../../admin/dashboard/src/lib/order-number")),
+  ...(await import("../../../../../admin/dashboard/src/lib/percentage-helpers")),
+  ...(await import("../../../../../admin/dashboard/src/lib/provinces")),
+}))
+
 vi.mock(
   "../../../../../admin/dashboard/src/providers/feature-flag-provider",
   () => ({ useFeatureFlag: () => false })
