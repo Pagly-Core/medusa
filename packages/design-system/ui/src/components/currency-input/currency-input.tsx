@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import Primitive from "react-currency-input-field"
 
+import { LocaleNumberInput } from "@/components/locale-number-input"
 import { Text } from "@/components/text"
 import { clx } from "@/utils/clx"
 import { VariantProps, cva } from "cva"
@@ -26,7 +26,7 @@ const currencyInputVariants = cva({
 
 interface CurrencyInputProps
   extends Omit<
-      React.ComponentPropsWithoutRef<typeof Primitive>,
+      React.ComponentPropsWithoutRef<typeof LocaleNumberInput>,
       "prefix" | "suffix" | "size"
     >,
     VariantProps<typeof currencyInputVariants> {
@@ -131,7 +131,8 @@ const CurrencyInput = React.forwardRef<HTMLInputElement, CurrencyInputProps>(
             {code}
           </Text>
         </span>
-        <Primitive
+        {/* Pagly: read and written in the admin's language, not the browser's. */}
+        <LocaleNumberInput
           className="h-full min-w-0 flex-1 appearance-none bg-transparent text-right outline-none disabled:cursor-not-allowed"
           disabled={disabled}
           onInvalid={onInnerInvalid}

@@ -27,6 +27,10 @@ export { InlineTip } from "./components/inline-tip"
 export { Input } from "./components/input"
 export { Kbd } from "./components/kbd"
 export { Label } from "./components/label"
+export {
+  LocaleNumberInput,
+  type LocaleNumberInputProps,
+} from "./components/locale-number-input"
 export { Popover } from "./components/popover"
 export { ProgressAccordion } from "./components/progress-accordion"
 export { ProgressTabs } from "./components/progress-tabs"
