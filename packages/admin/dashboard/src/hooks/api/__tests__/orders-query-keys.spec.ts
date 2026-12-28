@@ -1,5 +1,8 @@
 import { QueryClient } from "@tanstack/react-query"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+
+vi.mock("../../../lib/client", () => ({ sdk: {} }))
+vi.mock("../../../lib/query-client", () => ({ queryClient: {} }))
 
 import { ordersQueryKeys } from "../orders"
 
