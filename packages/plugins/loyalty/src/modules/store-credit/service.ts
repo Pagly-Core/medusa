@@ -31,6 +31,7 @@ import {
   TransactionType,
   HELD_FOR_KEY,
 } from "../../types";
+import { assertAccountCurrency } from "../../utils/account-currency";
 import AccountTransaction from "./models/account-transaction";
 import StoreCreditAccount from "./models/store-credit-account";
 
@@ -557,7 +558,14 @@ class StoreCreditService
     );
 
     for (const data of debitAccountsData) {
-      const { account_id, amount, reference, reference_id, note } = data;
+      const {
+        account_id,
+        amount,
+        currency_code,
+        reference,
+        reference_id,
+        note,
+      } = data;
 
       const amountBN = MathBN.convert(amount);
 
@@ -580,6 +588,16 @@ class StoreCreditService
           MedusaError.Types.INVALID_DATA,
           "Amount must be greater than 0"
         );
+      }
+
+      if (currency_code) {
+        const account = await this.retrieveStoreCreditAccount(
+          account_id,
+          {},
+          sharedContext
+        );
+
+        assertAccountCurrency(account, currency_code);
       }
 
       const accountStats = await this.retrieveAccountStats(

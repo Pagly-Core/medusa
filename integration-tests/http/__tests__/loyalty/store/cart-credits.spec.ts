@@ -1,4 +1,6 @@
-import { ProductStatus } from "@medusajs/framework/utils"
+import { confirmCartCreditLinesWorkflow } from "@medusajs/loyalty-plugin/workflows"
+import { processPaymentWorkflow } from "@medusajs/core-flows"
+import { Modules, ProductStatus } from "@medusajs/framework/utils"
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
 import {
   adminHeaders,
@@ -385,6 +387,206 @@ medusaIntegrationTestRunner({
         ])
         expect(linesFor(refreshed, "gift-card")).toEqual([])
         expect(refreshed.total).toBe(0)
+      })
+    })
+
+    // The ledger holds numbers alone: 100 in one currency never pays for 100 in another.
+    describe("credits in another currency than the cart's", () => {
+      const pay = async (cartId): Promise<string> => {
+        const { payment_collection } = (
+          await api.post(`/store/payment-collections`, { cart_id: cartId }, ownerHeaders)
+        ).data
+        return (
+          await api.post(
+            `/store/payment-collections/${payment_collection.id}/payment-sessions`,
+            { provider_id: "pp_system_default" },
+            ownerHeaders
+          )
+        ).data.payment_collection.payment_sessions[0].id
+      }
+      const complete = (cartId) =>
+        api.post(`/store/carts/${cartId}/complete`, {}, ownerHeaders).then(
+          (response) => response.data,
+          (error) => error.response.data
+        )
+      const saldo = async () =>
+        (await api.get(`/admin/store-credit-accounts/${ownerAccount.id}?fields=balance`, adminHeaders)).data
+          .store_credit_account.balance
+      const orders = async (cartId) =>
+        (await dbConnection.raw(`select order_id from order_cart where cart_id = ? and deleted_at is null`, [cartId])).rows
+      const addCheap = async (cartId) => {
+        await api.post(`/store/carts/${cartId}/line-items`, { variant_id: cheapVariant.id, quantity: 1 }, ownerHeaders)
+        return getCart(cartId, ownerHeaders)
+      }
+      /** 100 of saldo on a cart of 800, its payment open. */
+      const payingCart = async () => {
+        const { id } = await createCart(ownerHeaders, [{ variant_id: expensiveVariant.id, quantity: 1 }])
+        await api.post(`/store/carts/${id}/store-credits`, { amount: 100 }, ownerHeaders)
+        return { id, sessionId: await pay(id) }
+      }
+      /** As on a cart that moved to another currency with its saldo on. */
+      const inAnother = () =>
+        dbConnection.raw(`update store_credit_account set currency_code = 'eur' where id = ?`, [ownerAccount.id])
+      /** What the payment plugin does when the charge times out: it holds the cart's debits for its session. */
+      const chargeTimesOut = async (cartId, sessionId) => {
+        jest
+          .spyOn(getContainer().resolve(Modules.PAYMENT) as any, "authorizePaymentSession")
+          .mockImplementationOnce(async () => {
+            await (getContainer().resolve("store_credit") as any).holdCartDebits(cartId, sessionId)
+            throw new Error("Timed out waiting for the provider")
+          })
+        expect((await complete(cartId)).type).not.toEqual("order")
+        jest.restoreAllMocks()
+        expect(await saldo()).toEqual(900)
+      }
+
+      /** Where the cart is paid in euros: 700 for what is 800 here. */
+      const eurosRegion = async () => {
+        const euros = (
+          await api.post(
+            "/admin/regions",
+            { payment_providers: ["pp_system_default"], name: "cart-credits-euros", currency_code: "eur" },
+            adminHeaders
+          )
+        ).data.region
+        await api.post(
+          `/admin/products/${expensiveVariant.product_id}/variants/${expensiveVariant.id}`,
+          { prices: [{ amount: 800, currency_code: "usd" }, { amount: 700, currency_code: "eur" }] },
+          adminHeaders
+        )
+        return euros
+      }
+      /** What an attempt whose process died leaves: a debit no charge holds. */
+      const leaveDebit = async (cartId) =>
+        (
+          await (getContainer().resolve("store_credit") as any).debitAccounts([
+            { account_id: ownerAccount.id, amount: 100, reference: "cart", reference_id: cartId, note: "Store credit usage" },
+          ])
+        )[0].id
+      const anHourAgo = (debitId) =>
+        dbConnection.raw(
+          `update store_credit_account_transaction set created_at = now() - interval '1 hour' where id = ?`,
+          [debitId]
+        )
+
+      afterEach(() => jest.restoreAllMocks())
+
+      it("come off as the cart's region moves it, and it can be paid", async () => {
+        const euros = await eurosRegion()
+        const cart = await createCart(ownerHeaders, [{ variant_id: expensiveVariant.id, quantity: 1 }])
+        await api.post(`/store/carts/${cart.id}/store-credits`, { amount: 100 }, ownerHeaders)
+        const giftCard = await createGiftCard("MOVES-0001", 300)
+        await api.post(`/store/carts/${cart.id}/gift-cards`, { code: giftCard.code }, ownerHeaders)
+        expect(await getCart(cart.id, ownerHeaders)).toEqual(expect.objectContaining({ total: 400, credit_line_total: 400 }))
+
+        await api.post(`/store/carts/${cart.id}`, { region_id: euros.id }, ownerHeaders)
+
+        expect(await getCart(cart.id, ownerHeaders)).toEqual(
+          expect.objectContaining({ currency_code: "eur", total: 700, credit_line_total: 0, credit_lines: [], gift_cards: [] })
+        )
+        await pay(cart.id)
+        expect((await complete(cart.id)).type).toEqual("order")
+        expect(await saldo()).toEqual(1000)
+      })
+
+      // The charge was in the old currency: core closes its session as the cart moves.
+      it.each([
+        ["a charge with no final answer holds them", chargeTimesOut],
+        ["an attempt that died left its debit", (cartId, _sessionId) => leaveDebit(cartId)],
+      ])("come off as the cart's region moves it when %s, and it can be paid", async (_label, before) => {
+        const euros = await eurosRegion()
+        const { id, sessionId } = await payingCart()
+        await before(id, sessionId)
+
+        await api.post(`/store/carts/${id}`, { region_id: euros.id }, ownerHeaders)
+
+        expect(await getCart(id, ownerHeaders)).toEqual(
+          expect.objectContaining({ currency_code: "eur", total: 700, credit_line_total: 0, credit_lines: [] })
+        )
+        await pay(id)
+        expect((await complete(id)).type).toEqual("order")
+      })
+
+      it("stay while the cart's own charge holds them, and come off once it isn't its charge", async () => {
+        const { id, sessionId } = await payingCart()
+        await chargeTimesOut(id, sessionId)
+        await inAnother()
+
+        const held = await addCheap(id)
+        expect(held.credit_lines.map((line) => line.amount)).toEqual([100])
+
+        // The new total closed that session: what it held pays for nothing here now.
+        const changed = await addCheap(id)
+        expect(changed).toEqual(expect.objectContaining({ total: 1600, credit_lines: [] }))
+        expect(await saldo()).toEqual(900)
+      })
+
+      it("stay while an attempt is charging, and come off once it's long over", async () => {
+        const { id } = await payingCart()
+        const debitId = await leaveDebit(id)
+        await inAnother()
+        expect((await addCheap(id)).credit_lines.map((line) => line.amount)).toEqual([100])
+
+        await anHourAgo(debitId)
+        expect((await addCheap(id)).credit_lines).toEqual([])
+      })
+
+      it("stay while an attempt is charging with the debit an old one left", async () => {
+        const { id } = await payingCart()
+        await anHourAgo(await leaveDebit(id))
+        await confirmCartCreditLinesWorkflow(getContainer()).run({ input: { cart_id: id } })
+        await inAnother()
+        expect((await addCheap(id)).credit_lines.map((line) => line.amount)).toEqual([100])
+      })
+
+      it("stay once the payment was taken", async () => {
+        const { id, sessionId } = await payingCart()
+        await dbConnection.raw(`update payment_session set status = 'authorized' where id = ?`, [sessionId])
+        await inAnother()
+        expect((await addCheap(id)).credit_lines.map((line) => line.amount)).toEqual([100])
+      })
+
+      it("are placed with a charge that held them, when its provider says so late", async () => {
+        const { id, sessionId } = await payingCart()
+        await chargeTimesOut(id, sessionId)
+        await inAnother()
+
+        await processPaymentWorkflow(getContainer()).run({
+          input: { action: "authorized", data: { session_id: sessionId, amount: 700 } },
+        })
+
+        expect(await orders(id)).toHaveLength(1)
+        expect(await saldo()).toEqual(900)
+      })
+
+      it.each([
+        ["nothing holds them", async () => undefined],
+        [
+          "another payment holds them",
+          async (cartId) => {
+            const module = getContainer().resolve("store_credit") as any
+            await module.debitAccounts([
+              { account_id: ownerAccount.id, amount: 100, reference: "cart", reference_id: cartId, note: "Store credit usage" },
+            ])
+            await module.holdCartDebits(cartId, "payses_before")
+          },
+        ],
+      ])("are refused by a code the storefront knows when %s", async (_label, before) => {
+        const { id } = await payingCart()
+        await before(id)
+        await inAnother()
+        const left = await saldo()
+
+        const refused = await complete(id)
+
+        expect(refused).toEqual(
+          expect.objectContaining({
+            code: "credits_changed",
+            message: expect.stringContaining("(payment.credits:credits_changed)"),
+          })
+        )
+        expect(await orders(id)).toHaveLength(0)
+        expect(await saldo()).toEqual(left)
       })
     })
 
