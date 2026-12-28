@@ -56,6 +56,7 @@ import { useUpdateReturn } from "../../../../../hooks/api/returns"
 import { sdk } from "../../../../../lib/client"
 import { currencies } from "../../../../../lib/data/currencies"
 import { ReturnShippingPlaceholder } from "../../../common/placeholders"
+import { tellsCustomer } from "../../../common/tells-customer"
 import { ClaimOutboundSection } from "./claim-outbound-section"
 import { ItemPlaceholder } from "./item-placeholder"
 import { ExtendedVariant } from "../../../../product-variants/product-variant-detail/constants.ts"
@@ -247,7 +248,7 @@ export const ClaimCreateForm = ({
           ? outboundShippingMethod.shipping_option_id
           : "",
         location_id: orderReturn?.location_id,
-        send_notification: false,
+        send_notification: tellsCustomer(order),
         carry_over_promotions:
           preview?.order_change?.carry_over_promotions ?? false,
       })

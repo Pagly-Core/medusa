@@ -34,6 +34,7 @@ import {
 } from "../../../../../hooks/api/exchanges"
 import { useUpdateOrderChange } from "../../../../../hooks/api/orders"
 import { currencies } from "../../../../../lib/data/currencies"
+import { tellsCustomer } from "../../../common/tells-customer"
 import { ExchangeInboundSection } from "./exchange-inbound-section.tsx"
 import { ExchangeOutboundSection } from "./exchange-outbound-section"
 
@@ -179,7 +180,7 @@ export const ExchangeCreateForm = ({
           ? outboundShippingMethod.shipping_option_id
           : "",
         location_id: orderReturn?.location_id,
-        send_notification: false,
+        send_notification: tellsCustomer(order),
         carry_over_promotions:
           preview?.order_change?.carry_over_promotions ?? false,
       })
