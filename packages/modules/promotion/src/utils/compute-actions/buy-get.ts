@@ -24,10 +24,7 @@ export type EligibleItem = {
   quantity: BigNumberInput
 }
 
-function sortByPrice(a: ComputeActionItemLine, b: ComputeActionItemLine) {
-  const priceA = MathBN.div(a.subtotal, a.quantity)
-  const priceB = MathBN.div(b.subtotal, b.quantity)
-
+function sortByPrice(priceA: BigNumberInput, priceB: BigNumberInput) {
   // Returning a non-zero value for equal prices makes this an inconsistent
   // comparator, which leaves the order of equally priced items up to the sort
   // implementation rather than keeping it stable. Since the resulting order
@@ -509,6 +506,7 @@ function filterItemsByPromotionRules(
   itemsContext: ComputeActionItemLine[],
   rules?: PromotionTypes.PromotionRuleDTO[]
 ) {
+  // Pagly: each unit price is worked out once, not in every comparison.
   return itemsContext
     .filter((item) =>
       areRulesValidForContext(
@@ -517,7 +515,9 @@ function filterItemsByPromotionRules(
         ApplicationMethodTargetType.ITEMS
       )
     )
-    .sort(sortByPrice)
+    .map((item) => ({ item, price: MathBN.div(item.subtotal, item.quantity) }))
+    .sort((a, b) => sortByPrice(a.price, b.price))
+    .map(({ item }) => item)
 }
 
 export function getComputedActionsForBuyGet(

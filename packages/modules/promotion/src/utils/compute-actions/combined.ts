@@ -85,32 +85,15 @@ export function computeCombinedActions(
     )
   }
 
-  const refused = new Map<string, PromotionTypes.ComputeActions[]>()
-  const barred: BarredLines = new Map()
+  const discountOf = discountsOf(context)
+  const settleFrom = (start?: Settled) =>
+    settle(eligible, context, discountOf, start)
 
-  // The lines are shared out again each time a promotion turns out not to
-  // count somewhere: a line it lost, or gives nothing on, sends it to its next
-  // one, and over its budget it leaves every line to the others. The budget is
-  // only judged once the lines are settled. A line whose winner gives nothing
-  // on it goes back to the ones that lost it: that happens once for each
-  // promotion and line, and any other round takes a line or a promotion away,
-  // so it ends.
-  for (;;) {
-    const competing = eligible.filter(
-      ({ promotion }) => !refused.has(promotion.code!)
-    )
-    const outcome = computeRound(competing, barred, context)
-
-    if (outcome.barredMore) {
-      continue
-    }
-    if (!outcome.exceeded) {
-      return new Map([...refused, ...outcome.actions])
-    }
-    refused.set(outcome.exceeded.code, outcome.exceeded.actions)
-    barred.clear()
-  }
+  return improve(settleFrom(), settleFrom).actions
 }
+
+/** A line, and the promotion it is about. */
+type PromotionLine = { code: string; line: string }
 
 /**
  * The lines a promotion no longer competes for, by code, and why: it lost the
@@ -118,42 +101,200 @@ export function computeCombinedActions(
  */
 type BarredLines = Map<string, Map<string, "lost" | "empty">>
 
-/** Shares the lines out once, and works out what each promotion gives on the ones it won. */
+/** Lines shared out, with what each promotion comes to on the ones it won. */
+type Settled = {
+  actions: Map<string, PromotionTypes.ComputeActions[]>
+  refused: Map<string, PromotionTypes.ComputeActions[]>
+  barred: BarredLines
+  /** What the items' discounts come to, shipping aside. */
+  itemsTotal: BigNumberInput
+  /**
+   * The lines a promotion on a number of units won, though another one alone
+   * takes as much off them as it really gave.
+   */
+  contested: PromotionLine[]
+}
+
+const withBar = (
+  barred: BarredLines,
+  { code, line }: PromotionLine,
+  why?: "lost" | "empty"
+): BarredLines => {
+  const lines = new Map(barred.get(code))
+  if (why) {
+    lines.set(line, why)
+  } else {
+    lines.delete(line)
+  }
+  return new Map(barred).set(code, lines)
+}
+
+/** Bars a line to the promotion that won it, and opens it to the ones that lost it. */
+const giveUp = (
+  barred: BarredLines,
+  { code, line }: PromotionLine,
+  why: "lost" | "empty"
+): BarredLines => {
+  const reopened = [...barred]
+    .filter(([, lines]) => lines.get(line) === "lost")
+    .reduce((all, [other]) => withBar(all, { code: other, line }), barred)
+  return withBar(reopened, { code, line }, why)
+}
+
+/**
+ * Shares the lines out again each time a promotion turns out not to count
+ * somewhere: a line it lost, or gives nothing on, sends it to its next one,
+ * and over its budget it leaves every line to the others. What a promotion
+ * gives, and its budget, are only judged once the lines are settled. A line
+ * whose winner gives nothing on it goes back to the ones that lost it: that
+ * happens once for each promotion and line, and any other round takes a line
+ * or a promotion away, so it ends.
+ */
+function settle(
+  eligible: EligiblePromotion[],
+  context: PromotionTypes.ComputeActionContext,
+  discountOf: DiscountOf,
+  start?: Pick<Settled, "refused" | "barred">
+): Settled {
+  const refused = new Map(start?.refused)
+  let barred: BarredLines = new Map(start?.barred)
+
+  for (;;) {
+    const competing = eligible.filter(
+      ({ promotion }) => !refused.has(promotion.code!)
+    )
+    const discounts = new Map(
+      competing.map((entry) => [
+        entry.promotion.code!,
+        discountOf(entry, barred.get(entry.promotion.code!)),
+      ])
+    )
+    const wonLines = shareOutLines(competing, discounts, context)
+
+    // One line of each at a time: the units it frees may win another it lost.
+    const lost = competing.flatMap(({ promotion }) => {
+      const code = promotion.code!
+      const line = [...discounts.get(code)!.keys()].find(
+        (id) => !wonLines.get(code)?.has(id)
+      )
+      return line && picksItsUnits(promotion) ? [{ code, line }] : []
+    })
+    if (lost.length) {
+      lost.forEach((line) => (barred = withBar(barred, line, "lost")))
+      continue
+    }
+
+    const round = computeRound(
+      competing,
+      wonLines,
+      barred,
+      discountOf,
+      context
+    )
+
+    if (round.empty.length) {
+      for (const { code, line } of round.empty) {
+        barred = giveUp(barred, { code, line }, "empty")
+      }
+      continue
+    }
+    if (round.exceeded) {
+      refused.set(round.exceeded.code, round.exceeded.actions)
+      barred = new Map()
+      continue
+    }
+
+    return {
+      actions: new Map([...refused, ...round.actions]),
+      refused,
+      barred,
+      itemsTotal: round.itemsTotal,
+      contested: round.contested,
+    }
+  }
+}
+
+/** Tries at a better share are few: a cart waits for them. */
+const MAX_TRIES = 20
+
+/**
+ * A promotion on a number of units may be worth more on another line: it is
+ * weighed with all its units, though another may use some, and a line it lost
+ * early stays lost when its units free up. So each line it lost, or
+ * won though another matches it, is tried the other way, and what takes more off the items stays. A
+ * delivery discount never decides it.
+ */
+function improve(
+  first: Settled,
+  settleFrom: (start: Settled) => Settled
+): Settled {
+  let best = first
+  let triesLeft = MAX_TRIES
+
+  for (;;) {
+    const start = best
+    const others = [
+      ...start.contested.map((line) => giveUp(start.barred, line, "lost")),
+      ...[...start.barred].flatMap(([code, lines]) =>
+        [...lines]
+          .filter(([, why]) => why === "lost")
+          .map(([line]) => withBar(start.barred, { code, line }))
+      ),
+    ].slice(0, triesLeft)
+    triesLeft -= others.length
+
+    for (const barred of others) {
+      const other = settleFrom({ ...start, barred })
+      if (MathBN.gt(MathBN.sub(other.itemsTotal, best.itemsTotal), 0.01)) {
+        best = other
+      }
+    }
+    if (best === start) {
+      return best
+    }
+  }
+}
+
+/** Works out what each promotion gives on the lines it won. */
 function computeRound(
   competing: EligiblePromotion[],
+  wonLines: Map<string, Set<string>>,
   barred: BarredLines,
+  discountOf: DiscountOf,
   context: PromotionTypes.ComputeActionContext
-): {
-  actions: Map<string, PromotionTypes.ComputeActions[]>
+): Pick<Settled, "actions" | "itemsTotal" | "contested"> & {
+  empty: PromotionLine[]
   exceeded?: { code: string; actions: PromotionTypes.ComputeActions[] }
-  barredMore: boolean
 } {
-  const discounts = new Map(
-    competing.map((entry) => [
-      entry.promotion.code!,
-      discountsAlone(entry, context, barred.get(entry.promotion.code!)),
-    ])
-  )
-  const wonLines = shareOutLines(competing, discounts, context)
   const actions = new Map<string, PromotionTypes.ComputeActions[]>()
   const state = newState()
-  const lost: [code: string, line: string][] = []
-  const empty: [code: string, line: string][] = []
+  const empty: PromotionLine[] = []
+  const contested: PromotionLine[] = []
   let exceeded:
     { code: string; actions: PromotionTypes.ComputeActions[] } | undefined
 
+  const amounts = lineAmounts(context)
+  const isMatched = (line: string, by: EligiblePromotion, gave: BigNumberInput) =>
+    competing.some((other) => {
+      const code = other.promotion.code!
+      if (
+        other === by ||
+        canPromotionsCombine(other.combination, by.combination) ||
+        barred.get(code)?.get(line) === "empty"
+      ) {
+        return false
+      }
+      const alone = discountOf(other, withBar(barred, { code, line }).get(code))
+      const discount = alone.get(line)?.(amounts.get(line)!)
+      return !!discount && MathBN.gte(discount, MathBN.sub(gave, 0.01))
+    })
+
   for (const entry of competing) {
     const code = entry.promotion.code!
-    const wanted = [...discounts.get(code)!.keys()]
-    const won = wonLines.get(code) ?? new Set<string>()
+    const won = wonLines.get(code)
 
-    // One line at a time: the units it frees may win another it lost.
-    const firstLost = wanted.find((id) => !won.has(id))
-    if (firstLost && picksItsUnits(entry.promotion)) {
-      lost.push([code, firstLost])
-    }
-    if (!won.size) {
-      if (wanted.length || barred.has(code)) {
+    if (!won) {
+      if (discountOf(entry, barred.get(code)).size || barred.has(code)) {
         actions.set(code, [
           { action: ComputedActions.PROMOTION_NOT_COMBINED, code },
         ])
@@ -161,6 +302,7 @@ function computeRound(
       continue
     }
 
+    const before = new Map(state.appliedValues)
     const given = computePromotion(entry, context, state, won)
     if (isBudgetExceeded(given)) {
       exceeded ??= { code, actions: given }
@@ -168,28 +310,27 @@ function computeRound(
     }
 
     const discounted = new Set(given.map(adjustedLine))
-    for (const id of won) {
-      if (!discounted.has(id)) {
-        empty.push([code, id])
+    for (const line of won) {
+      if (!discounted.has(line)) {
+        empty.push({ code, line })
+        continue
+      }
+      const gave = MathBN.sub(
+        state.appliedValues.get(line)!,
+        before.get(line) ?? 0
+      )
+      if (picksItsUnits(entry.promotion) && isMatched(line, entry, gave)) {
+        contested.push({ code, line })
       }
     }
     actions.set(code, given)
   }
 
-  const bar = (code: string, line: string, why: "lost" | "empty") =>
-    barred.set(code, (barred.get(code) ?? new Map()).set(line, why))
+  const itemsTotal = MathBN.sum(
+    ...(context.items ?? []).map(({ id }) => state.appliedValues.get(id) ?? 0)
+  )
 
-  lost.forEach(([code, line]) => bar(code, line, "lost"))
-  for (const [code, line] of empty) {
-    barred.forEach((lines) => {
-      if (lines.get(line) === "lost") {
-        lines.delete(line)
-      }
-    })
-    bar(code, line, "empty")
-  }
-
-  return { actions, exceeded, barredMore: lost.length + empty.length > 0 }
+  return { actions, itemsTotal, contested, empty, exceeded }
 }
 
 /**
@@ -201,6 +342,29 @@ const picksItsUnits = (promotion: InferEntityType<typeof Promotion>) =>
   promotion.application_method?.allocation === ApplicationMethodAllocation.ONCE
 
 type LineDiscount = (remaining: BigNumberInput) => BigNumberInput
+
+type DiscountOf = (
+  entry: EligiblePromotion,
+  barred?: Map<string, unknown>
+) => Map<string, LineDiscount>
+
+/** `discountsAlone`, worked out once for each promotion and set of barred lines. */
+const discountsOf = (
+  context: PromotionTypes.ComputeActionContext
+): DiscountOf => {
+  const known = new Map<string, Map<string, LineDiscount>>()
+
+  return (entry, barred) => {
+    const key = JSON.stringify([
+      entry.promotion.code,
+      ...[...(barred?.keys() ?? [])].sort(),
+    ])
+    const discounts =
+      known.get(key) ?? discountsAlone(entry, context, barred)
+    known.set(key, discounts)
+    return discounts
+  }
+}
 
 /** What a promotion would take off each line if it were the only one, `barred` lines aside. */
 function discountsAlone(
@@ -223,7 +387,7 @@ function discountsAlone(
       : undefined
   )
 
-  const isShare =
+  const isPercentage =
     promotion.type !== PromotionType.BUYGET &&
     promotion.application_method?.type === ApplicationMethodType.PERCENTAGE &&
     !(promotion.type === PromotionType.BANK && readBankCap(promotion.metadata))
@@ -231,16 +395,19 @@ function discountsAlone(
   return new Map(
     [...state.appliedValues]
       .filter(([id, value]) => open(id) && MathBN.gt(value, 0))
-      .map(([id, value]) => {
-        const share = MathBN.div(value, amounts.get(id)!)
-        return [
-          id,
-          (remaining) =>
-            isShare
-              ? MathBN.mult(remaining, share)
-              : MathBN.min(value, remaining),
-        ]
-      })
+      .map(([id, value]) => [
+        id,
+        (remaining) =>
+          MathBN.min(
+            value,
+            isPercentage
+              ? MathBN.mult(
+                  remaining,
+                  MathBN.div(promotion.application_method!.value!, 100)
+                )
+              : remaining
+          ),
+      ])
   )
 }
 
