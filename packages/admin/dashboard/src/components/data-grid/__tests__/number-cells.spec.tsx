@@ -121,6 +121,16 @@ it("a quantity in a grid can have decimals, so 1.000 is asked about", () => {
   expect(Number(type("1.000").quantity)).toBeNaN()
 })
 
+it("stock in a grid doesn't go below zero", () => {
+  const { type } = show(DataGridTogglableNumberCell, {
+    quantity: 1,
+    checked: true,
+    disabledToggle: false,
+  })
+
+  expect(Number(type("-5").quantity)).toBeNaN()
+})
+
 it("a whole quantity in a grid has none", () => {
   const { type } = show(DataGridNumberCell, 1)
 

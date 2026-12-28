@@ -55,6 +55,19 @@ it.each(["5", ",", ".", "-"])("typing on a cell starts with %s", (key) => {
   expect(document.activeElement).toBe(input)
 })
 
+it.each(["ctrlKey", "metaKey", "altKey"])(
+  "a shortcut starts nothing, as the browser's zoom out (%s)",
+  (modifier) => {
+    render(<Cell />)
+    fireEvent.keyDown(screen.getByTestId("cell"), {
+      key: "-",
+      [modifier]: true,
+    })
+
+    expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("10")
+  }
+)
+
 it("a letter starts nothing", () => {
   render(<Cell />)
   fireEvent.keyDown(screen.getByTestId("cell"), { key: "a" })
