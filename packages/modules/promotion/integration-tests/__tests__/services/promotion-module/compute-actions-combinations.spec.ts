@@ -303,10 +303,10 @@ moduleIntegrationTestRunner({
         await buyGet("REMERA50", 50, [["gorro"], ["remera"]], {
           is_automatic: true,
         })
-        await buyGet("MEDIAS50", 50, [["gorro"], ["medias"]])
+        await buyGet("MEDIAS40", 40, [["gorro"], ["medias"]])
         await create("AUTO10", 10, { is_automatic: true })
 
-        const { off, actions } = await compute(["MEDIAS50"], {
+        const { off, actions } = await compute(["MEDIAS40"], {
           items: [line("gorro", 1000), line("remera", 1000), line("medias", 500)],
         })
 
@@ -318,7 +318,7 @@ moduleIntegrationTestRunner({
         })
         expect(actions).toContainEqual({
           action: "promotionNotCombined",
-          code: "MEDIAS50",
+          code: "MEDIAS40",
         })
       })
 
