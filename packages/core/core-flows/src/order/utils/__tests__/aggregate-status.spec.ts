@@ -325,10 +325,21 @@ describe("Aggregate Order Status", () => {
   // Pagly: the total is read apart, for the orders whose status goes by it.
   describe("the total read only for the status", () => {
     const order = (over: Record<string, unknown> = {}) =>
-      ({ id: "order_1", status: "pending", currency_code: "uyu", ...over }) as any
+      ({
+        id: "order_1",
+        status: "pending",
+        currency_code: "uyu",
+        fulfillments: [],
+        ...over,
+      } as any)
 
     it("is needed with no payment collection and no total", () => {
-      expect(withoutTotal([order(), order({ id: "order_2", payment_collections: [] })])).toEqual(["order_1", "order_2"])
+      expect(
+        withoutTotal([
+          order(),
+          order({ id: "order_2", payment_collections: [] }),
+        ])
+      ).toEqual(["order_1", "order_2"])
       expect(
         withoutTotal([
           order({ total: 0 }),
@@ -346,7 +357,10 @@ describe("Aggregate Order Status", () => {
       expect(paid).not.toHaveProperty("total")
 
       const owed = order()
-      setStatuses(owed, [{ id: "order_1", total: 10 }, { id: "order_2", total: 0 }])
+      setStatuses(owed, [
+        { id: "order_1", total: 10 },
+        { id: "order_2", total: 0 },
+      ])
       expect(owed.payment_status).toEqual("not_paid")
     })
   })
@@ -359,9 +373,7 @@ describe("Aggregate Order Status", () => {
       ...over,
     })
     const card = line(1, 0, { is_giftcard: true })
-    const paid = [
-      { status: "completed", amount: 100, captured_amount: 100 },
-    ]
+    const paid = [{ status: "completed", amount: 100, captured_amount: 100 }]
 
     it("has all of it sent once the rest is", () => {
       const at = (over: Record<string, unknown>) =>

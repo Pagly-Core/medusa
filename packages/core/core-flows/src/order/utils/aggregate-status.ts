@@ -56,9 +56,7 @@ export const setStatuses = (
   totals: { id: string; total?: unknown }[] = []
 ) => {
   const total = totals.find(({ id }) => id === order.id)?.total
-  const read = (
-    hasTotal(order) ? order : { ...order, total }
-  ) as OrderDetailDTO
+  const read = (hasTotal(order) ? order : { ...order, total }) as OrderDetailDTO
 
   order.payment_status = getLastPaymentStatus(
     read
