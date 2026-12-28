@@ -495,6 +495,26 @@ moduleIntegrationTestRunner<IProductModuleService>({
           ).toEqual({ S: 0, M: 1, L: 2 })
         })
 
+        it("puts a value with no rank after the ones added with one", async () => {
+          const option = await service.createProductOptions({
+            title: "Talle",
+            values: ["S", "M"],
+          })
+
+          await service.updateProductOptions(option.id, {
+            values: ["S", "M", "XXL", "L", "XL"],
+            ranks: { S: 0, M: 1, L: 2, XL: 3 },
+          })
+
+          const { values } = await service.retrieveProductOption(option.id, {
+            relations: ["values"],
+          })
+
+          expect(
+            Object.fromEntries(values.map((row) => [row.value, row.rank]))
+          ).toEqual({ S: 0, M: 1, L: 2, XL: 3, XXL: 4 })
+        })
+
         it("is the store's for an option shared between products", async () => {
           const option = await service.createProductOptions({
             title: "Color",
