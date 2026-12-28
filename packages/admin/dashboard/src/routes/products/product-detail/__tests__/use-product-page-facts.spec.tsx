@@ -240,7 +240,15 @@ describe("useProductPageFacts", () => {
       prices: [{ amount: 60, currency_code, rules: {} }],
     })
     const facts = (variants: unknown[]) => {
-      state.store = STORE
+      state.store = {
+        store: {
+          supported_currencies: [
+            { currency_code: "uyu", is_default: true },
+            { currency_code: "usd", is_default: false },
+          ],
+        },
+        isPending: false,
+      }
       state.variants = variants
       return renderHook(() =>
         useProductPageFacts({ id: "prod_1" } as any, null)
@@ -254,8 +262,10 @@ describe("useProductPageFacts", () => {
       })
     })
 
-    it("is the store's when any variant is priced in it, or none is priced", () => {
+    // A price in euros in a store that doesn't sell in them is no price: the page has to say so.
+    it("is the store's when any variant is priced in it, or none in one it sells in", () => {
       for (const variants of [
+        [priced("v1", "eur")],
         [priced("v1", "usd"), priced("v2", "uyu")],
         [{ id: "v1", prices: [] }],
       ]) {
