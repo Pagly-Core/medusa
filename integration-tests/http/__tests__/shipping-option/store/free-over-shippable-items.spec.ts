@@ -388,6 +388,48 @@ medusaIntegrationTestRunner({
           )
         ).data.shipping_option.amount
 
+      // Pagly: a discount says whether it combines with free shipping.
+      it.each([
+        ["combines from the start", undefined, true],
+        ["is charged beside a discount that leaves it out", [], false],
+      ])("%s", async (_, combines_with, isFree) => {
+        await api.post(
+          "/admin/promotions",
+          {
+            code: "LESS10",
+            type: PromotionType.STANDARD,
+            status: PromotionStatus.ACTIVE,
+            application_method: {
+              type: "percentage",
+              target_type: "items",
+              allocation: "across",
+              value: 10,
+            },
+            metadata: { combines_with },
+          },
+          adminHeaders
+        )
+        const cart = await createCart([lampItem(3)])
+        await addMethod(cart.id, flatOption.id)
+        expect(await optionAmount(cart.id, flatOption.id)).toEqual(0)
+
+        const { shipping_methods, item_total } = (
+          await api.post(
+            `/store/carts/${cart.id}/promotions?fields=*shipping_methods,item_total`,
+            { promo_codes: ["LESS10"] },
+            storeHeaders
+          )
+        ).data.cart
+
+        // 6.000 less 10%: still over the 4.000.
+        expect(item_total).toEqual(5400)
+        const amount = isFree ? 0 : FLAT_PRICE
+        expect(await optionAmount(cart.id, flatOption.id)).toEqual(amount)
+        expect(shipping_methods[0].amount).toEqual(amount)
+        // 1.5 for each of the three lamps.
+        expect(await calculate(cart.id)).toEqual(isFree ? 0 : 4.5)
+      })
+
       it("doesn't count the gift card toward the threshold of the options list", async () => {
         const cart = await createCart([lampItem(), giftCardItem()])
 

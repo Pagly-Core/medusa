@@ -115,6 +115,8 @@ medusaIntegrationTestRunner({
               currency_code: "usd",
               value: OFF,
             },
+            // Some carts take two codes: they add up only when both allow it.
+            metadata: { combines_with: ["code"] },
             ...more,
           })
         ).promotion

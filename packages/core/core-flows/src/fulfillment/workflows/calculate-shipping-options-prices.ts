@@ -12,11 +12,11 @@ import { calculateShippingOptionsPricesStep } from "../steps"
 import { useQueryGraphStep } from "../../common"
 import { cartFieldsForCalculateShippingOptionsPrices } from "../../cart/utils/fields"
 import { filterCartItemsByShippingProfile } from "../../cart/utils/filter-items-by-shipping-profile"
-import { getShippableItemTotal } from "../../cart/utils/shippable-item-total"
 import {
+  cartFieldsForFreeShipping,
   freeShippingStoreFields,
   freeShippingStorePagination,
-  getFreeShippingExcludedProductIds,
+  getFreeShippingItemTotal,
 } from "../../cart/utils/free-shipping-exceptions"
 import {
   deliveryProfileFields,
@@ -138,6 +138,7 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
       // The sales channel: which profiles it delivers, for the same count.
       fields: [
         ...cartFieldsForCalculateShippingOptionsPrices,
+        ...cartFieldsForFreeShipping,
         "item_total",
         "sales_channel_id",
       ],
@@ -161,8 +162,8 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
       }).config({ name: "delivery-profiles-query" })
     )
 
-    // Pagly: the products the store's free shipping leaves out, which
-    // free-over doesn't count either.
+    // Pagly: the store's free shipping: the products it leaves out, which
+    // free-over doesn't count either, and the discounts it combines with.
     const freeShippingStoreQuery = useQueryGraphStep({
       entity: "store",
       fields: freeShippingStoreFields,
@@ -234,7 +235,9 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
           (row) => !!row?.id && row.id === cart?.sales_channel_id
         )
         const deliveryProfileIds = getDeliveryShippingProfileIds(channel)
-        const excludedProductIds = getFreeShippingExcludedProductIds(
+        const freeShippingItemTotal = getFreeShippingItemTotal(
+          cart,
+          deliveryProfileIds,
           freeShippingStoreQuery.data
         )
 
@@ -259,11 +262,7 @@ export const calculateShippingOptionsPricesWorkflow = createWorkflow(
             ...setCalculatedShippingPricingContextResult,
             ...cart,
             // Pagly: a carrier's free-over threshold counts only the lines that ship.
-            item_total: getShippableItemTotal(
-              cart.items,
-              deliveryProfileIds,
-              excludedProductIds
-            ),
+            item_total: freeShippingItemTotal,
             items: filterCartItemsByShippingProfile(
               cart.items,
               shippingOption.shipping_profile_id
