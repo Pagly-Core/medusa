@@ -2740,6 +2740,8 @@ medusaIntegrationTestRunner({
         expect(orderResult2.total).toEqual(23.76)
       })
 
+      // Pagly: what was bought keeps its discount; upstream took it off. More in
+      // `order/admin/carry-over-discounts.spec.ts`.
       it("should not create adjustments when adding a new item if promotion is disabled", async () => {
         let result = await api.post(
           "/admin/order-edits",
@@ -2795,13 +2797,13 @@ medusaIntegrationTestRunner({
           )
         ).data.order_preview
 
-        expect(result.total).toEqual(13.2 + 11) // since action is replace -> old adjustments are not recreated in this version
+        expect(result.total).toEqual(13.2 + 9.9)
         expect(result.original_total).toEqual(13.2 + 11)
 
         // Confirm that the adjustment values are correct
         const adjustments = result.items[0].adjustments
         const adjustments2 = result.items[1].adjustments
-        expect(adjustments).toEqual([])
+        expect(adjustments).toEqual([expect.objectContaining({ amount: 1 })])
         expect(adjustments2).toEqual([])
 
         const orderResult = (
@@ -2822,8 +2824,7 @@ medusaIntegrationTestRunner({
           await api.get(`/admin/orders/${orderId}`, adminHeaders)
         ).data.order
 
-        // The promotion is disabled, so what happens is that promotions that were initially applied are removed
-        expect(orderResult2.total).toEqual(24.2)
+        expect(orderResult2.total).toEqual(23.1)
         expect(orderResult2.original_total).toEqual(24.2)
       })
 
