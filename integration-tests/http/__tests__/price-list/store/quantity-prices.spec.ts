@@ -89,8 +89,8 @@ medusaIntegrationTestRunner({
         await dbUtils.snapshot()
       })
 
-      const createList = async (prices, rules = {}) =>
-        (
+      const createList = async (prices, rules = {}) => {
+        const { price_list } = (
           await api.post(
             "/admin/price-lists",
             {
@@ -103,7 +103,16 @@ medusaIntegrationTestRunner({
             },
             adminHeaders
           )
+        ).data
+
+        // As the admin's grid asks for it.
+        return (
+          await api.get(
+            `/admin/price-lists/${price_list.id}?fields=type,*prices,prices.price_set.variant.id,prices.price_rules.attribute,prices.price_rules.value`,
+            adminHeaders
+          )
         ).data.price_list
+      }
 
       /** What each unit costs in a cart with 9, 10 and 11 of them, or as many as asked. */
       const charged = async (
