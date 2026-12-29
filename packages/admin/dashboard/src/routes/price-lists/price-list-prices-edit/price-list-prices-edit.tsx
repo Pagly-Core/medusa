@@ -15,7 +15,7 @@ export const PriceListPricesEdit = () => {
   const { t } = useTranslation()
   const { price_list, isLoading, isError, error } = usePriceList(id!, {
     fields:
-      "*prices,prices.price_set.variant.id,prices.price_rules.attribute,prices.price_rules.value",
+      "type,*prices,prices.price_set.variant.id,prices.price_rules.attribute,prices.price_rules.value",
   })
   const productIds = ids?.split(",")
 

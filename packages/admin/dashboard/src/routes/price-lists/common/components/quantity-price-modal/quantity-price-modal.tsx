@@ -153,14 +153,16 @@ export const QuantityPriceModal = ({
           }
         }}
       >
-        {children({ isModalOpen })}
-        <AboveNormalTotal
-          control={form.control}
-          normalPrices={normalPrices}
-          isSale={isSale}
-          regions={regions}
-          pricePreferences={pricePreferences}
-        />
+        <div className="flex size-full flex-col overflow-hidden">
+          <div className="min-h-0 flex-1">{children({ isModalOpen })}</div>
+          <AboveNormalTotal
+            control={form.control}
+            normalPrices={normalPrices}
+            isSale={isSale}
+            regions={regions}
+            pricePreferences={pricePreferences}
+          />
+        </div>
 
         {editingCell && conditionalPath && (
           <QuantityPriceForm
