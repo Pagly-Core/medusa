@@ -2407,6 +2407,7 @@ medusaIntegrationTestRunner({
           "/admin/promotions",
           {
             code: "FIXED2",
+            metadata: { combines_with: ["code", "automatic"] },
             type: "standard",
             status: "active",
             application_method: {
@@ -2426,6 +2427,7 @@ medusaIntegrationTestRunner({
           "/admin/promotions",
           {
             code: "PERCENT10",
+            metadata: { combines_with: ["code", "automatic"] },
             type: "standard",
             status: "active",
             application_method: {

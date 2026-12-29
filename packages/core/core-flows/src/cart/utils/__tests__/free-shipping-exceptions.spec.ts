@@ -1,4 +1,7 @@
-import { getFreeShippingExcludedProductIds } from "../free-shipping-exceptions"
+import {
+  allowsFreeShipping,
+  getFreeShippingExcludedProductIds,
+} from "../free-shipping-exceptions"
 
 describe("getFreeShippingExcludedProductIds", () => {
   const storeWith = (metadata: unknown) => ({ id: "store_1", metadata })
@@ -45,5 +48,46 @@ describe("getFreeShippingExcludedProductIds", () => {
   it("leaves nothing out when the read is missing", () => {
     expect(getFreeShippingExcludedProductIds(undefined)).toEqual([])
     expect(getFreeShippingExcludedProductIds(null)).toEqual([])
+  })
+})
+
+describe("allowsFreeShipping", () => {
+  const promotion = (code: string, combines_with?: string[], extra = {}) => ({
+    code,
+    type: "standard",
+    is_automatic: false,
+    application_method: { target_type: "items" },
+    metadata: combines_with ? { combines_with } : null,
+    ...extra,
+  })
+  const cart = (promotions: unknown[], codes: string[]) =>
+    ({
+      promotions,
+      items: [{ adjustments: codes.map((code) => ({ code })) }, null],
+    }) as any
+  const store = (combines_with?: string[]) => [
+    { metadata: { free_shipping: { amount: 3000, currency_code: "uyu", combines_with } } },
+  ]
+
+  it("does from the start, with any discount or none", () => {
+    expect(allowsFreeShipping(cart([], []), store())).toBe(true)
+    expect(allowsFreeShipping(cart([promotion("A")], ["A"]), store())).toBe(true)
+    expect(allowsFreeShipping(cart([promotion("A")], ["A"]), [])).toBe(true)
+  })
+
+  it("doesn't beside a discount that leaves it out", () => {
+    expect(allowsFreeShipping(cart([promotion("A", [])], ["A"]), store())).toBe(false)
+  })
+
+  it("doesn't beside one the store's free shipping leaves out", () => {
+    const only = store(["automatic"])
+    expect(allowsFreeShipping(cart([promotion("A")], ["A"]), only)).toBe(false)
+    expect(
+      allowsFreeShipping(cart([promotion("A", undefined, { is_automatic: true })], ["A"]), only)
+    ).toBe(true)
+  })
+
+  it("only looks at discounts the cart has", () => {
+    expect(allowsFreeShipping(cart([promotion("A", [])], []), store())).toBe(true)
   })
 })

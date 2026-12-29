@@ -7313,6 +7313,7 @@ medusaIntegrationTestRunner({
                 `/admin/promotions`,
                 {
                   code: "PROMOTION_TAX_INCLUSIVE_50",
+                  metadata: { combines_with: ["code", "automatic"] },
                   type: PromotionType.STANDARD,
                   status: PromotionStatus.ACTIVE,
                   is_tax_inclusive: true,
@@ -7333,6 +7334,7 @@ medusaIntegrationTestRunner({
                 `/admin/promotions`,
                 {
                   code: "PROMOTION_TAX_INCLUSIVE_100",
+                  metadata: { combines_with: ["code", "automatic"] },
                   type: PromotionType.STANDARD,
                   status: PromotionStatus.ACTIVE,
                   is_tax_inclusive: true,

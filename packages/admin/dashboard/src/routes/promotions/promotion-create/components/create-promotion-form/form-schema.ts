@@ -43,6 +43,8 @@ export const CreatePromotionSchema = z
     rules: RuleSchema,
     is_tax_inclusive: z.boolean().optional(),
     limit: z.number().int().min(1).nullable().optional(),
+    // Pagly: the kinds of discount it combines with, saved in its metadata.
+    combines_with: z.array(z.string()).optional(),
     application_method: z.object({
       allocation: z.enum(["each", "across", "once"]),
       value: z.number().min(0).or(z.string().min(1)),

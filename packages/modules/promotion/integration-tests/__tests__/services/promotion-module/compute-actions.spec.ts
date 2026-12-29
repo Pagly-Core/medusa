@@ -12,7 +12,7 @@ import {
 } from "@medusajs/framework/utils"
 import { moduleIntegrationTestRunner, SuiteOptions } from "@medusajs/test-utils"
 import { createCampaigns } from "../../../__fixtures__/campaigns"
-import { createDefaultPromotion } from "../../../__fixtures__/promotion"
+import { COMBINES_WITH_ALL, createDefaultPromotion } from "../../../__fixtures__/promotion"
 
 jest.setTimeout(30000)
 
@@ -3963,7 +3963,7 @@ moduleIntegrationTestRunner({
             expect(JSON.parse(JSON.stringify(result))).toEqual([])
           })
 
-          it("should compute the correct item amendments when there are multiple promotions to apply", async () => {
+          it("should give each shipping method one discount when there are multiple promotions to apply", async () => {
             await createDefaultPromotion(service, {
               rules: [
                 {
@@ -4068,15 +4068,13 @@ moduleIntegrationTestRunner({
                 code: "PROMOTION_TEST",
               },
               {
-                action: "addShippingMethodAdjustment",
-                shipping_method_id: "shipping_method_express",
-                amount: 50,
+                action: "promotionNotCombined",
                 code: "PROMOTION_TEST_2",
               },
             ])
           })
 
-          it("should not compute actions when applicable total is 0", async () => {
+          it("should not discount a shipping method again when nothing is left to pay", async () => {
             await createDefaultPromotion(service, {
               rules: [
                 {
@@ -4179,6 +4177,10 @@ moduleIntegrationTestRunner({
                 shipping_method_id: "shipping_method_standard",
                 amount: 150,
                 code: "PROMOTION_TEST",
+              },
+              {
+                action: "promotionNotCombined",
+                code: "PROMOTION_TEST_2",
               },
             ])
           })
@@ -4521,7 +4523,7 @@ moduleIntegrationTestRunner({
             expect(JSON.parse(JSON.stringify(result))).toEqual([])
           })
 
-          it("should compute the correct item amendments when there are multiple promotions to apply", async () => {
+          it("should give each shipping method one discount when there are multiple promotions to apply", async () => {
             await createDefaultPromotion(service, {
               rules: [
                 {
@@ -4627,21 +4629,13 @@ moduleIntegrationTestRunner({
                 code: "PROMOTION_TEST",
               },
               {
-                action: "addShippingMethodAdjustment",
-                shipping_method_id: "shipping_method_express",
-                amount: 22.5,
-                code: "PROMOTION_TEST_2",
-              },
-              {
-                action: "addShippingMethodAdjustment",
-                shipping_method_id: "shipping_method_standard",
-                amount: 13.5,
+                action: "promotionNotCombined",
                 code: "PROMOTION_TEST_2",
               },
             ])
           })
 
-          it("should not compute actions when applicable total is 0", async () => {
+          it("should not discount a shipping method again when nothing is left to pay", async () => {
             await createDefaultPromotion(service, {
               rules: [
                 {
@@ -4746,15 +4740,7 @@ moduleIntegrationTestRunner({
                 code: "PROMOTION_TEST",
               },
               {
-                action: "addShippingMethodAdjustment",
-                shipping_method_id: "shipping_method_express",
-                amount: 22.5,
-                code: "PROMOTION_TEST_2",
-              },
-              {
-                action: "addShippingMethodAdjustment",
-                shipping_method_id: "shipping_method_standard",
-                amount: 13.5,
+                action: "promotionNotCombined",
                 code: "PROMOTION_TEST_2",
               },
             ])
@@ -5027,7 +5013,7 @@ moduleIntegrationTestRunner({
             ])
           })
 
-          it("should compute the correct item amendments when there are multiple promotions to apply", async () => {
+          it("should give each shipping method one discount when there are multiple promotions to apply", async () => {
             await createDefaultPromotion(service, {
               rules: [
                 {
@@ -5130,21 +5116,13 @@ moduleIntegrationTestRunner({
                 code: "PROMOTION_TEST",
               },
               {
-                action: "addShippingMethodAdjustment",
-                shipping_method_id: "shipping_method_express",
-                amount: 166.66666666666666,
-                code: "PROMOTION_TEST_2",
-              },
-              {
-                action: "addShippingMethodAdjustment",
-                shipping_method_id: "shipping_method_standard",
-                amount: 33.333333333333336,
+                action: "promotionNotCombined",
                 code: "PROMOTION_TEST_2",
               },
             ])
           })
 
-          it("should not compute actions when applicable total is 0", async () => {
+          it("should not discount a shipping method again when nothing is left to pay", async () => {
             await createDefaultPromotion(service, {
               rules: [
                 {
@@ -5245,6 +5223,10 @@ moduleIntegrationTestRunner({
                 shipping_method_id: "shipping_method_standard",
                 amount: 100,
                 code: "PROMOTION_TEST",
+              },
+              {
+                action: "promotionNotCombined",
+                code: "PROMOTION_TEST_2",
               },
             ])
           })
@@ -5512,7 +5494,7 @@ moduleIntegrationTestRunner({
             ])
           })
 
-          it("should compute the correct item amendments when there are multiple promotions to apply", async () => {
+          it("should give each shipping method one discount when there are multiple promotions to apply", async () => {
             await createDefaultPromotion(service, {
               rules: [
                 {
@@ -5615,21 +5597,13 @@ moduleIntegrationTestRunner({
                 code: "PROMOTION_TEST",
               },
               {
-                action: "addShippingMethodAdjustment",
-                shipping_method_id: "shipping_method_express",
-                amount: 45,
-                code: "PROMOTION_TEST_2",
-              },
-              {
-                action: "addShippingMethodAdjustment",
-                shipping_method_id: "shipping_method_standard",
-                amount: 9,
+                action: "promotionNotCombined",
                 code: "PROMOTION_TEST_2",
               },
             ])
           })
 
-          it("should not compute actions when applicable total is 0", async () => {
+          it("should not discount a shipping method again when nothing is left to pay", async () => {
             await createDefaultPromotion(service, {
               rules: [
                 {
@@ -5730,6 +5704,10 @@ moduleIntegrationTestRunner({
                 shipping_method_id: "shipping_method_standard",
                 amount: 100,
                 code: "PROMOTION_TEST",
+              },
+              {
+                action: "promotionNotCombined",
+                code: "PROMOTION_TEST_2",
               },
             ])
           })
@@ -9196,7 +9174,7 @@ moduleIntegrationTestRunner({
           await createDefaultPromotion(service, {
             code: "BANK_CAPPED",
             type: "bank" as any,
-            metadata: { bank_max_amount: 600, bank_currency_code: "usd" },
+            metadata: { bank_max_amount: 600, bank_currency_code: "usd", ...COMBINES_WITH_ALL },
             application_method: {
               type: "percentage",
               target_type: "items",
