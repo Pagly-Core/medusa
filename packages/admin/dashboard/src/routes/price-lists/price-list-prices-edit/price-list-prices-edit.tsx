@@ -2,6 +2,7 @@ import { useParams, useSearchParams } from "react-router-dom"
 import { RouteFocusModal } from "../../../components/modals"
 import { usePriceList } from "../../../hooks/api/price-lists"
 import { useProducts } from "../../../hooks/api/products"
+import { NORMAL_PRICE_FIELDS } from "../common/above-normal"
 import { usePriceListCurrencyData } from "../common/hooks/use-price-list-currency-data"
 import { PriceListPricesEditForm } from "./components/price-list-prices-edit-form"
 import { useTranslation } from "react-i18next"
@@ -14,7 +15,7 @@ export const PriceListPricesEdit = () => {
   const { t } = useTranslation()
   const { price_list, isLoading, isError, error } = usePriceList(id!, {
     fields:
-      "*prices,prices.price_set.variant.id,prices.price_rules.attribute,prices.price_rules.value",
+      "type,*prices,prices.price_set.variant.id,prices.price_rules.attribute,prices.price_rules.value",
   })
   const productIds = ids?.split(",")
 
@@ -29,7 +30,7 @@ export const PriceListPricesEdit = () => {
     price_list_id: [id!],
     // TODO: Remove exclusion once we avoid including unnecessary relations by default in the query config
     fields:
-      "title,thumbnail,*variants,-type,-collection,-options,-tags,-images,-sales_channels",
+      `title,thumbnail,*variants,${NORMAL_PRICE_FIELDS},-type,-collection,-options,-tags,-images,-sales_channels`,
   })
 
   const { isReady, regions, currencies, pricePreferences } =

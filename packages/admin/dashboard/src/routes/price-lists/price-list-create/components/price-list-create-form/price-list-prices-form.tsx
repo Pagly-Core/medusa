@@ -4,6 +4,7 @@ import { UseFormReturn, useWatch } from "react-hook-form"
 import { DataGrid } from "../../../../../components/data-grid"
 import { useRouteModal } from "../../../../../components/modals"
 import { useProducts } from "../../../../../hooks/api/products"
+import { NORMAL_PRICE_FIELDS } from "../../../common/above-normal"
 import { usePriceListGridColumns } from "../../../common/hooks/use-price-list-grid-columns"
 import { PriceListCreateProductVariantsSchema } from "../../../common/schemas"
 import { isProductRow } from "../../../common/utils"
@@ -28,6 +29,11 @@ export const PriceListPricesForm = ({
     name: "product_ids",
   })
 
+  const type = useWatch({
+    control: form.control,
+    name: "type",
+  })
+
   const existingProducts = useWatch({
     control: form.control,
     name: "products",
@@ -39,7 +45,7 @@ export const PriceListPricesForm = ({
     id: productIds,
     limit: productIds.length,
     fields:
-      "title,thumbnail,*variants,-type,-collection,-options,-tags,-images,-sales_channels",
+      `title,thumbnail,*variants,${NORMAL_PRICE_FIELDS},-type,-collection,-options,-tags,-images,-sales_channels`,
   })
 
   const { setCloseOnEscape } = useRouteModal()
@@ -80,7 +86,13 @@ export const PriceListPricesForm = ({
   }
 
   return (
-    <QuantityPriceModal form={form} products={products} regions={regions}>
+    <QuantityPriceModal
+      form={form}
+      type={type}
+      products={products}
+      regions={regions}
+      pricePreferences={pricePreferences}
+    >
       {({ isModalOpen }) => (
         <div className="flex size-full flex-col divide-y overflow-hidden">
           <DataGrid

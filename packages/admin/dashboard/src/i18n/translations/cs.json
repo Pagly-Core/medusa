@@ -2720,6 +2720,18 @@
         "successToast": "Ceny byly úspěšně aktualizovány."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Vyšší než běžná cena ({{price}})",
+        "conditional": "Podmíněná cena je vyšší než běžná",
+        "total": "Ceny vyšší než běžná: {{total}}"
+      },
+      "sale": {
+        "price": "Nesnižuje běžnou cenu ({{price}})",
+        "conditional": "Podmíněná cena nesnižuje běžnou",
+        "total": "Ceny, které nesnižují běžnou: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Podmíněné ceny pro {{name}}",
       "description": "Spravujte podmíněné ceny pro tuto variantu produktu na základě množství v košíku.",

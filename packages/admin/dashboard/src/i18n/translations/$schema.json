@@ -12898,6 +12898,45 @@
           ],
           "additionalProperties": false
         },
+        "aboveNormal": {
+          "type": "object",
+          "properties": {
+            "override": {
+              "type": "object",
+              "properties": {
+                "price": {
+                  "type": "string"
+                },
+                "conditional": {
+                  "type": "string"
+                },
+                "total": {
+                  "type": "string"
+                }
+              },
+              "required": ["price", "conditional", "total"],
+              "additionalProperties": false
+            },
+            "sale": {
+              "type": "object",
+              "properties": {
+                "price": {
+                  "type": "string"
+                },
+                "conditional": {
+                  "type": "string"
+                },
+                "total": {
+                  "type": "string"
+                }
+              },
+              "required": ["price", "conditional", "total"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["override", "sale"],
+          "additionalProperties": false
+        },
         "quantityPricing": {
           "type": "object",
           "properties": {
@@ -13170,6 +13209,7 @@
         "edit",
         "configuration",
         "products",
+        "aboveNormal",
         "quantityPricing",
         "fields"
       ],

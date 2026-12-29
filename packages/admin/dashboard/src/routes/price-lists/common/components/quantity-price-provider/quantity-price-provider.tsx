@@ -1,21 +1,23 @@
+import { ContextType, PropsWithChildren } from "react"
 import { QuantityPriceContext } from "./quantity-price-context"
 
-import { PropsWithChildren } from "react"
-import { QuantityPriceInfo } from "../../types"
-
-type QuantityPriceProviderProps = PropsWithChildren<{
-  onOpenQuantityPricesModal: (info: QuantityPriceInfo) => void
-  onCloseQuantityPricesModal: () => void
-}>
+type QuantityPriceProviderProps = PropsWithChildren<
+  NonNullable<ContextType<typeof QuantityPriceContext>>
+>
 
 export const QuantityPriceProvider = ({
   children,
   onOpenQuantityPricesModal,
   onCloseQuantityPricesModal,
+  cellNotes,
 }: QuantityPriceProviderProps) => {
   return (
     <QuantityPriceContext.Provider
-      value={{ onOpenQuantityPricesModal, onCloseQuantityPricesModal }}
+      value={{
+        onOpenQuantityPricesModal,
+        onCloseQuantityPricesModal,
+        cellNotes,
+      }}
     >
       {children}
     </QuantityPriceContext.Provider>

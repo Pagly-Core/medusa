@@ -2725,6 +2725,18 @@
         "successToast": "Kainos sėkmingai pakeistos."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Didesnė už įprastą kainą ({{price}})",
+        "conditional": "Sąlyginė kaina didesnė už įprastą",
+        "total": "Kainos, didesnės už įprastą: {{total}}"
+      },
+      "sale": {
+        "price": "Nesumažina įprastos kainos ({{price}})",
+        "conditional": "Sąlyginė kaina nesumažina įprastos",
+        "total": "Kainos, kurios nesumažina įprastos: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Sąlyginės kainos {{name}}",
       "description": "Tvarkykite sąlygines šio prekės varianto kainas pagal krepšelio kiekius.",

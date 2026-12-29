@@ -96,7 +96,13 @@ export const PriceListPricesEditForm = ({
       <KeyboundForm onSubmit={handleSubmit} className="flex size-full flex-col">
         <RouteFocusModal.Header />
         <RouteFocusModal.Body className="flex flex-col overflow-hidden">
-          <QuantityPriceModal form={form} products={products} regions={regions}>
+          <QuantityPriceModal
+            form={form}
+            type={priceList.type}
+            products={products}
+            regions={regions}
+            pricePreferences={pricePreferences}
+          >
             {({ isModalOpen }) => (
               <DataGrid
                 columns={columns}

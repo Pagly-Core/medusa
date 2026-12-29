@@ -2656,6 +2656,18 @@
         "successToast": "价格列表中成功更新价格。"
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "高于正常价格（{{price}}）",
+        "conditional": "有条件价格高于正常价格",
+        "total": "高于正常价格的价格：{{total}}"
+      },
+      "sale": {
+        "price": "未低于正常价格（{{price}}）",
+        "conditional": "有条件价格未低于正常价格",
+        "total": "未低于正常价格的价格：{{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "{{name}} 的条件价格",
       "description": "根据购物车数量管理此产品变体的条件价格。",

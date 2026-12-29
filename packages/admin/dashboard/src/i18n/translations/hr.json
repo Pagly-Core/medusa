@@ -2649,6 +2649,18 @@
         "description": "Nijedan cjenik ne odgovara trenutačnim kriterijima filtriranja."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Viša je od redovne cijene ({{price}})",
+        "conditional": "Uvjetna cijena viša je od redovne",
+        "total": "Cijene više od redovne: {{total}}"
+      },
+      "sale": {
+        "price": "Ne snižava redovnu cijenu ({{price}})",
+        "conditional": "Uvjetna cijena ne snižava redovnu",
+        "total": "Cijene koje ne snižavaju redovnu: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Uvjetne cijene za {{name}}",
       "description": "Upravljajte uvjetnim cijenama za ovu varijantu proizvoda na temelju količina u košarici.",
