@@ -17,7 +17,8 @@ const page = vi.hoisted(() => ({
   products: [] as any[],
   cell: {} as any,
   isAnchor: false,
-  grid: null as any,
+  type: "override",
+  form: null as any,
 }))
 
 globalThis.ResizeObserver ??= class {
@@ -56,7 +57,14 @@ vi.mock("../../../hooks/api/products", () => ({
 }))
 vi.mock("../../../hooks/api/price-lists", () => ({
   useBatchPriceListPrices: () => ({ mutateAsync: vi.fn() }),
-  usePriceList: () => ({ price_list: list("override"), isLoading: false }),
+  // As the store answers: only what is asked for.
+  usePriceList: (_: string, { fields }: { fields: string }) => {
+    const { type, ...rest } = list(page.type)
+    return {
+      price_list: fields.split(",").includes("type") ? { ...rest, type } : rest,
+      isLoading: false,
+    }
+  },
 }))
 vi.mock("../common/hooks/use-price-list-currency-data", () => ({
   usePriceListCurrencyData: () => ({
@@ -96,20 +104,25 @@ vi.mock("../../../components/modals", () => {
 })
 vi.mock("../../../components/data-grid", async (load) => ({
   ...(await load<object>()),
-  DataGrid: (props: any) => {
-    page.grid = props
-    return <PriceCell form={props.state} />
-  },
+  DataGrid: (props: any) => <PriceCell form={props.state} />,
 }))
 vi.mock("../../../components/data-grid/hooks", () => ({
   useDataGridCell: () => page.cell,
   useDataGridCellError: () => ({ errors: {}, rowErrors: [] }),
 }))
 
+vi.mock("../price-list-prices-add/components/price-list-prices-add-form", () => ({
+  PriceListPricesAddForm: (props: any) => {
+    page.form = props
+    return null
+  },
+}))
+
 import { DataGridQuantityPriceCell } from "../../../components/data-grid/components/data-grid-quantity-price-cell"
 import { QuantityPriceForm } from "../common/components/quantity-price-form/quantity-price-form"
 import { PriceListPricesForm } from "../price-list-create/components/price-list-create-form/price-list-prices-form"
 import { PriceListPricesAddPricesForm } from "../price-list-prices-add/components/price-list-prices-add-form/price-list-prices-add-prices-form"
+import { PriceListProductsAdd } from "../price-list-prices-add/price-list-prices-add"
 import { PriceListPricesEdit } from "../price-list-prices-edit/price-list-prices-edit"
 
 const regions = [{ id: "reg_uy", name: "Uruguay", currency_code: "uyu" }] as any
@@ -187,6 +200,7 @@ const total = () => plain(screen.queryByRole("status")?.textContent)
 beforeEach(() => {
   page.asked = []
   page.isAnchor = false
+  page.type = "override"
   page.products = [
     {
       id: "prod",
@@ -246,6 +260,21 @@ it("the prices a list has already say so when they are opened", () => {
   expect(page.asked[0].fields).toContain("variants.prices.amount")
   expect(note()).toBe(WORDS)
   expect(total()).toBe("Precios más altos que el normal: 1")
+})
+
+it("a sale's say that they don't lower it", () => {
+  page.type = "sale"
+  show(<PriceListPricesEdit />)
+
+  expect(note()).toBe("No baja el precio normal ($ 2.400)")
+  expect(total()).toBe("Precios que no bajan el normal: 1")
+})
+
+it("adding products asks for the list's type too", () => {
+  page.type = "sale"
+  show(<PriceListProductsAdd />)
+
+  expect(page.form.priceList.type).toBe("sale")
 })
 
 it("the cell the merchant is on says it in words, with no pointer over it", () => {
