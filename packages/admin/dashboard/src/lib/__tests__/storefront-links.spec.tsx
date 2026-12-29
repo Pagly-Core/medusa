@@ -211,6 +211,7 @@ describe("Ver en tienda online", { timeout: 60_000 }, () => {
           variants: [],
           currency: "uyu",
           places: 1,
+          sellsFrom: [],
           sales: new Map(),
           cover: null,
           isPending: false,

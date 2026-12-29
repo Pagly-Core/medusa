@@ -65,7 +65,7 @@ export const useVariantDraft = (live: Shown) => {
   const draft = kept ?? fresh
   const problems = isTried ? problemsOf(draft, facts) : null
   const stock = useStockPlace(
-    page.variants,
+    page,
     draft.rows.some(({ counted }) => counted)
   )
 
