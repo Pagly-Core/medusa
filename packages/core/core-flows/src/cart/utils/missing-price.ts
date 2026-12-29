@@ -13,7 +13,16 @@ export interface MissingPrice {
   is_calculated_price_tax_inclusive?: boolean
 }
 
+/** By line id, or by variant id for every line of the variant. */
 export type MissingPrices = Record<string, MissingPrice>
+
+/** A line with no price in the cart's currency, and what core prices it by. */
+export interface MissingPriceLine {
+  id: string
+  variant_id: string
+  /** Its quantity, the region, the customer and their groups, as the pricing module takes them. */
+  context: Record<string, unknown>
+}
 
 type PricedItem = {
   id?: string
@@ -23,29 +32,67 @@ type PricedItem = {
   [key: string]: unknown
 }
 
+const lineIdOf = (item: PricedItem) =>
+  item.id ?? simpleHash(JSON.stringify(item))
+
 /**
- * The variants of the lines that got no price, once each. Custom-priced
- * lines and lines without a variant need none.
+ * The lines that got no price. Custom-priced lines and lines without a
+ * variant need none.
  */
+const unpricedItems = (
+  items: PricedItem[],
+  calculatedPriceSets: Record<string, unknown>
+) =>
+  items.filter(
+    (item) =>
+      item.variant_id &&
+      !(item.is_custom_price ?? isDefined(item.unit_price)) &&
+      !calculatedPriceSets[lineIdOf(item)] &&
+      !calculatedPriceSets[item.variant_id]
+  )
+
+/** The variants of the lines that got no price, once each. */
 export function missingPriceVariantIds(
   items: PricedItem[],
   calculatedPriceSets: Record<string, unknown>
 ): string[] {
-  const missing = new Set<string>()
+  return [
+    ...new Set(
+      unpricedItems(items, calculatedPriceSets).map((item) => item.variant_id!)
+    ),
+  ]
+}
 
-  for (const item of items) {
-    const isCustomPrice = item.is_custom_price ?? isDefined(item.unit_price)
-    if (!item.variant_id || isCustomPrice) {
-      continue
-    }
+/** The lines that got no price, each with the context it was looked up by. */
+export function missingPriceLines(
+  items: PricedItem[],
+  calculatedPriceSets: Record<string, unknown>,
+  priced: {
+    id: string
+    variantId: string
+    context: Record<string, unknown>
+  }[]
+): MissingPriceLine[] {
+  const missing = new Set(
+    unpricedItems(items, calculatedPriceSets).map(lineIdOf)
+  )
 
-    const idLike = item.id ?? simpleHash(JSON.stringify(item))
-    if (!calculatedPriceSets[idLike] && !calculatedPriceSets[item.variant_id]) {
-      missing.add(item.variant_id)
-    }
-  }
+  return priced
+    .filter(({ id }) => missing.has(id))
+    .map(({ id, variantId, context }) => ({
+      id,
+      variant_id: variantId,
+      context,
+    }))
+}
 
-  return [...missing]
+/** The price a handler gave a line: its own, or its variant's. */
+export function missingPriceOf(
+  prices: MissingPrices | undefined,
+  lineId: string,
+  variantId: string
+): MissingPrice | undefined {
+  return prices?.[lineId] ?? prices?.[variantId]
 }
 
 /** A handler's price as the calculated price set a line is priced from. */
