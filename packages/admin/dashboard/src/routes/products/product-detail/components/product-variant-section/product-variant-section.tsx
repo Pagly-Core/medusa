@@ -285,7 +285,7 @@ const Variants = ({ card }: { card: VariantCard }) => {
           <Input
             type="search"
             size="small"
-            className="max-md:h-11 max-md:text-[16px] md:max-w-[280px]"
+            className="max-md:text-[16px] md:max-w-[280px]"
             aria-label={t("products.page.variants.search")}
             placeholder={t("products.page.variants.search")}
             value={query}
@@ -871,7 +871,7 @@ const VariantRow = ({
         area="name"
         className={clx(
           "flex items-center gap-x-2.5",
-          child && (colour ? "ps-[18px]" : "ps-[46px]")
+          child && (colour ? "md:ps-[18px]" : "ps-3 md:ps-[46px]")
         )}
       >
         {colour && <Swatch colours={[colour]} size="large" />}
@@ -879,12 +879,12 @@ const VariantRow = ({
           size="small"
           leading="compact"
           weight={child ? "regular" : "plus"}
-          className="truncate"
+          className="md:truncate"
         >
           {name}
         </Text>
       </Cell>
-      <Cell area="sku" className={clx(child && "ps-[46px] md:ps-0")}>
+      <Cell area="sku" className={clx(child && "ps-3 md:ps-0")}>
         <Text
           size="small"
           leading="compact"
