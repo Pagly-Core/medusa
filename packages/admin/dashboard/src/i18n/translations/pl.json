@@ -2906,6 +2906,18 @@
         "successToast": "Ceny zostały pomyślnie zaktualizowane."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Wyższa niż normalna cena ({{price}})",
+        "conditional": "Cena warunkowa jest wyższa niż normalna",
+        "total": "Ceny wyższe niż normalna: {{total}}"
+      },
+      "sale": {
+        "price": "Nie obniża normalnej ceny ({{price}})",
+        "conditional": "Cena warunkowa nie obniża normalnej",
+        "total": "Ceny, które nie obniżają normalnej: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Ceny warunkowe dla {{name}}",
       "description": "Zarządzaj cenami warunkowymi tego wariantu produktu w zależności od ilości w koszyku.",

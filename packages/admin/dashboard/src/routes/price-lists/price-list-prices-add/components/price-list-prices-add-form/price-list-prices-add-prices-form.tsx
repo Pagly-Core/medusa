@@ -5,6 +5,7 @@ import { UseFormReturn, useWatch } from "react-hook-form"
 import { DataGrid } from "../../../../../components/data-grid"
 import { useRouteModal } from "../../../../../components/modals"
 import { useProducts } from "../../../../../hooks/api/products"
+import { NORMAL_PRICE_FIELDS } from "../../../common/above-normal"
 import { usePriceListGridColumns } from "../../../common/hooks/use-price-list-grid-columns"
 import { PriceListCreateProductVariantsSchema } from "../../../common/schemas"
 import { getPriceListRegionIds, isProductRow } from "../../../common/utils"
@@ -41,7 +42,7 @@ export const PriceListPricesAddPricesForm = ({
     limit: ids.length,
     // TODO: Remove exclusion once we avoid including unnecessary relations by default in the query config
     fields:
-      "title,thumbnail,*variants,-type,-collection,-options,-tags,-images,-sales_channels",
+      `title,thumbnail,*variants,${NORMAL_PRICE_FIELDS},-type,-collection,-options,-tags,-images,-sales_channels`,
   })
 
   const { setValue } = form
@@ -83,7 +84,13 @@ export const PriceListPricesAddPricesForm = ({
   }
 
   return (
-    <QuantityPriceModal form={form} products={products} regions={regions}>
+    <QuantityPriceModal
+      form={form}
+      type={priceList.type}
+      products={products}
+      regions={regions}
+      pricePreferences={pricePreferences}
+    >
       {({ isModalOpen }) => (
         <div className="flex size-full flex-col divide-y overflow-hidden">
           <DataGrid

@@ -2656,6 +2656,18 @@
         "successToast": "가격이 성공적으로 업데이트되었습니다."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "정상가({{price}})보다 높습니다",
+        "conditional": "정상가보다 높은 조건부 가격이 있습니다",
+        "total": "정상가보다 높은 가격: {{total}}"
+      },
+      "sale": {
+        "price": "정상가({{price}})를 낮추지 않습니다",
+        "conditional": "정상가를 낮추지 않는 조건부 가격이 있습니다",
+        "total": "정상가를 낮추지 않는 가격: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "{{name}}의 조건부 가격",
       "description": "장바구니 수량에 따른 이 제품 변형의 조건부 가격을 관리합니다.",

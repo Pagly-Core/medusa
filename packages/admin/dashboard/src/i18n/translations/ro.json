@@ -2693,6 +2693,18 @@
         "successToast": "Prețurile au fost actualizate cu succes."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Mai mare decât prețul normal ({{price}})",
+        "conditional": "Un preț condiționat este mai mare decât cel normal",
+        "total": "Prețuri mai mari decât cel normal: {{total}}"
+      },
+      "sale": {
+        "price": "Nu scade prețul normal ({{price}})",
+        "conditional": "Un preț condiționat nu îl scade pe cel normal",
+        "total": "Prețuri care nu îl scad pe cel normal: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Prețuri condiționate pentru {{name}}",
       "description": "Gestionați prețurile condiționate pentru această variantă de produs pe baza cantităților din coș.",

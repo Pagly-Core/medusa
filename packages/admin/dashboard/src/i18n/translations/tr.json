@@ -2636,6 +2636,18 @@
         "description": "Hiçbir fiyat listesi mevcut filtre kriterlerine uymuyor."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Normal fiyattan ({{price}}) yüksek",
+        "conditional": "Bir koşullu fiyat normal fiyattan yüksek",
+        "total": "Normal fiyattan yüksek fiyatlar: {{total}}"
+      },
+      "sale": {
+        "price": "Normal fiyatı ({{price}}) düşürmüyor",
+        "conditional": "Bir koşullu fiyat normal fiyatı düşürmüyor",
+        "total": "Normal fiyatı düşürmeyen fiyatlar: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "{{name}} için Koşullu Fiyatlar",
       "description": "Bu ürün varyantı için koşullu fiyatları sepet miktarına göre yönetin.",

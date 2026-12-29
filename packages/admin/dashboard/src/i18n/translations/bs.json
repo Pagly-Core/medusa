@@ -2692,6 +2692,18 @@
         "successToast": "Cijene su uspješno ažurirane."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Viša je od redovne cijene ({{price}})",
+        "conditional": "Uvjetna cijena je viša od redovne",
+        "total": "Cijene više od redovne: {{total}}"
+      },
+      "sale": {
+        "price": "Ne snižava redovnu cijenu ({{price}})",
+        "conditional": "Uvjetna cijena ne snižava redovnu",
+        "total": "Cijene koje ne snižavaju redovnu: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Uvjetne cijene za {{name}}",
       "description": "Upravljajte uvjetnim cijenama za ovu varijantu proizvoda na osnovu količina u korpi.",

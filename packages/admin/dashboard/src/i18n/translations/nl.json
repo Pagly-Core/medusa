@@ -2660,6 +2660,18 @@
         "successToast": "Prijzen zijn succesvol bijgewerkt."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Hoger dan de normale prijs ({{price}})",
+        "conditional": "Een voorwaardelijke prijs is hoger dan de normale",
+        "total": "Prijzen hoger dan de normale: {{total}}"
+      },
+      "sale": {
+        "price": "Verlaagt de normale prijs ({{price}}) niet",
+        "conditional": "Een voorwaardelijke prijs verlaagt de normale niet",
+        "total": "Prijzen die de normale niet verlagen: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Voorwaardelijke prijzen voor {{name}}",
       "description": "Beheer de voorwaardelijke prijzen voor deze productvariant op basis van de hoeveelheden in de winkelwagen.",

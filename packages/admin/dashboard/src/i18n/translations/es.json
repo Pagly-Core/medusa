@@ -3408,6 +3408,18 @@
       "noVariants": "Este producto no tiene variantes",
       "editDescription": "Actualizá los precios de los productos de la lista"
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Es más alto que el precio normal ({{price}})",
+        "conditional": "Un precio condicional es más alto que el normal",
+        "total": "Precios más altos que el normal: {{total}}"
+      },
+      "sale": {
+        "price": "No baja el precio normal ({{price}})",
+        "conditional": "Un precio condicional no baja el normal",
+        "total": "Precios que no bajan el normal: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Precios condicionales para {{name}}",
       "description": "Gestioná los precios condicionales de esta variante de producto según las cantidades en el carrito.",

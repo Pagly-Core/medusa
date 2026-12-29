@@ -1,5 +1,5 @@
 // Pagly: numbers here go through the ui package's one reader (`readNumber`).
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useId, useMemo, useState } from "react"
 import {
   Control,
   Controller,
@@ -26,6 +26,12 @@ export interface TieredPriceCellProps<TData, TValue = any>
   code: string
   onOpenModal: (field: string, currency: CurrencyInfo) => void
   getTieredFieldName: (field: string) => string
+  /** Pagly: what to say beside the price, which may be saved as it is. */
+  getNote?: (
+    field: string,
+    amount: unknown,
+    tiers: unknown
+  ) => string | undefined
 }
 
 export const TieredPriceCell = <TData, TValue = any>({
@@ -33,7 +39,10 @@ export const TieredPriceCell = <TData, TValue = any>({
   code,
   onOpenModal,
   getTieredFieldName,
+  getNote,
 }: TieredPriceCellProps<TData, TValue>) => {
+  const noteId = useId()
+  const described = getNote ? { "aria-describedby": noteId } : undefined
   const [symbolWidth, setSymbolWidth] = useState(0)
 
   const measuredRef = useCallback((node: HTMLSpanElement) => {
@@ -63,6 +72,7 @@ export const TieredPriceCell = <TData, TValue = any>({
           <DataGridCellContainer
             {...container}
             {...errorProps}
+            innerProps={{ ...container.innerProps, ...described }}
             problem={problem}
             outerComponent={
               <OuterComponent
@@ -73,12 +83,14 @@ export const TieredPriceCell = <TData, TValue = any>({
                 currency={currency}
                 onOpenModal={onOpenModal}
                 getTieredFieldName={getTieredFieldName}
+                getNote={getNote}
+                noteId={noteId}
               />
             }
           >
             <Inner
               field={props}
-              inputProps={input}
+              inputProps={{ ...input, ...described }}
               currencyInfo={currency}
               options={options}
               onMeasureSymbol={measuredRef}
@@ -98,6 +110,8 @@ const OuterComponent = ({
   currency,
   onOpenModal,
   getTieredFieldName,
+  getNote,
+  noteId,
 }: {
   isAnchor: boolean
   field: string
@@ -106,9 +120,12 @@ const OuterComponent = ({
   currency: CurrencyInfo
   onOpenModal: (field: string, currency: CurrencyInfo) => void
   getTieredFieldName: (field: string) => string
+  getNote: TieredPriceCellProps<any>["getNote"]
+  noteId: string
 }) => {
   const tieredFieldName = getTieredFieldName(field)
   const tiers = useWatch({ control, name: tieredFieldName })
+  const amount = useWatch({ control, name: field })
 
   return (
     <TieredPriceControls
@@ -116,6 +133,8 @@ const OuterComponent = ({
       isAnchor={isAnchor}
       symbolWidth={symbolWidth}
       onOpenModal={() => onOpenModal(field, currency)}
+      note={getNote?.(field, amount, tiers)}
+      noteId={noteId}
     />
   )
 }

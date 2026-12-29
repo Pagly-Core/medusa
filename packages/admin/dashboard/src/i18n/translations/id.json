@@ -2656,6 +2656,18 @@
         "successToast": "Harga berhasil diperbarui."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Lebih tinggi dari harga normal ({{price}})",
+        "conditional": "Ada harga kondisional yang lebih tinggi dari harga normal",
+        "total": "Harga yang lebih tinggi dari harga normal: {{total}}"
+      },
+      "sale": {
+        "price": "Tidak menurunkan harga normal ({{price}})",
+        "conditional": "Ada harga kondisional yang tidak menurunkan harga normal",
+        "total": "Harga yang tidak menurunkan harga normal: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Harga Kondisional untuk {{name}}",
       "description": "Kelola harga kondisional untuk varian produk ini berdasarkan kuantitas keranjang.",

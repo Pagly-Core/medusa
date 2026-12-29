@@ -2634,6 +2634,18 @@
         "heading": "Không có kết quả"
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Cao hơn giá thông thường ({{price}})",
+        "conditional": "Có giá có điều kiện cao hơn giá thông thường",
+        "total": "Giá cao hơn giá thông thường: {{total}}"
+      },
+      "sale": {
+        "price": "Không giảm giá thông thường ({{price}})",
+        "conditional": "Có giá có điều kiện không giảm giá thông thường",
+        "total": "Giá không giảm giá thông thường: {{total}}"
+      }
+    },
     "quantityPricing": {
       "actions": {
         "addPrice": "Thêm giá"

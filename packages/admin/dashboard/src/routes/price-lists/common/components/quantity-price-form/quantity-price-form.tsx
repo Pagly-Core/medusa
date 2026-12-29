@@ -53,6 +53,11 @@ interface QuantityPriceFormProps {
     name: string
     prices: PriceListUpdateCurrencyPrice[]
   }
+  /** Pagly: what a price says beside the normal one for its units, if anything. */
+  noteOf: (
+    amount: unknown,
+    quantity: string | null | undefined
+  ) => string | undefined
   onClose: () => void
   onSave: (prices: PriceListUpdateCurrencyPrice[]) => void
 }
@@ -180,14 +185,42 @@ const QuantityInput = forwardRef<
 })
 QuantityInput.displayName = "QuantityInput"
 
+const AmountNote = ({
+  index,
+  control,
+  noteOf,
+}: {
+  index: number
+  control: Control<QuantityPriceFormSchemaType>
+  noteOf: QuantityPriceFormProps["noteOf"]
+}) => {
+  const [amount, quantity] = useWatch({
+    control,
+    name: [`prices.${index}.amount`, `prices.${index}.min_quantity`],
+  })
+  const note = noteOf(amount, quantity)
+
+  return (
+    <div role="status">
+      {note && (
+        <Text size="xsmall" className="text-ui-tag-orange-text">
+          {note}
+        </Text>
+      )}
+    </div>
+  )
+}
+
 const QuantityConditionItem = ({
   index,
   control,
   currency,
+  noteOf,
 }: {
   index: number
   control: Control<QuantityPriceFormSchemaType>
   currency: CurrencyInfo
+  noteOf: QuantityPriceFormProps["noteOf"]
 }) => {
   const { t } = useTranslation()
 
@@ -222,6 +255,7 @@ const QuantityConditionItem = ({
                   />
                 </Form.Control>
                 <Form.ErrorMessage />
+                <AmountNote index={index} control={control} noteOf={noteOf} />
               </div>
             </div>
           </Form.Item>
@@ -271,6 +305,7 @@ const QuantityConditionItem = ({
 
 export const QuantityPriceForm = ({
   info,
+  noteOf,
   onClose,
   onSave,
 }: QuantityPriceFormProps) => {
@@ -306,7 +341,9 @@ export const QuantityPriceForm = ({
       renderConditionTrigger={(props) => (
         <QuantityConditionTrigger {...props} />
       )}
-      renderConditionItem={(props) => <QuantityConditionItem {...props} />}
+      renderConditionItem={(props) => (
+        <QuantityConditionItem {...props} noteOf={noteOf} />
+      )}
     />
   )
 }

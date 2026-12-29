@@ -2656,6 +2656,18 @@
         "successToast": "Preços atualizados com sucesso."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Mais alto do que o preço normal ({{price}})",
+        "conditional": "Um preço condicional é mais alto do que o normal",
+        "total": "Preços mais altos do que o normal: {{total}}"
+      },
+      "sale": {
+        "price": "Não baixa o preço normal ({{price}})",
+        "conditional": "Um preço condicional não baixa o normal",
+        "total": "Preços que não baixam o normal: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Preços Condicionais para {{name}}",
       "description": "Gere os preços condicionais desta variante de produto com base nas quantidades do carrinho.",

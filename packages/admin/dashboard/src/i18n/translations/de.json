@@ -2662,6 +2662,18 @@
         "successToast": "Die Preise wurden erfolgreich aktualisiert."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Höher als der normale Preis ({{price}})",
+        "conditional": "Ein bedingter Preis ist höher als der normale",
+        "total": "Preise über dem normalen: {{total}}"
+      },
+      "sale": {
+        "price": "Senkt den normalen Preis ({{price}}) nicht",
+        "conditional": "Ein bedingter Preis senkt den normalen nicht",
+        "total": "Preise, die den normalen nicht senken: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Bedingte Preise für {{name}}",
       "description": "Verwalten Sie die bedingten Preise für diese Produktvariante basierend auf den Warenkorbmengen.",

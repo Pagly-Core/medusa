@@ -2641,6 +2641,18 @@
         "successToast": "Hinnat päivitettiin onnistuneesti."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Korkeampi kuin normaalihinta ({{price}})",
+        "conditional": "Ehdollinen hinta on normaalihintaa korkeampi",
+        "total": "Normaalihintaa korkeammat hinnat: {{total}}"
+      },
+      "sale": {
+        "price": "Ei alenna normaalihintaa ({{price}})",
+        "conditional": "Ehdollinen hinta ei alenna normaalihintaa",
+        "total": "Hinnat, jotka eivät alenna normaalihintaa: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Ehdolliset hinnat: {{name}}",
       "description": "Hallinnoi tämän tuotevariantin ehdollisia hintoja ostoskorin määrien perusteella.",

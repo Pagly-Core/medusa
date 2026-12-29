@@ -2641,6 +2641,18 @@
         "successToast": "Priser har uppdaterats."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Högre än det normala priset ({{price}})",
+        "conditional": "Ett villkorat pris är högre än det normala",
+        "total": "Priser högre än det normala: {{total}}"
+      },
+      "sale": {
+        "price": "Sänker inte det normala priset ({{price}})",
+        "conditional": "Ett villkorat pris sänker inte det normala",
+        "total": "Priser som inte sänker det normala: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Villkorade priser för {{name}}",
       "description": "Hantera villkorsstyrda priser för den här produktvarianten baserat på antal i varukorgen.",

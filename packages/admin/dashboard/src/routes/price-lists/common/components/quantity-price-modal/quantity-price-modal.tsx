@@ -1,5 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
-import { ReactNode, useState } from "react"
+import { ReactNode, useCallback, useState } from "react"
 import { UseFormReturn } from "react-hook-form"
 import {
   StackedFocusModal,
@@ -9,7 +9,9 @@ import {
   getCurrencyDecimalDigits,
   getCurrencySymbol,
 } from "../../../../../lib/data/currencies"
+import { useAboveNormal } from "../../hooks/use-above-normal"
 import { PriceListUpdateCurrencyPrice } from "../../schemas"
+import { AboveNormalTotal } from "../above-normal-total/above-normal-total"
 import { QuantityPriceForm } from "../quantity-price-form/quantity-price-form"
 import { QuantityPriceProvider } from "../quantity-price-provider/quantity-price-provider"
 
@@ -24,8 +26,11 @@ type EditingCell = {
 
 type QuantityPriceModalProps = {
   form: UseFormReturn<any>
+  /** The list's type: what is said of a price above the normal one goes by it. */
+  type: string | undefined
   products?: HttpTypes.AdminProduct[]
   regions: HttpTypes.AdminRegion[]
+  pricePreferences: HttpTypes.AdminPricePreference[]
   children: (api: { isModalOpen: boolean }) => ReactNode
 }
 
@@ -33,11 +38,15 @@ type QuantityPriceModalProps = {
  * Wraps the price grid with everything required to edit quantity-based
  * (tiered) prices for a cell: the provider the grid cells resolve, the stacked
  * modal, and the quantity price form.
+ *
+ * Pagly: and with what says which prices are higher than the normal one.
  */
 export const QuantityPriceModal = ({
   form,
-  products = [],
+  type,
+  products,
   regions,
+  pricePreferences,
   children,
 }: QuantityPriceModalProps) => {
   const [editingCell, setEditingCell] = useState<EditingCell | null>(null)
@@ -45,29 +54,51 @@ export const QuantityPriceModal = ({
 
   const isModalOpen = getIsOpen(QUANTITY_PRICE_MODAL_ID)
 
-  const handleOpen = ({ field }: { field: string }) => {
-    const parts = field.split(".")
+  const { normalPrices, isSale, noteOf, cellNoteOf } = useAboveNormal({
+    type,
+    products,
+    pricePreferences,
+  })
 
-    if (parts.length < 6) {
+  const cellOf = useCallback(
+    (field: string): EditingCell | null => {
+      const parts = field.split(".")
+
+      if (parts.length < 6) {
+        return null
+      }
+
+      const isRegion = parts[4] === "region_prices"
+      const code = parts[5]
+
+      return {
+        productId: parts[1],
+        variantId: parts[3],
+        currencyCode: isRegion
+          ? regions.find((r) => r.id === code)?.currency_code ?? code
+          : code,
+        regionId: isRegion ? code : undefined,
+      }
+    },
+    [regions]
+  )
+
+  const getCellNote = useCallback(
+    (field: string, amount: unknown, tiers: unknown) => {
+      const cell = cellOf(field)
+      return cell ? cellNoteOf(amount, tiers, cell) : undefined
+    },
+    [cellOf, cellNoteOf]
+  )
+
+  const handleOpen = ({ field }: { field: string }) => {
+    const cell = cellOf(field)
+
+    if (!cell) {
       return
     }
 
-    const productId = parts[1]
-    const variantId = parts[3]
-    const type = parts[4]
-    const code = parts[5]
-
-    const isRegion = type === "region_prices"
-    const currencyCode = isRegion
-      ? regions.find((r) => r.id === code)?.currency_code ?? code
-      : code
-
-    setEditingCell({
-      productId,
-      variantId,
-      currencyCode,
-      regionId: isRegion ? code : undefined,
-    })
+    setEditingCell(cell)
     setIsOpen(QUANTITY_PRICE_MODAL_ID, true)
   }
 
@@ -77,7 +108,7 @@ export const QuantityPriceModal = ({
   }
 
   const editingProduct = editingCell
-    ? products.find((p) =>
+    ? products?.find((p) =>
         p.variants?.some((v) => v.id === editingCell.variantId)
       )
     : undefined
@@ -112,6 +143,7 @@ export const QuantityPriceModal = ({
     <QuantityPriceProvider
       onOpenQuantityPricesModal={handleOpen}
       onCloseQuantityPricesModal={handleClose}
+      getCellNote={getCellNote}
     >
       <StackedFocusModal
         id={QUANTITY_PRICE_MODAL_ID}
@@ -122,6 +154,13 @@ export const QuantityPriceModal = ({
         }}
       >
         {children({ isModalOpen })}
+        <AboveNormalTotal
+          control={form.control}
+          normalPrices={normalPrices}
+          isSale={isSale}
+          regions={regions}
+          pricePreferences={pricePreferences}
+        />
 
         {editingCell && conditionalPath && (
           <QuantityPriceForm
@@ -140,6 +179,9 @@ export const QuantityPriceModal = ({
                   conditionalPath
                 ) as PriceListUpdateCurrencyPrice[]) || [],
             }}
+            noteOf={(amount, quantity) =>
+              noteOf(amount, { ...editingCell, quantity })
+            }
             onClose={handleClose}
             onSave={(prices) => {
               form.setValue(conditionalPath, prices, { shouldDirty: true })

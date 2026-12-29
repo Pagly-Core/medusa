@@ -2704,6 +2704,18 @@
         "description": "Nincs a jelenlegi szűrési feltételeknek megfelelő árak lista."
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "Magasabb a normál árnál ({{price}})",
+        "conditional": "Egy feltételes ár magasabb a normál árnál",
+        "total": "A normál árnál magasabb árak: {{total}}"
+      },
+      "sale": {
+        "price": "Nem csökkenti a normál árat ({{price}})",
+        "conditional": "Egy feltételes ár nem csökkenti a normál árat",
+        "total": "A normál árat nem csökkentő árak: {{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "Feltételes árak a(z) {{name}} esetén",
       "description": "Kezelje a termékváltozat feltételes árait a kosárban lévő mennyiségek alapján.",

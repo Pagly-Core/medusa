@@ -2654,6 +2654,18 @@
         "successToast": "價格已成功更新。"
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "高於正常價格（{{price}}）",
+        "conditional": "有條件定價高於正常價格",
+        "total": "高於正常價格的價格：{{total}}"
+      },
+      "sale": {
+        "price": "未低於正常價格（{{price}}）",
+        "conditional": "有條件定價未低於正常價格",
+        "total": "未低於正常價格的價格：{{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "{{name}} 的條件定價",
       "description": "根據購物車數量管理此商品變體的條件定價。",

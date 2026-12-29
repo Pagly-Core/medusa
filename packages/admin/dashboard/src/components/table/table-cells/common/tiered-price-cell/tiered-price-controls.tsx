@@ -2,11 +2,16 @@ import { ArrowsPointingOut, CircleSliders } from "@medusajs/icons"
 import { clx } from "@medusajs/ui"
 import { useEffect, useRef } from "react"
 
+import { PriceNote } from "./price-note"
+
 export interface TieredPriceControlsProps {
   isTiered: boolean
   isAnchor: boolean
   onOpenModal: () => void
   symbolWidth?: number
+  /** Pagly: what the cell says of its price. */
+  note?: string
+  noteId?: string
 }
 
 export const TieredPriceControls = ({
@@ -14,6 +19,8 @@ export const TieredPriceControls = ({
   isAnchor,
   onOpenModal,
   symbolWidth,
+  note,
+  noteId,
 }: TieredPriceControlsProps) => {
   const buttonRef = useRef<HTMLButtonElement>(null)
 
@@ -31,11 +38,12 @@ export const TieredPriceControls = ({
 
   return (
     <div
-      className="absolute inset-y-0 z-[3] flex w-fit items-center justify-center"
+      className="absolute inset-y-0 z-[3] flex w-fit items-center justify-center gap-x-1"
       style={{
         left: symbolWidth ? `${symbolWidth + 16 + 4}px` : undefined,
       }}
     >
+      {note && <PriceNote id={noteId} note={note} isAnchor={isAnchor} />}
       {isTiered && !isAnchor && (
         <div className="flex size-[15px] items-center justify-center group-hover/container:hidden">
           <CircleSliders className="text-ui-fg-interactive" />

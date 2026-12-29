@@ -2662,6 +2662,18 @@
         "successToast": "価格が正常に更新されました。"
       }
     },
+    "aboveNormal": {
+      "override": {
+        "price": "通常価格（{{price}}）より高い価格です",
+        "conditional": "通常価格より高い条件付き価格があります",
+        "total": "通常価格より高い価格：{{total}}"
+      },
+      "sale": {
+        "price": "通常価格（{{price}}）より安くなりません",
+        "conditional": "通常価格より安くならない条件付き価格があります",
+        "total": "通常価格より安くならない価格：{{total}}"
+      }
+    },
     "quantityPricing": {
       "header": "{{name}}の条件付き価格",
       "description": "カート数量に基づいてこの商品バリアントの条件付き価格を管理します。",
