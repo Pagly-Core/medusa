@@ -599,7 +599,12 @@ describe("Pagly: a new list's prices by quantity", () => {
 describe("Pagly: a price that kept its units as a rule, which no cart matches", () => {
   const priceList = {
     prices: [
-      makePrice({ id: "flat", variant_id: "var_1", currency_code: "eur", amount: 2000 }),
+      makePrice({
+        id: "flat",
+        variant_id: "var_1",
+        currency_code: "eur",
+        amount: 2000,
+      }),
       makePrice({
         id: "ruled",
         variant_id: "var_1",
@@ -624,11 +629,14 @@ describe("Pagly: a price that kept its units as a rule, which no cart matches", 
     expect(
       record.prod_1.variants.var_1.conditional_region_prices!.reg_eu
     ).toEqual([
-      { amount: "1500", id: undefined, min_quantity: "10", max_quantity: undefined },
+      {
+        amount: "1500",
+        id: undefined,
+        min_quantity: "10",
+        max_quantity: undefined,
+      },
     ])
-    expect(
-      sortPrices(record, record, [makeRegion("reg_eu", "eur")])
-    ).toEqual({
+    expect(sortPrices(record, record, [makeRegion("reg_eu", "eur")])).toEqual({
       pricesToCreate: [
         {
           variant_id: "var_1",
@@ -687,9 +695,25 @@ describe("getPriceListRegionIds", () => {
       getPriceListRegionIds({
         prices: [
           { id: "p1", currency_code: "uyu", amount: 10, rules: {} },
-          { id: "p2", currency_code: "uyu", amount: 9, rules: { region_id: "reg_uy" } },
-          { id: "p3", currency_code: "uyu", amount: 8, min_quantity: 5, rules: { region_id: "reg_uy" } },
-          { id: "p4", currency_code: "ars", amount: 7, rules: { region_id: "reg_ar" } },
+          {
+            id: "p2",
+            currency_code: "uyu",
+            amount: 9,
+            rules: { region_id: "reg_uy" },
+          },
+          {
+            id: "p3",
+            currency_code: "uyu",
+            amount: 8,
+            min_quantity: 5,
+            rules: { region_id: "reg_uy" },
+          },
+          {
+            id: "p4",
+            currency_code: "ars",
+            amount: 7,
+            rules: { region_id: "reg_ar" },
+          },
         ],
       } as any)
     ).toEqual(["reg_uy", "reg_ar"])

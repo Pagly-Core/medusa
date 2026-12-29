@@ -99,7 +99,10 @@ medusaIntegrationTestRunner({
               status: "active",
               type: "override",
               rules,
-              prices: prices.map((price) => ({ variant_id: variant, ...price })),
+              prices: prices.map((price) => ({
+                variant_id: variant,
+                ...price,
+              })),
             },
             adminHeaders
           )

@@ -397,8 +397,9 @@ export function comparePrices(
     }
   }
 
-  // Pagly: the core takes a price for the same units as the one it has, so
-  // adding it while that one is deleted would lose both. It is changed instead.
+  // Pagly: the core takes a price for the same units as the one it has, and
+  // runs a save's adds and deletes side by side. So one that takes the units
+  // of a removed one changes that one, whichever would have come first.
   for (const price of added) {
     const same = removed.findIndex((one) => useOf(one) === useOf(price))
 
