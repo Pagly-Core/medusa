@@ -83,6 +83,7 @@ export const makeFacts = (
   ],
   currency: "uyu",
   places: 1,
+  sellsFrom: [{ id: "sloc_shop", name: "Local" }],
   sales: new Map(),
   cover: null,
   isPending: false,

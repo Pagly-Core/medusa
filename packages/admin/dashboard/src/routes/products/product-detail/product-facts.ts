@@ -147,8 +147,7 @@ export const readCurrency = (
   const priced = (currency: string) =>
     variants.some((variant) =>
       variant.prices?.some(
-        (price) =>
-          price.currency_code?.toLowerCase() === currency.toLowerCase()
+        (price) => price.currency_code?.toLowerCase() === currency.toLowerCase()
       )
     )
   const other =
@@ -166,7 +165,10 @@ export const readAmount = (
   amount: number,
   { currency, currencyDisplay }: ReadCurrency
 ): string =>
-  getLocaleAmount(amount, currency, { wholeWithoutCents: true, currencyDisplay })
+  getLocaleAmount(amount, currency, {
+    wholeWithoutCents: true,
+    currencyDisplay,
+  })
 
 export const CODE_FIELDS = ["barcode", "ean", "upc"] as const
 
@@ -415,8 +417,8 @@ export const salePrices = (
   return sales
 }
 
-/** How many stock locations hold this product's units, at least one. */
-export const stockPlaces = (variants: FactVariant[]): number => {
+/** The stock locations that hold these variants' units. */
+export const placesOf = (variants: FactVariant[]): Set<string> => {
   const places = new Set<string>()
 
   for (const variant of variants) {
@@ -429,8 +431,12 @@ export const stockPlaces = (variants: FactVariant[]): number => {
     }
   }
 
-  return Math.max(1, places.size)
+  return places
 }
+
+/** How many stock locations hold this product's units, at least one. */
+export const stockPlaces = (variants: FactVariant[]): number =>
+  Math.max(1, placesOf(variants).size)
 
 /**
  * What the shopper pays for a variant: a running sale that is lower than its

@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   variants: undefined as unknown[] | undefined,
   offerFields: [] as string[],
   regions: undefined as unknown[] | undefined,
+  locations: undefined as unknown[] | undefined,
 }))
 
 vi.mock("../../../../hooks/api/products", () => ({
@@ -43,7 +44,7 @@ vi.mock("../../../../hooks/api/products", () => ({
 }))
 vi.mock("../../../../hooks/api/store", () => ({ useStore: () => state.store }))
 vi.mock("../../../../hooks/api/stock-locations", () => ({
-  useStockLocations: () => ({ count: 2 }),
+  useStockLocations: () => ({ stock_locations: state.locations }),
 }))
 vi.mock("../../../../hooks/api/regions", () => ({
   useRegions: (_query: unknown, options: { enabled: boolean }) => ({
@@ -103,6 +104,7 @@ afterEach(() => {
   state.variants = undefined
   state.offerFields = []
   state.regions = undefined
+  state.locations = undefined
 })
 
 const STORE = {
@@ -370,5 +372,40 @@ describe("useProductPageFacts", () => {
     expect(
       [...result.current.sales.values()].map((sale) => sale.offer)
     ).toEqual(["Black Week"])
+  })
+})
+
+describe("where the store sells from", () => {
+  const place = (id: string, channel: string) => ({
+    id,
+    name: id.toUpperCase(),
+    sales_channels: [{ id: channel }],
+  })
+  const read = () =>
+    renderHook(() => useProductPageFacts({ id: "prod_1" } as never, null))
+      .result.current.sellsFrom
+
+  it("is the places of its channel, its own first", () => {
+    state.store = {
+      store: {
+        ...STORE.store,
+        default_sales_channel_id: "sc_web",
+        default_location_id: "shop",
+      },
+      isPending: false,
+    }
+    state.locations = [
+      place("store", "sc_web"),
+      place("fair", "sc_other"),
+      place("shop", "sc_web"),
+    ]
+    expect(read()).toEqual([
+      { id: "shop", name: "SHOP" },
+      { id: "store", name: "STORE" },
+    ])
+  })
+
+  it("is none for who may not read them", () => {
+    expect(read()).toEqual([])
   })
 })

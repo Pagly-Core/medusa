@@ -45,6 +45,7 @@ vi.mock("../use-product-page-facts", () => ({
       variants: [],
       currency: "uyu",
       places: 1,
+      sellsFrom: [],
       sales: new Map(),
       cover: null,
       isPending: false,

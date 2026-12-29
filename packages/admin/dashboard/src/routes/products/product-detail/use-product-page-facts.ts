@@ -5,6 +5,7 @@ import { useMemo } from "react"
 import { usePriceLists } from "../../../hooks/api/price-lists"
 import { useProductVariants } from "../../../hooks/api/products"
 import { useRegions } from "../../../hooks/api/regions"
+import { useStockLocations } from "../../../hooks/api/stock-locations"
 import { useStore } from "../../../hooks/api/store"
 import { sdk } from "../../../lib/client"
 import {
@@ -17,11 +18,15 @@ import {
   stockPlaces,
 } from "./product-facts"
 
+export type StockPlace = { id: string; name: string }
+
 /** Pagly: what the product page's cards share, loaded once for the page. */
 export type ProductPageFacts = ReadCurrency & {
   variants: FactVariant[]
   /** How many stock locations hold this product's units. */
   places: number
+  /** Where the store sells from, its own place first. */
+  sellsFrom: StockPlace[]
   /** Each variant's price in a running offer. */
   sales: Map<string, SalePrice>
   /** What a part selling without stock says instead of "Sin stock". */
@@ -30,13 +35,15 @@ export type ProductPageFacts = ReadCurrency & {
   isPending: boolean
 }
 
-/** Every variant at once: the page groups and counts them all. */
-const VARIANT_LIMIT = 500
+/** Every variant at once, as many as a product can have: the page groups and counts them all. */
+const VARIANT_LIMIT = 1000
 
 /** A running offer's prices read at once, per list. */
 const OFFER_PRICE_LIMIT = 1000
 
 const REGION_LIMIT = 200
+
+const LOCATION_LIMIT = 200
 
 const VARIANT_FIELDS =
   // Pagly: with more fields than `*prices`, a price's `rules` come back empty
@@ -73,7 +80,9 @@ const isForEveryone = (
     !listed ||
     (!!regions &&
       regions
-        .filter((r) => r.currency_code?.toLowerCase() === currency.toLowerCase())
+        .filter(
+          (r) => r.currency_code?.toLowerCase() === currency.toLowerCase()
+        )
         .every((r) => listed.includes(r.id)))
   )
 }
@@ -97,6 +106,10 @@ export const useProductPageFacts = (
   )
 
   const { store, isPending: storePending } = useStore()
+  const { stock_locations } = useStockLocations({
+    fields: "id,name,sales_channels.id",
+    limit: LOCATION_LIMIT,
+  })
 
   // The running lists first, light; then each one's prices with the variant
   // they belong to (a price-list price carries its price set, not a variant).
@@ -114,6 +127,18 @@ export const useProductPageFacts = (
     { fields: "id,currency_code", limit: REGION_LIMIT },
     { enabled: !!price_lists?.some(regionsOf) }
   )
+
+  const sellsFrom = useMemo((): StockPlace[] => {
+    const channel = store?.default_sales_channel_id
+    const isOwn = (id: string) => Number(id === store?.default_location_id)
+    return (stock_locations ?? [])
+      .filter(
+        ({ sales_channels }) =>
+          !channel || sales_channels?.some(({ id }) => id === channel)
+      )
+      .sort((a, b) => isOwn(b.id) - isOwn(a.id))
+      .map(({ id, name }) => ({ id, name }))
+  }, [stock_locations, store])
 
   const productVariants = (variants ?? []) as FactVariant[]
   const read = readCurrency(productVariants, store?.supported_currencies)
@@ -166,6 +191,7 @@ export const useProductPageFacts = (
     ...read,
     variants: productVariants,
     places: stockPlaces(productVariants),
+    sellsFrom,
     sales,
     cover,
     isPending: variantsPending || storePending,

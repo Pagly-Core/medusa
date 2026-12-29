@@ -3980,6 +3980,195 @@
                 },
                 "selected_other": {
                   "type": "string"
+                },
+                "options": {
+                  "type": "string"
+                },
+                "option": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "addValue": {
+                  "type": "string"
+                },
+                "addAnother": {
+                  "type": "string"
+                },
+                "removeValue": {
+                  "type": "string"
+                },
+                "eraseValue": {
+                  "type": "string"
+                },
+                "renameValue": {
+                  "type": "string"
+                },
+                "valueName": {
+                  "type": "string"
+                },
+                "valueTaken": {
+                  "type": "string"
+                },
+                "valueMissing": {
+                  "type": "string"
+                },
+                "anotherOption": {
+                  "type": "string"
+                },
+                "optionName": {
+                  "type": "string"
+                },
+                "optionPlaceholder": {
+                  "type": "string"
+                },
+                "optionMissing": {
+                  "type": "string"
+                },
+                "optionTaken": {
+                  "type": "string"
+                },
+                "removeOption": {
+                  "type": "string"
+                },
+                "currentTake_zero": {
+                  "type": "string"
+                },
+                "currentTake_one": {
+                  "type": "string"
+                },
+                "currentTake_two": {
+                  "type": "string"
+                },
+                "currentTake_few": {
+                  "type": "string"
+                },
+                "currentTake_many": {
+                  "type": "string"
+                },
+                "currentTake_other": {
+                  "type": "string"
+                },
+                "tooMany": {
+                  "type": "string"
+                },
+                "deleteValueTitle": {
+                  "type": "string"
+                },
+                "deleteValue_zero": {
+                  "type": "string"
+                },
+                "deleteValue_one": {
+                  "type": "string"
+                },
+                "deleteValue_two": {
+                  "type": "string"
+                },
+                "deleteValue_few": {
+                  "type": "string"
+                },
+                "deleteValue_many": {
+                  "type": "string"
+                },
+                "deleteValue_other": {
+                  "type": "string"
+                },
+                "deleteValueUnits_zero": {
+                  "type": "string"
+                },
+                "deleteValueUnits_one": {
+                  "type": "string"
+                },
+                "deleteValueUnits_two": {
+                  "type": "string"
+                },
+                "deleteValueUnits_few": {
+                  "type": "string"
+                },
+                "deleteValueUnits_many": {
+                  "type": "string"
+                },
+                "deleteValueUnits_other": {
+                  "type": "string"
+                },
+                "new": {
+                  "type": "string"
+                },
+                "newCount_zero": {
+                  "type": "string"
+                },
+                "newCount_one": {
+                  "type": "string"
+                },
+                "newCount_two": {
+                  "type": "string"
+                },
+                "newCount_few": {
+                  "type": "string"
+                },
+                "newCount_many": {
+                  "type": "string"
+                },
+                "newCount_other": {
+                  "type": "string"
+                },
+                "all": {
+                  "type": "string"
+                },
+                "priceAll": {
+                  "type": "string"
+                },
+                "stockAll": {
+                  "type": "string"
+                },
+                "priceOfAll": {
+                  "type": "string"
+                },
+                "stockOfAll": {
+                  "type": "string"
+                },
+                "priceOf": {
+                  "type": "string"
+                },
+                "stockOf": {
+                  "type": "string"
+                },
+                "skuOf": {
+                  "type": "string"
+                },
+                "skip": {
+                  "type": "string"
+                },
+                "priceMissing": {
+                  "type": "string"
+                },
+                "stockPlace": {
+                  "type": "string"
+                },
+                "skuRepeated": {
+                  "type": "string"
+                },
+                "missing_zero": {
+                  "type": "string"
+                },
+                "missing_one": {
+                  "type": "string"
+                },
+                "missing_two": {
+                  "type": "string"
+                },
+                "missing_few": {
+                  "type": "string"
+                },
+                "missing_many": {
+                  "type": "string"
+                },
+                "missing_other": {
+                  "type": "string"
+                },
+                "addMissing": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -4025,7 +4214,40 @@
                 "bulk",
                 "lowStock",
                 "stocked",
-                "priceSaved"
+                "priceSaved",
+                "options",
+                "option",
+                "value",
+                "addValue",
+                "addAnother",
+                "removeValue",
+                "eraseValue",
+                "renameValue",
+                "valueName",
+                "valueTaken",
+                "valueMissing",
+                "anotherOption",
+                "optionName",
+                "optionPlaceholder",
+                "optionMissing",
+                "optionTaken",
+                "removeOption",
+                "tooMany",
+                "deleteValueTitle",
+                "new",
+                "all",
+                "priceAll",
+                "stockAll",
+                "priceOfAll",
+                "stockOfAll",
+                "priceOf",
+                "stockOf",
+                "skuOf",
+                "skip",
+                "priceMissing",
+                "stockPlace",
+                "skuRepeated",
+                "addMissing"
               ],
               "additionalProperties": false
             },
