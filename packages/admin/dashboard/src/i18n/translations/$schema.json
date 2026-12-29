@@ -4143,6 +4143,9 @@
                 "priceMissing": {
                   "type": "string"
                 },
+                "stockPlace": {
+                  "type": "string"
+                },
                 "skuRepeated": {
                   "type": "string"
                 },
@@ -4242,6 +4245,7 @@
                 "skuOf",
                 "skip",
                 "priceMissing",
+                "stockPlace",
                 "skuRepeated",
                 "addMissing"
               ],

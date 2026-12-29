@@ -147,8 +147,7 @@ export const readCurrency = (
   const priced = (currency: string) =>
     variants.some((variant) =>
       variant.prices?.some(
-        (price) =>
-          price.currency_code?.toLowerCase() === currency.toLowerCase()
+        (price) => price.currency_code?.toLowerCase() === currency.toLowerCase()
       )
     )
   const other =
@@ -166,7 +165,10 @@ export const readAmount = (
   amount: number,
   { currency, currencyDisplay }: ReadCurrency
 ): string =>
-  getLocaleAmount(amount, currency, { wholeWithoutCents: true, currencyDisplay })
+  getLocaleAmount(amount, currency, {
+    wholeWithoutCents: true,
+    currencyDisplay,
+  })
 
 export const CODE_FIELDS = ["barcode", "ean", "upc"] as const
 

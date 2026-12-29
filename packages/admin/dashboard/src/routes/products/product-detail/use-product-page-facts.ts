@@ -80,7 +80,9 @@ const isForEveryone = (
     !listed ||
     (!!regions &&
       regions
-        .filter((r) => r.currency_code?.toLowerCase() === currency.toLowerCase())
+        .filter(
+          (r) => r.currency_code?.toLowerCase() === currency.toLowerCase()
+        )
         .every((r) => listed.includes(r.id)))
   )
 }
