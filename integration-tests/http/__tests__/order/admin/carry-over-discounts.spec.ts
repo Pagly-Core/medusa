@@ -444,6 +444,36 @@ medusaIntegrationTestRunner({
       return { id, bought, off, promotion }
     }
 
+    /**
+     * An order with a percentage that is worth more since, and an amount for
+     * some units, which the switch refuses.
+     */
+    const buyWithOneRefused = async () => {
+      const { id: percentageId } = await createPromotion(
+        "OFF",
+        KINDS["a percentage"].method,
+        COMBINES
+      )
+      await createPromotion("SOME", SOME_UNITS, COMBINES)
+      const id = await buy(["OFF", "SOME"])
+      expect((await now(id)).items[0]).toMatch(/OFF \d+, SOME \d+/)
+      await post(`promotions/${percentageId}`, {
+        application_method: { value: 25 },
+      })
+      return id
+    }
+    /** Tries the switch twice: the change stays at the amounts it had. */
+    const expectRefusedTwice = async (id: string) => {
+      const before = await preview(id)
+      for (let i = 0; i < 2; i++) {
+        const { response } = await carryOver(id).catch((e) => e)
+        expect(response.status).toEqual(400)
+        expect(response.data.message).toContain("SOME")
+        expect(await preview(id)).toEqual(before)
+      }
+      return before
+    }
+
     describe("an order edit", () => {
       describe.each(STOPPED)("%s, %s since", (kind, stop) => {
         it("changes nothing until something is added or removed", async () => {
@@ -721,6 +751,20 @@ medusaIntegrationTestRunner({
             expect(order_change.carry_over_promotions).toBeFalsy()
           }
         )
+      })
+
+      it("leaves every amount as it was when the switch is refused", async () => {
+        const id = await buyWithOneRefused()
+        const bought = await now(id)
+        await post("order-edits", { order_id: id })
+        await expectRefusedTwice(id)
+
+        await add(id, mug)
+        const before = await expectRefusedTwice(id)
+        expect(before.total).toEqual(bought.total + 500)
+        await confirmEdit(id)
+
+        expect(await now(id)).toEqual(before)
       })
 
       it.each(STOP_NAMES)(
@@ -1094,7 +1138,7 @@ medusaIntegrationTestRunner({
 
     describe.each(["exchange", "claim"] as const)("%s", (flow) => {
       /** One shirt comes back and a mug goes out. */
-      const swap = async (id: string, variantId = mug) => {
+      const swap = async (id: string, carry = true) => {
         const { id: lineId } = await lineOf(id)
         const items = [{ id: lineId, quantity: 1 }]
         const created = (
@@ -1104,7 +1148,9 @@ medusaIntegrationTestRunner({
           })
         )[flow]
         const path = `${flow}s/${created.id}`
-        await carryOver(id)
+        if (carry) {
+          await carryOver(id)
+        }
         const untouched = await preview(id)
         if (flow === "claim") {
           await post(`${path}/claim-items`, {
@@ -1115,7 +1161,7 @@ medusaIntegrationTestRunner({
           .order_preview
         const returnId = inbound.order_change.return_id
         await post(`${path}/outbound/items`, {
-          items: [{ variant_id: variantId, quantity: 1 }],
+          items: [{ variant_id: mug, quantity: 1 }],
         })
         return { untouched, items, path, returnId, lineId }
       }
@@ -1168,6 +1214,26 @@ medusaIntegrationTestRunner({
           )
         }
       )
+
+      it("leaves every amount as it was when the switch is refused", async () => {
+        const id = await buyWithOneRefused()
+        const bought = await now(id)
+        await send(id)
+
+        const { path, items, returnId } = await swap(id, false)
+        const before = await expectRefusedTwice(id)
+        expect(before.total).toEqual(bought.total + 500)
+        await post(`${path}/request`)
+        await receive(returnId, items)
+
+        expect(await now(id)).toEqual(
+          expect.objectContaining({
+            // The shirt that came back takes half of what the two came to.
+            total: before.total - (bought.total - 150) / 2,
+            items: before.items,
+          })
+        )
+      })
 
       it("leaves the order as it was when it is cancelled", async () => {
         const { id, bought } = await buyThenStop("a percentage", "deleted")
