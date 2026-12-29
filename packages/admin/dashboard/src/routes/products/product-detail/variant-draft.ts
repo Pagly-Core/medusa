@@ -375,6 +375,25 @@ const savedPlace = (saved: { id?: string }[], value: DraftValue) => {
   return place < 0 ? saved.length : place
 }
 
+/** The values as the save will order them: as they are saved, or by size while new ones join. */
+const inPlace = (
+  option: DraftOption,
+  values: DraftValue[],
+  { product }: DraftFacts
+) => {
+  if (option.isNew) return values
+  if (
+    values.some((value) => !value.id) &&
+    values.every(({ text }) => NUMBER.test(text))
+  ) {
+    const sizes = sizesOf(values.map(({ text }) => text))
+    return [...values].sort((a, b) => sizes.get(a.text)! - sizes.get(b.text)!)
+  }
+  const saved = (product.options?.find((one) => one.id === option.id)?.values ??
+    []) as { id?: string }[]
+  return [...values].sort((a, b) => savedPlace(saved, a) - savedPlace(saved, b))
+}
+
 /** Whether a saved variant has one of the values that go. */
 const goesWith = (
   variant: FactVariant,
@@ -436,16 +455,20 @@ export const addValues = (
     const returned: VariantDraft = {
       ...changeOption(draft, id, (one) => ({
         ...one,
-        values: [
-          ...one.values,
-          ...back.map(
-            (value): DraftValue => ({
-              id: value.id,
-              text: value.value,
-              was: value.value,
-            })
-          ),
-        ].sort((a, b) => savedPlace(saved, a) - savedPlace(saved, b)),
+        values: inPlace(
+          one,
+          [
+            ...one.values,
+            ...back.map(
+              (value): DraftValue => ({
+                id: value.id,
+                text: value.value,
+                was: value.value,
+              })
+            ),
+          ],
+          facts
+        ),
       })),
       goneValues,
       goneVariants: draft.goneVariants.filter((gone) => {
@@ -459,14 +482,11 @@ export const addValues = (
       : returned
   }
 
-  const values = [
-    ...option.values,
-    ...fresh.map((text): DraftValue => ({ text })),
-  ]
-  if (values.every(({ text }) => NUMBER.test(text)) && !option.isNew) {
-    const sizes = sizesOf(values.map(({ text }) => text))
-    values.sort((a, b) => sizes.get(a.text)! - sizes.get(b.text)!)
-  }
+  const values = inPlace(
+    option,
+    [...option.values, ...fresh.map((text): DraftValue => ({ text }))],
+    facts
+  )
   const next = changeOption(draft, id, (one) => ({ ...one, values }))
   // A new option's first value is the saved variants' own.
   const first = option.isNew && !option.values.length ? fresh[0] : null
@@ -542,7 +562,11 @@ export const dropValue = (
   const next: VariantDraft = {
     ...changeOption(draft, id, (one) => ({
       ...one,
-      values: one.values.filter((other) => other !== value),
+      values: inPlace(
+        one,
+        one.values.filter((other) => other !== value),
+        facts
+      ),
     })),
     rows: draft.rows.filter((row) => row.values[id] !== text),
   }
