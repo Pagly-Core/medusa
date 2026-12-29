@@ -413,6 +413,73 @@ medusaIntegrationTestRunner({
         })
       })
 
+      // A link outlives the promotion it is to: the cart reads its promotion back as an empty entry.
+      describe("with a code that was deleted since", () => {
+        const withDeleted = async (
+          beside: string[] = [],
+          status?: HeldMoney["status"]
+        ) => {
+          const promotion = await createCode("OFF", { limit: 5 })
+          const paid = await checkout(["OFF", ...beside], status)
+          await api.delete(`/admin/promotions/${promotion.id}`, adminHeaders)
+          return paid
+        }
+
+        it.each(ways)(
+          "%s places the order at the total paid, and gives nothing back",
+          async (_way, complete) => {
+            const paid = await withDeleted()
+
+            await complete(paid)
+
+            const orders = await ordersOf()
+            expect(orders.map((o) => [o.total, o.payment_status])).toEqual([
+              [TOTAL, "captured"],
+            ])
+            expect(orders[0].promotions).toEqual([])
+            expect(paid.held).toEqual({
+              amount: TOTAL,
+              status: "captured",
+              refunded: 0,
+            })
+          }
+        )
+
+        it("places it linked to the code beside it that is still there", async () => {
+          const kept = await createCode("KEPT", { limit: 5 })
+          const paid = await withDeleted(["KEPT"])
+
+          await webhook(paid)
+
+          const orders = await ordersOf()
+          expect(orders.map((o) => o.total)).toEqual([PRICE - 2 * OFF])
+          expect(orders[0].promotions.map((p) => p.id)).toEqual([kept.id])
+          expect(await usesOf(kept.id)).toEqual(1)
+          expect(paid.held.refunded).toEqual(0)
+        })
+
+        it("Pagar and the webhook at once place one order and refund nothing", async () => {
+          const paid = await withDeleted()
+
+          await Promise.all([pressPay(paid.cartId), webhook(paid)])
+
+          expect(await ordersOf()).toHaveLength(1)
+          expect(paid.held.refunded).toEqual(0)
+        })
+
+        it("refuses, by the code's name, a cart that isn't paid", async () => {
+          const { cartId } = await withDeleted([], "open")
+
+          expect(await pressPay(cartId)).toEqual(
+            expect.objectContaining({
+              type: "not_allowed",
+              message: "Promotion OFF is not active.",
+            })
+          )
+          expect(await ordersOf()).toEqual([])
+        })
+      })
+
       describe("when the order fails", () => {
         it.each(ways.slice(0, 2))(
           "%s, before the payment is recorded: the money and the use stay as they were, and the next try places the order",
