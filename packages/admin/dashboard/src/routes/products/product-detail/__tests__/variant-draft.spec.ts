@@ -23,6 +23,7 @@ import {
   typedValues,
   whatGoes,
   type DraftFacts,
+  type VariantDraft,
 } from "../variant-draft"
 
 const SIZES = ["18", "20"]
@@ -107,13 +108,24 @@ describe("the variants card's draft", () => {
       "22",
     ])
     expect(draft.rows).toHaveLength(4)
-    // Three decimals are decimals here, as where the save puts them in order.
-    expect(
-      addValues(start, facts, "t", "19,5; 19.250")!.options[0].values.map(
-        (v) => v.text
-      )
-    ).toEqual(["18", "19.250", "19,5", "20"])
     expect(addValues(start, facts, "m", "PLATA")).toBe(start)
+  })
+
+  // The save puts them in order by the same rule, with these same cases in its
+  // spec (pagly-app, lib/variant-edits/plan.spec.ts): change both or neither.
+  it.each([
+    ["1.000", ["500", "750"], ["500", "750", "1.000"]],
+    ["1.000", ["0.750", "2"], ["0.750", "1.000", "2"]],
+    ["1.000", ["2,5", "500"], ["2,5", "500", "1.000"]],
+    ["1", ["1,5", "1,250"], ["1", "1,250", "1,5"]],
+    ["20", ["1.500", "0,125"], ["0,125", "20", "1.500"]],
+  ])("puts %s in its place among %j", (added, had, order) => {
+    const [size, ...others] = start.options
+    const values = had.map((text, at) => ({ id: `v${at}`, text, was: text }))
+    const draft = { ...start, options: [{ ...size, values }, ...others] }
+    expect(
+      addValues(draft, facts, "t", added)!.options[0].values.map((v) => v.text)
+    ).toEqual(order)
   })
 
   it("suggests the next numbers of a series only", () => {
@@ -290,6 +302,26 @@ describe("the variants card's draft", () => {
         stock: 3,
       },
     ])
+  })
+
+  it("puts sizes in their place again when one goes or comes back", () => {
+    const sizes = (draft: VariantDraft) =>
+      draft.options[0].values.map((v) => v.text)
+    const add = (draft: VariantDraft, text: string) =>
+      addValues(draft, facts, "t", text)!
+    // Without "0.750", "1.000" is a thousand again.
+    const litres = add(add(start, "0.750"), "1.000")
+    expect(sizes(litres)).toEqual(["0.750", "1.000", "18", "20"])
+    expect(sizes(dropValue(litres, facts, "t", "0.750"))).toEqual([
+      "18",
+      "20",
+      "1.000",
+    ])
+    const without18 = dropValue(add(start, "19"), facts, "t", "18")
+    expect(sizes(add(without18, "18"))).toEqual(["18", "19", "20"])
+    // Two that are one size: the saved one first, as when saved.
+    const alike = dropValue(add(start, "18.0"), facts, "t", "18")
+    expect(sizes(add(alike, "18"))).toEqual(["18", "18.0", "20"])
   })
 
   it("puts back a value taken away, with its variants, when it is typed again", () => {

@@ -100,17 +100,28 @@ export const typedValues = (text: string): { done: string; rest: string } => {
 
 const NUMBER = /^\d+([.,]\d+)?$/
 /**
- * A size as a number, only to put sizes in order. "1.250" could be 1250 too:
- * here it is the decimal, as the save orders it, or it would move on saving.
+ * Sizes as numbers, only to put them in order. "1.000" is a thousand, as in
+ * the rest of the admin, unless another of them has decimals after the same
+ * mark: beside "0.750" it is one. The save orders them by this same rule.
  */
-const numberOf = (text: string) => {
-  const reading = readNumber(text, { decimals: Infinity })
-  if (reading.kind === "number") {
-    return Number(reading.value)
-  }
-  return reading.kind === "refused" && reading.why === "unclear"
-    ? Number(reading.readings[1])
-    : NaN
+const sizesOf = (texts: string[]) => {
+  const readings = texts.map((text) => ({
+    text,
+    mark: /[.,]/.exec(text)?.[0],
+    reading: readNumber(text, { decimals: Infinity }),
+  }))
+  const decimalMarks = readings.flatMap(({ mark, reading }) =>
+    mark && reading.kind === "number" ? [mark] : []
+  )
+  return new Map(
+    readings.map(({ text, mark, reading }) => {
+      if (reading.kind === "refused" && reading.why === "unclear") {
+        const [whole, decimal] = reading.readings
+        return [text, Number(decimalMarks.includes(mark!) ? decimal : whole)]
+      }
+      return [text, reading.kind === "number" ? Number(reading.value) : NaN]
+    })
+  )
 }
 
 export const startDraft = ({
@@ -364,6 +375,29 @@ const savedPlace = (saved: { id?: string }[], value: DraftValue) => {
   return place < 0 ? saved.length : place
 }
 
+/** The values as the save will order them: as they are saved, or by size while new ones join. */
+const inPlace = (
+  option: DraftOption,
+  values: DraftValue[],
+  { product }: DraftFacts
+) => {
+  if (option.isNew) return values
+  const saved = (product.options?.find((one) => one.id === option.id)?.values ??
+    []) as { id?: string }[]
+  // First as saved: "1,5" and "1.5" are one size, and the saved one goes first.
+  const placed = [...values].sort(
+    (a, b) => savedPlace(saved, a) - savedPlace(saved, b)
+  )
+  if (
+    placed.every((value) => value.id) ||
+    !placed.every(({ text }) => NUMBER.test(text))
+  ) {
+    return placed
+  }
+  const sizes = sizesOf(placed.map(({ text }) => text))
+  return placed.sort((a, b) => sizes.get(a.text)! - sizes.get(b.text)!)
+}
+
 /** Whether a saved variant has one of the values that go. */
 const goesWith = (
   variant: FactVariant,
@@ -425,16 +459,20 @@ export const addValues = (
     const returned: VariantDraft = {
       ...changeOption(draft, id, (one) => ({
         ...one,
-        values: [
-          ...one.values,
-          ...back.map(
-            (value): DraftValue => ({
-              id: value.id,
-              text: value.value,
-              was: value.value,
-            })
-          ),
-        ].sort((a, b) => savedPlace(saved, a) - savedPlace(saved, b)),
+        values: inPlace(
+          one,
+          [
+            ...one.values,
+            ...back.map(
+              (value): DraftValue => ({
+                id: value.id,
+                text: value.value,
+                was: value.value,
+              })
+            ),
+          ],
+          facts
+        ),
       })),
       goneValues,
       goneVariants: draft.goneVariants.filter((gone) => {
@@ -448,13 +486,11 @@ export const addValues = (
       : returned
   }
 
-  const values = [
-    ...option.values,
-    ...fresh.map((text): DraftValue => ({ text })),
-  ]
-  if (values.every(({ text }) => NUMBER.test(text)) && !option.isNew) {
-    values.sort((a, b) => numberOf(a.text) - numberOf(b.text))
-  }
+  const values = inPlace(
+    option,
+    [...option.values, ...fresh.map((text): DraftValue => ({ text }))],
+    facts
+  )
   const next = changeOption(draft, id, (one) => ({ ...one, values }))
   // A new option's first value is the saved variants' own.
   const first = option.isNew && !option.values.length ? fresh[0] : null
@@ -530,7 +566,11 @@ export const dropValue = (
   const next: VariantDraft = {
     ...changeOption(draft, id, (one) => ({
       ...one,
-      values: one.values.filter((other) => other !== value),
+      values: inPlace(
+        one,
+        one.values.filter((other) => other !== value),
+        facts
+      ),
     })),
     rows: draft.rows.filter((row) => row.values[id] !== text),
   }
