@@ -3,37 +3,31 @@ import { useQuery } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 
 import { sdk } from "../lib/client"
-import type { CancelGives } from "../lib/order-cancel"
-import { OrderOwed } from "../lib/order-owed"
+import { OrderMoney, owedQueryKey, wait, WAIT_MS } from "../lib/order-money"
 import { useExtension } from "../providers/extension-provider"
-
-/** How long the page waits for the plugin before going on with what it has. */
-const WAIT_MS = 5000
-
-const wait = (ms: number) =>
-  new Promise<undefined>((done) => setTimeout(() => done(undefined), ms))
 
 /**
  * What an order owes its customer, from the plugin that keeps its returns
  * (`GET /admin/orders/:id/reversals`). Undefined while it is read, and when no
  * plugin draws them, it never answered or it doesn't say it. A later read that
- * fails keeps the last answer.
+ * fails keeps the last answer. A form that gives money back reads it again as
+ * it opens.
  */
-export const useOrderOwed = (orderId?: string) => {
+export const useOrderOwed = (
+  orderId?: string,
+  { isReadOnOpen = false } = {}
+) => {
   const { getWidgets } = useExtension()
   const [isLate, setIsLate] = useState(false)
 
   const enabled = !!orderId && !!getWidgets("order.reversals").length
 
   const { data, isFetched, isLoading, refetch } = useQuery({
-    queryKey: ["orders", "detail", orderId, "owed"],
+    queryKey: owedQueryKey(orderId),
     queryFn: () =>
-      sdk.client.fetch<{
-        money?: { owed?: OrderOwed; cancel?: CancelGives | null }
-      }>(
-        `/admin/orders/${orderId}/reversals`
-      ),
+      sdk.client.fetch<OrderMoney>(`/admin/orders/${orderId}/reversals`),
     enabled,
+    refetchOnMount: isReadOnOpen ? "always" : true,
     retry: (failed, error) =>
       failed < 1 && (error as FetchError).status !== 404,
   })

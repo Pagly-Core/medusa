@@ -187,14 +187,11 @@ export const OrderBalanceSettlementForm = ({
     isRegisteredCustomer
   const amount = form.watch(`${settlementType}.amount`)?.float
   const words = SUBMIT_WORDS[settlementType]
-  const extra = useExtraRefund(
-    order,
-    [
-      settlementType,
-      settlementType === "refund" && activePayment?.id,
-      amount,
-    ].join(" ")
-  )
+  const extra = useExtraRefund(order, {
+    kind: settlementType,
+    payment_id: (settlementType === "refund" && activePayment?.id) || null,
+    amount: amount ?? 0,
+  })
   const over = overLeft(settlementType, amount)
 
   const submitSettlement = form.handleSubmit(async (data) => {
@@ -204,16 +201,13 @@ export const OrderBalanceSettlementForm = ({
       }
       isTheirs.current.credit_line = true
 
-      await extra.send(
-        (confirm) =>
-          createCreditLine({
-            amount: data.credit_line!.amount.float! * -1,
-            reference: "refund",
-            reference_id: order.id,
-            confirm,
-          }),
-        t("orders.creditLines.createCreditLineSuccess"),
-        "orders.refundClosed.notGiven"
+      await extra.send((sent) =>
+        createCreditLine({
+          amount: data.credit_line!.amount.float! * -1,
+          reference: "refund",
+          reference_id: order.id,
+          ...sent,
+        })
       )
     }
 
@@ -223,20 +217,12 @@ export const OrderBalanceSettlementForm = ({
       }
       isTheirs.current.refund = true
 
-      await extra.send(
-        (confirm) =>
-          createRefund({
-            amount: data.refund!.amount!.float!,
-            note: data.refund!.note,
-            confirm,
-          }),
-        t("orders.payment.refundPaymentSuccess", {
-          amount: formatCurrency(
-            data.refund!.amount!.float!,
-            order.currency_code!
-          ),
-        }),
-        "orders.refundClosed.notRefunded"
+      await extra.send((sent) =>
+        createRefund({
+          amount: data.refund!.amount!.float!,
+          note: data.refund!.note,
+          ...sent,
+        })
       )
     }
   })
@@ -434,7 +420,7 @@ export const OrderBalanceSettlementForm = ({
                                 float !== field.value?.float
                               onChange({ value: values?.value ?? "", float })
                             }}
-                            readOnly={isRefundPending}
+                            readOnly={isRefundPending || extra.isReading}
                             autoFocus
                           />
                         </Form.Control>
@@ -490,7 +476,7 @@ export const OrderBalanceSettlementForm = ({
                                 float !== field.value?.float
                               onChange({ value: values?.value ?? "", float })
                             }}
-                            readOnly={isCreditLinePending}
+                            readOnly={isCreditLinePending || extra.isReading}
                             autoFocus
                           />
                         </Form.Control>
@@ -506,6 +492,9 @@ export const OrderBalanceSettlementForm = ({
         </RouteDrawer.Body>
 
         <RouteDrawer.Footer className="flex-col items-stretch gap-y-3">
+          {extra.notices.map((notice) => (
+            <ExtraRefundQuestion key={notice}>{notice}</ExtraRefundQuestion>
+          ))}
           {extra.question && (
             <ExtraRefundQuestion>
               {over ?? extra.question.message}
@@ -519,7 +508,9 @@ export const OrderBalanceSettlementForm = ({
             </RouteDrawer.Close>
 
             <Button
-              isLoading={isCreditLinePending || isRefundPending}
+              isLoading={
+                isCreditLinePending || isRefundPending || extra.isReading
+              }
               type="submit"
               variant="primary"
               size="small"

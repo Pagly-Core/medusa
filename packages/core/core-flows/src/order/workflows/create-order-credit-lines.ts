@@ -20,6 +20,8 @@ import {
 import { useQueryGraphStep } from "../../common"
 import { confirmOrderChanges } from "../steps/confirm-order-changes"
 import { createOrderChangeStep } from "../steps/create-order-change"
+import { refuseGivenCreditLinesStep } from "../steps/refuse-given-credit-lines"
+import { acquireOrderLock, releaseOrderLock } from "../utils/order-lock"
 import { createOrderChangeActionsWorkflow } from "./create-order-change-actions"
 
 export const validateOrderCreditLinesStep = createStep(
@@ -89,8 +91,20 @@ export const createOrderCreditLinesWorkflow = createWorkflow(
     input: WorkflowData<{
       id: string
       credit_lines: Omit<CreateOrderCreditLineDTO, "order_id">[]
+      /**
+       * Pagly: sent again with the same one, they are given once.
+       */
+      idempotency_key?: string
     }>
   ) => {
+    const orderLock = acquireOrderLock(input.id)
+
+    refuseGivenCreditLinesStep({
+      order_id: input.id,
+      idempotency_key: input.idempotency_key,
+      credit_lines: input.credit_lines,
+    })
+
     const orderQuery = useQueryGraphStep({
       entity: "orders",
       fields: ["id", "status", "summary", "total"],
@@ -108,6 +122,9 @@ export const createOrderCreditLinesWorkflow = createWorkflow(
     const orderChangeInput = transform({ input }, ({ input }) => ({
       change_type: OrderChangeType.CREDIT_LINE,
       order_id: input.id,
+      ...(input.idempotency_key && {
+        metadata: { idempotency_key: input.idempotency_key },
+      }),
     }))
 
     const createdOrderChange = createOrderChangeStep(orderChangeInput)
@@ -178,6 +195,8 @@ export const createOrderCreditLinesWorkflow = createWorkflow(
       order_id: input.id,
       credit_lines: createdCreditLines,
     })
+
+    releaseOrderLock(orderLock)
 
     return new WorkflowResponse(createdCreditLines)
   }

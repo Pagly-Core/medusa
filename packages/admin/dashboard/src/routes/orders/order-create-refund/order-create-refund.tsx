@@ -12,12 +12,17 @@ import { CreateRefundForm } from "./components/create-refund-form"
 export const OrderCreateRefund = () => {
   const { t } = useTranslation()
   const params = useParams()
-  const { order } = useOrder(params.id!, {
-    fields: DEFAULT_FIELDS,
-  })
+  // Pagly: as it is now, with what was refunded meanwhile from somewhere else.
+  const { order } = useOrder(
+    params.id!,
+    { fields: DEFAULT_FIELDS },
+    { refetchOnMount: "always" }
+  )
 
   // Pagly: read before the form, which opens with it.
-  const { owed, cancel, isLoading } = useOrderOwed(params.id)
+  const { owed, cancel, isLoading } = useOrderOwed(params.id, {
+    isReadOnOpen: true,
+  })
 
   const { plugins = [] } = usePlugins()
   const loyaltyPlugin = getLoyaltyPlugin(plugins)

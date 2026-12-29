@@ -1235,6 +1235,12 @@ export default class PaymentModuleService
         {
           id: resume.id,
           status: RefundStatus.PENDING,
+          // Pagly: somebody pressed again, with what they say of it now.
+          ...(data.created_by && {
+            note: data.note ?? null,
+            refund_reason_id: data.refund_reason_id ?? null,
+            created_by: data.created_by,
+          }),
           // Pagly: an empty value takes the last attempt's reason out.
           ...(resume.metadata?.refund_error
             ? { metadata: { refund_error: "" } }

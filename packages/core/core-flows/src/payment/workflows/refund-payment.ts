@@ -28,8 +28,13 @@ import {
   useRemoteQueryStep,
 } from "../../common"
 import { addOrderTransactionStep } from "../../order/steps/add-order-transaction"
+import {
+  acquireOrderLock,
+  releaseOrderLock,
+} from "../../order/utils/order-lock"
 import { throwIfOrderHasOpenChange } from "../../order/utils/order-validation"
 import { createOrderRefundCreditLinesWorkflow } from "../../order/workflows/payments/create-order-refund-credit-lines"
+import { findRefundByKeyStep } from "../steps/find-refund-by-key"
 import { refundPaymentStep } from "../steps/refund-payment"
 
 /**
@@ -191,6 +196,26 @@ export const refundPaymentWorkflowId = "refund-payment-workflow"
 export const refundPaymentWorkflow = createWorkflow(
   refundPaymentWorkflowId,
   (input: WorkflowData<RefundPaymentWorkflowInput>) => {
+    // Pagly: what it reads of the order and the payment holds until it is
+    // written: they can't be canceled or refunded meanwhile.
+    const paymentToLock = useRemoteQueryStep({
+      entry_point: "payment",
+      fields: ["id", "payment_collection_id"],
+      variables: { id: input.payment_id },
+      list: false,
+      throw_if_key_not_found: true,
+    }).config({ name: "payment-to-lock-query" })
+
+    const orderPaymentCollection = useRemoteQueryStep({
+      entry_point: "order_payment_collection",
+      fields: ["order.id"],
+      variables: { payment_collection_id: paymentToLock.payment_collection_id },
+      list: false,
+      throw_if_key_not_found: true,
+    }).config({ name: "order-payment-collection" })
+
+    const orderLock = acquireOrderLock(orderPaymentCollection.order.id)
+
     const payment = useRemoteQueryStep({
       entry_point: "payment",
       fields: [
@@ -200,6 +225,7 @@ export const refundPaymentWorkflow = createWorkflow(
         "amount",
         "raw_amount",
         "captures.raw_amount",
+        "refunds.id",
         "refunds.raw_amount",
       ],
       variables: { id: input.payment_id },
@@ -207,20 +233,29 @@ export const refundPaymentWorkflow = createWorkflow(
       throw_if_key_not_found: true,
     })
 
-    when({ input }, ({ input }) => !!input.amount).then(() =>
-      validateRefundPaymentExceedsCapturedAmountStep({
-        payment,
-        refundAmount: input.amount as BigNumberInput,
+    // Pagly: the refund this one is sent again of. It isn't one more of the
+    // payment, so what was captured isn't checked against it twice.
+    const existingRefund = findRefundByKeyStep({
+      payment,
+      amount: input.amount,
+      idempotency_key: input.idempotency_key,
+    })
+    const paymentWithOtherRefunds = transform(
+      { payment, existingRefund },
+      ({ payment, existingRefund }) => ({
+        ...payment,
+        refunds: (payment.refunds ?? []).filter(
+          (refund) => refund.id !== existingRefund?.id
+        ),
       })
     )
 
-    const orderPaymentCollection = useRemoteQueryStep({
-      entry_point: "order_payment_collection",
-      fields: ["order.id"],
-      variables: { payment_collection_id: payment.payment_collection_id },
-      list: false,
-      throw_if_key_not_found: true,
-    }).config({ name: "order-payment-collection" })
+    when({ input }, ({ input }) => !!input.amount).then(() =>
+      validateRefundPaymentExceedsCapturedAmountStep({
+        payment: paymentWithOtherRefunds,
+        refundAmount: input.amount as BigNumberInput,
+      })
+    )
 
     const order = useRemoteQueryStep({
       entry_point: "order",
@@ -255,24 +290,6 @@ export const refundPaymentWorkflow = createWorkflow(
     // and the event below must not run a second time. The module de-duplicates
     // the provider call but has no way to tell the workflow it did, so the
     // replay is detected here instead.
-    const existingRefund = when(
-      "fetch-refund-by-idempotency-key",
-      { input },
-      ({ input }) => !!input.idempotency_key
-    ).then(() => {
-      const { data } = useQueryGraphStep({
-        entity: "refund",
-        fields: ["id"],
-        filters: {
-          payment_id: input.payment_id,
-          idempotency_key: input.idempotency_key,
-        },
-        options: { isList: false },
-      }).config({ name: "refund-by-idempotency-key" })
-
-      return data
-    })
-
     const refundTransaction = when(
       "fetch-refund-order-transaction",
       { existingRefund },
@@ -281,7 +298,7 @@ export const refundPaymentWorkflow = createWorkflow(
       const { data } = useQueryGraphStep({
         entity: "order_transaction",
         fields: ["id"],
-        filters: { reference: "refund", reference_id: existingRefund.id },
+        filters: { reference: "refund", reference_id: existingRefund!.id },
         options: { isList: false },
       }).config({ name: "order-transaction-by-refund" })
 
@@ -340,15 +357,29 @@ export const refundPaymentWorkflow = createWorkflow(
       return !!orderPaymentCollection?.order?.id
     }).then(() => {
       const orderTransactionData = transform(
-        { input, refundPayment, orderPaymentCollection, order },
-        ({ input, refundPayment, orderPaymentCollection, order }) => {
-          return refundPayment.refunds?.map((refund) => {
+        {
+          refundPayment,
+          orderPaymentCollection,
+          order,
+          paymentWithOtherRefunds,
+        },
+        ({
+          refundPayment,
+          orderPaymentCollection,
+          order,
+          paymentWithOtherRefunds,
+        }) => {
+          // Pagly: this refund only. Another one the order doesn't have yet is
+          // written, at its own amount, when it is sent again.
+          const others = new Set(
+            paymentWithOtherRefunds.refunds.map(({ id }) => id)
+          )
+          const made = refundPayment.refunds?.filter(({ id }) => !others.has(id))
+
+          return made?.map((refund) => {
             return {
               order_id: orderPaymentCollection.order.id,
-              amount: MathBN.mult(
-                input.amount ?? refund.raw_amount ?? refund.amount,
-                -1
-              ),
+              amount: MathBN.mult(refund.raw_amount ?? refund.amount, -1),
               currency_code: refundPayment.currency_code ?? order.currency_code,
               reference_id: refund.id,
               reference: "refund",
@@ -387,6 +418,8 @@ export const refundPaymentWorkflow = createWorkflow(
         data: { id: payment.id },
       })
     })
+
+    releaseOrderLock(orderLock)
 
     return new WorkflowResponse(payment)
   }

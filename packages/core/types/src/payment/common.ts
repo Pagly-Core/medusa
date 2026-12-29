@@ -236,6 +236,11 @@ export interface FilterableRefundProps extends BaseFilterable<RefundDTO> {
   payment_id?: string | string[]
 
   /**
+   * Pagly: filter the refunds by the key they were asked for with.
+   */
+  idempotency_key?: string | string[]
+
+  /**
    * Filter the refunds by their creation date.
    */
   created_at?: OperatorMap<string>

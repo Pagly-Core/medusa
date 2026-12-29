@@ -488,7 +488,9 @@ export const useCreateOrderCreditLine = (
   options?: UseMutationOptions<
     HttpTypes.AdminOrderResponse,
     FetchError,
-    WithExtraConfirm<Omit<CreateOrderCreditLineDTO, "order_id">>
+    WithExtraConfirm<
+      Omit<CreateOrderCreditLineDTO, "order_id"> & { idempotency_key?: string }
+    >
   >
 ) => {
   return useMutation({

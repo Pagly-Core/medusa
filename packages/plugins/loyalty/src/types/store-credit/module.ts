@@ -279,6 +279,10 @@ export type ModuleCreditAccount = {
    * The ID of the referenced resource.
    */
   reference_id: string;
+  /**
+   * Pagly: custom data of the movement, such as the key it was asked for with.
+   */
+  metadata?: Record<string, unknown>;
 };
 
 /**
@@ -305,6 +309,10 @@ export type ModuleDebitAccount = {
    * The ID of the referenced resource.
    */
   reference_id: string;
+  /**
+   * Pagly: custom data of the movement, such as the key it was asked for with.
+   */
+  metadata?: Record<string, unknown>;
 };
 
 /**

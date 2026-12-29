@@ -129,6 +129,34 @@ medusaIntegrationTestRunner({
         expect(updated.metadata).toEqual({ label: "Devolución" })
       })
 
+      it("keeps the metadata a movement is given, by which it is found", async () => {
+        const service = storeCredit()
+        const movement = {
+          account_id: accounts[0].id,
+          amount: 5,
+          reference: "user",
+          reference_id: "user_1",
+        }
+
+        await service.creditAccounts([
+          { ...movement, metadata: { idempotency_key: "one" } },
+        ])
+        await service.debitAccounts([
+          { ...movement, metadata: { idempotency_key: "two" } },
+        ])
+
+        for (const [key, type] of [
+          ["one", "credit"],
+          ["two", "debit"],
+        ]) {
+          expect(
+            await service.listAccountTransactions({
+              metadata: { idempotency_key: key },
+            } as any)
+          ).toEqual([expect.objectContaining({ type })])
+        }
+      })
+
       it("refuses to move an account to another customer or currency", async () => {
         const service = storeCredit()
 
