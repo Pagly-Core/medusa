@@ -19,7 +19,7 @@ import { useOrder, useOrderChanges } from "../../../hooks/api/orders"
 import { sdk } from "../../../lib/queries/sdk"
 
 type AdminDraftOrderSummary = HttpTypes.AdminOrder & {
-  promotions: HttpTypes.AdminPromotion[]
+  promotions: (HttpTypes.AdminPromotion | null)[]
 }
 
 export async function loader({ params }: LoaderFunctionArgs) {

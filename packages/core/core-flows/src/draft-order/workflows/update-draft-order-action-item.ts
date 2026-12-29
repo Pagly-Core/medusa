@@ -133,7 +133,7 @@ export const updateDraftOrderActionItemWorkflow = createWorkflow(
     const appliedPromoCodes: string[] = transform(
       context,
       (context) =>
-        (context as any).promotions?.map((promotion) => promotion.code) ?? []
+        (context as any).promotions?.map((promotion) => promotion?.code) ?? []
     )
 
     // If any the order has any promo codes, then we need to refresh the adjustments.

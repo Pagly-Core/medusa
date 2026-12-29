@@ -136,7 +136,7 @@ export const addDraftOrderItemsWorkflow = createWorkflow(
 
     const appliedPromoCodes: string[] = transform(
       order,
-      (order) => order.promotions?.map((promotion) => promotion.code) ?? []
+      (order) => order.promotions?.map((promotion) => promotion?.code) ?? []
     )
 
     // If any the order has any promo codes, then we need to refresh the adjustments.

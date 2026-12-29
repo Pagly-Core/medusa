@@ -153,7 +153,7 @@ export const updateDraftOrderActionShippingMethodWorkflow = createWorkflow(
     const appliedPromoCodes: string[] = transform(
       context,
       (context) =>
-        (context as any).promotions?.map((promotion) => promotion.code) ?? []
+        (context as any).promotions?.map((promotion) => promotion?.code) ?? []
     )
 
     when(

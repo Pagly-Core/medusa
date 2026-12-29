@@ -108,7 +108,7 @@ export const removeDraftOrderActionItemWorkflow = createWorkflow(
     const appliedPromoCodes: string[] = transform(
       refetchedOrder,
       (refetchedOrder) =>
-        refetchedOrder.promotions?.map((promotion) => promotion.code) ?? []
+        refetchedOrder.promotions?.map((promotion) => promotion?.code) ?? []
     )
 
     // If any the order has any promo codes, then we need to refresh the adjustments.
