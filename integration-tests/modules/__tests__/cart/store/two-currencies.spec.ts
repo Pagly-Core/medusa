@@ -38,6 +38,8 @@ medusaIntegrationTestRunner({
 
       // One handler per workflow for the whole file; the tests switch it on.
       let convert = false
+      // Euros off each unit from three units on, by what the line is priced by.
+      let byLine = false
       const calls: any[] = []
 
       // Reads the variants' euro prices itself: the variants the hook passes
@@ -46,6 +48,16 @@ medusaIntegrationTestRunner({
         calls.push(input)
         if (!convert || !input.variant_ids.length) {
           return new StepResponse(undefined)
+        }
+        if (byLine) {
+          return new StepResponse(
+            Object.fromEntries(
+              input.lines.map(({ id, context }) => [
+                id,
+                { calculated_amount: context.quantity >= 3 ? 400 : 600 },
+              ])
+            )
+          )
         }
         const { data: variants } = await container
           .resolve(ContainerRegistrationKeys.QUERY)
@@ -148,6 +160,7 @@ medusaIntegrationTestRunner({
 
       beforeEach(() => {
         convert = false
+        byLine = false
         calls.length = 0
       })
 
@@ -289,6 +302,79 @@ medusaIntegrationTestRunner({
           expect(response.data.cart.items).toEqual([
             expect.objectContaining({ unit_price: 600, quantity: 3 }),
           ])
+        })
+
+        it("may be priced by the line: how many units, and who buys", async () => {
+          const cart = (await createCart()).data.cart
+          convert = true
+          byLine = true
+          const update = (id: string, quantity: number) =>
+            api.post(
+              `/store/carts/${cart.id}/line-items/${id}`,
+              { quantity },
+              storeHeaders
+            )
+          const priced = (response) =>
+            response.data.cart.items.map((item) => [
+              item.quantity,
+              item.unit_price,
+            ])
+
+          const added = await addLine(cart.id, eurVariantId, 2)
+          expect(priced(added)).toEqual([[2, 600]])
+          // One more of the same is a third unit, not a first.
+          expect(priced(await addLine(cart.id, eurVariantId))).toEqual([
+            [3, 400],
+          ])
+          const [{ id }] = added.data.cart.items
+          expect(priced(await update(id, 2))).toEqual([[2, 600]])
+          expect(priced(await update(id, 5))).toEqual([[5, 400]])
+          expect(calls[calls.length - 1].lines).toEqual([
+            {
+              id,
+              variant_id: eurVariantId,
+              context: expect.objectContaining({
+                quantity: 5,
+                currency_code: "usd",
+                region_id: usRegion.id,
+              }),
+            },
+          ])
+        })
+
+        it("prices two lines of one variant apart", async () => {
+          const cart = (await createCart()).data.cart
+          convert = true
+          byLine = true
+
+          const add = (quantity: number, note: string) =>
+            api.post(
+              `/store/carts/${cart.id}/line-items`,
+              { variant_id: eurVariantId, quantity, metadata: { note } },
+              storeHeaders
+            )
+          await add(1, "one")
+          const { items } = (await add(3, "three")).data.cart
+
+          expect(
+            Object.fromEntries(
+              items.map((item) => [item.quantity, item.unit_price])
+            )
+          ).toEqual({ 1: 600, 3: 400 })
+          await updateCartWorkflow(appContainer).run({
+            input: { id: cart.id, currency_code: "eur" },
+          })
+          await updateCartWorkflow(appContainer).run({
+            input: { id: cart.id, currency_code: "usd" },
+          })
+          expect(
+            Object.fromEntries(
+              (await readCart(cart.id)).items.map((item) => [
+                item.quantity,
+                item.unit_price,
+              ])
+            )
+          ).toEqual({ 1: 600, 3: 400 })
         })
 
         it("sits beside lines priced in the cart's currency, which keep theirs", async () => {

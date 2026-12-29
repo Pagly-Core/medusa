@@ -1,6 +1,11 @@
 import { MathBN } from "@medusajs/framework/utils"
 import { missingPricesResult } from "../schemas"
-import { asCalculatedPriceSet, missingPriceVariantIds } from "../missing-price"
+import {
+  asCalculatedPriceSet,
+  missingPriceLines,
+  missingPriceOf,
+  missingPriceVariantIds,
+} from "../missing-price"
 
 const amount = (value: unknown) => MathBN.convert(value as any).toNumber()
 
@@ -37,6 +42,63 @@ describe("missingPriceVariantIds", () => {
         {}
       )
     ).toEqual([])
+  })
+})
+
+describe("missingPriceLines", () => {
+  const priced = (id: string, variantId: string, quantity: number) => ({
+    id,
+    variantId,
+    context: { currency_code: "usd", quantity },
+  })
+
+  it("names each line that got no price, with what it's priced by", () => {
+    expect(
+      missingPriceLines(
+        [
+          { id: "item_1", variant_id: "variant_a" },
+          { id: "item_2", variant_id: "variant_b" },
+          { id: "item_3", variant_id: "variant_b" },
+          { id: "item_4", variant_id: "variant_c", unit_price: 5 },
+        ],
+        { item_1: { calculated_amount: 10 } },
+        [
+          priced("item_1", "variant_a", 1),
+          priced("item_2", "variant_b", 1),
+          priced("item_3", "variant_b", 3),
+          priced("item_4", "variant_c", 1),
+        ]
+      )
+    ).toEqual([
+      {
+        id: "item_2",
+        variant_id: "variant_b",
+        context: { currency_code: "usd", quantity: 1 },
+      },
+      {
+        id: "item_3",
+        variant_id: "variant_b",
+        context: { currency_code: "usd", quantity: 3 },
+      },
+    ])
+  })
+})
+
+describe("missingPriceOf", () => {
+  const prices = {
+    item_1: { calculated_amount: 10 },
+    variant_a: { calculated_amount: 20 },
+  }
+
+  it("is the line's own before its variant's", () => {
+    expect(missingPriceOf(prices, "item_1", "variant_a")).toEqual(
+      prices.item_1
+    )
+    expect(missingPriceOf(prices, "item_2", "variant_a")).toEqual(
+      prices.variant_a
+    )
+    expect(missingPriceOf(prices, "item_2", "variant_b")).toBeUndefined()
+    expect(missingPriceOf(undefined, "item_1", "variant_a")).toBeUndefined()
   })
 })
 
