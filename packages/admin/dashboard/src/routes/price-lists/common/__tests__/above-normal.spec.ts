@@ -11,8 +11,20 @@ const own = (amount: number, more: Record<string, unknown> = {}) => ({
   ...more,
 })
 const inRegion = (id: string) => ({ rules: { region_id: id } })
-const pricesOf = (...prices: unknown[]) =>
-  normalPricesOf([{ id: "prod", variants: [{ id: "var", prices }] }] as any)
+const REGIONS = [
+  { id: "reg_uy", currency_code: "uyu" },
+  { id: "reg_ar", currency_code: "ars" },
+] as any
+const pricesWith = (
+  { regions = REGIONS, preferences = [] as any },
+  ...prices: unknown[]
+) =>
+  normalPricesOf(
+    [{ id: "prod", variants: [{ id: "var", prices }] }] as any,
+    regions,
+    preferences
+  )
+const pricesOf = (...prices: unknown[]) => pricesWith({}, ...prices)
 
 const uyu = { variantId: "var", currencyCode: "uyu" }
 const uruguay = { ...uyu, regionId: "reg_uy" }
@@ -56,9 +68,53 @@ describe("the normal price a list's price is higher than", () => {
     expect(normalBelow(2500, uruguay, dearer)).toBeUndefined()
     expect(normalBelow(2700, uruguay, dearer)).toBe(2600)
     expect(normalBelow(2200, uruguay, cheaper)).toBe(2000)
-    // A price for every region is beside the one for every region.
-    expect(normalBelow(2500, uyu, dearer)).toBe(2400)
-    expect(normalBelow(2200, uyu, cheaper)).toBeUndefined()
+  })
+
+  it("is, for a currency's price, what its regions pay today", () => {
+    const dearer = pricesOf(own(2400), own(2600, inRegion("reg_uy")))
+    const cheaper = pricesOf(own(2400), own(2000, inRegion("reg_uy")))
+
+    // Uruguay goes down from 2.600, and up from 2.000.
+    expect(normalBelow(2500, uyu, dearer)).toBeUndefined()
+    expect(normalBelow(2700, uyu, dearer)).toBe(2600)
+    expect(normalBelow(2200, uyu, cheaper)).toBe(2000)
+    expect(normalBelow(1900, uyu, cheaper)).toBeUndefined()
+  })
+
+  it("is any of its regions', each with its own price or the currency's", () => {
+    const regions = [...REGIONS, { id: "reg_free", currency_code: "UYU" }]
+    const prices = (amount: number) =>
+      pricesWith({ regions }, own(2400), own(amount, inRegion("reg_uy")))
+
+    // The other region has no price of its own, so it pays the currency's.
+    expect(normalBelow(2500, uyu, prices(2600))).toBe(2400)
+    expect(normalBelow(2200, uyu, prices(2000))).toBe(2000)
+    expect(normalBelow(2300, uyu, prices(2600))).toBeUndefined()
+  })
+
+  it("leaves out the regions the list prices on their own, for the same units", () => {
+    const cheaper = pricesOf(own(2400), own(2000, inRegion("reg_uy")))
+    const priced = { region_prices: { reg_uy: [{ amount: 1900 }] } }
+    const from10 = {
+      region_prices: { reg_uy: [{ amount: "" }] },
+      conditional_region_prices: {
+        reg_uy: [{ amount: "1900", min_quantity: "10", max_quantity: 19 }],
+      },
+    }
+    const at = (quantity?: number, listed?: any) =>
+      normalBelow(2200, { ...uyu, quantity }, cheaper, listed)
+
+    expect(at(undefined, priced)).toBeUndefined()
+    expect(at(10, priced)).toBeUndefined()
+    expect(at(undefined, from10)).toBe(2000)
+    expect(at(10, from10)).toBeUndefined()
+    expect(at(20, from10)).toBe(2000)
+  })
+
+  it("is the currency's own where no region sells in it", () => {
+    const prices = pricesOf(own(50, { currency_code: "usd" }))
+
+    expect(normalBelow(60, { ...uyu, currencyCode: "usd" }, prices)).toBe(50)
   })
 
   it("is the currency's in a region with no price of its own", () => {
@@ -68,32 +124,29 @@ describe("the normal price a list's price is higher than", () => {
   })
 
   it("is not compared when only one of the two includes taxes", () => {
-    const prices = pricesOf(own(2400))
     const mixed = [
       taxes("currency_code", "uyu", true),
       taxes("region_id", "reg_uy", false),
     ]
+    const compared = (
+      target: any,
+      preferences: any[],
+      price: unknown = own(2400)
+    ) => normalBelow(3000, target, pricesWith({ preferences }, price))
 
-    expect(normalBelow(3000, uruguay, prices, mixed)).toBeUndefined()
-    expect(normalBelow(3000, uyu, prices, mixed)).toBe(2400)
-    expect(
-      normalBelow(3000, uruguay, prices, [taxes("currency_code", "UYU", true)])
-    ).toBe(2400)
+    expect(compared(uruguay, mixed)).toBeUndefined()
+    expect(compared(uyu, mixed)).toBe(2400)
+    expect(compared(uruguay, [taxes("currency_code", "UYU", true)])).toBe(2400)
     // A region that includes them says so of the currency's price too.
     expect(
-      normalBelow(3000, uruguay, prices, [
+      compared(uruguay, [
         taxes("currency_code", "uyu", false),
         taxes("region_id", "reg_uy", true),
       ])
     ).toBe(2400)
-    expect(
-      normalBelow(
-        3000,
-        uruguay,
-        pricesOf(own(2400, inRegion("reg_uy"))),
-        mixed
-      )
-    ).toBe(2400)
+    expect(compared(uruguay, mixed, own(2400, inRegion("reg_uy")))).toBe(2400)
+    // The list's price is the currency's, and what the region pays is its own.
+    expect(compared(uyu, mixed, own(2400, inRegion("reg_uy")))).toBeUndefined()
   })
 
   it("is the one for the same units, the lowest of those that count", () => {
@@ -144,11 +197,14 @@ it("counts every price of the grid that is higher, those by quantity too", () =>
       },
     },
   }
-  const regions = [
-    { id: "reg_uy", currency_code: "uyu" },
-    { id: "reg_ar", currency_code: "ars" },
-  ] as any
 
-  expect(countAboveNormal(products, prices, regions)).toBe(4)
-  expect(countAboveNormal(undefined, prices, regions)).toBe(0)
+  expect(countAboveNormal(products, prices)).toBe(2)
+  expect(countAboveNormal(undefined, prices)).toBe(0)
+
+  // With no price of the region's in the list, the currency's are what it pays.
+  const { var: listed } = products.prod.variants
+  const alone = { ...listed, region_prices: {}, conditional_region_prices: {} }
+  expect(
+    countAboveNormal({ prod: { variants: { var: alone } } }, prices)
+  ).toBe(2)
 })

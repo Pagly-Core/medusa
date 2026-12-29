@@ -17,6 +17,7 @@ const page = vi.hoisted(() => ({
   products: [] as any[],
   cell: {} as any,
   isAnchor: false,
+  field: "",
   type: "override",
   form: null as any,
 }))
@@ -127,6 +128,7 @@ import { PriceListPricesEdit } from "../price-list-prices-edit/price-list-prices
 
 const regions = [{ id: "reg_uy", name: "Uruguay", currency_code: "uyu" }] as any
 const FIELD = "products.prod.variants.var.currency_prices.uyu.0.amount"
+const REGION_FIELD = "products.prod.variants.var.region_prices.reg_uy.0.amount"
 const TIERS = "products.prod.variants.var.conditional_currency_prices.uyu"
 
 const list = (type: string) =>
@@ -140,11 +142,12 @@ const list = (type: string) =>
   }) as any
 
 const PriceCell = ({ form }: { form: UseFormReturn<any> }) => {
+  const field = page.field
   page.cell = {
-    field: FIELD,
+    field,
     control: form.control,
     renderProps: {
-      container: { isAnchor: page.isAnchor, field: FIELD, innerProps: {} },
+      container: { isAnchor: page.isAnchor, field, innerProps: {} },
       input: {},
     },
   }
@@ -152,7 +155,11 @@ const PriceCell = ({ form }: { form: UseFormReturn<any> }) => {
     <DataGridQuantityPriceCell
       code="uyu"
       context={{} as any}
-      getTieredFieldName={() => TIERS}
+      getTieredFieldName={(field) =>
+        field
+          .replace(/(currency|region)_prices/, "conditional_$1_prices")
+          .replace(/\.0\.amount$/, "")
+      }
     />
   )
 }
@@ -195,11 +202,16 @@ const show = (ui: JSX.Element) => render(<TooltipProvider>{ui}</TooltipProvider>
 const WORDS = "Es más alto que el precio normal ($ 2.400)"
 const plain = (text?: string | null) => text?.replace(/\u00a0/g, " ")
 const note = () => plain(screen.queryByRole("img")?.getAttribute("aria-label"))
-const total = () => plain(screen.queryByRole("status")?.textContent)
+const lines = () =>
+  [...(screen.queryByRole("status")?.querySelectorAll("p") ?? [])].map((p) =>
+    plain(p.textContent)
+  )
+const total = () => lines().at(-1)
 
 beforeEach(() => {
   page.asked = []
   page.isAnchor = false
+  page.field = FIELD
   page.type = "override"
   page.products = [
     {
@@ -236,7 +248,7 @@ describe.each([
     act(() => form.setValue(FIELD, 2000))
 
     expect(note()).toBeUndefined()
-    expect(total()).toBeFalsy()
+    expect(total()).toBeUndefined()
   })
 
   it("say that a sale doesn't lower it", () => {
@@ -277,13 +289,53 @@ it("adding products asks for the list's type too", () => {
   expect(page.form.priceList.type).toBe("sale")
 })
 
-it("the cell the merchant is on says it in words, with no pointer over it", () => {
+it("the cell the merchant is on says it in words under the grid, beside how many there are", () => {
   page.isAnchor = true
   show(<Step screen="create" type="override" />)
 
-  expect(plain(screen.queryByRole("tooltip")?.textContent)).toBe(WORDS)
-  const described = document.querySelector("input")?.getAttribute("aria-describedby")
-  expect(plain(document.getElementById(described!)?.getAttribute("aria-label"))).toBe(WORDS)
+  expect(lines()).toEqual([
+    `Roble · ${WORDS}`,
+    "Precios más altos que el normal: 1",
+  ])
+  // Nothing opens over the grid by itself.
+  expect(screen.queryByRole("tooltip")).toBeNull()
+})
+
+it("a cell points to its words only when it has some", () => {
+  show(<Step screen="create" type="override" />)
+  const words = () => {
+    const id = document.querySelector("input")?.getAttribute("aria-describedby")
+    return id && plain(document.getElementById(id)?.getAttribute("aria-label"))
+  }
+
+  expect(words()).toBe(WORDS)
+
+  act(() => form.setValue(FIELD, 2000))
+
+  expect(words()).toBeNull()
+})
+
+it("a region's cell goes by the region, and the currency's leaves that region out", () => {
+  page.products[0].variants[0].prices.push({
+    amount: 2000,
+    currency_code: "uyu",
+    rules: { region_id: "reg_uy" },
+  })
+  const REGION_WORDS = "Es más alto que el precio normal ($ 2.000)"
+
+  show(<Step screen="create" type="override" />)
+  act(() => form.setValue(FIELD, 2200))
+  expect(note()).toBe(REGION_WORDS)
+
+  act(() => form.setValue(REGION_FIELD, 1900))
+  expect(note()).toBeUndefined()
+  expect(total()).toBeUndefined()
+
+  cleanup()
+  page.field = REGION_FIELD
+  show(<Step screen="create" type="override" />)
+  act(() => form.setValue(REGION_FIELD, 2300))
+  expect(note()).toBe(REGION_WORDS)
 })
 
 it("a cell whose price by quantity is higher says so", () => {
