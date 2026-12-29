@@ -29,6 +29,13 @@ export const getTotalPending = (paymentCollections: AdminPaymentCollection[]) =>
       return acc
     }, 0)
 
+/**
+ * Pagly: whether a payment collection is still to be paid. One is `awaiting`
+ * once a charge for it had no answer, and stays so if the card is refused.
+ */
+export const isUnpaidCollection = ({ status }: { status: string }) =>
+  status === "not_paid" || status === "awaiting"
+
 /** Pagly: what is left to give back of a payment. */
 export const getRefundableAmount = (payment: AdminPayment) => {
   const left = (payment.refunds ?? []).reduce(

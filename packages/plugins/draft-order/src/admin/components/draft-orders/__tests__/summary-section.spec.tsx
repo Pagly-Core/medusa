@@ -13,6 +13,13 @@ import { inSpanish } from "../../../__tests__/fixtures/i18n"
 import { openActionMenu } from "../../../__tests__/fixtures/menus"
 import { SummarySection } from "../summary-section"
 
+vi.mock("@medusajs/dashboard/components", () => ({
+  PluginParts: ({ zone, data }: { zone: string; data: { id: string } }) => (
+    <span data-testid="plugin-parts" data-zone={zone}>
+      {data.id}
+    </span>
+  ),
+}))
 vi.mock("../../../hooks/api/draft-orders", () => ({
   useConvertDraftOrder: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
@@ -49,6 +56,21 @@ describe("SummarySection", () => {
 
     expect(screen.getByText("Taza de cerámica hecha a mano")).toBeTruthy()
     expect(screen.queryByText("(default)")).toBeNull()
+  })
+})
+
+describe("SummarySection with other plugins' parts", () => {
+  it("draws them beside its own button, each with the draft", () => {
+    renderSummary([mugItem])
+
+    const parts = screen.getByTestId("plugin-parts")
+    expect(parts.getAttribute("data-zone")).toBe("draft_order.summary.actions")
+    expect(parts.textContent).toBe(draftOrder({}).id)
+    expect(
+      parts.parentElement?.contains(
+        screen.getByRole("button", { name: /convert/i })
+      )
+    ).toBe(true)
   })
 })
 

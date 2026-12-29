@@ -656,6 +656,76 @@ describe("OrderNextStep", () => {
     }
   })
 
+  it("asks for it too once a card form was opened for it, or its card was refused", () => {
+    renderStep(
+      makeOrder({
+        payment_status: "awaiting",
+        summary: { pending_difference: 2833 },
+        payment_collections: [
+          { id: "paycol_1", status: "awaiting", amount: 2833, payments: [] },
+        ],
+      })
+    )
+
+    expect(screen.getByText("orders.nextStep.unpaid.title")).toBeTruthy()
+    expect(screen.queryByText("orders.nextStep.prepare.title")).toBeNull()
+  })
+
+  describe("with a plugin's part for the payment owed", () => {
+    const owing = () =>
+      makeOrder({
+        payment_status: "not_paid",
+        summary: { pending_difference: 2833 },
+        payment_collections: [
+          { id: "paycol_1", status: "not_paid", amount: 2833, payments: [] },
+        ],
+      })
+    afterEach(() => {
+      zones.current = {}
+    })
+
+    it("draws it in place of its own, with what is owed and how to mark it as paid", async () => {
+      zones.current = {
+        "order.unpaid": [
+          ({ owed, markAsPaid }: any) => (
+            <button onClick={() => markAsPaid("The link stops working.")}>
+              part {owed}
+            </button>
+          ),
+        ],
+      }
+      renderStep(owing())
+
+      expect(screen.queryByText("orders.nextStep.unpaid.title")).toBeNull()
+      fireEvent.click(screen.getByRole("button", { name: "part 2833" }))
+      await waitFor(() => expect(markOrderAsPaid).toHaveBeenCalledTimes(1))
+      expect(prompt.mock.calls[0][0].description).toBe(
+        "orders.payment.markAsPaidPayment The link stops working."
+      )
+    })
+
+    it("lets it show core's own", () => {
+      zones.current = { "order.unpaid": [({ children }: any) => children] }
+      renderStep(owing())
+
+      expect(screen.getByText("orders.nextStep.unpaid.title")).toBeTruthy()
+    })
+
+    it("shows core's own when it breaks", () => {
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      zones.current = {
+        "order.unpaid": [
+          () => {
+            throw new Error("broken")
+          },
+        ],
+      }
+      renderStep(owing())
+
+      expect(screen.getByText("orders.nextStep.unpaid.title")).toBeTruthy()
+    })
+  })
+
   describe("an order that owes, with an edit left open", () => {
     const owing = () =>
       makeOrder({

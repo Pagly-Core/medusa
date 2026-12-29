@@ -122,3 +122,6 @@ export {
   useRouteModal,
   useStackedModal,
 } from "../components/modals"
+
+// Pagly: the parts of other plugins on a plugin's page (`draft_order.summary.actions`).
+export { PluginParts } from "../components/utilities/plugin-parts"

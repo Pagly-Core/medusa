@@ -46,7 +46,9 @@ export type ThrowUnlessPaymentCollectionNotePaidInput = {
 export const throwUnlessPaymentCollectionNotPaid = createStep(
   "validate-existing-payment-collection",
   ({ paymentCollection }: ThrowUnlessPaymentCollectionNotePaidInput) => {
-    if (paymentCollection.status !== "not_paid") {
+    // Pagly: "awaiting" is one that a charge had no answer for at first, and
+    // nothing was paid of it. A customer whose card was refused pays by hand too.
+    if (!["not_paid", "awaiting"].includes(paymentCollection.status)) {
       throw new MedusaError(
         MedusaError.Types.NOT_ALLOWED,
         `Can only mark 'not_paid' payment collection as paid`

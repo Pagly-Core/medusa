@@ -35,16 +35,25 @@ const PAGLY_ORDER_PART_INJECTION_ZONES = [
 // (`/orders/:id/fulfillment`) in the same modal; `order.shipment.print` the
 // links that print one shipment's labels; `order.reversal` the return form
 // (`/orders/:id/reversal`, "Return or exchange" in the products' menu);
-// `order.reversals` the return and exchange cards on the order page. A part
+// `order.reversals` the return and exchange cards on the order page;
+// `order.unpaid` the order's step while a payment is owed. A part
 // that breaks leaves core's own within reach. Their props are
 // `OrderFulfillmentPartProps`, `OrderShipmentPrintPartProps`,
-// `OrderReversalPartProps` and `OrderReversalsPartProps`
-// (`@medusajs/dashboard/lib`). See PAGLY-CORE-DIVERGENCE.md.
+// `OrderReversalPartProps`, `OrderReversalsPartProps` and
+// `OrderUnpaidPartProps` (`@medusajs/dashboard/lib`). See
+// PAGLY-CORE-DIVERGENCE.md.
 const PAGLY_ORDER_REPLACING_INJECTION_ZONES = [
   "order.fulfillment",
   "order.shipment.print",
   "order.reversal",
   "order.reversals",
+  "order.unpaid",
+] as const
+
+// Pagly: plugin parts beside "Convert to order", at the foot of a draft's
+// summary. Each gets the draft as `data`. See PAGLY-CORE-DIVERGENCE.md.
+const PAGLY_DRAFT_ORDER_PART_INJECTION_ZONES = [
+  "draft_order.summary.actions",
 ] as const
 
 const LEGACY_CUSTOMER_INJECTION_ZONES = [
@@ -501,6 +510,7 @@ export const INJECTION_ZONES = [
   ...ORDER_INJECTION_ZONES,
   ...PAGLY_ORDER_PART_INJECTION_ZONES,
   ...PAGLY_ORDER_REPLACING_INJECTION_ZONES,
+  ...PAGLY_DRAFT_ORDER_PART_INJECTION_ZONES,
   ...LEGACY_CUSTOMER_INJECTION_ZONES,
   ...CUSTOMER_INJECTION_ZONES,
   ...LEGACY_CUSTOMER_GROUP_INJECTION_ZONES,

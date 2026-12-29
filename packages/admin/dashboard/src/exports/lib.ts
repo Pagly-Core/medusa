@@ -70,6 +70,7 @@ export type {
   OrderReversalPartProps,
   OrderReversalsPartProps,
   OrderShipmentPrintPartProps,
+  OrderUnpaidPartProps,
 } from "../lib/order-parts"
 export type {
   OrderListColumn,
