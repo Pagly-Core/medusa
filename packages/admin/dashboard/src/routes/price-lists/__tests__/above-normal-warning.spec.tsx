@@ -1,13 +1,6 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { ReactNode } from "react"
 import { useForm, type UseFormReturn } from "react-hook-form"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -27,8 +20,6 @@ const page = vi.hoisted(() => ({
   field: "",
   type: "override",
   form: null as any,
-  prices: [] as any[],
-  save: vi.fn(),
 }))
 
 globalThis.ResizeObserver ??= class {
@@ -70,7 +61,7 @@ vi.mock("../../../hooks/api/products", () => ({
   },
 }))
 vi.mock("../../../hooks/api/price-lists", () => ({
-  useBatchPriceListPrices: () => ({ mutateAsync: page.save }),
+  useBatchPriceListPrices: () => ({ mutateAsync: vi.fn() }),
   // As the store answers: only what is asked for.
   usePriceList: (_: string, { fields }: { fields: string }) => {
     const { type, ...rest } = list(page.type)
@@ -155,7 +146,9 @@ const list = (type: string) =>
     id: "plist",
     title: "Mayoristas",
     type,
-    prices: page.prices,
+    prices: [
+      { id: "price", variant_id: "var", currency_code: "uyu", amount: 3000 },
+    ],
   } as any)
 
 const PriceCell = ({ form }: { form: UseFormReturn<any> }) => {
@@ -234,10 +227,6 @@ beforeEach(() => {
   page.isAnchor = false
   page.field = FIELD
   page.type = "override"
-  page.save.mockClear()
-  page.prices = [
-    { id: "price", variant_id: "var", currency_code: "uyu", amount: 3000 },
-  ]
   page.products = [
     {
       id: "prod",
@@ -420,31 +409,4 @@ it("the window of prices by quantity leaves out the regions the list prices on t
 
   expect(open("")).not.toBeNull()
   expect(open("1900")).toBeNull()
-})
-
-it("saving a list makes right the prices that kept their units as a rule", async () => {
-  page.prices.push({
-    id: "ruled",
-    variant_id: "var",
-    currency_code: "uyu",
-    amount: 1500,
-    rules: { min_quantity: "10" },
-  })
-  const { container } = show(<PriceListPricesEdit />)
-
-  fireEvent.submit(container.querySelector("form")!)
-
-  await waitFor(() => expect(page.save).toHaveBeenCalled())
-  expect(page.save.mock.calls[0][0]).toEqual({
-    create: [
-      {
-        variant_id: "var",
-        currency_code: "uyu",
-        amount: 1500,
-        min_quantity: 10,
-      },
-    ],
-    update: [],
-    delete: ["ruled"],
-  })
 })

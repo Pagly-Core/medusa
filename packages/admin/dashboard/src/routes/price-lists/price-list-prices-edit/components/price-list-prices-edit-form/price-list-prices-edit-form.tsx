@@ -20,7 +20,6 @@ import {
   getPriceListRegionIds,
   initRecord,
   isProductRow,
-  pricesKeptAsRules,
   sortPrices,
 } from "../../../common/utils"
 
@@ -58,15 +57,17 @@ export const PriceListPricesEditForm = ({
   const { mutateAsync, isPending } = useBatchPriceListPrices(priceList.id)
 
   const handleSubmit = form.handleSubmit(async (values) => {
+    const { products } = values
+
     const { pricesToDelete, pricesToCreate, pricesToUpdate } = sortPrices(
-      values.products,
+      products,
       initialValue.current,
       regions
     )
 
     mutateAsync(
       {
-        delete: [...pricesToDelete, ...pricesKeptAsRules(priceList, products)],
+        delete: pricesToDelete,
         update: pricesToUpdate,
         create: pricesToCreate,
       },

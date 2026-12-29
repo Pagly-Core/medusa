@@ -183,34 +183,6 @@ medusaIntegrationTestRunner({
         expect(await charged("uyu", stranger)).toEqual([2400, 1500, 2400])
       })
 
-      it("are never charged when their units are a rule, until the list is saved again", async () => {
-        const list = await createList([
-          { currency_code: "uyu", amount: 2000 },
-          { currency_code: "uyu", amount: 1500, rules: { min_quantity: "10" } },
-        ])
-        expect(await charged("uyu", stranger)).toEqual([2000, 2000, 2000])
-
-        const ruled = list.prices.find((price) => price.rules?.min_quantity)
-        await api.post(
-          `/admin/price-lists/${list.id}/prices/batch`,
-          {
-            create: [
-              {
-                variant_id: variant,
-                currency_code: "uyu",
-                amount: 1500,
-                min_quantity: 10,
-              },
-            ],
-            update: [],
-            delete: [ruled.id],
-          },
-          adminHeaders
-        )
-
-        expect(await charged("uyu", stranger)).toEqual([2000, 1500, 1500])
-      })
-
       it("move to other units in one save, though another one had them", async () => {
         const list = await createList([
           { currency_code: "uyu", amount: 1800, min_quantity: 5 },

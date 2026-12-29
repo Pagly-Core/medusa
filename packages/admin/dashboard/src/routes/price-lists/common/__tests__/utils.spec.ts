@@ -5,7 +5,6 @@ import {
   initRecord,
   convertToPriceArray,
   comparePrices,
-  pricesKeptAsRules,
   sortPrices,
   formatQuantityPrices,
   getPriceListRegionIds,
@@ -593,64 +592,6 @@ describe("Pagly: a new list's prices by quantity", () => {
         rules: { region_id: "reg_eu" },
       },
     ])
-  })
-})
-
-describe("Pagly: a price that kept its units as a rule, which no cart matches", () => {
-  const priceList = {
-    prices: [
-      makePrice({
-        id: "flat",
-        variant_id: "var_1",
-        currency_code: "eur",
-        amount: 2000,
-      }),
-      makePrice({
-        id: "ruled",
-        variant_id: "var_1",
-        currency_code: "eur",
-        amount: 1500,
-        rules: { region_id: "reg_eu", min_quantity: "10" },
-      }),
-      makePrice({
-        id: "elsewhere",
-        variant_id: "var_2",
-        currency_code: "eur",
-        amount: 1500,
-        rules: { min_quantity: "10" },
-      }),
-    ],
-  } as unknown as HttpTypes.AdminPriceList
-  const products = [makeProduct("prod_1", ["var_1"])]
-
-  it("is saved again as it should be, whatever else is changed", () => {
-    const record = initRecord(priceList, products)
-
-    expect(
-      record.prod_1.variants.var_1.conditional_region_prices!.reg_eu
-    ).toEqual([
-      {
-        amount: "1500",
-        id: undefined,
-        min_quantity: "10",
-        max_quantity: undefined,
-      },
-    ])
-    expect(sortPrices(record, record, [makeRegion("reg_eu", "eur")])).toEqual({
-      pricesToCreate: [
-        {
-          variant_id: "var_1",
-          currency_code: "eur",
-          amount: 1500,
-          min_quantity: 10,
-          rules: { region_id: "reg_eu" },
-        },
-      ],
-      pricesToUpdate: [],
-      pricesToDelete: [],
-    })
-    // The old ones, of the products on the screen only.
-    expect(pricesKeptAsRules(priceList, products)).toEqual(["ruled"])
   })
 })
 

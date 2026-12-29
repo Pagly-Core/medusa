@@ -145,24 +145,6 @@ export const exctractPricesFromProducts = (
   )
 }
 
-/** Pagly: the grid kept a price's units as a rule, which no cart matches, so nobody was charged it. */
-const isKeptAsRule = ({ rules }: HttpTypes.AdminPriceListPrice) =>
-  !!(rules?.min_quantity || rules?.max_quantity)
-
-/** Those of the products on the screen, to delete: `initRecord` has them as new, so a save adds them as they should be. */
-export const pricesKeptAsRules = (
-  priceList: HttpTypes.AdminPriceList,
-  products: HttpTypes.AdminProduct[]
-) => {
-  const variants = new Set(
-    products.flatMap((product) => product.variants?.map(({ id }) => id) ?? [])
-  )
-
-  return (priceList.prices ?? [])
-    .filter((price) => isKeptAsRule(price) && variants.has(price.variant_id))
-    .map((price) => price.id)
-}
-
 export function initRecord(
   priceList: HttpTypes.AdminPriceList,
   products: HttpTypes.AdminProduct[]
@@ -174,14 +156,12 @@ export function initRecord(
 
     const isRegionPrice = !!price.rules?.region_id
 
-    const minQuantity = price.min_quantity ?? price.rules?.min_quantity
-    const maxQuantity = price.max_quantity ?? price.rules?.max_quantity
-    const isTiered = !!(minQuantity || maxQuantity)
+    const isTiered = !!(price.min_quantity || price.max_quantity)
     const cell = {
       amount: price.amount.toString(),
-      id: isKeptAsRule(price) ? undefined : price.id,
-      min_quantity: minQuantity?.toString(),
-      max_quantity: maxQuantity?.toString(),
+      id: price.id,
+      min_quantity: price.min_quantity?.toString(),
+      max_quantity: price.max_quantity?.toString(),
     }
 
     if (isRegionPrice) {
@@ -359,11 +339,8 @@ export function comparePrices(
   const added: PriceObject[] = []
   const removed: PriceObject[] = []
 
-  // One without an id is not stored yet.
   const initialPriceMap = new Map(
-    initialPrices
-      .filter((price) => price.id)
-      .map((price) => [createMapKey(price), price])
+    initialPrices.map((price) => [createMapKey(price), price])
   )
   const newPriceMap = new Map(
     newPrices.map((price) => [createMapKey(price), price])
