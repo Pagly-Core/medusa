@@ -69,6 +69,35 @@ medusaIntegrationTestRunner({
         expect(payments[0].captured_at).toBeTruthy()
       })
 
+      it("marks one that awaits its payment, once a session was opened for it", async () => {
+        const collection = await createCollection()
+        const { data: opened } = await api.post(
+          `/admin/payment-collections/${collection.id}/payment-sessions`,
+          { provider_id: "pp_system_default" },
+          adminHeaders
+        )
+        expect(opened.payment_collection.status).toEqual("awaiting")
+
+        const { data } = await api.post(
+          `/admin/payment-collections/${collection.id}/mark-as-paid`,
+          { order_id: order.id },
+          adminHeaders
+        )
+        expect(data.payment_collection).toEqual(
+          expect.objectContaining({ status: "completed" })
+        )
+        expect(await getCollectionPayments(collection.id)).toHaveLength(1)
+
+        const error = await api
+          .post(
+            `/admin/payment-collections/${collection.id}/mark-as-paid`,
+            { order_id: order.id },
+            adminHeaders
+          )
+          .catch((e) => e)
+        expect(error.response.status).toEqual(400)
+      })
+
       it("records the captured payment under the provider passed in provider_id", async () => {
         const collection = await createCollection()
 
