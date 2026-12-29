@@ -107,6 +107,12 @@ describe("the variants card's draft", () => {
       "22",
     ])
     expect(draft.rows).toHaveLength(4)
+    // Three decimals are decimals here, as where the save puts them in order.
+    expect(
+      addValues(start, facts, "t", "19,5; 19.250")!.options[0].values.map(
+        (v) => v.text
+      )
+    ).toEqual(["18", "19.250", "19,5", "20"])
     expect(addValues(start, facts, "m", "PLATA")).toBe(start)
   })
 

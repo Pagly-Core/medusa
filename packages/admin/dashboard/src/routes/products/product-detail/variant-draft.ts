@@ -1,4 +1,4 @@
-import { isUnread } from "@medusajs/ui"
+import { isUnread, readNumber } from "@medusajs/ui"
 
 import type { VariantChange } from "../../../lib/variant-edits"
 import {
@@ -99,7 +99,19 @@ export const typedValues = (text: string): { done: string; rest: string } => {
 }
 
 const NUMBER = /^\d+([.,]\d+)?$/
-const numberOf = (text: string) => Number(text.replace(",", "."))
+/**
+ * A size as a number, only to put sizes in order. "1.250" could be 1250 too:
+ * here it is the decimal, as the save orders it, or it would move on saving.
+ */
+const numberOf = (text: string) => {
+  const reading = readNumber(text, { decimals: Infinity })
+  if (reading.kind === "number") {
+    return Number(reading.value)
+  }
+  return reading.kind === "refused" && reading.why === "unclear"
+    ? Number(reading.readings[1])
+    : NaN
+}
 
 export const startDraft = ({
   product,
