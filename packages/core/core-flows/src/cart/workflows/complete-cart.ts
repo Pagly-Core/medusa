@@ -695,12 +695,15 @@ export const completeCartWorkflow = createWorkflow(
             adjustments.map((adjustment) => adjustment?.code)
           )
 
+          // Pagly: one deleted since the shopper paid reads back empty, as its
+          // link to the cart outlives it. The order keeps what it took off.
           if (cart.promotions?.length) {
             cart.promotions
               .filter(
-                (promotion: PromotionDTO) =>
-                  adjustedPromotionIds.has(promotion.id) ||
-                  adjustedCodes.has(promotion.code)
+                (promotion?: PromotionDTO | null): promotion is PromotionDTO =>
+                  !!promotion &&
+                  (adjustedPromotionIds.has(promotion.id) ||
+                    adjustedCodes.has(promotion.code))
               )
               .forEach((promotion: PromotionDTO) => {
                 links.push({
