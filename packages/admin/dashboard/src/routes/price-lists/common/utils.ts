@@ -352,6 +352,10 @@ export function comparePrices(
       variant_id: price.variantId,
       currency_code: price.currencyCode,
       amount: price.amount,
+      // Pagly: the core tells the prices of one save apart by their units too.
+      // Without them it takes several of a variant as one, and keeps the last.
+      min_quantity: price.minQuantity ?? null,
+      max_quantity: price.maxQuantity ?? null,
       rules: buildPriceRules(price),
     })
 
