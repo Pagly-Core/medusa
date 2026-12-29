@@ -91,6 +91,15 @@ export const processPaymentWorkflow = createWorkflow(
       }
     )
 
+    // Pagly: an order's own collection (made from a draft, or for what an edit
+    // or an exchange left to pay) has no cart. Without a lock, two events of one
+    // payment, or an event and whoever records it, each write its transaction.
+    const lockKey = transform(
+      { cartId, paymentCollectionId, input },
+      ({ cartId, paymentCollectionId, input }) =>
+        cartId ?? (input.data?.session_id ? paymentCollectionId : undefined)
+    )
+
     const { data: order } = useQueryGraphStep({
       entity: "order_cart",
       fields: ["id"],
@@ -104,11 +113,11 @@ export const processPaymentWorkflow = createWorkflow(
       name: "cart-order-query",
     })
 
-    when("lock-cart-when-available", { cartId }, ({ cartId }) => {
-      return !!cartId
+    when("lock-cart-when-available", { lockKey }, ({ lockKey }) => {
+      return !!lockKey
     }).then(() => {
       acquireLockStep({
-        key: cartId,
+        key: lockKey as string,
         timeout: THIRTY_SECONDS,
         ttl: TWO_MINUTES,
       })
@@ -221,11 +230,11 @@ export const processPaymentWorkflow = createWorkflow(
     })
 
     // We release before the completion to prevent dead locks
-    when("release-lock-cart-when-available", { cartId }, ({ cartId }) => {
-      return !!cartId
+    when("release-lock-cart-when-available", { lockKey }, ({ lockKey }) => {
+      return !!lockKey
     }).then(() => {
       releaseLockStep({
-        key: cartId,
+        key: lockKey as string,
       })
     })
 

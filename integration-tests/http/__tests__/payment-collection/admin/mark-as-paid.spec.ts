@@ -1,4 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
+import { Modules } from "@medusajs/utils"
 import {
   adminHeaders,
   createAdminUser,
@@ -69,14 +70,37 @@ medusaIntegrationTestRunner({
         expect(payments[0].captured_at).toBeTruthy()
       })
 
-      it("marks one that awaits its payment, once a session was opened for it", async () => {
+      it("marks one that is still awaiting after its charge, unanswered at first, was refused", async () => {
         const collection = await createCollection()
-        const { data: opened } = await api.post(
-          `/admin/payment-collections/${collection.id}/payment-sessions`,
-          { provider_id: "pp_system_default" },
-          adminHeaders
+        const payments: any = getContainer().resolve(Modules.PAYMENT)
+        const session = await payments.createPaymentSession(collection.id, {
+          provider_id: "pp_pending-auth_pending-auth",
+          currency_code: collection.currency_code,
+          amount: 100,
+          data: {},
+        })
+        expect(
+          await payments.authorizePaymentSession(session.id, {})
+        ).toBeNull()
+        expect(await payments.retrievePaymentCollection(collection.id)).toEqual(
+          expect.objectContaining({ status: "awaiting" })
         )
-        expect(opened.payment_collection.status).toEqual("awaiting")
+
+        // While nobody knows how it ended, it isn't paid some other way.
+        const waiting = await api
+          .post(
+            `/admin/payment-collections/${collection.id}/mark-as-paid`,
+            { order_id: order.id },
+            adminHeaders
+          )
+          .catch((e) => e)
+        expect(waiting.response.status).toEqual(400)
+
+        // The card was refused.
+        await payments.updatePaymentSessions({
+          id: session.id,
+          status: "error",
+        })
 
         const { data } = await api.post(
           `/admin/payment-collections/${collection.id}/mark-as-paid`,
