@@ -3,36 +3,8 @@ import { useQuery } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 
 import { sdk } from "../lib/client"
-import type { CancelGives } from "../lib/order-cancel"
-import { OrderOwed } from "../lib/order-owed"
-import { queryClient } from "../lib/query-client"
+import { OrderMoney, owedQueryKey, wait, WAIT_MS } from "../lib/order-money"
 import { useExtension } from "../providers/extension-provider"
-
-/** How long the page waits for the plugin before going on with what it has. */
-const WAIT_MS = 5000
-
-const wait = (ms: number) =>
-  new Promise<undefined>((done) => setTimeout(() => done(undefined), ms))
-
-type OrderMoney = {
-  money?: { owed?: OrderOwed; cancel?: CancelGives | null }
-}
-
-const owedQueryKey = (orderId?: string) => ["orders", "detail", orderId, "owed"]
-
-/**
- * What canceling the order gives back now, for what a page read before
- * something was refunded. One that fails or takes too long gives what it knew.
- */
-export const readGives = async (orderId: string) => {
-  const queryKey = owedQueryKey(orderId)
-  await Promise.race([
-    queryClient.refetchQueries({ queryKey, type: "active" }),
-    wait(WAIT_MS),
-  ])
-
-  return queryClient.getQueryData<OrderMoney>(queryKey)?.money?.cancel
-}
 
 /**
  * What an order owes its customer, from the plugin that keeps its returns

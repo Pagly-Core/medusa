@@ -8,9 +8,9 @@ import { UNSAFE_DataRouterContext, useLocation } from "react-router-dom"
 
 import { useRouteModal } from "../../../components/modals"
 import { readOrderRefunds } from "../../../hooks/api"
-import { readGives } from "../../../hooks/use-order-owed"
 import { formatCurrency } from "../../../lib/format-currency"
 import { getPaymentLeft } from "../../../lib/order-cancel"
+import { readGives } from "../../../lib/order-money"
 import { orderNumber } from "../../../lib/order-number"
 import { getPaymentsFromOrder } from "../../../lib/orders"
 import { queryClient } from "../../../lib/query-client"
@@ -126,9 +126,10 @@ const lookUp = async (
     const payment = payments.find(({ id }) => id === sent.payment_id)
     // The store's plugin keeps here the key a refund with no answer went by,
     // when it was asked for again with another one from somewhere else.
-    const { [sent.key]: key = sent.key } = Object(
-      payment?.metadata?.pagly_sent_as
-    )
+    const { metadata } = Object(payment) as {
+      metadata?: Record<string, unknown> | null
+    }
+    const { [sent.key]: key = sent.key } = Object(metadata?.pagly_sent_as)
     const refund = (payment?.refunds as SentBefore[] | undefined)?.find(
       ({ idempotency_key }) => idempotency_key === key
     )
