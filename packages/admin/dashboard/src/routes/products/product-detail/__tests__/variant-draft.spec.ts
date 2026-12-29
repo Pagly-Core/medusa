@@ -23,6 +23,7 @@ import {
   typedValues,
   whatGoes,
   type DraftFacts,
+  type VariantDraft,
 } from "../variant-draft"
 
 const SIZES = ["18", "20"]
@@ -301,6 +302,23 @@ describe("the variants card's draft", () => {
         stock: 3,
       },
     ])
+  })
+
+  it("puts sizes in their place again when one goes or comes back", () => {
+    const sizes = (draft: VariantDraft) =>
+      draft.options[0].values.map((v) => v.text)
+    const add = (draft: VariantDraft, text: string) =>
+      addValues(draft, facts, "t", text)!
+    // Without "0.750", "1.000" is a thousand again.
+    const litres = add(add(start, "0.750"), "1.000")
+    expect(sizes(litres)).toEqual(["0.750", "1.000", "18", "20"])
+    expect(sizes(dropValue(litres, facts, "t", "0.750"))).toEqual([
+      "18",
+      "20",
+      "1.000",
+    ])
+    const without18 = dropValue(add(start, "19"), facts, "t", "18")
+    expect(sizes(add(without18, "18"))).toEqual(["18", "19", "20"])
   })
 
   it("puts back a value taken away, with its variants, when it is typed again", () => {
