@@ -17,8 +17,15 @@ vi.mock("../../../hooks/api/draft-orders", () => ({
   useConvertDraftOrder: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 
+const zones = vi.hoisted(() => ({ current: {} as Record<string, any[]> }))
+vi.mock("@medusajs/dashboard/hooks", async (original) => ({
+  ...(await original<object>()),
+  useExtension: () => ({ getWidgets: (zone: string) => zones.current[zone] ?? [] }),
+}))
+
 afterEach(() => {
   cleanup()
+  zones.current = {}
 })
 
 const renderSummary = (items: unknown[]) =>
@@ -49,6 +56,38 @@ describe("SummarySection", () => {
 
     expect(screen.getByText("Taza de cerámica hecha a mano")).toBeTruthy()
     expect(screen.queryByText("(default)")).toBeNull()
+  })
+})
+
+describe("SummarySection with other plugins' parts", () => {
+  it("draws them beside its own button, each with the draft", () => {
+    zones.current = {
+      "draft_order.summary.actions": [
+        ({ data }: any) => <button>link {data.id}</button>,
+      ],
+    }
+    renderSummary([mugItem])
+
+    expect(
+      screen.getAllByRole("button", { name: /link|convert/i })
+    ).toHaveLength(2)
+    expect(
+      screen.getByRole("button", { name: `link ${draftOrder({}).id}` })
+    ).toBeTruthy()
+  })
+
+  it("keeps its own button when one breaks", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    zones.current = {
+      "draft_order.summary.actions": [
+        () => {
+          throw new Error("broken")
+        },
+      ],
+    }
+    renderSummary([mugItem])
+
+    expect(screen.getByRole("button", { name: /convert/i })).toBeTruthy()
   })
 })
 

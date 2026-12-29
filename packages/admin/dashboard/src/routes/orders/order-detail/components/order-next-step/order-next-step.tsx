@@ -24,6 +24,7 @@ import { ArrowLongRight, CheckCircle } from "@medusajs/icons"
 
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
+import { PartBoundary } from "../../../../../components/utilities/part-boundary"
 import {
   useIsEmptyOrderEdit,
   useMarkOrderFulfillmentAsDelivered,
@@ -35,7 +36,9 @@ import { formatCurrency } from "../../../../../lib/format-currency"
 import { isAmountLessThenRoundingError } from "../../../../../lib/money-amount-helpers"
 import { getFulfillableQuantity } from "../../../../../lib/order-item"
 import { isRefundedUnprepared } from "../../../../../lib/order-refunded"
+import type { OrderUnpaidPartProps } from "../../../../../lib/order-parts"
 import { getOutboundShippingMethods } from "../../../../../lib/orders"
+import { isUnpaidCollection } from "../../../../../lib/payment"
 import { useExtension } from "../../../../../providers/extension-provider"
 import { ExtendedOrder, ExtendedOrderFulfillment } from "../../constants"
 import { ActiveOrderClaimSection } from "../active-order-claim-section"
@@ -130,9 +133,7 @@ const OwnStep = ({
     return null
   }
 
-  const unpaid = order.payment_collections?.find(
-    (collection) => collection.status === "not_paid"
-  )
+  const unpaid = order.payment_collections?.find(isUnpaidCollection)
   const pending = order.summary?.pending_difference || 0
   // An order made without a payment collection gets it when it's marked as paid.
   const owes =
@@ -570,11 +571,17 @@ const UnpaidStep = ({
     ? (collection.amount as number)
     : order.summary.pending_difference
   const amount = formatCurrency(owed, order.currency_code)
+  const { getWidgets } = useExtension()
+  const [Part] = getWidgets(
+    "order.unpaid"
+  ) as ComponentType<OrderUnpaidPartProps>[]
 
-  const markAsPaid = async () => {
+  const markAsPaid = async (note?: string) => {
     const confirmed = await prompt({
       title: t("orders.payment.markAsPaid"),
-      description: t("orders.payment.markAsPaidPayment", { amount }),
+      description: [t("orders.payment.markAsPaidPayment", { amount }), note]
+        .filter(Boolean)
+        .join(" "),
       confirmText: t("actions.confirm"),
       cancelText: t("actions.cancel"),
       variant: "confirmation",
@@ -603,29 +610,39 @@ const UnpaidStep = ({
   }
 
   // One press at a time: a second one would record the payment twice.
-  const onPaid = async () => {
+  const onPaid = async (note?: string) => {
     if (busy.current) {
       return
     }
     busy.current = true
     try {
-      await markAsPaid()
+      await markAsPaid(note)
     } finally {
       busy.current = false
     }
   }
 
-  // Pagly: no CopyPaymentLink. The store has no /payment-collection page yet, so
-  // the link a customer got opened a 404.
-  return (
+  // Pagly: no CopyPaymentLink. The store has no /payment-collection page, so
+  // the link a customer got opened a 404. A plugin's part has its own.
+  const own = (
     <Step
       title={t("orders.nextStep.unpaid.title")}
       detail={t("orders.nextStep.unpaid.detail", { amount })}
       action={
-        <Button size="small" onClick={onPaid}>
+        <Button size="small" onClick={() => onPaid()}>
           {t("orders.payment.markAsPaid")}
         </Button>
       }
     />
+  )
+
+  return Part ? (
+    <PartBoundary key={order.id} fallback={own}>
+      <Part order={order} owed={owed} markAsPaid={onPaid}>
+        {own}
+      </Part>
+    </PartBoundary>
+  ) : (
+    own
   )
 }

@@ -1,4 +1,5 @@
 import type { AdminFulfillmentLabel, AdminOrder } from "@medusajs/types"
+import type { ReactNode } from "react"
 
 import type {
   ExtendedOrder,
@@ -107,4 +108,23 @@ export type OrderReversalPartProps = {
 export type OrderReversalsPartProps = {
   /** The order as its page reads it. */
   order: ExtendedOrder
+}
+
+/**
+ * Pagly: what the plugin part in `order.unpaid` receives: the order's step
+ * while a payment is owed, inside the page's progress card. It draws its own
+ * box. One that breaks leaves core's.
+ */
+export type OrderUnpaidPartProps = {
+  /** The order as its page reads it. */
+  order: AdminOrder
+  /** What is owed, in the order's currency. */
+  owed: number
+  /**
+   * Core's "Mark as paid": asks first, then records it and says so. `note`
+   * is said after the question.
+   */
+  markAsPaid: (note?: string) => Promise<void>
+  /** Core's own step, for when the part has nothing to add. */
+  children: ReactNode
 }

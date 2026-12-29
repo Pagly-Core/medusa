@@ -10,9 +10,12 @@ import {
   toast,
   usePrompt,
 } from "@medusajs/ui"
+import type { ComponentType } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
 import { useConvertDraftOrder } from "../../hooks/api/draft-orders"
+import { PartBoundary } from "@medusajs/dashboard/components"
+import { useExtension } from "@medusajs/dashboard/hooks"
 import { getLocaleAmount, getStylizedAmount } from "@medusajs/dashboard/lib"
 import { isDefaultVariantTitle } from "../../lib/utils/default-names"
 import { ActionMenu } from "../common/action-menu"
@@ -257,6 +260,11 @@ const Footer = ({ order }: { order: HttpTypes.AdminOrder }) => {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const prompt = usePrompt()
+  const { getWidgets } = useExtension()
+  // Pagly: other ways to make it an order, of the store's plugins.
+  const parts = getWidgets("draft_order.summary.actions") as ComponentType<{
+    data: HttpTypes.AdminOrder
+  }>[]
 
   const { mutateAsync: convertDraftOrder, isPending } = useConvertDraftOrder(
     order.id
@@ -296,6 +304,11 @@ const Footer = ({ order }: { order: HttpTypes.AdminOrder }) => {
       >
         {t("draftOrders.summary.convert")}
       </Button>
+      {parts.map((Part, index) => (
+        <PartBoundary key={index}>
+          <Part data={order} />
+        </PartBoundary>
+      ))}
     </div>
   )
 }

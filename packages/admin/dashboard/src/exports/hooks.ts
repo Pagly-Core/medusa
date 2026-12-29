@@ -18,6 +18,9 @@ export {
   useUpdateOrder,
 } from "../hooks/api/orders"
 
+// Pagly: a plugin's page can hold other plugins' parts (`draft_order.summary.actions`).
+export { useExtension } from "../providers/extension-provider"
+
 export { useRequestOrderEdit } from "../hooks/api/order-edits"
 
 export {
