@@ -7,16 +7,39 @@ export enum PostgresError {
   NULL_VIOLATION = "23502",
 }
 
+// Pagly: a duplicate without its detail or table is still a duplicate.
+/**
+ * Postgres gives a duplicate's values in `detail`, but leaves it out for a
+ * role under row level security, and a pooler can leave out the table too.
+ */
+const duplicateMessage = ({
+  table,
+  detail,
+}: {
+  table?: string
+  detail?: string
+}): string => {
+  if (!table) {
+    return "This already exists."
+  }
+
+  const subject = `${table.charAt(0).toUpperCase()}${table.slice(1)}`
+
+  if (!detail) {
+    return `${subject.replace(/_/g, " ")} already exists.`
+  }
+
+  return `${subject} with ${detail
+    .slice(4)
+    .replace(/[()=]/g, (s) => (s === "=" ? " " : ""))}`
+}
+
 export const formatException = (err): MedusaError => {
   switch (err.code) {
     case PostgresError.DUPLICATE_ERROR:
       return new MedusaError(
         MedusaError.Types.DUPLICATE_ERROR,
-        `${err.table.charAt(0).toUpperCase()}${err.table.slice(
-          1
-        )} with ${err.detail.slice(4).replace(/[()=]/g, (s) => {
-          return s === "=" ? " " : ""
-        })}`
+        duplicateMessage(err)
       )
     case PostgresError.FOREIGN_KEY_ERROR: {
       const matches =

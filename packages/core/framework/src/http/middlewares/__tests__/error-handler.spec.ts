@@ -35,6 +35,44 @@ describe("getHttpResponseFromError", () => {
     )
   })
 
+  it("should name the values of a duplicate whose details the database gives", () => {
+    const err = Object.assign(new Error("duplicate key value"), {
+      code: "23505",
+      table: "product",
+      detail: "Key (handle)=(remera) already exists.",
+    })
+
+    expect(getHttpResponseFromError(err)).toEqual({
+      statusCode: 422,
+      body: {
+        code: "invalid_request_error",
+        type: MedusaError.Types.DUPLICATE_ERROR,
+        message: "Product with handle remera already exists.",
+      },
+    })
+  })
+
+  // Postgres leaves out DETAIL (the values) for a role under row level
+  // security, and a pooler can leave out the table too.
+  it.each([
+    ["its table alone", { table: "product_variant" }, "Product variant already exists."],
+    ["nothing", {}, "This already exists."],
+  ])("should map a duplicate that names %s to 422", (_, fields, message) => {
+    const err = Object.assign(new Error("duplicate key value"), {
+      code: "23505",
+      ...fields,
+    })
+
+    expect(getHttpResponseFromError(err)).toEqual({
+      statusCode: 422,
+      body: {
+        code: "invalid_request_error",
+        type: MedusaError.Types.DUPLICATE_ERROR,
+        message,
+      },
+    })
+  })
+
   it("should use the status code of an http error", () => {
     expect(
       getHttpResponseFromError(createHttpError(413, "Payload too large"))

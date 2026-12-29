@@ -146,6 +146,40 @@ describe("HTTP Instrumentation", () => {
     })
   })
 
+  describe("an error that cannot be classified", () => {
+    // Reading it throws, as an unreadable database error once did.
+    const unreadable = Object.defineProperty(new Error("boom"), "code", {
+      get() {
+        throw new TypeError("Cannot read properties of undefined")
+      },
+    })
+
+    it.each([
+      ["traceRoute", () => ApiLoader.traceRoute!],
+      ["traceMiddleware", () => ApiLoader.traceMiddleware!],
+    ])("should reach the error handler as it was thrown (%s)", async (_, trace) => {
+      const handler = (trace() as any)(async function unreadableError() {
+        throw unreadable
+      })
+
+      const thrown = await handler(
+        { method: "GET", originalUrl: "/unreadable" },
+        {},
+        jest.fn()
+      ).catch((error: unknown) => error)
+
+      expect(thrown).toBe(unreadable)
+
+      const [span] = exporter
+        .getFinishedSpans()
+        .filter((s) => /unreadable/.test(s.name))
+      expect(span.status).toEqual({
+        code: SpanStatusCode.ERROR,
+        message: "boom",
+      })
+    })
+  })
+
   describe("traceRequestHandler", () => {
     const traceRequest = (statusCode: number) => {
       const { traceRequestHandler } = require("../../commands/start")
