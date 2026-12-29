@@ -71,7 +71,10 @@ export const useVariantDraft = (live: Shown) => {
     }),
     [product, page.variants, page.currency]
   )
-  const kept = useMemo(() => stored && refreshed(stored, facts), [stored, facts])
+  const kept = useMemo(
+    () => stored && refreshed(stored, facts),
+    [stored, facts]
+  )
   const fresh = useMemo(
     () => startDraft({ product: product as FactProduct }),
     [product]

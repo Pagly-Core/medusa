@@ -431,16 +431,21 @@ describe("what is easy to lose", () => {
   it("takes no change while it saves", async () => {
     render(page())
     add22()
-    save.mockImplementation(async () => {
-      const card = document.querySelector('[data-part="variants-card"]')!
-      expect(card.hasAttribute("inert")).toBe(true)
-      expect(card.getAttribute("aria-busy")).toBe("true")
-      fireEvent.change(cells("sku")[0], { target: { value: "LATE" } })
-      return { takenSku: "X" }
-    })
-    await pressSave()
-    expect(cells("sku")[0].value).toBe("")
     const card = document.querySelector('[data-part="variants-card"]')!
+    let answer = (_: unknown) => {}
+    save.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    let saving: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      saving = bar.onSave(save as never)
+    })
+    expect(card.hasAttribute("inert")).toBe(true)
+    expect(card.getAttribute("aria-busy")).toBe("true")
+    fireEvent.change(cells("sku")[0], { target: { value: "LATE" } })
+    await act(async () => {
+      answer({ takenSku: "X" })
+      await saving
+    })
+    expect(cells("sku")[0].value).toBe("")
     expect(card.hasAttribute("inert")).toBe(false)
   })
 
@@ -464,7 +469,9 @@ describe("what is easy to lose", () => {
     fireEvent.change(name, { target: { value: "oro" } })
     expect(await pressSave()).toBe(false)
     expect(save).not.toHaveBeenCalled()
-    fireEvent.change(field("valueName Plata"), { target: { value: "Plata 925" } })
+    fireEvent.change(field("valueName Plata"), {
+      target: { value: "Plata 925" },
+    })
     await pressSave()
     expect(save.mock.calls[0][1]).toMatchObject({
       options: [
@@ -548,7 +555,9 @@ describe("the search, while there are changes", () => {
   const over = {
     product: makeProduct({
       options: [
-        option("t", "Talle", [...new Set(many.map((v) => v.options![0].value!))]),
+        option("t", "Talle", [
+          ...new Set(many.map((v) => v.options![0].value!)),
+        ]),
         option("m", "Metal", METALS),
       ],
     }),
@@ -568,7 +577,9 @@ describe("the search, while there are changes", () => {
   it("can still be cleared with few variants left, and hides the bar with nothing shown selected", () => {
     const { rerender } = render(page(over))
     fireEvent.click(screen.getByRole("checkbox", { name: "20" }))
-    expect(document.querySelector('[data-part="variant-bulk-bar"]')).toBeTruthy()
+    expect(
+      document.querySelector('[data-part="variant-bulk-bar"]')
+    ).toBeTruthy()
     fireEvent.change(search(), { target: { value: "UMB-Oro-25" } })
     expect(document.querySelector('[data-part="variant-bulk-bar"]')).toBeNull()
     rerender(page({ ...over, variants: many.slice(0, 12) }))
@@ -580,7 +591,9 @@ it("a group's price and units are its saved variants', not the ones being typed"
   render(page())
   fireEvent.click(button("addValue metal"))
   enter(field("addValue metal"), "Vermeil")
-  fireEvent.change(field("priceOf 18 · Vermeil"), { target: { value: "99999" } })
+  fireEvent.change(field("priceOf 18 · Vermeil"), {
+    target: { value: "99999" },
+  })
   fireEvent.change(field("stockOf 18 · Vermeil"), { target: { value: "70" } })
   const head = button(/^18.*newCount 1/).closest("div.grid")!.textContent!
   expect(head).toMatch(/68\D900/)
