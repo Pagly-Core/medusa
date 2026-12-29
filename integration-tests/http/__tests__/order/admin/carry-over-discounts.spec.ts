@@ -201,6 +201,15 @@ medusaIntegrationTestRunner({
         delivery: 0,
       },
     }
+    /** 300 off up to two units of the order, whichever they are. */
+    const SOME_UNITS = {
+      type: "fixed",
+      target_type: "items",
+      allocation: "once",
+      value: 300,
+      max_quantity: 2,
+      currency_code: "usd",
+    }
     type Kind = keyof typeof KINDS
     const KIND_NAMES = Object.keys(KINDS) as Kind[]
 
@@ -682,18 +691,36 @@ medusaIntegrationTestRunner({
           )
         })
 
-        it("is refused, as before, when it is an amount for the whole order", async () => {
-          await createPromotion("SALE", KINDS["an amount for the order"].method)
-          const id = await buy(["SALE"])
-          const bought = await now(id)
-          await post("order-edits", { order_id: id })
+        it.each([
+          ["the whole order", KINDS["an amount for the order"].method],
+          ["some of its units", SOME_UNITS],
+        ])(
+          "is refused, as before, when it is an amount for %s",
+          async (_, method) => {
+            // Its campaign has money left for the order.
+            const budget = { type: "spend", limit: 5000, currency_code: "usd" }
+            const promotion = await createPromotion("SALE", method, {
+              campaign: { name: "C", campaign_identifier: "C", budget },
+            })
+            const id = await buy(["SALE"])
+            const bought = await now(id)
+            // Worth another amount now, so anything worked out again shows.
+            await post(`promotions/${promotion.id}`, {
+              application_method: { value: 100 },
+            })
+            await post("order-edits", { order_id: id })
+            const before = await getPreview(id)
 
-          const { response } = await carryOver(id).catch((e) => e)
+            const { response } = await carryOver(id).catch((e) => e)
 
-          expect(response.status).toEqual(400)
-          expect(response.data.message).toContain("SALE")
-          expect(await preview(id)).toEqual(bought)
-        })
+            expect(response.status).toEqual(400)
+            expect(response.data.message).toContain("SALE")
+            expect(await preview(id)).toEqual(bought)
+            const { order_change } = await getPreview(id)
+            expect(order_change).toEqual(before.order_change)
+            expect(order_change.carry_over_promotions).toBeFalsy()
+          }
+        )
       })
 
       it.each(STOP_NAMES)(
@@ -915,20 +942,57 @@ medusaIntegrationTestRunner({
       })
 
       it.each([
-        ["amount", { type: "spend", limit: 250, currency_code: "usd" }],
-        ["uses", { type: "usage", limit: 1 }],
+        ["a percentage", "amount", KINDS["a percentage"].method, 250],
+        ["a percentage", "uses", KINDS["a percentage"].method, 0],
+        [
+          "an amount for the order",
+          "amount",
+          KINDS["an amount for the order"].method,
+          300,
+        ],
+        [
+          "an amount for the order",
+          "uses",
+          KINDS["an amount for the order"].method,
+          0,
+        ],
+        ["an amount for some units", "amount", SOME_UNITS, 600],
+        ["an amount for some units", "uses", SOME_UNITS, 0],
       ])(
-        "keeps a discount whose campaign has no %s left",
-        async (_, budget) => {
+        "keeps a discount whose campaign has no budget left (%s, by %s)",
+        async (_kind, by, method, limit) => {
+          const budget =
+            by === "uses"
+              ? { type: "usage", limit: 1 }
+              : { type: "spend", limit, currency_code: "usd" }
           await createPromotion(
             "SALE",
-            { ...KINDS["a percentage"].method, currency_code: "usd" },
+            { ...method, currency_code: "usd" },
             {
               campaign: { name: "C", campaign_identifier: "C", budget },
             }
           )
           const id = await buy(["SALE"])
           const bought = await now(id)
+          expect(bought.total).toBeLessThan(2150)
+
+          await startEdit(id)
+          expect(await preview(id)).toEqual(bought)
+          await add(id, mug)
+          expect(await preview(id)).toEqual(
+            expect.objectContaining({ total: bought.total + 500, owed: 500 })
+          )
+        }
+      )
+
+      it.each(STOP_NAMES)(
+        "keeps an amount for some units that stopped (%s)",
+        async (stop) => {
+          const promotion = await createPromotion("SALE", SOME_UNITS)
+          const id = await buy(["SALE"])
+          const bought = await now(id)
+          expect(bought.total).toEqual(2150 - 600)
+          await STOPS[stop](promotion)
 
           await startEdit(id)
           expect(await preview(id)).toEqual(bought)
