@@ -406,12 +406,13 @@ it("the window of prices by quantity leaves out the regions the list prices on t
     cleanup()
     const { container } = show(<Step screen="create" type="override" />)
     act(() => {
+      form.setValue(FIELD, "")
       form.setValue(TIERS, [{ amount: 2200, min_quantity: 10 }])
       form.setValue("products.prod.variants.var.conditional_region_prices", {
         reg_uy: [{ amount: regionPrice, min_quantity: 10 }],
       })
     })
-    fireEvent.click(container.querySelector("button.hidden")!)
+    fireEvent.click(container.querySelector("button.bg-transparent")!)
     return screen.queryByText(
       (text) => plain(text) === "Es más alto que el precio normal ($ 2.000)"
     )
