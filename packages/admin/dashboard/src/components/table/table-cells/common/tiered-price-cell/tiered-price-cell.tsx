@@ -1,5 +1,12 @@
 // Pagly: numbers here go through the ui package's one reader (`readNumber`).
-import { useCallback, useId, useMemo, useState } from "react"
+import {
+  MouseEventHandler,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from "react"
 import {
   Control,
   Controller,
@@ -8,6 +15,7 @@ import {
 } from "react-hook-form"
 import { useNumberProblem, type NumberFieldOptions } from "@medusajs/ui"
 import { currencies, CurrencyInfo } from "../../../../../lib/data/currencies"
+import { CellNotes, useCellNote } from "./cell-notes"
 import { TieredPriceControls } from "./tiered-price-controls"
 import { DataGridCellContainer } from "../../../../../components/data-grid/components/data-grid-cell-container"
 import {
@@ -27,11 +35,7 @@ export interface TieredPriceCellProps<TData, TValue = any>
   onOpenModal: (field: string, currency: CurrencyInfo) => void
   getTieredFieldName: (field: string) => string
   /** Pagly: what to say beside the price, which may be saved as it is. */
-  getNote?: (
-    field: string,
-    amount: unknown,
-    tiers: unknown
-  ) => string | undefined
+  notes?: CellNotes
 }
 
 export const TieredPriceCell = <TData, TValue = any>({
@@ -39,10 +43,8 @@ export const TieredPriceCell = <TData, TValue = any>({
   code,
   onOpenModal,
   getTieredFieldName,
-  getNote,
+  notes,
 }: TieredPriceCellProps<TData, TValue>) => {
-  const noteId = useId()
-  const described = getNote ? { "aria-describedby": noteId } : undefined
   const [symbolWidth, setSymbolWidth] = useState(0)
 
   const measuredRef = useCallback((node: HTMLSpanElement) => {
@@ -62,6 +64,15 @@ export const TieredPriceCell = <TData, TValue = any>({
   const currency = currencies[code.toUpperCase()]
   const options = useMemo(() => amountIn(code), [code])
   const problem = useNumberProblem(useWatch({ control, name: field }), options)
+
+  const noteId = useId()
+  const note = useCellNote(control, field, notes)
+  const described = note ? { "aria-describedby": noteId } : undefined
+  const selected = notes?.selected
+  useEffect(
+    () => (isAnchor ? selected?.select(field) : undefined),
+    [isAnchor, field, selected]
+  )
 
   return (
     <Controller
@@ -83,8 +94,13 @@ export const TieredPriceCell = <TData, TValue = any>({
                 currency={currency}
                 onOpenModal={onOpenModal}
                 getTieredFieldName={getTieredFieldName}
-                getNote={getNote}
+                note={note}
                 noteId={noteId}
+                onNoteMouseDown={
+                  container.showOverlay
+                    ? container.overlayProps.onMouseDown
+                    : undefined
+                }
               />
             }
           >
@@ -110,8 +126,9 @@ const OuterComponent = ({
   currency,
   onOpenModal,
   getTieredFieldName,
-  getNote,
+  note,
   noteId,
+  onNoteMouseDown,
 }: {
   isAnchor: boolean
   field: string
@@ -120,12 +137,12 @@ const OuterComponent = ({
   currency: CurrencyInfo
   onOpenModal: (field: string, currency: CurrencyInfo) => void
   getTieredFieldName: (field: string) => string
-  getNote: TieredPriceCellProps<any>["getNote"]
+  note?: string
   noteId: string
+  onNoteMouseDown?: MouseEventHandler
 }) => {
   const tieredFieldName = getTieredFieldName(field)
   const tiers = useWatch({ control, name: tieredFieldName })
-  const amount = useWatch({ control, name: field })
 
   return (
     <TieredPriceControls
@@ -133,8 +150,9 @@ const OuterComponent = ({
       isAnchor={isAnchor}
       symbolWidth={symbolWidth}
       onOpenModal={() => onOpenModal(field, currency)}
-      note={getNote?.(field, amount, tiers)}
+      note={note}
       noteId={noteId}
+      onNoteMouseDown={onNoteMouseDown}
     />
   )
 }

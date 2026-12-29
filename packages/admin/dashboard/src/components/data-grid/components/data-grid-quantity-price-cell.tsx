@@ -16,7 +16,7 @@ export const DataGridQuantityPriceCell = <TData, TValue = any>({
   getTieredFieldName,
 }: DataGridQuantityPriceCellProps<TData, TValue>) => {
   const { t } = useTranslation()
-  const { onOpenQuantityPricesModal, getCellNote } = useQuantityPrice()
+  const { onOpenQuantityPricesModal, cellNotes } = useQuantityPrice()
 
   const handleOpenModal = (field: string, currency: CurrencyInfo) =>
     onOpenQuantityPricesModal({
@@ -31,7 +31,7 @@ export const DataGridQuantityPriceCell = <TData, TValue = any>({
       code={code}
       getTieredFieldName={getTieredFieldName}
       onOpenModal={handleOpenModal}
-      getNote={getCellNote}
+      notes={cellNotes}
     />
   )
 }

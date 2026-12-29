@@ -12914,11 +12914,7 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "price",
-                "conditional",
-                "total"
-              ],
+              "required": ["price", "conditional", "total"],
               "additionalProperties": false
             },
             "sale": {
@@ -12934,18 +12930,11 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "price",
-                "conditional",
-                "total"
-              ],
+              "required": ["price", "conditional", "total"],
               "additionalProperties": false
             }
           },
-          "required": [
-            "override",
-            "sale"
-          ],
+          "required": ["override", "sale"],
           "additionalProperties": false
         },
         "quantityPricing": {

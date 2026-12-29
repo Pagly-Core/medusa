@@ -9,14 +9,14 @@ export const QuantityPriceProvider = ({
   children,
   onOpenQuantityPricesModal,
   onCloseQuantityPricesModal,
-  getCellNote,
+  cellNotes,
 }: QuantityPriceProviderProps) => {
   return (
     <QuantityPriceContext.Provider
       value={{
         onOpenQuantityPricesModal,
         onCloseQuantityPricesModal,
-        getCellNote,
+        cellNotes,
       }}
     >
       {children}

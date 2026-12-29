@@ -29,7 +29,7 @@ const pricesOf = (...prices: unknown[]) => pricesWith({}, ...prices)
 const uyu = { variantId: "var", currencyCode: "uyu" }
 const uruguay = { ...uyu, regionId: "reg_uy" }
 const taxes = (attribute: string, value: string, is_tax_inclusive: boolean) =>
-  ({ attribute, value, is_tax_inclusive }) as any
+  ({ attribute, value, is_tax_inclusive } as any)
 
 describe("the normal price a list's price is higher than", () => {
   it("is the variant's own, and only when the list's is higher", () => {
@@ -204,7 +204,7 @@ it("counts every price of the grid that is higher, those by quantity too", () =>
   // With no price of the region's in the list, the currency's are what it pays.
   const { var: listed } = products.prod.variants
   const alone = { ...listed, region_prices: {}, conditional_region_prices: {} }
-  expect(
-    countAboveNormal({ prod: { variants: { var: alone } } }, prices)
-  ).toBe(2)
+  expect(countAboveNormal({ prod: { variants: { var: alone } } }, prices)).toBe(
+    2
+  )
 })

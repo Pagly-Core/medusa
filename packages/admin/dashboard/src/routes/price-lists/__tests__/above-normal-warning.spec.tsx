@@ -44,7 +44,11 @@ vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
 }))
 vi.mock("i18next", () => {
-  const i18n = { resolvedLanguage: "es", language: "es", t: (key: string) => key }
+  const i18n = {
+    resolvedLanguage: "es",
+    language: "es",
+    t: (key: string) => key,
+  }
   return { default: { ...i18n, use: () => ({ ...i18n, use: () => i18n }) } }
 })
 vi.mock("../../../components/utilities/i18n", () => ({
@@ -99,7 +103,10 @@ vi.mock("../../../components/modals", () => {
   return {
     RouteFocusModal: Modal,
     StackedFocusModal: Modal,
-    useRouteModal: () => ({ setCloseOnEscape: () => {}, handleSuccess: () => {} }),
+    useRouteModal: () => ({
+      setCloseOnEscape: () => {},
+      handleSuccess: () => {},
+    }),
     useStackedModal: () => ({ getIsOpen: () => false, setIsOpen: () => {} }),
   }
 })
@@ -112,12 +119,15 @@ vi.mock("../../../components/data-grid/hooks", () => ({
   useDataGridCellError: () => ({ errors: {}, rowErrors: [] }),
 }))
 
-vi.mock("../price-list-prices-add/components/price-list-prices-add-form", () => ({
-  PriceListPricesAddForm: (props: any) => {
-    page.form = props
-    return null
-  },
-}))
+vi.mock(
+  "../price-list-prices-add/components/price-list-prices-add-form",
+  () => ({
+    PriceListPricesAddForm: (props: any) => {
+      page.form = props
+      return null
+    },
+  })
+)
 
 import { DataGridQuantityPriceCell } from "../../../components/data-grid/components/data-grid-quantity-price-cell"
 import { QuantityPriceForm } from "../common/components/quantity-price-form/quantity-price-form"
@@ -139,7 +149,7 @@ const list = (type: string) =>
     prices: [
       { id: "price", variant_id: "var", currency_code: "uyu", amount: 3000 },
     ],
-  }) as any
+  } as any)
 
 const PriceCell = ({ form }: { form: UseFormReturn<any> }) => {
   const field = page.field
@@ -180,7 +190,10 @@ const Step = ({ type, screen: name }: { type: string; screen: string }) => {
       products: {
         prod: {
           variants: {
-            var: { currency_prices: { uyu: [{ amount: 3000 }] }, region_prices: {} },
+            var: {
+              currency_prices: { uyu: [{ amount: 3000 }] },
+              region_prices: {},
+            },
           },
         },
       },
@@ -197,7 +210,8 @@ const Step = ({ type, screen: name }: { type: string; screen: string }) => {
   )
 }
 
-const show = (ui: JSX.Element) => render(<TooltipProvider>{ui}</TooltipProvider>)
+const show = (ui: JSX.Element) =>
+  render(<TooltipProvider>{ui}</TooltipProvider>)
 
 const WORDS = "Es más alto que el precio normal ($ 2.400)"
 const plain = (text?: string | null) => text?.replace(/\u00a0/g, " ")
@@ -232,7 +246,10 @@ afterEach(cleanup)
 
 describe.each([
   ["a new list", (type: string) => <Step screen="create" type={type} />],
-  ["products added to a list", (type: string) => <Step screen="add" type={type} />],
+  [
+    "products added to a list",
+    (type: string) => <Step screen="add" type={type} />,
+  ],
 ])("the prices of %s", (_, step) => {
   it("say which is higher than the normal one, and how many there are", () => {
     show(step("override"))

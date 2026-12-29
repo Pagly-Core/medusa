@@ -1,14 +1,19 @@
 import { HttpTypes } from "@medusajs/types"
-import { ReactNode, useCallback, useState } from "react"
+import { ReactNode, useCallback, useMemo, useState } from "react"
 import { UseFormReturn } from "react-hook-form"
 import {
   StackedFocusModal,
   useStackedModal,
 } from "../../../../../components/modals"
 import {
+  CellNotes,
+  createSelectedCell,
+} from "../../../../../components/table/table-cells/common/tiered-price-cell/cell-notes"
+import {
   getCurrencyDecimalDigits,
   getCurrencySymbol,
 } from "../../../../../lib/data/currencies"
+import { ListedPrices } from "../../above-normal"
 import { useAboveNormal } from "../../hooks/use-above-normal"
 import { PriceListUpdateCurrencyPrice } from "../../schemas"
 import { AboveNormalTotal } from "../above-normal-total/above-normal-total"
@@ -22,6 +27,15 @@ type EditingCell = {
   variantId: string
   currencyCode: string
   regionId?: string
+}
+
+const variantPathOf = ({ productId, variantId }: EditingCell) =>
+  `products.${productId}.variants.${variantId}`
+
+/** A price's field in its parts: `products.x.variants.y`, `currency_prices` and `uyu`. */
+const pathOf = (field: string) => {
+  const parts = field.split(".")
+  return [parts.slice(0, 4).join("."), parts[4], parts[5]]
 }
 
 type QuantityPriceModalProps = {
@@ -57,8 +71,10 @@ export const QuantityPriceModal = ({
   const { normalPrices, isSale, noteOf, cellNoteOf } = useAboveNormal({
     type,
     products,
+    regions,
     pricePreferences,
   })
+  const [selected] = useState(createSelectedCell)
 
   const cellOf = useCallback(
     (field: string): EditingCell | null => {
@@ -83,13 +99,43 @@ export const QuantityPriceModal = ({
     [regions]
   )
 
-  const getCellNote = useCallback(
-    (field: string, amount: unknown, tiers: unknown) => {
-      const cell = cellOf(field)
-      return cell ? cellNoteOf(amount, tiers, cell) : undefined
-    },
-    [cellOf, cellNoteOf]
+  const cellNotes = useMemo<CellNotes>(
+    () => ({
+      // A currency's price goes by which regions the list prices on their own.
+      fieldsOf: (field) => {
+        const [variant, prices, code] = pathOf(field)
+        return [
+          field,
+          `${variant}.conditional_${prices}.${code}`,
+          `${variant}.region_prices`,
+          `${variant}.conditional_region_prices`,
+        ]
+      },
+      noteOf: (
+        field,
+        [amount, tiers, region_prices, conditional_region_prices]
+      ) => {
+        const cell = cellOf(field)
+        return cell
+          ? cellNoteOf(amount, tiers, cell, {
+              region_prices,
+              conditional_region_prices,
+            } as ListedPrices)
+          : undefined
+      },
+      selected,
+    }),
+    [cellOf, cellNoteOf, selected]
   )
+
+  const nameOf = (field: string) => {
+    const variantId = cellOf(field)?.variantId
+    return (
+      products
+        ?.flatMap((product) => product.variants ?? [])
+        .find((variant) => variant.id === variantId)?.title ?? undefined
+    )
+  }
 
   const handleOpen = ({ field }: { field: string }) => {
     const cell = cellOf(field)
@@ -118,7 +164,7 @@ export const QuantityPriceModal = ({
   )
 
   const conditionalPath = editingCell
-    ? `products.${editingCell.productId}.variants.${editingCell.variantId}.${
+    ? `${variantPathOf(editingCell)}.${
         editingCell.regionId
           ? "conditional_region_prices"
           : "conditional_currency_prices"
@@ -143,7 +189,7 @@ export const QuantityPriceModal = ({
     <QuantityPriceProvider
       onOpenQuantityPricesModal={handleOpen}
       onCloseQuantityPricesModal={handleClose}
-      getCellNote={getCellNote}
+      cellNotes={cellNotes}
     >
       <StackedFocusModal
         id={QUANTITY_PRICE_MODAL_ID}
@@ -159,8 +205,8 @@ export const QuantityPriceModal = ({
             control={form.control}
             normalPrices={normalPrices}
             isSale={isSale}
-            regions={regions}
-            pricePreferences={pricePreferences}
+            notes={cellNotes}
+            nameOf={nameOf}
           />
         </div>
 
@@ -182,7 +228,11 @@ export const QuantityPriceModal = ({
                 ) as PriceListUpdateCurrencyPrice[]) || [],
             }}
             noteOf={(amount, quantity) =>
-              noteOf(amount, { ...editingCell, quantity })
+              noteOf(
+                amount,
+                { ...editingCell, quantity },
+                form.getValues(variantPathOf(editingCell))
+              )
             }
             onClose={handleClose}
             onSave={(prices) => {

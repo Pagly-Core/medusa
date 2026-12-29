@@ -9,7 +9,15 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router-dom"
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from "vitest"
 
 import es from "../../../i18n/translations/es.json"
 
@@ -39,6 +47,14 @@ vi.mock("react-i18next", () => ({
   Trans: () => null,
   initReactI18next: { type: "3rdParty", init: () => {} },
 }))
+vi.mock("i18next", () => {
+  const i18n = {
+    resolvedLanguage: "es",
+    language: "es",
+    t: (key: string) => key,
+  }
+  return { default: { ...i18n, use: () => ({ ...i18n, use: () => i18n }) } }
+})
 vi.mock("../../../components/utilities/i18n", () => ({
   i18n: { t: (key: string) => key, on: () => {}, off: () => {} },
 }))
@@ -107,7 +123,9 @@ beforeEach(async () => {
             <PriceListPricesEditForm
               priceList={priceList}
               products={products}
-              regions={[{ id: "reg_uy", name: "Uruguay", currency_code: "uyu" }] as any}
+              regions={
+                [{ id: "reg_uy", name: "Uruguay", currency_code: "uyu" }] as any
+              }
               currencies={[{ currency_code: "uyu" }] as any}
               pricePreferences={[]}
             />
@@ -126,10 +144,12 @@ beforeEach(async () => {
 })
 afterEach(cleanup)
 
-const inputs = () =>
-  [...document.querySelectorAll<HTMLInputElement>("[role=grid] input")]
+const inputs = () => [
+  ...document.querySelectorAll<HTMLInputElement>("[role=grid] input"),
+]
 /** The cell a variant's price is in, with what lies over it. */
-const cell = (at: number) => inputs()[at].closest<HTMLElement>(".group\\/container")!
+const cell = (at: number) =>
+  inputs()[at].closest<HTMLElement>(".group\\/container")!
 const overlay = (at: number) => cell(at).querySelector("[data-cell-overlay]")!
 const selected = () =>
   screen

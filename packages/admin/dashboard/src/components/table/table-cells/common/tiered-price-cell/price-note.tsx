@@ -1,36 +1,29 @@
 import { ExclamationCircle } from "@medusajs/icons"
 import { Tooltip } from "@medusajs/ui"
-import { useState } from "react"
+import { MouseEventHandler } from "react"
 
 /**
- * Pagly: something to know of a cell's price, which can be saved as it is. The
- * words show with no pointer over them while the cell is the one selected, so
- * they are there with the keyboard and on a phone too.
+ * Pagly: something to know of a cell's price, which can be saved as it is. Its
+ * words open only with the pointer over it: those of the selected cell are
+ * under the grid, where they cover no cell and take no key.
  */
 export const PriceNote = ({
   id,
   note,
-  isAnchor,
+  onMouseDown,
 }: {
   id?: string
   note: string
-  isAnchor: boolean
-}) => {
-  const [isShown, setIsShown] = useState(false)
-
-  return (
-    <Tooltip
-      content={note}
-      open={isAnchor || isShown}
-      onOpenChange={setIsShown}
-      hideWhenDetached
-    >
-      <ExclamationCircle
-        id={id}
-        className="text-ui-tag-orange-icon"
-        role="img"
-        aria-label={note}
-      />
-    </Tooltip>
-  )
-}
+  /** The cell's own: a press on the icon is one on the cell. */
+  onMouseDown?: MouseEventHandler
+}) => (
+  <Tooltip content={note}>
+    <ExclamationCircle
+      id={id}
+      className="text-ui-tag-orange-icon"
+      role="img"
+      aria-label={note}
+      onMouseDown={onMouseDown}
+    />
+  </Tooltip>
+)
