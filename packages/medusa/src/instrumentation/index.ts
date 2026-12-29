@@ -109,15 +109,24 @@ function setHttpStatusCode(span: Span, statusCode: number) {
  * been ended. Classifying the span from the status code the error maps to
  * keeps handled client errors (eg. INVALID_DATA -> 400) from being reported
  * as internal errors.
+ *
+ * It runs while the error is on its way to the error handler, so it must
+ * never throw: its own error would take the original's place there.
  */
 function setSpanStatusFromError(span: Span, error: any) {
-  const { statusCode } = getHttpResponseFromError(error)
+  let statusCode = 500
+  try {
+    statusCode = getHttpResponseFromError(error).statusCode
+  } catch {
+    // An error the mapping cannot read is an unexpected one.
+  }
+
   setHttpStatusCode(span, statusCode)
 
   if (statusCode >= 500) {
     span.setStatus({
       code: SpanStatusCode.ERROR,
-      message: error.message || "Failed",
+      message: error?.message || "Failed",
     })
   }
 }
