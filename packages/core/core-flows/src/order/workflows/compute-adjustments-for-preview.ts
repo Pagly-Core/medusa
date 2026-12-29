@@ -23,6 +23,7 @@ import { createOrderChangeActionsWorkflow } from "./create-order-change-actions"
 import {
   deleteOrderChangeActionsStep,
   listOrderChangeActionsByTypeStep,
+  validateCarryPromotionsFlagStep,
 } from "../steps"
 import {
   fieldsOfBoughtLines,
@@ -48,6 +49,11 @@ export type ComputeAdjustmentsForPreviewWorkflowInput = {
    * The order change's details.
    */
   orderChange: OrderChangeDTO
+  /**
+   * Whether to refuse the order's promotions that can't be carried over, for their allocation. One that stopped
+   * isn't refused. The promotions need their application method.
+   */
+  validate_promotions?: boolean
 }
 
 /**
@@ -60,8 +66,6 @@ export const computeAdjustmentsForPreviewWorkflowId =
  * If the promotion of one of its discounts was switched off, deleted, or its campaign is over since, what was bought
  * keeps the adjustments it has.
  * If the flag is false, it deletes the existing adjustments replacement actions.
- *
- * It returns the IDs of the order's promotions that stopped, or none if it doesn't compute the adjustments.
  *
  * It is currently used as a part of the order edit and exchange flows. It's used by workflows
  * like {@link orderExchangeAddNewItemWorkflow} and {@link orderEditAddNewItemWorkflow}.
@@ -110,7 +114,7 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
     )
     const setPromotionContextResult = setPromotionContext.getResult()
 
-    const stoppedPromotionIds = when(
+    when(
       { order: input.order, orderChange: input.orderChange },
       ({ order, orderChange }) =>
         /**
@@ -155,6 +159,19 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
         previewedOrder,
         promotions: input.order.promotions,
         actions,
+      })
+
+      validateCarryPromotionsFlagStep({
+        orderChange: input.orderChange,
+        order: input.order,
+        input: {
+          order_change_id: input.orderChange.id,
+          carry_over_promotions: transform(
+            input,
+            ({ validate_promotions }) => !!validate_promotions
+          ),
+        },
+        stoppedPromotionIds,
       })
 
       const carried = keepStoppedDiscountsStep({
@@ -236,8 +253,6 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
       createOrderChangeActionsWorkflow
         .runAsStep({ input: orderChangeActionAdjustmentsInput })
         .config({ name: "order-change-action-adjustments-input" })
-
-      return stoppedPromotionIds
     })
 
     when(
@@ -264,12 +279,8 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
       deleteOrderChangeActionsStep({ ids: allActionIds })
     })
 
-    return new WorkflowResponse(
-      transform(
-        { stoppedPromotionIds },
-        (data) => data.stoppedPromotionIds ?? []
-      ),
-      { hooks: [setPromotionContext] as const }
-    )
+    return new WorkflowResponse(void 0, {
+      hooks: [setPromotionContext] as const,
+    })
   }
 )
