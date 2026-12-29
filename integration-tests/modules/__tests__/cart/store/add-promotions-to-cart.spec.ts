@@ -350,18 +350,14 @@ medusaIntegrationTestRunner({
               shipping_methods: expect.arrayContaining([
                 expect.objectContaining({
                   id: express.id,
-                  adjustments: expect.arrayContaining([
+                  // Pagly: a shipping method takes one shipping discount, the biggest.
+                  adjustments: [
                     expect.objectContaining({
-                      id: expect.any(String),
+                      id: expect.not.stringContaining(adjustment.id),
                       amount: 200,
                       code: newPromotion.code,
                     }),
-                    expect.objectContaining({
-                      id: expect.not.stringContaining(adjustment.id),
-                      amount: 100,
-                      code: appliedPromotion.code,
-                    }),
-                  ]),
+                  ],
                 }),
                 expect.objectContaining({
                   id: standard.id,

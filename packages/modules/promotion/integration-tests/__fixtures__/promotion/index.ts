@@ -14,6 +14,12 @@ import { defaultPromotionsData } from "./data"
 
 export * from "./data"
 
+// Pagly: a promotion combines only with what it allows. The tests of how
+// several add up on one line use promotions that all allow each other.
+export const COMBINES_WITH_ALL = {
+  combines_with: ["code", "automatic", "volume", "bundle", "bank", "shipping"],
+}
+
 export async function createPromotions(
   manager: SqlEntityManager,
   promotionsData: CreatePromotionDTO[] = defaultPromotionsData
@@ -57,6 +63,7 @@ export async function createDefaultPromotion(
     type: "standard",
     status: PromotionStatus.ACTIVE,
     campaign_id: "campaign-id-1",
+    metadata: COMBINES_WITH_ALL,
     ...promotion,
     application_method: {
       currency_code: "usd",

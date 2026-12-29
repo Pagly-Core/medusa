@@ -113,13 +113,15 @@ medusaIntegrationTestRunner({
       return order
     }
 
-    describe("a cart with two discounts on the same delivery", () => {
+    // Pagly: a delivery takes one shipping discount, the biggest it was offered.
+    describe("a cart offered two discounts on the same delivery", () => {
       const both = ["SHIP_100", "SHIP_200"]
+      const biggest = ["SHIP_200"]
 
       it.each([
         ["automatic", true],
         ["typed", false],
-      ])("becomes an order with both (%s)", async (_, isAutomatic) => {
+      ])("becomes an order with the biggest (%s)", async (_, isAutomatic) => {
         const { region, salesChannel, product, shippingOption } =
           await createOrderSeeder({ api, container })
         const storeHeaders = generateStoreHeaders({
@@ -160,8 +162,8 @@ medusaIntegrationTestRunner({
         ).data.cart
         expect(
           ready.shipping_methods[0].adjustments.map((a) => a.code).sort()
-        ).toEqual(both)
-        expect(ready.total).toEqual(900)
+        ).toEqual(biggest)
+        expect(ready.total).toEqual(1000)
 
         const { payment_collection } = await store("payment-collections", {
           cart_id: cart.id,
@@ -178,7 +180,7 @@ medusaIntegrationTestRunner({
         expect(completed.data).toEqual(
           expect.objectContaining({ type: "order" })
         )
-        await expectEachDiscountOnce(completed.data.order.id, both, {
+        await expectEachDiscountOnce(completed.data.order.id, biggest, {
           version: 1,
           items: 100,
         })
@@ -186,11 +188,11 @@ medusaIntegrationTestRunner({
     })
 
     describe.each([
-      ["one discount", ["SHIP_100"]],
-      ["two discounts", ["SHIP_100", "SHIP_200"]],
-    ])("an order with %s on its delivery", (_, codes) => {
+      ["one discount", ["SHIP_100"], ["SHIP_100"]],
+      ["two discounts", ["SHIP_100", "SHIP_200"], ["SHIP_200"]],
+    ])("an order offered %s on its delivery", (_, offered, codes) => {
       const createDiscountedOrder = async () => {
-        await createPromotions(codes)
+        await createPromotions(offered)
 
         return await createSentOrder({ api, container })
       }
@@ -297,7 +299,7 @@ medusaIntegrationTestRunner({
       it("keeps each once in a draft order, edited and converted", async () => {
         const { region, salesChannel, shippingOption } =
           await createOrderSeeder({ api, container })
-        await createPromotions(codes, false)
+        await createPromotions(offered, false)
 
         const { draft_order } = await post("draft-orders", {
           email: "tony@stark-industries.com",
@@ -311,7 +313,7 @@ medusaIntegrationTestRunner({
               amount: 1100,
             },
           ],
-          promo_codes: codes,
+          promo_codes: offered,
         })
         await expectEachDiscountOnce(draft_order.id, codes, {
           version: 1,
@@ -335,8 +337,8 @@ medusaIntegrationTestRunner({
 
     describe("an order with two deliveries and different discounts", () => {
       const discounts = {
-        Standard: { BOTH_50: 50, STANDARD_100: 100 },
-        Express: { BOTH_50: 50, EXPRESS_200: 200 },
+        Standard: { STANDARD_100: 100 },
+        Express: { EXPRESS_200: 200 },
       }
 
       const expectOwnDiscounts = async (orderId: string, items: number) => {
@@ -347,7 +349,7 @@ medusaIntegrationTestRunner({
           const byCode = (rows) =>
             Object.fromEntries(rows.map((r) => [r.code, Number(r.amount)]))
           now[name] = byCode(adjustments)
-          expect(adjustments).toHaveLength(2)
+          expect(adjustments).toHaveLength(1)
 
           const rows = await container
             .resolve(Modules.ORDER)
@@ -359,18 +361,18 @@ medusaIntegrationTestRunner({
           expect(versions).toContain(order.version)
           for (const version of versions) {
             const kept = rows.filter((r) => r.version === version)
-            expect(kept).toHaveLength(2)
+            expect(kept).toHaveLength(1)
             expect(byCode(kept)).toEqual(discounts[name])
           }
         }
 
         expect(now).toEqual(discounts)
-        // 1100 + 700, less 150 and 250.
+        // 1100 + 700, less 100 and 200. BOTH_50 is the smaller on each.
         expect(order).toEqual(
           expect.objectContaining({
-            shipping_total: 1400,
-            discount_total: 400,
-            total: items + 1400,
+            shipping_total: 1500,
+            discount_total: 300,
+            total: items + 1500,
           })
         )
       }

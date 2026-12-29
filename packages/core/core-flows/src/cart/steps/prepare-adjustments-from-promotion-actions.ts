@@ -2,6 +2,7 @@ import {
   AddItemAdjustmentAction,
   AddShippingMethodAdjustment,
   CampaignBudgetAttributeMissingAction,
+  PromotionNotCombinedAction,
   CampaignBudgetExceededAction,
   ComputeActions,
   PromotionDTO,
@@ -102,11 +103,13 @@ export interface PrepareAdjustmentsFromPromotionActionsStepOutput {
      * - `promotion_limit_exceeded`: the promotion's usage limit has been reached.
      * - `campaign_budget_exceeded`: the promotion's campaign budget has been exhausted.
      * - `campaign_budget_attribute_missing`: the cart lacks the attribute (for example, the email) that the campaign budget counts usage by.
+     * - `promotion_not_combined`: every line it applies to has a bigger discount it doesn't combine with.
      */
     reason:
       | "promotion_limit_exceeded"
       | "campaign_budget_exceeded"
       | "campaign_budget_attribute_missing"
+      | "promotion_not_combined"
   }[]
 }
 
@@ -151,7 +154,7 @@ export const prepareAdjustmentsFromPromotionActionsStep = createStep(
     const { data: promotions } = await query.graph(
       {
         entity: "promotion",
-        fields: ["id", "code", "is_automatic"],
+        fields: ["id", "code", "is_automatic", "type"],
         filters: { code: actions.map((a) => a.code) },
       },
       { cache: { enable: true } }
@@ -229,6 +232,20 @@ export const prepareAdjustmentsFromPromotionActionsStep = createStep(
             !promotionsMap.get(missingCode)!.is_automatic
           ) {
             waitingPromoCodes.push(missingCode)
+          }
+          break
+        // Pagly: a code that lost to a bigger discount waits on the cart, so it
+        // counts again when the lines change. A bank code is put there by the
+        // card check, not found by a refresh, so it waits too.
+        case ComputedActions.PROMOTION_NOT_COMBINED:
+          const lostCode = (action as PromotionNotCombinedAction).code
+          const lost = promotionsMap.get(lostCode)
+          skippedPromoCodes.push({
+            code: lostCode,
+            reason: "promotion_not_combined",
+          })
+          if (lost && (!lost.is_automatic || lost.type === "bank")) {
+            waitingPromoCodes.push(lostCode)
           }
           break
       }

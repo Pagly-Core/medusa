@@ -13,13 +13,13 @@ import {
   PromotionTypes,
 } from "@medusajs/framework/types"
 import {
-  ApplicationMethodAllocation,
   ApplicationMethodTargetType,
   arrayDifference,
   CampaignBudgetType,
   ComputedActions,
   deduplicate,
   EmitEvents,
+  getPromotionCombination,
   InjectManager,
   InjectTransactionManager,
   isDefined,
@@ -65,6 +65,10 @@ import {
 } from "@utils"
 import { CreatePromotionRuleValueDTO } from "../types/promotion-rule-value"
 import { buildPromotionRuleQueryFilterFromContext } from "../utils/compute-actions/build-promotion-rule-query-filter-from-context"
+import {
+  computeCombinedActions,
+  EligiblePromotion,
+} from "../utils/compute-actions/combined"
 
 type InjectedDependencies = {
   baseRepository: DAL.RepositoryService
@@ -900,8 +904,6 @@ export default class PromotionModuleService
 
     const appliedCodes = Array.from(codeAdjustmentMap.keys())
 
-    const methodIdPromoValueMap = new Map<string, number>()
-
     const promotionCodesToApply = [...promotionCodes, ...appliedCodes]
 
     const uniquePromotionCodes = Array.from(new Set(promotionCodesToApply))
@@ -947,7 +949,8 @@ export default class PromotionModuleService
     const promotions = await this.listActivePromotions_(
       queryFilter,
       {
-        order: { application_method: { value: "DESC" } },
+        // Pagly: by code after the value, so two alike always apply in one order.
+        order: { application_method: { value: "DESC" }, code: "ASC" },
         relations: [
           "application_method",
           "application_method.target_rules",
@@ -1007,15 +1010,9 @@ export default class PromotionModuleService
       )
       .sort(ComputeActionUtils.sortByBuyGetType)
 
-    const eligibleBuyItemMap = new Map<
-      string,
-      ComputeActionUtils.EligibleItem[]
-    >()
-    const eligibleTargetItemMap = new Map<
-      string,
-      ComputeActionUtils.EligibleItem[]
-    >()
-    const budgetAllottedAmounts = new Map<string, BigNumberInput>()
+    // Pagly: what each promotion comes to, by code, in the order they apply.
+    const outcomes = new Map<string, PromotionTypes.ComputeActions[]>()
+    const eligiblePromotions: EligiblePromotion[] = []
 
     for (const promotionToApply of sortedPromotionsToApply) {
       const promotion = existingPromotionsMap.get(promotionToApply.code!)!
@@ -1059,11 +1056,13 @@ export default class PromotionModuleService
         // yet) skips the promotion instead of failing. It applies once the cart
         // has the attribute, and the per-attribute limit is checked then.
         if (!attributeValue) {
-          computedActions.push({
-            action: ComputedActions.CAMPAIGN_BUDGET_ATTRIBUTE_MISSING,
-            code: promotion.code!,
-            attribute,
-          })
+          outcomes.set(promotion.code!, [
+            {
+              action: ComputedActions.CAMPAIGN_BUDGET_ATTRIBUTE_MISSING,
+              code: promotion.code!,
+              attribute,
+            },
+          ])
           continue
         }
 
@@ -1091,7 +1090,7 @@ export default class PromotionModuleService
           )
 
           if (action) {
-            computedActions.push(action)
+            outcomes.set(promotion.code!, [action])
             continue
           }
         }
@@ -1100,10 +1099,12 @@ export default class PromotionModuleService
       // Check promotion usage limit
       if (!skipUsageLimitChecks && typeof promotion.limit === "number") {
         if ((promotion.used ?? 0) >= promotion.limit) {
-          computedActions.push({
-            action: ComputedActions.PROMOTION_LIMIT_EXCEEDED,
-            code: promotion.code!,
-          })
+          outcomes.set(promotion.code!, [
+            {
+              action: ComputedActions.PROMOTION_LIMIT_EXCEEDED,
+              code: promotion.code!,
+            },
+          ])
           continue
         }
       }
@@ -1122,149 +1123,22 @@ export default class PromotionModuleService
         continue
       }
 
-      const promotionActions: PromotionTypes.ComputeActions[] = []
-      const appliedValuesSnapshot = new Map(methodIdPromoValueMap)
-      const budgetAllottedAmountsSnapshot = new Map(budgetAllottedAmounts)
-
-      if (promotion.type === PromotionType.BUYGET) {
-        const computedActionsForItems =
-          ComputeActionUtils.getComputedActionsForBuyGet(
-            promotion,
-            applicationContext[ApplicationMethodTargetType.ITEMS]!,
-            methodIdPromoValueMap,
-            eligibleBuyItemMap,
-            eligibleTargetItemMap,
-            campaignBudgetUsagePerAttribute,
-            budgetAllottedAmounts
-          )
-
-        promotionActions.push(...computedActionsForItems)
-      } else if (
-        promotion.type === PromotionType.STANDARD ||
-        // Pagly: an applied bank code discounts the same way as a standard promotion.
-        promotion.type === PromotionType.BANK ||
-        // Pagly: an offer promotion (quantity breaks, bundles) is a standard promotion owned by a Pagly offer.
-        promotion.type === PromotionType.OFFER
-      ) {
-        const isTargetOrder =
-          applicationMethod.target_type === ApplicationMethodTargetType.ORDER
-        const isTargetItems =
-          applicationMethod.target_type === ApplicationMethodTargetType.ITEMS
-        const isTargetShipping =
-          applicationMethod.target_type ===
-          ApplicationMethodTargetType.SHIPPING_METHODS
-        const allocationOverride = isTargetOrder
-          ? ApplicationMethodAllocation.ACROSS
-          : undefined
-
-        // Pagly: a bank promotion's per-purchase cap lives in metadata. A cart in another currency gets no bank discount.
-        const bankCap =
-          promotion.type === PromotionType.BANK
-            ? readBankCap(promotion.metadata)
-            : null
-        if (
-          bankCap &&
-          bankCap.currency_code !== applicationContext.currency_code
-        ) {
-          continue
-        }
-
-        if (isTargetOrder || isTargetItems) {
-          // Pagly: a capped bank promotion gives out only its capped amount,
-          // so its adjustments are computed without the budget check, capped,
-          // and then checked against the budget once, as a whole.
-          // A bank discount is worked out on the prices the shopper sees, tax
-          // included: the cap and the percentage are what the store announces.
-          const promotionToCompute =
-            promotion.type === PromotionType.BANK
-              ? onPricesWithTax(promotion)
-              : promotion
-          const computedActionsForItems =
-            ComputeActionUtils.getComputedActionsForItems(
-              bankCap
-                ? withoutCampaign(promotionToCompute)
-                : promotionToCompute,
-              applicationContext[ApplicationMethodTargetType.ITEMS],
-              methodIdPromoValueMap,
-              allocationOverride,
-              bankCap ? undefined : campaignBudgetUsagePerAttribute,
-              bankCap ? undefined : budgetAllottedAmounts
-            )
-
-          if (bankCap) {
-            capItemActions(
-              computedActionsForItems,
-              bankCap.max_amount,
-              applicationContext[ApplicationMethodTargetType.ITEMS] ?? [],
-              methodIdPromoValueMap
-            )
-
-            const cappedTotal = computedActionsForItems.reduce(
-              (sum, action) =>
-                action.action === ComputedActions.ADD_ITEM_ADJUSTMENT
-                  ? MathBN.add(sum, action.amount)
-                  : sum,
-              MathBN.convert(0)
-            )
-
-            if (MathBN.gt(cappedTotal, 0)) {
-              const budgetExceededAction =
-                ComputeActionUtils.computeActionForBudgetExceeded(
-                  promotion,
-                  cappedTotal,
-                  campaignBudgetUsagePerAttribute,
-                  budgetAllottedAmounts
-                )
-
-              if (budgetExceededAction) {
-                computedActionsForItems.push(budgetExceededAction)
-              }
-            }
-          }
-
-          promotionActions.push(...computedActionsForItems)
-        }
-
-        if (isTargetShipping) {
-          const computedActionsForShippingMethods =
-            ComputeActionUtils.getComputedActionsForShippingMethods(
-              promotion,
-              applicationContext[ApplicationMethodTargetType.SHIPPING_METHODS],
-              methodIdPromoValueMap,
-              campaignBudgetUsagePerAttribute,
-              budgetAllottedAmounts
-            )
-
-          promotionActions.push(...computedActionsForShippingMethods)
-        }
-      }
-
-      const isBudgetExceeded = promotionActions.some(
-        (action) => action.action === ComputedActions.CAMPAIGN_BUDGET_EXCEEDED
-      )
-
-      if (!isBudgetExceeded) {
-        computedActions.push(...promotionActions)
-        continue
-      }
-
-      // The helpers already recorded the adjustments that fit, so undo them
-      // before the next promotion reads these maps.
-      methodIdPromoValueMap.clear()
-      appliedValuesSnapshot.forEach((value, id) =>
-        methodIdPromoValueMap.set(id, value)
-      )
-      budgetAllottedAmounts.clear()
-      budgetAllottedAmountsSnapshot.forEach((value, id) =>
-        budgetAllottedAmounts.set(id, value)
-      )
-      eligibleBuyItemMap.delete(promotion.code!)
-      eligibleTargetItemMap.delete(promotion.code!)
-
-      computedActions.push({
-        action: ComputedActions.CAMPAIGN_BUDGET_EXCEEDED,
-        code: promotion.code!,
+      eligiblePromotions.push({
+        promotion,
+        combination: getPromotionCombination(promotion as any),
+        attributeUsage: campaignBudgetUsagePerAttribute,
       })
+    }
+
+    for (const [code, actions] of computeCombinedActions(
+      eligiblePromotions,
+      applicationContext
+    )) {
+      outcomes.set(code, actions)
+    }
+
+    for (const promotion of sortedPromotionsToApply) {
+      computedActions.push(...(outcomes.get(promotion.code!) ?? []))
     }
 
     transformPropertiesToBigNumber(computedActions, { include: ["amount"] })
@@ -2399,76 +2273,4 @@ function isSpendBudgetType(type?: CampaignBudgetTypeValues | null): boolean {
     type === CampaignBudgetType.SPEND ||
     type === CampaignBudgetType.SPEND_BY_ATTRIBUTE
   )
-}
-
-// Pagly: @pagly/storefront writes bank_max_amount and bank_currency_code on bank promotions that have a cap.
-function readBankCap(
-  metadata: unknown
-): { max_amount: number; currency_code: string } | null {
-  const data = (metadata ?? {}) as Record<string, unknown>
-  const maxAmount = Number(data.bank_max_amount)
-  const currencyCode = data.bank_currency_code
-  if (
-    !Number.isFinite(maxAmount) ||
-    maxAmount <= 0 ||
-    typeof currencyCode !== "string"
-  ) {
-    return null
-  }
-  return { max_amount: maxAmount, currency_code: currencyCode }
-}
-
-// Pagly: the promotion as the compute-actions helpers read it, with no
-// campaign, so they skip the budget check.
-function withoutCampaign<T extends object>(promotion: T): T {
-  return Object.create(promotion, {
-    campaign: { value: undefined, enumerable: true },
-  })
-}
-
-// Pagly: the promotion as the compute-actions helpers read it, with its amounts
-// worked out on prices that include tax, however it was saved.
-function onPricesWithTax<T extends object>(promotion: T): T {
-  return Object.create(promotion, {
-    is_tax_inclusive: { value: true, enumerable: true },
-  })
-}
-
-// Pagly: scales item adjustments down so their sum does not exceed the cap.
-// The adjustments and the cap include tax; the applied amounts, which the
-// promotions after this one read, don't.
-function capItemActions(
-  actions: PromotionTypes.ComputeActions[],
-  maxAmount: number,
-  items: PromotionTypes.ComputeActionItemLine[],
-  appliedPromotionsMap: Map<string, number>
-) {
-  const adjustments = actions.filter(
-    (action): action is PromotionTypes.AddItemAdjustmentAction =>
-      action.action === ComputedActions.ADD_ITEM_ADJUSTMENT
-  )
-  const total = adjustments.reduce(
-    (sum, action) => MathBN.add(sum, action.amount),
-    MathBN.convert(0)
-  )
-  if (MathBN.lte(total, maxAmount)) {
-    return
-  }
-
-  const itemsById = new Map(items.map((item) => [item.id, item]))
-  const ratio = MathBN.div(maxAmount, total)
-  for (const action of adjustments) {
-    const item = itemsById.get(action.item_id)!
-    const capped = MathBN.mult(action.amount, ratio)
-    const takenBack = MathBN.mult(
-      MathBN.sub(action.amount, capped),
-      MathBN.div(item.subtotal, item.original_total)
-    )
-    const applied = appliedPromotionsMap.get(action.item_id) ?? 0
-    appliedPromotionsMap.set(
-      action.item_id,
-      MathBN.sub(applied, takenBack) as unknown as number
-    )
-    action.amount = capped
-  }
 }

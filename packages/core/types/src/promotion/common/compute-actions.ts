@@ -11,6 +11,7 @@ export type ComputeActions =
   | CampaignBudgetExceededAction
   | PromotionLimitExceededAction
   | CampaignBudgetAttributeMissingAction
+  | PromotionNotCombinedAction
 
 /**
  * These computed action types can affect a campaign's budget.
@@ -79,6 +80,23 @@ export interface CampaignBudgetAttributeMissingAction {
    * The campaign budget attribute that is missing from the context.
    */
   attribute: string
+}
+
+// Pagly: which discounts combine is the merchant's choice, saved on each promotion.
+/**
+ * This action indicates that a promotion gave no discount because every item
+ * or shipping method it applies to got a bigger one it does not combine with.
+ */
+export interface PromotionNotCombinedAction {
+  /**
+   * The type of action.
+   */
+  action: "promotionNotCombined"
+
+  /**
+   * The promotion's code.
+   */
+  code: string
 }
 
 /**
