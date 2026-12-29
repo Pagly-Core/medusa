@@ -26,6 +26,7 @@ import {
 } from "../steps"
 import {
   fieldsOfBoughtLines,
+  findStoppedPromotionsStep,
   keepStoppedDiscountsStep,
 } from "./order-edit/utils/keep-stopped-discounts"
 import { prepareOrderComputeActionContextStep } from "./order-edit/utils/prepare-order-compute-action-context"
@@ -59,6 +60,8 @@ export const computeAdjustmentsForPreviewWorkflowId =
  * If the promotion of one of its discounts was switched off, deleted, or its campaign is over since, what was bought
  * keeps the adjustments it has.
  * If the flag is false, it deletes the existing adjustments replacement actions.
+ *
+ * It returns the IDs of the order's promotions that stopped, or none if it doesn't compute the adjustments.
  *
  * It is currently used as a part of the order edit and exchange flows. It's used by workflows
  * like {@link orderExchangeAddNewItemWorkflow} and {@link orderEditAddNewItemWorkflow}.
@@ -107,7 +110,7 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
     )
     const setPromotionContextResult = setPromotionContext.getResult()
 
-    when(
+    const stoppedPromotionIds = when(
       { order: input.order, orderChange: input.orderChange },
       ({ order, orderChange }) =>
         /**
@@ -147,6 +150,13 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
         options: { throwIfKeyNotFound: true, isList: false },
       }).config({ name: "bought-order-query" })
 
+      const stoppedPromotionIds = findStoppedPromotionsStep({
+        order: boughtOrder,
+        previewedOrder,
+        promotions: input.order.promotions,
+        actions,
+      })
+
       const carried = keepStoppedDiscountsStep({
         order: boughtOrder,
         previewedOrder,
@@ -154,6 +164,7 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
         additional_promotion_context: setPromotionContextResult,
         codes: orderPromotions,
         actions,
+        stoppedPromotionIds,
       })
 
       const orderChangeActionAdjustmentsInput = transform(
@@ -225,6 +236,8 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
       createOrderChangeActionsWorkflow
         .runAsStep({ input: orderChangeActionAdjustmentsInput })
         .config({ name: "order-change-action-adjustments-input" })
+
+      return stoppedPromotionIds
     })
 
     when(
@@ -251,8 +264,12 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
       deleteOrderChangeActionsStep({ ids: allActionIds })
     })
 
-    return new WorkflowResponse(void 0, {
-      hooks: [setPromotionContext] as const,
-    })
+    return new WorkflowResponse(
+      transform(
+        { stoppedPromotionIds },
+        (data) => data.stoppedPromotionIds ?? []
+      ),
+      { hooks: [setPromotionContext] as const }
+    )
   }
 )

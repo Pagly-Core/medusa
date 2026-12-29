@@ -366,6 +366,55 @@ export function findCodesOutOfBudget(
   )
 }
 
+export type FindStoppedPromotionsStepInput = {
+  /** The order before the change, with `fieldsOfBoughtLines`. */
+  order: OrderDTO
+  previewedOrder: OrderPreviewDTO
+  /** The order's promotions: one deleted since is null. */
+  promotions: ({ id: string } | null)[]
+  /** What the promotions still on come to on the order the change leaves. */
+  actions: ComputeActions[]
+}
+
+/**
+ * This step finds the promotions of an order that stopped since: the ones
+ * switched off, deleted or whose campaign is over, by its dates or its budget.
+ * It returns their IDs.
+ */
+export const findStoppedPromotionsStep = createStep(
+  "find-stopped-promotions",
+  async (
+    {
+      order,
+      previewedOrder,
+      promotions,
+      actions,
+    }: FindStoppedPromotionsStepInput,
+    { container }
+  ) => {
+    const ids = [
+      ...new Set([
+        ...promotions.flatMap((p) => p?.id ?? []),
+        ...discountsOf(order).flatMap((a) => a.promotion_id ?? []),
+      ]),
+    ]
+    const active = ids.length
+      ? await container
+          .resolve(Modules.PROMOTION)
+          .listActivePromotions(
+            { id: ids },
+            { select: ["id", "code"], take: null }
+          )
+      : []
+    const outOfBudget = findCodesOutOfBudget(order, previewedOrder, actions)
+    const stillOn = new Set(
+      active.filter(({ code }) => !outOfBudget.has(code!)).map(({ id }) => id)
+    )
+
+    return new StepResponse(ids.filter((id) => !stillOn.has(id)))
+  }
+)
+
 export type KeepStoppedDiscountsStepInput = {
   /** The order before the change, with `fieldsOfBoughtLines`. */
   order: OrderDTO
@@ -377,6 +426,8 @@ export type KeepStoppedDiscountsStepInput = {
   codes: string[]
   /** What the promotions still on come to on the order the change leaves. */
   actions: ComputeActions[]
+  /** The IDs of the promotions that stopped, by `findStoppedPromotionsStep`. */
+  stoppedPromotionIds: string[]
 }
 
 /**
@@ -393,31 +444,21 @@ export const keepStoppedDiscountsStep = createStep(
       additional_promotion_context,
       codes,
       actions,
+      stoppedPromotionIds,
     }: KeepStoppedDiscountsStepInput,
     { container }
   ) => {
-    const promotionService = container.resolve(Modules.PROMOTION)
-    const listActive = (filters: { id: string[] } | { code: string[] }) =>
-      promotionService.listActivePromotions(filters, {
-        select: ["id", "code"],
-        take: null,
-      })
+    const stopped = new Set(stoppedPromotionIds)
+    const isStopped = ({ promotion_id }: Adjustment) =>
+      !!promotion_id && stopped.has(promotion_id)
 
-    const discounts = discountsOf(order).filter((a) => a.promotion_id)
-    const active = discounts.length
-      ? await listActive({ id: discounts.map((a) => a.promotion_id!) })
-      : []
-    const activeIds = new Set(active.map(({ id }) => id))
-    const outOfBudget = findCodesOutOfBudget(order, previewedOrder, actions)
-    const isStopped = ({ promotion_id, code }: Adjustment) =>
-      !!promotion_id && (!activeIds.has(promotion_id) || outOfBudget.has(code!))
-
-    if (!discounts.some(isStopped)) {
+    if (!discountsOf(order).some(isStopped)) {
       return new StepResponse(null)
     }
 
+    const promotionService = container.resolve(Modules.PROMOTION)
     // The store's automatic ones that work on the order are in the actions.
-    const codesStillOn = [
+    const allCodes = [
       ...new Set([
         ...codes,
         ...actions
@@ -428,10 +469,16 @@ export const keepStoppedDiscountsStep = createStep(
           )
           .map(({ code }) => code),
       ]),
-    ].filter((code) => !outOfBudget.has(code))
-    const promotions = codesStillOn.length
-      ? await listActive({ code: codesStillOn })
-      : []
+    ]
+    const promotions = (
+      allCodes.length
+        ? await promotionService.listActivePromotions(
+            { code: allCodes },
+            { select: ["id", "code"], take: null }
+          )
+        : []
+    ).filter(({ id }) => !stopped.has(id))
+    const codesStillOn = promotions.map(({ code }) => code!)
 
     return new StepResponse(
       await carryDiscounts({

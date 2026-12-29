@@ -6,7 +6,6 @@ import {
 import {
   ApplicationMethodAllocation,
   MedusaError,
-  Modules,
 } from "@medusajs/framework/utils"
 import {
   WorkflowData,
@@ -66,18 +65,18 @@ export type OnCarryPromotionsFlagSetWorkflowInput = {
  */
 export const validateCarryPromotionsFlagStep = createStep(
   "validate-carry-promotions-flag",
-  async function (
-    {
-      orderChange,
-      order,
-      input,
-    }: {
-      orderChange: OrderChangeDTO
-      order: OrderDTO & { promotions?: (PromotionDTO | null)[] }
-      input: OnCarryPromotionsFlagSetWorkflowInput
-    },
-    { container }
-  ) {
+  async function ({
+    orderChange,
+    order,
+    input,
+    stoppedPromotionIds,
+  }: {
+    orderChange: OrderChangeDTO
+    order: OrderDTO & { promotions?: (PromotionDTO | null)[] }
+    input: OnCarryPromotionsFlagSetWorkflowInput
+    /** The promotions that stopped since the order was placed. */
+    stoppedPromotionIds?: string[]
+  }) {
     // Validate order change is active
     throwIfOrderChangeIsNotActive({ orderChange })
 
@@ -86,17 +85,11 @@ export const validateCarryPromotionsFlagStep = createStep(
       return
     }
 
-    // Pagly: a promotion deleted (null), switched off or expired since gives
-    // nothing to what the change adds, so its allocation doesn't matter.
-    const ids = (order.promotions ?? []).flatMap((p) => p?.id ?? [])
-    const active = ids.length
-      ? await container
-          .resolve(Modules.PROMOTION)
-          .listActivePromotions({ id: ids }, { select: ["id"], take: null })
-      : []
+    // Pagly: a promotion that stopped since (one deleted is null) gives nothing
+    // to what the change adds, so its allocation doesn't matter.
     const promotions = (order.promotions ?? []).filter(
       (promotion): promotion is PromotionDTO =>
-        active.some(({ id }) => id === promotion?.id)
+        !!promotion && !stoppedPromotionIds?.includes(promotion.id)
     )
 
     // Validate promotion allocation if promotions exist
@@ -152,6 +145,14 @@ export const validateCarryPromotionsFlagStep = createStep(
         )
       }
     }
+  }
+)
+
+/** Pagly: the adjustments are computed before the promotions are validated. */
+const validateOrderChangeIsActiveStep = createStep(
+  "validate-carry-promotions-order-change",
+  async function ({ orderChange }: { orderChange: OrderChangeDTO }) {
+    throwIfOrderChangeIsNotActive({ orderChange })
   }
 )
 
@@ -228,11 +229,7 @@ export const onCarryPromotionsFlagSet = createWorkflow(
         throw_if_key_not_found: true,
       }).config({ name: "order-query" })
 
-    validateCarryPromotionsFlagStep({
-      orderChange,
-      order,
-      input,
-    })
+    validateOrderChangeIsActiveStep({ orderChange })
 
     const orderWithPromotions = transform({ order }, ({ order }) => {
       return {
@@ -241,11 +238,20 @@ export const onCarryPromotionsFlagSet = createWorkflow(
       } as OrderDTO & { promotions: PromotionDTO[] }
     })
 
-    computeAdjustmentsForPreviewWorkflow.runAsStep({
+    // Pagly: it says which promotions stopped, and those aren't refused. If one
+    // still on is, what it wrote is undone.
+    const stoppedPromotionIds = computeAdjustmentsForPreviewWorkflow.runAsStep({
       input: {
         orderChange,
         order: orderWithPromotions,
       },
+    })
+
+    validateCarryPromotionsFlagStep({
+      orderChange,
+      order,
+      input,
+      stoppedPromotionIds,
     })
 
     return new WorkflowResponse(void 0)
