@@ -1167,6 +1167,8 @@ describe.each([
   const words = inSaldo ? "orders.creditLines" : "orders.payment"
   const sent = inSaldo ? mocks.credit : mocks.refund
   const LOST = () => new TypeError("Failed to fetch")
+  const BUSY = () =>
+    new FetchError("No se puede", "Bad Request", 400, "order_busy")
 
   const amount = () =>
     screen.getByRole("textbox", { name: "fields.amount" }) as HTMLInputElement
@@ -1394,6 +1396,27 @@ describe.each([
     )
     expect(sent).toHaveBeenCalledTimes(1)
     mocks.order.current = orderOf(-1290)
+  })
+
+  it("still knows nothing when the order is busy the second time, and sends no other amount", async () => {
+    await open()
+    await lose("300")
+    sent.mockRejectedValueOnce(BUSY())
+    await give("300")
+
+    type("200")
+    press()
+    await says("stillGoing")
+    expect(sent).toHaveBeenCalledTimes(2)
+  })
+
+  it("sends another amount after a busy order, with nothing lost", async () => {
+    await open()
+    sent.mockRejectedValueOnce(BUSY())
+    await give("300")
+    await give("200")
+
+    expect(bodies().map(({ amount }) => amount)).toEqual([300, 200])
   })
 
   it("says that it is still being made, and sends the same one next", async () => {
