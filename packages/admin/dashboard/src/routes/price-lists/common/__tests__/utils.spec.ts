@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { HttpTypes } from "@medusajs/types"
 import {
+  exctractPricesFromProducts,
   initRecord,
   convertToPriceArray,
   comparePrices,
@@ -101,7 +102,8 @@ describe("initRecord", () => {
           variant_id: "var_1",
           currency_code: "usd",
           amount: 800,
-          rules: { min_quantity: "10", max_quantity: "50" },
+          min_quantity: 10,
+          max_quantity: 50,
         }),
       ],
     } as unknown as HttpTypes.AdminPriceList
@@ -129,7 +131,8 @@ describe("initRecord", () => {
           variant_id: "var_1",
           currency_code: "eur",
           amount: 1500,
-          rules: { region_id: "reg_eu", min_quantity: "5" },
+          min_quantity: 5,
+          rules: { region_id: "reg_eu" },
         }),
       ],
     } as unknown as HttpTypes.AdminPriceList
@@ -163,7 +166,7 @@ describe("initRecord", () => {
           variant_id: "var_1",
           currency_code: "usd",
           amount: 900,
-          rules: { min_quantity: "10" },
+          min_quantity: 10,
         }),
       ],
     } as unknown as HttpTypes.AdminPriceList
@@ -376,32 +379,114 @@ describe("comparePrices", () => {
     expect(pricesToCreate[0].rules).toBeUndefined()
   })
 
-  it("should keep region and quantity rules on prices that have them", () => {
-    const initial = [
-      {
-        variantId: "var_1",
-        currencyCode: "usd",
-        regionId: "reg_1",
-        amount: 1000,
-        id: "price_1",
-      },
-    ]
-    const updated = [
-      {
-        variantId: "var_1",
-        currencyCode: "usd",
-        regionId: "reg_1",
-        amount: 2000,
-        id: "price_1",
-        minQuantity: 5,
-      },
-    ]
+  it("should keep the region's rule on a price that has it", () => {
+    const price = {
+      variantId: "var_1",
+      currencyCode: "usd",
+      regionId: "reg_1",
+      amount: 1000,
+      id: "price_1",
+    }
 
-    const { pricesToUpdate } = comparePrices(initial as any, updated as any)
-    expect(pricesToUpdate).toHaveLength(1)
-    expect(pricesToUpdate[0].rules).toEqual({
-      region_id: "reg_1",
-      min_quantity: "5",
+    const { pricesToUpdate } = comparePrices([price], [{ ...price, amount: 2 }])
+    expect(pricesToUpdate).toEqual([
+      expect.objectContaining({ id: "price_1", rules: { region_id: "reg_1" } }),
+    ])
+  })
+
+  describe("Pagly: prices by quantity", () => {
+    const from = (minQuantity: number, amount: number, id?: string) => ({
+      variantId: "var_1",
+      currencyCode: "usd",
+      minQuantity,
+      amount,
+      id,
+    })
+    const saved = (
+      before: Parameters<typeof comparePrices>[0],
+      after: Parameters<typeof comparePrices>[1]
+    ) => {
+      const { pricesToCreate, pricesToUpdate, pricesToDelete } = comparePrices(
+        before,
+        after
+      )
+      return {
+        create: pricesToCreate.map((one) => [one.min_quantity, one.amount]),
+        update: pricesToUpdate.map((one) => [one.id, one.amount]),
+        delete: pricesToDelete,
+      }
+    }
+
+    it("keep their units in the price, where the cart looks for them", () => {
+      const { pricesToCreate } = comparePrices(
+        [],
+        [{ ...from(10, 1500), maxQuantity: 20, regionId: "reg_1" }]
+      )
+
+      expect(pricesToCreate).toEqual([
+        {
+          variant_id: "var_1",
+          currency_code: "usd",
+          amount: 1500,
+          min_quantity: 10,
+          max_quantity: 20,
+          rules: { region_id: "reg_1" },
+        },
+      ])
+    })
+
+    it("change amount in place", () => {
+      expect(saved([from(10, 1500, "a")], [from(10, 1400, "a")])).toEqual({
+        create: [],
+        update: [["a", 1400]],
+        delete: [],
+      })
+    })
+
+    // Without them the core takes the prices of one save as the same one, and keeps the last.
+    it("tell the core their units when they change", () => {
+      const { pricesToUpdate } = comparePrices(
+        [
+          { ...from(5, 1800, "a"), maxQuantity: 9 },
+          from(10, 1500, "b"),
+          { ...from(0, 2000, "c"), minQuantity: undefined },
+        ],
+        [
+          { ...from(5, 1700, "a"), maxQuantity: 9 },
+          from(10, 1400, "b"),
+          { ...from(0, 1900, "c"), minQuantity: undefined },
+        ]
+      )
+
+      expect(
+        pricesToUpdate.map((one) => [
+          one.id,
+          one.amount,
+          one.min_quantity,
+          one.max_quantity,
+        ])
+      ).toEqual([
+        ["a", 1700, 5, 9],
+        ["b", 1400, 10, null],
+        ["c", 1900, null, null],
+      ])
+    })
+
+    it("move to other units, though another one had them", () => {
+      expect(
+        saved(
+          [from(5, 1800, "a"), from(10, 1500, "b")],
+          [from(10, 1800, "a"), from(20, 1500, "b")]
+        )
+      ).toEqual({ create: [[20, 1500]], update: [["b", 1800]], delete: ["a"] })
+    })
+
+    it("stay when taken out and added again", () => {
+      expect(saved([from(10, 1500, "a")], [from(10, 1500)])).toEqual({
+        create: [],
+        update: [["a", 1500]],
+        delete: [],
+      })
     })
   })
 
@@ -496,6 +581,49 @@ describe("sortPrices", () => {
   })
 })
 
+describe("Pagly: a new list's prices by quantity", () => {
+  it("keep their units in the price, where the cart looks for them", () => {
+    const products = {
+      prod_1: {
+        variants: {
+          var_1: {
+            currency_prices: { usd: [{ amount: "2000" }] },
+            region_prices: {},
+            conditional_currency_prices: {
+              usd: [{ amount: "1500", min_quantity: "10" }],
+            },
+            conditional_region_prices: {
+              reg_eu: [
+                { amount: "1400", min_quantity: "10", max_quantity: "20" },
+              ],
+            },
+          },
+        },
+      },
+    }
+
+    expect(
+      exctractPricesFromProducts(products, [makeRegion("reg_eu", "eur")])
+    ).toEqual([
+      { variant_id: "var_1", currency_code: "usd", amount: 2000 },
+      {
+        variant_id: "var_1",
+        currency_code: "usd",
+        amount: 1500,
+        min_quantity: 10,
+      },
+      {
+        variant_id: "var_1",
+        currency_code: "eur",
+        amount: 1400,
+        min_quantity: 10,
+        max_quantity: 20,
+        rules: { region_id: "reg_eu" },
+      },
+    ])
+  })
+})
+
 describe("formatQuantityPrices", () => {
   it("should filter out empty amounts and cast numbers", () => {
     const prices = [
@@ -537,9 +665,25 @@ describe("getPriceListRegionIds", () => {
       getPriceListRegionIds({
         prices: [
           { id: "p1", currency_code: "uyu", amount: 10, rules: {} },
-          { id: "p2", currency_code: "uyu", amount: 9, rules: { region_id: "reg_uy" } },
-          { id: "p3", currency_code: "uyu", amount: 8, min_quantity: 5, rules: { region_id: "reg_uy" } },
-          { id: "p4", currency_code: "ars", amount: 7, rules: { region_id: "reg_ar" } },
+          {
+            id: "p2",
+            currency_code: "uyu",
+            amount: 9,
+            rules: { region_id: "reg_uy" },
+          },
+          {
+            id: "p3",
+            currency_code: "uyu",
+            amount: 8,
+            min_quantity: 5,
+            rules: { region_id: "reg_uy" },
+          },
+          {
+            id: "p4",
+            currency_code: "ars",
+            amount: 7,
+            rules: { region_id: "reg_ar" },
+          },
         ],
       } as any)
     ).toEqual(["reg_uy", "reg_ar"])

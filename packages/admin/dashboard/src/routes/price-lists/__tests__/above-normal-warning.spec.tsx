@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import { act, cleanup, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { ReactNode } from "react"
 import { useForm, type UseFormReturn } from "react-hook-form"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -382,4 +382,31 @@ it("a price by quantity says it under its amount", () => {
   )
 
   expect(screen.queryByText("2500 desde 10")).not.toBeNull()
+})
+
+it("the window of prices by quantity leaves out the regions the list prices on their own", () => {
+  page.isAnchor = true
+  page.products[0].variants[0].prices.push({
+    amount: 2000,
+    currency_code: "uyu",
+    rules: { region_id: "reg_uy" },
+  })
+  const open = (regionPrice: string) => {
+    cleanup()
+    const { container } = show(<Step screen="create" type="override" />)
+    act(() => {
+      form.setValue(FIELD, "")
+      form.setValue(TIERS, [{ amount: 2200, min_quantity: 10 }])
+      form.setValue("products.prod.variants.var.conditional_region_prices", {
+        reg_uy: [{ amount: regionPrice, min_quantity: 10 }],
+      })
+    })
+    fireEvent.click(container.querySelector("button.bg-transparent")!)
+    return screen.queryByText(
+      (text) => plain(text) === "Es más alto que el precio normal ($ 2.000)"
+    )
+  }
+
+  expect(open("")).not.toBeNull()
+  expect(open("1900")).toBeNull()
 })

@@ -69,6 +69,9 @@ export const isProductRow = (
   return "variants" in row
 }
 
+const unitsOf = (units?: string | number) =>
+  units ? castNumber(units) : undefined
+
 const extractPricesFromVariants = (
   variantId: string,
   variant: PriceListCreateProductVariantSchema,
@@ -88,22 +91,14 @@ const extractPricesFromVariants = (
       throw jsonResponse({ message: "Currency code not found" }, 400)
     }
 
-    const rules: Record<string, string> = {}
-    if (priceType === "region") {
-      rules.region_id = id
-    }
-    if (price.min_quantity) {
-      rules.min_quantity = price.min_quantity.toString()
-    }
-    if (price.max_quantity) {
-      rules.max_quantity = price.max_quantity.toString()
-    }
-
     return {
       amount: castNumber(price.amount!),
       currency_code: currencyCode,
       variant_id: variantId,
-      rules: Object.keys(rules).length > 0 ? rules : undefined,
+      // Pagly: the cart reads a price's units from the price, never from a rule.
+      min_quantity: unitsOf(price.min_quantity),
+      max_quantity: unitsOf(price.max_quantity),
+      rules: priceType === "region" ? { region_id: id } : undefined,
     }
   }
 
@@ -161,33 +156,26 @@ export function initRecord(
 
     const isRegionPrice = !!price.rules?.region_id
 
-    const isTiered = !!(price.rules?.min_quantity || price.rules?.max_quantity)
+    const isTiered = !!(price.min_quantity || price.max_quantity)
+    const cell = {
+      amount: price.amount.toString(),
+      id: price.id,
+      min_quantity: price.min_quantity?.toString(),
+      max_quantity: price.max_quantity?.toString(),
+    }
 
     if (isRegionPrice) {
       const regionId = price.rules.region_id as string
       const field = isTiered ? "conditional_region_prices" : "region_prices"
       ;(variantObject[field] = variantObject[field] || {})[regionId] = [
         ...(variantObject[field]?.[regionId] || []),
-        {
-          amount: price.amount.toString(),
-          id: price.id,
-          min_quantity: price.rules?.min_quantity?.toString(),
-          max_quantity: price.rules?.max_quantity?.toString(),
-        },
+        cell,
       ]
     } else {
       const field = isTiered ? "conditional_currency_prices" : "currency_prices"
       ;(variantObject[field] = variantObject[field] || {})[
         price.currency_code
-      ] = [
-        ...(variantObject[field]?.[price.currency_code] || []),
-        {
-          amount: price.amount.toString(),
-          id: price.id,
-          min_quantity: price.rules?.min_quantity?.toString(),
-          max_quantity: price.rules?.max_quantity?.toString(),
-        },
-      ]
+      ] = [...(variantObject[field]?.[price.currency_code] || []), cell]
     }
 
     variants[price.variant_id] = variantObject
@@ -329,17 +317,18 @@ function createMapKey(obj: PriceObject) {
   }-${obj.minQuantity || "none"}-${obj.maxQuantity || "none"}`
 }
 
-function buildPriceRules(price: PriceObject): Record<string, string> {
-  return {
-    ...(price.regionId ? { region_id: price.regionId } : {}),
-    ...(price.minQuantity
-      ? { min_quantity: price.minQuantity.toString() }
-      : {}),
-    ...(price.maxQuantity
-      ? { max_quantity: price.maxQuantity.toString() }
-      : {}),
-  }
-}
+const buildPriceRules = ({ regionId }: PriceObject) =>
+  regionId ? { region_id: regionId } : undefined
+
+/** What the core tells a list's prices apart by. */
+const useOf = (price: PriceObject) =>
+  [
+    price.variantId,
+    price.currencyCode,
+    price.regionId,
+    price.minQuantity,
+    price.maxQuantity,
+  ].join(" ")
 
 export function comparePrices(
   initialPrices: PriceObject[],
@@ -347,66 +336,73 @@ export function comparePrices(
 ) {
   const pricesToUpdate: HttpTypes.AdminUpdatePriceListPrice[] = []
   const pricesToCreate: HttpTypes.AdminCreatePriceListPrice[] = []
-  const pricesToDelete: string[] = []
+  const added: PriceObject[] = []
+  const removed: PriceObject[] = []
 
-  const initialPriceMap = initialPrices.reduce((map, price) => {
-    map[createMapKey(price)] = price
-    return map
-  }, {} as Record<string, (typeof initialPrices)[0]>)
+  const initialPriceMap = new Map(
+    initialPrices.map((price) => [createMapKey(price), price])
+  )
+  const newPriceMap = new Map(
+    newPrices.map((price) => [createMapKey(price), price])
+  )
 
-  const newPriceMap = newPrices.reduce((map, price) => {
-    map[createMapKey(price)] = price
-    return map
-  }, {} as Record<string, (typeof newPrices)[0]>)
+  const update = (id: string, price: PriceObject) =>
+    pricesToUpdate.push({
+      id,
+      variant_id: price.variantId,
+      currency_code: price.currencyCode,
+      amount: price.amount,
+      // Pagly: the core tells the prices of one save apart by their units too.
+      // Without them it takes several of a variant as one, and keeps the last.
+      min_quantity: price.minQuantity ?? null,
+      max_quantity: price.maxQuantity ?? null,
+      rules: buildPriceRules(price),
+    })
 
-  const keys = new Set([
-    ...Object.keys(initialPriceMap),
-    ...Object.keys(newPriceMap),
-  ])
+  for (const [key, price] of initialPriceMap) {
+    const newPrice = newPriceMap.get(key)
 
-  for (const key of keys) {
-    const initialPrice = initialPriceMap[key]
-    const newPrice = newPriceMap[key]
-
-    if (initialPrice && newPrice) {
-      if (isNaN(newPrice.amount) && newPrice.id) {
-        pricesToDelete.push(newPrice.id)
-      } else if (
-        initialPrice.amount !== newPrice.amount ||
-        initialPrice.minQuantity !== newPrice.minQuantity ||
-        initialPrice.maxQuantity !== newPrice.maxQuantity
-      ) {
-        if (newPrice.id) {
-          const rules = buildPriceRules(newPrice)
-
-          pricesToUpdate.push({
-            id: newPrice.id,
-            variant_id: newPrice.variantId,
-            currency_code: newPrice.currencyCode,
-            amount: newPrice.amount,
-            rules: Object.keys(rules).length > 0 ? rules : undefined,
-          })
-        }
-      }
-    }
-
-    if (!initialPrice && newPrice) {
-      const rules = buildPriceRules(newPrice)
-
-      pricesToCreate.push({
-        variant_id: newPrice.variantId,
-        currency_code: newPrice.currencyCode,
-        amount: newPrice.amount,
-        rules: Object.keys(rules).length > 0 ? rules : undefined,
-      })
-    }
-
-    if (initialPrice && !newPrice && initialPrice.id) {
-      pricesToDelete.push(initialPrice.id)
+    if (!newPrice || isNaN(newPrice.amount)) {
+      removed.push(price)
+    } else if (useOf(price) !== useOf(newPrice)) {
+      removed.push(price)
+      added.push(newPrice)
+    } else if (price.amount !== newPrice.amount) {
+      update(price.id!, newPrice)
     }
   }
 
-  return { pricesToDelete, pricesToCreate, pricesToUpdate }
+  for (const [key, price] of newPriceMap) {
+    if (!initialPriceMap.has(key)) {
+      added.push(price)
+    }
+  }
+
+  // Pagly: the core takes a price for the same units as the one it has, and
+  // runs a save's adds and deletes side by side. So one that takes the units
+  // of a removed one changes that one, whichever would have come first.
+  for (const price of added) {
+    const same = removed.findIndex((one) => useOf(one) === useOf(price))
+
+    if (same >= 0) {
+      update(removed.splice(same, 1)[0].id!, price)
+    } else {
+      pricesToCreate.push({
+        variant_id: price.variantId,
+        currency_code: price.currencyCode,
+        amount: price.amount,
+        min_quantity: price.minQuantity,
+        max_quantity: price.maxQuantity,
+        rules: buildPriceRules(price),
+      })
+    }
+  }
+
+  return {
+    pricesToDelete: removed.map((price) => price.id!),
+    pricesToCreate,
+    pricesToUpdate,
+  }
 }
 
 export function sortPrices(
