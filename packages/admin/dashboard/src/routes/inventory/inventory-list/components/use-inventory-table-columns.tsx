@@ -27,6 +27,10 @@ export const itemVariant = (item: AdminInventoryItem): ItemVariant | null => {
   return variants.length === 1 ? variants[0] : null
 }
 
+/** Stock no variant sells, left behind by an integration or the assistant. */
+export const hasNoProduct = (item: AdminInventoryItem) =>
+  !(item as { variants?: ItemVariant[] }).variants?.length
+
 /** "Negro · XS": the variant's real option values; none for a product's one version. */
 export const itemOptions = (variant: ItemVariant | null) =>
   (variant?.options ?? []).filter(
@@ -73,6 +77,11 @@ export const useInventoryTableColumns = ({
                 <span className="txt-compact-small-plus text-ui-fg-base truncate">
                   {title}
                 </span>
+                {hasNoProduct(item) && (
+                  <span className="txt-compact-small text-ui-fg-subtle truncate">
+                    {t("inventory.list.noProduct")}
+                  </span>
+                )}
                 {options.length > 0 && (
                   <span className="txt-compact-small text-ui-fg-subtle flex items-center gap-x-1.5 truncate">
                     {hex && (

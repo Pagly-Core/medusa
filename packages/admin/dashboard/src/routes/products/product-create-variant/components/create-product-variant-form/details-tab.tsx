@@ -153,37 +153,6 @@ function DetailsTab({ form, product }: DetailsTabProps) {
               )
             }}
           />
-          <Form.Field
-            control={form.control}
-            name="inventory_kit"
-            render={({ field: { value, onChange, ...field } }) => {
-              return (
-                <Form.Item>
-                  <div className="bg-ui-bg-component shadow-elevation-card-rest flex gap-x-3 rounded-lg p-4">
-                    <Form.Control>
-                      <Switch
-                        dir="ltr"
-                        className="rtl:rotate-180"
-                        checked={value}
-                        onCheckedChange={(checked) => onChange(!!checked)}
-                        {...field}
-                        disabled={!manageInventoryEnabled}
-                      />
-                    </Form.Control>
-                    <div className="flex flex-col">
-                      <Form.Label>
-                        {t("products.variant.inventory.inventoryKit")}
-                      </Form.Label>
-                      <Form.Hint>
-                        {t("products.variant.inventory.inventoryKitHint")}
-                      </Form.Hint>
-                    </div>
-                  </div>
-                  <Form.ErrorMessage />
-                </Form.Item>
-              )
-            }}
-          />
         </div>
       </div>
     </div>

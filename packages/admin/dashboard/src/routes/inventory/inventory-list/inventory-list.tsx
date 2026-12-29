@@ -33,10 +33,6 @@ export const InventoryItemListTable = () => {
           </Button>
         </>
       }
-      primary={{
-        label: t("emptyStates.inventory.action"),
-        to: "create",
-      }}
       tabs={tabs ? { items: tabs, param: "stock" } : undefined}
     >
       <LayoutComposer
