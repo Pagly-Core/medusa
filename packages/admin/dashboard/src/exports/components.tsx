@@ -54,9 +54,6 @@ export type {
   ActionMenuProps,
 } from "../components/common/action-menu"
 
-// Pagly: around the parts of other plugins on a plugin's page.
-export { PartBoundary } from "../components/utilities/part-boundary"
-
 // Pagly: the page header, so a plugin's page has the same one.
 export {
   PAGE_HEADER_CLASSES,
@@ -125,3 +122,6 @@ export {
   useRouteModal,
   useStackedModal,
 } from "../components/modals"
+
+// Pagly: the parts of other plugins on a plugin's page (`draft_order.summary.actions`).
+export { PluginParts } from "../components/utilities/plugin-parts"

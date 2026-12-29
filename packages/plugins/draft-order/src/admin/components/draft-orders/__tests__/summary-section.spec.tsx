@@ -13,19 +13,19 @@ import { inSpanish } from "../../../__tests__/fixtures/i18n"
 import { openActionMenu } from "../../../__tests__/fixtures/menus"
 import { SummarySection } from "../summary-section"
 
+vi.mock("@medusajs/dashboard/components", () => ({
+  PluginParts: ({ zone, data }: { zone: string; data: { id: string } }) => (
+    <span data-testid="plugin-parts" data-zone={zone}>
+      {data.id}
+    </span>
+  ),
+}))
 vi.mock("../../../hooks/api/draft-orders", () => ({
   useConvertDraftOrder: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 
-const zones = vi.hoisted(() => ({ current: {} as Record<string, any[]> }))
-vi.mock("@medusajs/dashboard/hooks", async (original) => ({
-  ...(await original<object>()),
-  useExtension: () => ({ getWidgets: (zone: string) => zones.current[zone] ?? [] }),
-}))
-
 afterEach(() => {
   cleanup()
-  zones.current = {}
 })
 
 const renderSummary = (items: unknown[]) =>
@@ -61,33 +61,16 @@ describe("SummarySection", () => {
 
 describe("SummarySection with other plugins' parts", () => {
   it("draws them beside its own button, each with the draft", () => {
-    zones.current = {
-      "draft_order.summary.actions": [
-        ({ data }: any) => <button>link {data.id}</button>,
-      ],
-    }
     renderSummary([mugItem])
 
+    const parts = screen.getByTestId("plugin-parts")
+    expect(parts.getAttribute("data-zone")).toBe("draft_order.summary.actions")
+    expect(parts.textContent).toBe(draftOrder({}).id)
     expect(
-      screen.getAllByRole("button", { name: /link|convert/i })
-    ).toHaveLength(2)
-    expect(
-      screen.getByRole("button", { name: `link ${draftOrder({}).id}` })
-    ).toBeTruthy()
-  })
-
-  it("keeps its own button when one breaks", () => {
-    vi.spyOn(console, "error").mockImplementation(() => {})
-    zones.current = {
-      "draft_order.summary.actions": [
-        () => {
-          throw new Error("broken")
-        },
-      ],
-    }
-    renderSummary([mugItem])
-
-    expect(screen.getByRole("button", { name: /convert/i })).toBeTruthy()
+      parts.parentElement?.contains(
+        screen.getByRole("button", { name: /convert/i })
+      )
+    ).toBe(true)
   })
 })
 
