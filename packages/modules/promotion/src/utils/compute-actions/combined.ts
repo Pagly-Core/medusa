@@ -18,6 +18,7 @@ import {
 import { Promotion } from "@models"
 import { EligibleItem, getComputedActionsForBuyGet } from "./buy-get"
 import { getComputedActionsForItems } from "./line-items"
+import { promotionValueOn } from "./offer-percentage"
 import { getComputedActionsForShippingMethods } from "./shipping-methods"
 import { computeActionForBudgetExceeded } from "./usage"
 
@@ -414,6 +415,13 @@ function discountsAlone(
   const isPercentage =
     promotion.type !== PromotionType.BUYGET &&
     promotion.application_method?.type === ApplicationMethodType.PERCENTAGE
+  const lines = new Map((context.items ?? []).map((line) => [line.id, line]))
+  const percentageOn = (id: string) =>
+    promotionValueOn(
+      promotion,
+      lines.get(id) ?? {},
+      promotion.application_method!.value!
+    )
 
   return new Map(
     [...state.appliedValues]
@@ -426,7 +434,7 @@ function discountsAlone(
             isPercentage
               ? MathBN.mult(
                   remaining,
-                  MathBN.div(promotion.application_method!.value!, 100)
+                  MathBN.div(percentageOn(id), 100)
                 )
               : remaining
           ),
