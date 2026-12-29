@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { TooltipProvider } from "@medusajs/ui"
-import { act, cleanup, render, screen } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import { ReactNode } from "react"
 import { useForm, type UseFormReturn } from "react-hook-form"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -20,6 +27,8 @@ const page = vi.hoisted(() => ({
   field: "",
   type: "override",
   form: null as any,
+  prices: [] as any[],
+  save: vi.fn(),
 }))
 
 globalThis.ResizeObserver ??= class {
@@ -61,7 +70,7 @@ vi.mock("../../../hooks/api/products", () => ({
   },
 }))
 vi.mock("../../../hooks/api/price-lists", () => ({
-  useBatchPriceListPrices: () => ({ mutateAsync: vi.fn() }),
+  useBatchPriceListPrices: () => ({ mutateAsync: page.save }),
   // As the store answers: only what is asked for.
   usePriceList: (_: string, { fields }: { fields: string }) => {
     const { type, ...rest } = list(page.type)
@@ -146,9 +155,7 @@ const list = (type: string) =>
     id: "plist",
     title: "Mayoristas",
     type,
-    prices: [
-      { id: "price", variant_id: "var", currency_code: "uyu", amount: 3000 },
-    ],
+    prices: page.prices,
   } as any)
 
 const PriceCell = ({ form }: { form: UseFormReturn<any> }) => {
@@ -227,6 +234,10 @@ beforeEach(() => {
   page.isAnchor = false
   page.field = FIELD
   page.type = "override"
+  page.save.mockClear()
+  page.prices = [
+    { id: "price", variant_id: "var", currency_code: "uyu", amount: 3000 },
+  ]
   page.products = [
     {
       id: "prod",
@@ -382,4 +393,57 @@ it("a price by quantity says it under its amount", () => {
   )
 
   expect(screen.queryByText("2500 desde 10")).not.toBeNull()
+})
+
+it("the window of prices by quantity leaves out the regions the list prices on their own", () => {
+  page.isAnchor = true
+  page.products[0].variants[0].prices.push({
+    amount: 2000,
+    currency_code: "uyu",
+    rules: { region_id: "reg_uy" },
+  })
+  const open = (regionPrice: string) => {
+    cleanup()
+    const { container } = show(<Step screen="create" type="override" />)
+    act(() => {
+      form.setValue(TIERS, [{ amount: 2200, min_quantity: 10 }])
+      form.setValue("products.prod.variants.var.conditional_region_prices", {
+        reg_uy: [{ amount: regionPrice, min_quantity: 10 }],
+      })
+    })
+    fireEvent.click(container.querySelector("button.hidden")!)
+    return screen.queryByText(
+      (text) => plain(text) === "Es más alto que el precio normal ($ 2.000)"
+    )
+  }
+
+  expect(open("")).not.toBeNull()
+  expect(open("1900")).toBeNull()
+})
+
+it("saving a list makes right the prices that kept their units as a rule", async () => {
+  page.prices.push({
+    id: "ruled",
+    variant_id: "var",
+    currency_code: "uyu",
+    amount: 1500,
+    rules: { min_quantity: "10" },
+  })
+  const { container } = show(<PriceListPricesEdit />)
+
+  fireEvent.submit(container.querySelector("form")!)
+
+  await waitFor(() => expect(page.save).toHaveBeenCalled())
+  expect(page.save.mock.calls[0][0]).toEqual({
+    create: [
+      {
+        variant_id: "var",
+        currency_code: "uyu",
+        amount: 1500,
+        min_quantity: 10,
+      },
+    ],
+    update: [],
+    delete: ["ruled"],
+  })
 })
