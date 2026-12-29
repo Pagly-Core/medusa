@@ -158,9 +158,9 @@ describe("HTTP Instrumentation", () => {
       ["traceRoute", () => ApiLoader.traceRoute!],
       ["traceMiddleware", () => ApiLoader.traceMiddleware!],
     ])("should reach the error handler as it was thrown (%s)", async (_, trace) => {
-      const handler = trace()(async function unreadableError() {
+      const handler = (trace() as any)(async function unreadableError() {
         throw unreadable
-      } as any) as any
+      })
 
       const thrown = await handler(
         { method: "GET", originalUrl: "/unreadable" },
