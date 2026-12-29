@@ -126,6 +126,49 @@ describe("the variants card's draft", () => {
     expect(fillMissing(less, facts).rows).toHaveLength(2)
   })
 
+  it("gives the ones left out their price, whichever option comes first", () => {
+    const priced = (fresh: DraftFacts) => {
+      const gone = {
+        ...fresh,
+        variants: fresh.variants.filter(({ id }) => id !== "20-Oro"),
+      }
+      return fillMissing(startDraft(gone), gone).rows.map((row) => row.price)
+    }
+    // 18 / Oro says it; 20 / Plata, one of its size, says another.
+    const three = {
+      ...facts,
+      product: makeProduct({
+        options: [
+          option("t", "Talle", ["16", ...SIZES]),
+          option("m", "Metal", METALS),
+        ],
+      }),
+      variants: [
+        ...METALS.map((metal) => ({
+          ...facts.variants.find(({ id }) => id === `18-${metal}`)!,
+          id: `16-${metal}`,
+          options: [
+            { option_id: "t", value: "16" },
+            { option_id: "m", value: metal },
+          ],
+        })),
+        ...facts.variants,
+      ],
+    }
+    expect(priced(three)).toEqual(["68900"])
+    expect(
+      priced({
+        ...three,
+        product: {
+          ...three.product,
+          options: [...(three.product.options ?? [])].reverse(),
+        },
+      })
+    ).toEqual(["68900"])
+    // One neighbour each way, and they differ: nobody can tell.
+    expect(priced(facts)).toEqual([""])
+  })
+
   it("takes a new value back with its variants", () => {
     expect(isDirty(dropValue(with22, facts, "t", "22"))).toBe(false)
   })

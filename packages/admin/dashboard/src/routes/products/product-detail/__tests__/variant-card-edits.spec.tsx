@@ -416,6 +416,18 @@ describe("Variantes y precios, changed where they are", () => {
   })
 })
 
+it("a group's price and units are its saved variants', not the ones being typed", () => {
+  render(page())
+  fireEvent.click(button("addValue metal"))
+  enter(field("addValue metal"), "Vermeil")
+  fireEvent.change(field("priceOf 18 · Vermeil"), { target: { value: "99999" } })
+  fireEvent.change(field("stockOf 18 · Vermeil"), { target: { value: "70" } })
+  const head = button(/^18.*newCount 1/).closest("div.grid")!.textContent!
+  expect(head).toContain("68.900")
+  expect(head).not.toContain("99.999")
+  expect(head).toMatch(/10$/)
+})
+
 describe("where the new variants' units go", () => {
   const facts = {
     sellsFrom: [

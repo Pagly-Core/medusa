@@ -230,35 +230,58 @@ const closest = (
   ).variant
 }
 
+/** The saved variants that differ from a new one in one option alone, and the price they all have. */
+const neighbours = (
+  known: Known[],
+  options: string[],
+  values: Record<string, string>,
+  from: string,
+  currency: string
+) => {
+  const near = known.filter((one) =>
+    options.every((id) => id === from || one.values[id] === values[id])
+  )
+  const prices = new Set(
+    near.map(({ variant }) => variantPrice(variant, currency))
+  )
+  const [price] = prices
+  return {
+    from,
+    count: near.length,
+    price: prices.size === 1 && price != null ? price : null,
+  }
+}
+
 /**
  * The rows for some combinations. Each is made like the saved variant that
  * shares the most values with it, the last of them; its price is filled in
  * only when every variant that differs in `from` alone has the same one.
+ * With no `from`, the option that says a price for the most variants tells.
  */
 const addRows = (
   draft: VariantDraft,
   facts: DraftFacts,
   combos: Record<string, string>[],
-  from: string
+  from?: string
 ): VariantDraft => {
   const known = knownVariants(draft, facts)
   if (!combos.length || !known.length) return draft
   const options = liveOptions(draft).map(({ id }) => id)
   const rows = combos.map((values, index): DraftRow => {
-    const like = closest(known, options, values, from)
-    const near = known.filter((one) =>
-      options.every((id) => id === from || one.values[id] === values[id])
-    )
-    const prices = new Set(
-      near.map(({ variant }) => variantPrice(variant, facts.currency))
-    )
-    const [price] = prices
+    const told = (from !== undefined ? [from] : options)
+      .map((id) => neighbours(known, options, values, id, facts.currency))
+      .filter(({ price }) => price !== null)
+      .sort((a, b) => b.count - a.count)
+    const [best, next] = told
+    const isTie = next?.count === best?.count && next?.price !== best?.price
+    const price = best && !isTie ? best.price : null
+    const like = closest(known, options, values, from ?? best?.from)
     return {
       key: `n${draft.next + index}`,
       values,
       like: like.id,
       counted: isTracked(like),
-      price: prices.size === 1 && price != null ? String(price) : "",
+      price: price !== null ? String(price) : "",
       sku: "",
       stock: "",
     }
@@ -578,8 +601,7 @@ export const fillMissing = (
   return addRows(
     draft,
     facts,
-    missing.slice(0, Math.max(0, room)),
-    liveOptions(draft)[0]?.id ?? ""
+    missing.slice(0, Math.max(0, room))
   )
 }
 

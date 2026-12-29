@@ -285,7 +285,7 @@ const Variants = ({ card }: { card: VariantCard }) => {
           <Input
             type="search"
             size="small"
-            className="md:max-w-[280px]"
+            className="max-md:h-11 max-md:text-[16px] md:max-w-[280px]"
             aria-label={t("products.page.variants.search")}
             placeholder={t("products.page.variants.search")}
             value={query}
@@ -950,13 +950,15 @@ const VariantGroup = ({
     .map(({ id }) => rows.get(id))
     .filter((row): row is DraftRow => !!row)
   const isNew = news.length === variants.length
+  // Not the ones being typed: their offer's price is not known yet.
+  const saved = variants.filter((v) => !rows.has(v.id))
   const range = priceRange(
-    variants.map(
+    saved.map(
       (v) => shopperPrice(v, facts.currency, facts.sales)?.amount ?? null
     )
   )
   const money = (amount: number) => readAmount(amount, facts)
-  const tracked = variants.filter(isTracked)
+  const tracked = saved.filter(isTracked)
   const total = tracked.reduce(
     (sum, v) => sum + Math.max(0, v.inventory_quantity ?? 0),
     0
@@ -983,7 +985,6 @@ const VariantGroup = ({
       ...v,
       options: (v.options ?? []).filter((o) => o.option_id !== by.id),
     })
-  const saved = variants.filter((v) => !rows.has(v.id))
   const ids = saved.map((v) => v.id)
   const out = saved.filter(
     (v) => isOutOfStock(v) && !isCovered(v, facts.cover)
@@ -1018,7 +1019,7 @@ const VariantGroup = ({
             type="button"
             aria-expanded={open}
             onClick={() => onOpen(!open)}
-            className="focus-visible:shadow-borders-focus flex min-w-0 items-center gap-x-2.5 rounded outline-none"
+            className="focus-visible:shadow-borders-focus flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 rounded outline-none md:flex-nowrap"
           >
             <TriangleRightMini
               className={clx(
