@@ -10,7 +10,7 @@ vi.hoisted(() => {
   })
 })
 
-import { hasNoProduct } from "../use-inventory-table-columns"
+import { hasNoProduct } from "../has-no-product"
 
 /** Pagly: stock with no variant is listed, and says it has no product. */
 describe("stock without a product", () => {

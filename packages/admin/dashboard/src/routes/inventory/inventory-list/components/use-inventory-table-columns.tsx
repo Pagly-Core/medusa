@@ -9,6 +9,7 @@ import { selectColumn } from "../../../../components/table/selection-bar"
 import { PlaceholderCell } from "../../../../components/table/table-cells/common/placeholder-cell"
 import { isColourOption, swatchHex } from "../../../../lib/colour-swatches"
 import { formatQuantity } from "../../../../lib/format-quantity"
+import { hasNoProduct } from "./has-no-product"
 import { InventoryActions } from "./inventory-actions"
 import { LOW_STOCK } from "./inventory-stats"
 
@@ -26,10 +27,6 @@ export const itemVariant = (item: AdminInventoryItem): ItemVariant | null => {
   const variants = (item as { variants?: ItemVariant[] }).variants ?? []
   return variants.length === 1 ? variants[0] : null
 }
-
-/** Stock no variant sells, left behind by an integration or the assistant. */
-export const hasNoProduct = (item: AdminInventoryItem) =>
-  !(item as { variants?: ItemVariant[] }).variants?.length
 
 /** "Negro · XS": the variant's real option values; none for a product's one version. */
 export const itemOptions = (variant: ItemVariant | null) =>
