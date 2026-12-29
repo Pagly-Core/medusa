@@ -114,6 +114,7 @@ function setHttpStatusCode(span: Span, statusCode: number) {
  * never throw: its own error would take the original's place there.
  */
 function setSpanStatusFromError(span: Span, error: any) {
+  // Pagly: an error the mapping cannot read must not replace the original.
   let statusCode = 500
   try {
     statusCode = getHttpResponseFromError(error).statusCode

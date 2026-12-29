@@ -7,6 +7,7 @@ export enum PostgresError {
   NULL_VIOLATION = "23502",
 }
 
+// Pagly: a duplicate without its detail or table is still a duplicate.
 /**
  * Postgres gives a duplicate's values in `detail`, but leaves it out for a
  * role under row level security, and a pooler can leave out the table too.
