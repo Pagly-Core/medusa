@@ -95,7 +95,8 @@ const PRODUCT_INJECTION_ZONES = [
 // `organization` and `shipping` parts are rows of those cards, `selling` parts
 // are Venta's rows and also get `coverStock(cover)`, which a part selling
 // without stock (a preorder) uses; `main` and `side` parts are whole cards at
-// the end of each column (`product.details.side` keeps its old meaning). See
+// the end of each column (`product.details.side` keeps its old meaning);
+// `pack` parts stand where the variants are, on a product that is a pack. See
 // PAGLY-CORE-DIVERGENCE.md.
 const PAGLY_PRODUCT_PART_INJECTION_ZONES = [
   "product.details.header",
@@ -104,6 +105,7 @@ const PAGLY_PRODUCT_PART_INJECTION_ZONES = [
   "product.details.shipping",
   "product.details.selling",
   "product.details.main",
+  "product.details.pack",
 ] as const
 
 const LEGACY_PRODUCT_VARIANT_INJECTION_ZONES = [

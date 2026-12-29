@@ -559,6 +559,18 @@
   },
   "products": {
     "domain": "Productos",
+    "pack": {
+      "badge": "Pack",
+      "together": "Comprados juntos",
+      "count_one": "{{count}} pack",
+      "count_other": "{{count}} packs",
+      "soldOut": "Sin stock",
+      "always": "Siempre disponible",
+      "create": {
+        "product": "Producto",
+        "pack": "Pack"
+      }
+    },
     "list": {
       "noRecordsMessage": "Creá tu primer producto para empezar a vender.",
       "create": "Crear producto",

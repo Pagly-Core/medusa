@@ -1,5 +1,6 @@
 import { HttpTypes } from "@medusajs/types"
 import { createColumnHelper } from "@tanstack/react-table"
+import { TFunction } from "i18next"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -7,6 +8,7 @@ import { StatusBadge, TagBadge } from "../../../../../components/common/status-b
 import { Thumbnail } from "../../../../../components/common/thumbnail"
 import { selectColumn } from "../../../../../components/table/selection-bar"
 import { PlaceholderCell } from "../../../../../components/table/table-cells/common/placeholder-cell"
+import { readPack } from "../../../../../lib/packs"
 import { productCollections } from "../../../../../lib/product-collections"
 import { seededName } from "../../../../../lib/seeded-names"
 import {
@@ -47,6 +49,14 @@ export const productPriceLabel = (
     : `${format(range.min)} - ${format(range.max)}`
 }
 
+/** "12 packs", or that there are none. */
+const packStock = (t: TFunction, available: number | null) =>
+  available === 0
+    ? t("products.pack.soldOut")
+    : available === null
+    ? t("products.pack.always")
+    : t("products.pack.count", { count: available })
+
 /**
  * Pagly: the Companion App product list. Photo, name and "Tipo · variantes",
  * then price, collection, channel and state. `selectable` adds the
@@ -72,6 +82,7 @@ export const useProductListColumns = (
         cell: ({ row }) => {
           const product = row.original
           const count = product.variants?.length ?? 0
+          const pack = readPack(product)
           const hasOptions = (product.options ?? []).some(
             (option) => option.title !== "Default option"
           )
@@ -79,8 +90,11 @@ export const useProductListColumns = (
             <div className="flex items-center gap-x-3 py-2.5">
               <Thumbnail src={product.thumbnail} size="large" />
               <div className="flex min-w-0 flex-col">
-                <span className="txt-compact-small-plus text-ui-fg-base truncate">
-                  {product.title}
+                <span className="flex min-w-0 items-center gap-x-1.5">
+                  <span className="txt-compact-small-plus text-ui-fg-base truncate">
+                    {product.title}
+                  </span>
+                  {pack && <TagBadge>{t("products.pack.badge")}</TagBadge>}
                 </span>
                 <span className="txt-compact-small text-ui-fg-muted flex items-center gap-x-[5px] truncate">
                   {product.type?.value && (
@@ -90,7 +104,9 @@ export const useProductListColumns = (
                     </>
                   )}
                   <span>
-                    {hasOptions
+                    {pack
+                      ? packStock(t, pack.available)
+                      : hasOptions
                       ? t("products.variantCount", { count })
                       : t("products.list.noVariants")}
                   </span>

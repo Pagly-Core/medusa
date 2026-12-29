@@ -66,6 +66,11 @@ const SAME_IN_BOTH = new Set([
   "products.page.ready.items.stock",
   "inventory.list.stock",
   "orders.nextStep.prepare.quantity",
+  // A pack is a "pack" in both.
+  "products.pack.badge",
+  "products.pack.count_one",
+  "products.pack.count_other",
+  "products.pack.create.pack",
 ])
 
 const flatEn = new Map(flatten(en))
