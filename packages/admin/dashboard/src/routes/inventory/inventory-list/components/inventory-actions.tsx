@@ -3,6 +3,7 @@ import { PencilSquare, Trash } from "@medusajs/icons"
 import { ActionMenu } from "../../../../components/common/action-menu"
 import { AdminInventoryItem } from "@medusajs/types"
 import { useDeleteInventoryItem } from "../../../../hooks/api/inventory"
+import { hasNoProduct } from "./has-no-product"
 import { usePrompt } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 
@@ -45,15 +46,20 @@ export const InventoryActions = ({
             },
           ],
         },
-        {
-          actions: [
-            {
-              icon: <Trash />,
-              label: t("actions.delete"),
-              onClick: handleDelete,
-            },
-          ],
-        },
+        // Pagly: a product would be left without the stock it sells.
+        ...(hasNoProduct(item)
+          ? [
+              {
+                actions: [
+                  {
+                    icon: <Trash />,
+                    label: t("actions.delete"),
+                    onClick: handleDelete,
+                  },
+                ],
+              },
+            ]
+          : []),
       ]}
     />
   )

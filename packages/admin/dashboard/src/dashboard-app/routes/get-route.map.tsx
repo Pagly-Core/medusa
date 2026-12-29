@@ -1,6 +1,6 @@
 import { HttpTypes } from "@medusajs/types"
 import { t } from "i18next"
-import { Outlet, RouteObject, UIMatch } from "react-router-dom"
+import { Navigate, Outlet, RouteObject, UIMatch } from "react-router-dom"
 import { ProtectedRoute } from "../../components/authentication/protected-route"
 import { RoutePermissionGuard } from "../../components/authentication/route-permission-guard"
 import { MainLayout } from "../../components/layout/main-layout"
@@ -210,11 +210,9 @@ export function getRouteMap({
                             import("../../routes/products/product-prices"),
                         },
                         {
+                          // Pagly: merchants don't choose the inventory items behind a variant.
                           path: "manage-items",
-                          lazy: () =>
-                            import(
-                              "../../routes/product-variants/product-variant-manage-inventory-items"
-                            ),
+                          element: <Navigate to=".." replace />,
                         },
                         {
                           path: "media",
@@ -1092,9 +1090,9 @@ export function getRouteMap({
                   lazy: () => import("../../routes/inventory/inventory-list"),
                   children: [
                     {
+                      // Pagly: stock comes with its product; `:id` would take "create" for an item.
                       path: "create",
-                      lazy: () =>
-                        import("../../routes/inventory/inventory-create"),
+                      element: <Navigate to="/inventory" replace />,
                     },
                     {
                       path: "export",

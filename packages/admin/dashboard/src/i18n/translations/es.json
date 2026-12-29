@@ -843,10 +843,10 @@
         "manageItems": "Gestionar ítems de inventario",
         "notManagedDesc": "El inventario no está gestionado para esta variante. Activá 'Gestionar inventario' para hacer un seguimiento del inventario de la variante.",
         "manageKit": "Gestionar kit de inventario",
-        "navigateToItem": "Ir al ítem de inventario",
+        "navigateToItem": "Ver stock",
         "actions": {
-          "inventoryItems": "Ir al ítem de inventario",
-          "inventoryKit": "Mostrar ítems de inventario"
+          "inventoryItems": "Ver stock",
+          "inventoryKit": "Ver stock"
         },
         "inventoryKit": "Kit de inventario",
         "inventoryKitHint": "¿Esta variante consiste en varios ítems de inventario?",
@@ -855,14 +855,14 @@
           "quantity": "Se requiere la cantidad. Por favor, ingresá un número positivo."
         },
         "header": "Stock e inventario",
-        "editItemDetails": "Editar detalles del ítem",
+        "editItemDetails": "Editar detalles",
         "manageInventoryLabel": "Gestionar inventario",
         "manageInventoryHint": "Cuando está habilitado, ajustamos la cantidad de inventario por vos cuando se crean pedidos y devoluciones.",
         "allowBackordersLabel": "Permitir pedidos pendientes",
         "allowBackordersHint": "Cuando se habilite, los clientes podrán comprar la variante incluso si no hay cantidad disponible.",
         "toast": {
           "levelsBatch": "Niveles de inventario actualizados.",
-          "update": "Ítem de inventario actualizado correctamente.",
+          "update": "Stock actualizado correctamente.",
           "updateLevel": "Nivel de inventario actualizado correctamente.",
           "itemsManageSuccess": "Ítems de inventario actualizados correctamente."
         }
@@ -905,8 +905,8 @@
       "description": "Actualizá los niveles de stock de todas las variantes del producto.",
       "loading": "Esperá un momento, esto puede tardar...",
       "tooltips": {
-        "alreadyManaged": "Este artículo de inventario ya es editable bajo {{title}}.",
-        "alreadyManagedWithSku": "Este artículo de inventario ya es editable bajo {{title}} ({{sku}})."
+        "alreadyManaged": "Este stock ya se edita en {{title}}.",
+        "alreadyManagedWithSku": "Este stock ya se edita en {{title}} ({{sku}})."
       }
     },
     "shippingProfile": {
@@ -1339,7 +1339,7 @@
   },
   "inventory": {
     "domain": "Inventario",
-    "subtitle": "Gestioná tus ítems de inventario",
+    "subtitle": "Gestioná el stock de tus productos",
     "export": {
       "header": "Exportar lista de inventario",
       "description": "Exportá la lista de inventario a un archivo CSV.",
@@ -1358,8 +1358,8 @@
     "associatedVariants": "Variantes asociadas",
     "manageLocations": "Gestionar ubicaciones",
     "manageLocationQuantity": "Gestionar cantidad por ubicación",
-    "deleteWarning": "Estás a punto de eliminar un ítem de inventario. Esta acción no puede deshacerse.",
-    "editItemDetails": "Editar detalles del ítem",
+    "deleteWarning": "Estás a punto de eliminar este stock. Esta acción no puede deshacerse.",
+    "editItemDetails": "Editar detalles",
     "quantityAcrossLocations": "{{quantity}} en {{locations}} ubicaciones",
     "unitOfMeasurePlaceholder": "kg",
     "unitOfMeasureHint": "La unidad en la que se mantiene y cuenta el stock. Se muestra junto a las cantidades en el panel.",
@@ -1382,7 +1382,7 @@
     },
     "stock": {
       "title": "Actualizar niveles de inventario",
-      "description": "Actualizá los niveles de stock de los artículos de inventario seleccionados.",
+      "description": "Actualizá los niveles de stock de los productos seleccionados.",
       "action": "Editar niveles de stock",
       "placeholder": "No habilitado",
       "disablePrompt_one": "Estás a punto de deshabilitar {{count}} nivel de ubicación. Esta acción no puede deshacerse.",
@@ -1416,10 +1416,11 @@
     "toast": {
       "updateLocations": "Ubicaciones actualizadas correctamente.",
       "updateLevel": "Nivel de inventario actualizado correctamente.",
-      "updateItem": "Ítem de inventario actualizado correctamente."
+      "updateItem": "Stock actualizado correctamente."
     },
     "list": {
       "create": "Crear ítem",
+      "noProduct": "Sin producto",
       "stock": "Stock",
       "low": "Stock bajo",
       "out": "Sin stock",
@@ -1752,7 +1753,7 @@
       "allocateItems": "Asignar artículos",
       "editOrder": "Editar pedido",
       "editOrderContinue": "Continuar con la edición del pedido",
-      "inventoryKit": "Consiste en {{count}}x artículos de inventario",
+      "inventoryKit": "Compuesto por {{count}} artículos",
       "itemTotal": "Total del artículo",
       "shippingTotal": "Total del envío",
       "discountTotal": "Total del descuento",
@@ -2045,7 +2046,7 @@
       "itemsToAllocate": "Artículos a asignar",
       "itemsToAllocateDesc": "Seleccioná el número de artículos que querés asignar",
       "search": "Buscar artículos",
-      "consistsOf": "Consiste en {{num}}x artículos de inventario",
+      "consistsOf": "Compuesto por {{num}} artículos",
       "requires": "Requiere {{num}} por variante",
       "toast": {
         "created": "Artículos asignados correctamente",
@@ -3924,7 +3925,7 @@
   },
   "reservations": {
     "domain": "Reservas",
-    "subtitle": "Gestioná la cantidad reservada de los artículos de inventario.",
+    "subtitle": "Gestioná el stock reservado.",
     "deleteWarning": "Estás a punto de eliminar una reserva. Esta acción no puede deshacerse."
   },
   "salesChannels": {
@@ -4401,8 +4402,8 @@
     "manageInventory": "Gestionar inventario",
     "inventoryKit": "Tiene kit de inventario",
     "inventoryItems": "Artículos de inventario",
-    "inventoryItem": "Artículo de inventario",
-    "requiredQuantity": "Cantidad requerida",
+    "inventoryItem": "Stock del producto",
+    "requiredQuantity": "Unidades por venta",
     "description": "Descripción",
     "email": "Correo electrónico",
     "password": "Contraseña",
@@ -4640,7 +4641,7 @@
     },
     "inventory": {
       "title": "Controlá tu stock",
-      "description": "Cada artículo guarda cuántas unidades tenés en cada ubicación.",
+      "description": "Mirá cuántas unidades tenés en cada ubicación.",
       "action": "Crear artículo"
     },
     "reservations": {

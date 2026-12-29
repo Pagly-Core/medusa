@@ -9,6 +9,7 @@ import { selectColumn } from "../../../../components/table/selection-bar"
 import { PlaceholderCell } from "../../../../components/table/table-cells/common/placeholder-cell"
 import { isColourOption, swatchHex } from "../../../../lib/colour-swatches"
 import { formatQuantity } from "../../../../lib/format-quantity"
+import { hasNoProduct } from "./has-no-product"
 import { InventoryActions } from "./inventory-actions"
 import { LOW_STOCK } from "./inventory-stats"
 
@@ -73,6 +74,11 @@ export const useInventoryTableColumns = ({
                 <span className="txt-compact-small-plus text-ui-fg-base truncate">
                   {title}
                 </span>
+                {hasNoProduct(item) && (
+                  <span className="txt-compact-small text-ui-fg-subtle truncate">
+                    {t("inventory.list.noProduct")}
+                  </span>
+                )}
                 {options.length > 0 && (
                   <span className="txt-compact-small text-ui-fg-subtle flex items-center gap-x-1.5 truncate">
                     {hex && (

@@ -261,6 +261,8 @@ describe("one page header", () => {
         .map(({ file }) => file.split("/")[1])
         .sort()
       expect(without).toEqual([
+        // Stock comes with its product: no one creates an inventory item.
+        "inventory",
         "orders",
         "policies",
         "search-indexes",

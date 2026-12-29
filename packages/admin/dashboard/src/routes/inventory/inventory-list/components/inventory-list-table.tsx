@@ -154,9 +154,10 @@ export const InventoryListTable = () => {
         <_DataTable
           noRecords={{
             kind: "inventory",
+            // Pagly: stock comes with its product.
             action: {
-              to: "create",
-              label: t("emptyStates.inventory.action"),
+              to: "/products/create",
+              label: t("emptyStates.products.action"),
             },
           }}
           table={table}

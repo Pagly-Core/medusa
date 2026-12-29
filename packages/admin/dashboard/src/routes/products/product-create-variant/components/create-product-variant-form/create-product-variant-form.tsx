@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Button, ProgressStatus, ProgressTabs, toast } from "@medusajs/ui"
-import { useEffect, useMemo, useState } from "react"
-import { useFieldArray, useForm, useWatch } from "react-hook-form"
+import { useMemo, useState } from "react"
+import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z } from "zod"
 
@@ -25,22 +25,21 @@ import {
   CreateVariantPriceSchema,
 } from "./constants"
 import DetailsTab from "./details-tab"
-import InventoryKitTab from "./inventory-kit-tab"
 import PricingTab from "./pricing-tab"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
 
 enum Tab {
   DETAIL = "detail",
   PRICE = "price",
-  INVENTORY = "inventory",
 }
+
+const TAB_ORDER = [Tab.DETAIL, Tab.PRICE]
 
 type TabState = Record<Tab, ProgressStatus>
 
 const initialTabState: TabState = {
   [Tab.DETAIL]: "in-progress",
   [Tab.PRICE]: "not-started",
-  [Tab.INVENTORY]: "not-started",
 }
 
 type CreateProductVariantFormProps = {
@@ -62,7 +61,6 @@ export const CreateProductVariantForm = ({
       title: "",
       manage_inventory: false,
       allow_backorder: false,
-      inventory_kit: false,
       options: {},
     },
     resolver: zodResolver(CreateProductVariantSchema),
@@ -84,46 +82,12 @@ export const CreateProductVariantForm = ({
     }, {} as Record<string, string>)
   }, [regions])
 
-  const isManageInventoryEnabled = useWatch({
-    control: form.control,
-    name: "manage_inventory",
-  })
-
-  const isInventoryKitEnabled = useWatch({
-    control: form.control,
-    name: "inventory_kit",
-  })
-
-  const inventoryField = useFieldArray({
-    control: form.control,
-    name: `inventory`,
-  })
-
-  const inventoryTabEnabled = isManageInventoryEnabled && isInventoryKitEnabled
-
-  const tabOrder: Tab[] = useMemo(() => {
-    if (inventoryTabEnabled) {
-      return [Tab.DETAIL, Tab.PRICE, Tab.INVENTORY]
-    }
-
-    return [Tab.DETAIL, Tab.PRICE]
-  }, [inventoryTabEnabled])
-
-  useEffect(() => {
-    if (isInventoryKitEnabled && inventoryField.fields.length === 0) {
-      inventoryField.append({
-        inventory_item_id: "",
-        required_quantity: undefined,
-      })
-    }
-  }, [isInventoryKitEnabled])
-
   const handleChangeTab = (update: Tab) => {
     if (tab === update) {
       return
     }
 
-    if (tabOrder.indexOf(update) < tabOrder.indexOf(tab)) {
+    if (TAB_ORDER.indexOf(update) < TAB_ORDER.indexOf(tab)) {
       const isCurrentTabDirty = false // isTabDirty(tab) TODO
 
       setTabState((prev) => ({
@@ -137,7 +101,7 @@ export const CreateProductVariantForm = ({
     }
 
     // get the tabs from the current tab to the update tab including the current tab
-    const tabs = tabOrder.slice(0, tabOrder.indexOf(update))
+    const tabs = TAB_ORDER.slice(0, TAB_ORDER.indexOf(update))
 
     // validate all the tabs from the current tab to the update tab if it fails on any of tabs then set that tab as current tab
     for (const tab of tabs) {
@@ -194,11 +158,11 @@ export const CreateProductVariantForm = ({
   }
 
   const handleNextTab = (tab: Tab) => {
-    if (tabOrder.indexOf(tab) + 1 >= tabOrder.length) {
+    if (TAB_ORDER.indexOf(tab) + 1 >= TAB_ORDER.length) {
       return
     }
 
-    const nextTab = tabOrder[tabOrder.indexOf(tab) + 1]
+    const nextTab = TAB_ORDER[TAB_ORDER.indexOf(tab) + 1]
     handleChangeTab(nextTab)
   }
 
@@ -233,18 +197,6 @@ export const CreateProductVariantForm = ({
             return ret as AdminCreateProductVariantPrice
           })
           .filter(Boolean) as AdminCreateProductVariantPrice[],
-        inventory_items: (data.inventory || [])
-          .map((i) => {
-            if (!i.required_quantity || !i.inventory_item_id) {
-              return false
-            }
-
-            return {
-              ...i,
-              required_quantity: castNumber(i.required_quantity),
-            }
-          })
-          .filter(Boolean),
       },
       {
         onSuccess: () => {
@@ -272,7 +224,7 @@ export const CreateProductVariantForm = ({
           <RouteFocusModal.Header>
             <div className="flex w-full items-center justify-between gap-x-4">
               <div className="-my-2 w-full max-w-[600px] border-l">
-                <ProgressTabs.List className="grid w-full grid-cols-3">
+                <ProgressTabs.List className="grid w-full grid-cols-2">
                   <ProgressTabs.Trigger
                     status={tabState.detail}
                     value={Tab.DETAIL}
@@ -285,14 +237,6 @@ export const CreateProductVariantForm = ({
                   >
                     {t("priceLists.create.tabs.prices")}
                   </ProgressTabs.Trigger>
-                  {!!inventoryTabEnabled && (
-                    <ProgressTabs.Trigger
-                      status={tabState.inventory}
-                      value={Tab.INVENTORY}
-                    >
-                      {t("products.create.tabs.inventory")}
-                    </ProgressTabs.Trigger>
-                  )}
                 </ProgressTabs.List>
               </div>
             </div>
@@ -310,14 +254,6 @@ export const CreateProductVariantForm = ({
             >
               <PricingTab form={form} />
             </ProgressTabs.Content>
-            {!!inventoryTabEnabled && (
-              <ProgressTabs.Content
-                className="size-full overflow-hidden"
-                value={Tab.INVENTORY}
-              >
-                <InventoryKitTab form={form} />
-              </ProgressTabs.Content>
-            )}
           </RouteFocusModal.Body>
           <RouteFocusModal.Footer>
             <div className="flex items-center justify-end gap-x-2">
@@ -330,7 +266,6 @@ export const CreateProductVariantForm = ({
                 tab={tab}
                 next={handleNextTab}
                 isLoading={isPending}
-                inventoryTabEnabled={!!inventoryTabEnabled}
               />
             </div>
           </RouteFocusModal.Footer>
@@ -344,21 +279,16 @@ type PrimaryButtonProps = {
   tab: Tab
   next: (tab: Tab) => void
   isLoading?: boolean
-  inventoryTabEnabled: boolean
 }
 
 const PrimaryButton = ({
   tab,
   next,
   isLoading,
-  inventoryTabEnabled,
 }: PrimaryButtonProps) => {
   const { t } = useTranslation()
 
-  if (
-    (inventoryTabEnabled && tab === Tab.INVENTORY) ||
-    (!inventoryTabEnabled && tab === Tab.PRICE)
-  ) {
+  if (tab === Tab.PRICE) {
     return (
       <Button
         key="submit-button"
