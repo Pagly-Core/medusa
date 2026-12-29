@@ -110,33 +110,21 @@ export const cancelDraftOrderEditWorkflow = createWorkflow(
       }
     )
 
-    const promotionsToRefresh = transform(
-      { order, promotionsToRemove, promotionsToRestore },
-      ({ order, promotionsToRemove, promotionsToRestore }) => {
-        const orderPromotions = order.promotions
-        const codes: Set<string> = new Set()
-
-        orderPromotions?.forEach((promo) => {
-          codes.add(promo.code)
-        })
-
-        for (const code of promotionsToRemove) {
-          codes.delete(code)
-        }
-
-        for (const code of promotionsToRestore) {
-          codes.add(code)
-        }
-
-        return Array.from(codes)
-      }
-    )
-
+    // Pagly: only what the edit did to the promotions is undone, and the rest of the links stay as they are. One to
+    // a promotion deleted since has no code to be put back by, and the next edit still has to work it out.
     updateDraftOrderPromotionsStep({
       id: input.order_id,
-      promo_codes: promotionsToRefresh as string[],
-      action: PromotionActions.REPLACE,
+      promo_codes: promotionsToRemove,
+      action: PromotionActions.REMOVE,
     })
+
+    // A step that returns nothing is typed `never`, which can't be given a name.
+    const restorePromotions = updateDraftOrderPromotionsStep({
+      id: input.order_id,
+      promo_codes: promotionsToRestore,
+      action: PromotionActions.ADD,
+    }) as unknown as WorkflowData<void>
+    restorePromotions.config({ name: "restore-draft-order-promotions" })
 
     const shippingToRemove = transform(
       { orderChange, input },

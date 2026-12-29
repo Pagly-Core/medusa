@@ -158,7 +158,7 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
     const appliedPromoCodes = transform(
       refetchedOrder,
       (refetchedOrder) =>
-        refetchedOrder.promotions?.map((promotion) => promotion.code) ?? []
+        refetchedOrder.promotions?.map((promotion) => promotion?.code) ?? []
     )
 
     when(

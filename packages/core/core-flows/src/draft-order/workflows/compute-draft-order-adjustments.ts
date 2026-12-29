@@ -159,8 +159,9 @@ export const computeDraftOrderAdjustmentsWorkflow = createWorkflow(
 
     when({ order }, ({ order }) => !!order.promotions?.length).then(() => {
       const orderPromotions = transform({ order }, ({ order }) => {
+        // Pagly: a deleted promotion stays on the order as an empty entry; it gives nothing, as one switched off.
         return order.promotions
-          .map((p) => p.code)
+          .map((p) => p?.code)
           .filter((p) => p !== undefined)
       })
 

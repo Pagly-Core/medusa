@@ -20,14 +20,17 @@ import { Thumbnail } from "../common/thumbnail"
 
 interface SummarySectionProps {
   order: HttpTypes.AdminOrder & {
-    promotions: HttpTypes.AdminPromotion[]
+    promotions: (HttpTypes.AdminPromotion | null)[]
   }
 }
 
 export const SummarySection = ({ order }: SummarySectionProps) => {
   // Pagly: copy comes from the plugin's catalogs in src/admin/i18n.
   const { t } = useTranslation()
-  const promotions: HttpTypes.AdminPromotion[] | null = order.promotions || []
+  // Pagly: a deleted promotion stays on the draft as an empty entry, with nothing to link to.
+  const promotions = (order.promotions || []).filter(
+    (promotion): promotion is HttpTypes.AdminPromotion => !!promotion
+  )
 
   return (
     <Container className="p-0 overflow-hidden">
