@@ -382,16 +382,20 @@ const inPlace = (
   { product }: DraftFacts
 ) => {
   if (option.isNew) return values
-  if (
-    values.some((value) => !value.id) &&
-    values.every(({ text }) => NUMBER.test(text))
-  ) {
-    const sizes = sizesOf(values.map(({ text }) => text))
-    return [...values].sort((a, b) => sizes.get(a.text)! - sizes.get(b.text)!)
-  }
   const saved = (product.options?.find((one) => one.id === option.id)?.values ??
     []) as { id?: string }[]
-  return [...values].sort((a, b) => savedPlace(saved, a) - savedPlace(saved, b))
+  // First as saved: "1,5" and "1.5" are one size, and the saved one goes first.
+  const placed = [...values].sort(
+    (a, b) => savedPlace(saved, a) - savedPlace(saved, b)
+  )
+  if (
+    placed.every((value) => value.id) ||
+    !placed.every(({ text }) => NUMBER.test(text))
+  ) {
+    return placed
+  }
+  const sizes = sizesOf(placed.map(({ text }) => text))
+  return placed.sort((a, b) => sizes.get(a.text)! - sizes.get(b.text)!)
 }
 
 /** Whether a saved variant has one of the values that go. */

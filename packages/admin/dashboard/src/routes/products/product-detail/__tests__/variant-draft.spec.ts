@@ -319,6 +319,9 @@ describe("the variants card's draft", () => {
     ])
     const without18 = dropValue(add(start, "19"), facts, "t", "18")
     expect(sizes(add(without18, "18"))).toEqual(["18", "19", "20"])
+    // Two that are one size: the saved one first, as when saved.
+    const alike = dropValue(add(start, "18.0"), facts, "t", "18")
+    expect(sizes(add(alike, "18"))).toEqual(["18", "18.0", "20"])
   })
 
   it("puts back a value taken away, with its variants, when it is typed again", () => {
