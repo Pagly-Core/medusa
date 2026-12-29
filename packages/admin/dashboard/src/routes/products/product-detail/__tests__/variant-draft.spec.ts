@@ -13,6 +13,7 @@ import {
   missingCombinations,
   nextValues,
   problemsOf,
+  refreshed,
   renameValue,
   setCells,
   skipRow,
@@ -171,6 +172,33 @@ describe("the variants card's draft", () => {
 
   it("takes a new value back with its variants", () => {
     expect(isDirty(dropValue(with22, facts, "t", "22"))).toBe(false)
+  })
+
+  it("follows its siblings' price while nobody typed another", () => {
+    const [first] = with22.rows
+    const typed = setCells(with22, [first.key], { price: "100" })
+    const dearer = ring((_, metal) => ({
+      prices: uyu(metal === "Oro" ? 70000 : 13000),
+    }))
+    expect(refreshed(typed, facts)).toBe(typed)
+    expect(refreshed(typed, dearer).rows.map((row) => row.price)).toEqual([
+      "100",
+      "70000",
+    ])
+    const gone = {
+      ...dearer,
+      variants: dearer.variants.filter(({ id }) => id !== "20-Oro"),
+    }
+    expect(refreshed(typed, gone).rows[1]).toMatchObject({ like: "18-Oro" })
+    // The one it was told by is not an option of the draft any more.
+    const engraved = addValues(
+      titleOption(addOption(start), "new_1", "Grabado"),
+      facts,
+      "new_1",
+      "Sin; Con"
+    )!
+    const dropped = dropOption(engraved, "new_1")
+    expect(refreshed(dropped, dearer).rows).toEqual([])
   })
 
   it("removes a value with its variants, and says what goes", () => {

@@ -416,6 +416,166 @@ describe("Variantes y precios, changed where they are", () => {
   })
 })
 
+describe("what is easy to lose", () => {
+  it("clears a whole group's price and units when its field is cleared", () => {
+    render(page())
+    add22()
+    for (const name of ["priceOfAll 22", "stockOfAll 22"]) {
+      fireEvent.change(field(name), { target: { value: "55" } })
+      fireEvent.change(field(name), { target: { value: "" } })
+    }
+    expect(cells("price").map((input) => input.value)).toEqual(["", ""])
+    expect(cells("stock").map((input) => input.value)).toEqual(["", ""])
+  })
+
+  it("takes no change while it saves", async () => {
+    render(page())
+    add22()
+    save.mockImplementation(async () => {
+      const card = document.querySelector('[data-part="variants-card"]')!
+      expect(card.hasAttribute("inert")).toBe(true)
+      expect(card.getAttribute("aria-busy")).toBe("true")
+      fireEvent.change(cells("sku")[0], { target: { value: "LATE" } })
+      return { takenSku: "X" }
+    })
+    await pressSave()
+    expect(cells("sku")[0].value).toBe("")
+    const card = document.querySelector('[data-part="variants-card"]')!
+    expect(card.hasAttribute("inert")).toBe(false)
+  })
+
+  it("saves what is still being typed", async () => {
+    render(page())
+    add22()
+    const typing = field("addValue talle")
+    fireEvent.change(typing, { target: { value: "24" } })
+    await pressSave()
+    expect(save.mock.calls[0][1]).toMatchObject({
+      options: [{ option_id: "t", add: ["22", "24"] }],
+    })
+  })
+
+  it("saves a name still being typed, and stops at one another value has", async () => {
+    render(page())
+    add22()
+    fireEvent.click(button("editOptions"))
+    fireEvent.click(button("renameValue Plata"))
+    const name = field("valueName Plata")
+    fireEvent.change(name, { target: { value: "oro" } })
+    expect(await pressSave()).toBe(false)
+    expect(save).not.toHaveBeenCalled()
+    fireEvent.change(field("valueName Plata"), { target: { value: "Plata 925" } })
+    await pressSave()
+    expect(save.mock.calls[0][1]).toMatchObject({
+      options: [
+        { option_id: "t", add: ["22"] },
+        { option_id: "m", rename: [{ id: "val_Plata", value: "Plata 925" }] },
+      ],
+    })
+  })
+
+  it("keeps what is typed after an Escape", () => {
+    render(page())
+    fireEvent.click(button("anotherOption"))
+    fireEvent.change(field("optionName"), { target: { value: "Grabado" } })
+    const typing = field("addValue grabado")
+    press(typing, "Escape")
+    fireEvent.change(typing, { target: { value: "Sin grabado" } })
+    fireEvent.blur(typing)
+    expect(screen.getByText("Sin grabado")).toBeTruthy()
+  })
+
+  it("stays open from the field to the values it suggests, and closes past them", () => {
+    render(page())
+    fireEvent.click(button("addValue talle"))
+    const typing = field("addValue talle")
+    fireEvent.change(typing, { target: { value: "21" } })
+    fireEvent.blur(typing, { relatedTarget: button("22") })
+    expect(cells("price")).toHaveLength(2)
+    fireEvent.click(button("22"))
+    expect(document.activeElement).toBe(field("addValue talle"))
+    expect(cells("price")).toHaveLength(4)
+    fireEvent.blur(screen.getAllByRole("button", { name: /^2\d$/ })[0], {
+      relatedTarget: document.body,
+    })
+    expect(screen.queryByRole("textbox", { name: "addValue talle" })).toBeNull()
+  })
+
+  it("keeps the text typed before a pasted list", () => {
+    render(page())
+    fireEvent.click(button("addValue metal"))
+    const typing = field("addValue metal")
+    fireEvent.change(typing, { target: { value: "Cobre" } })
+    fireEvent(
+      typing,
+      createEvent.paste(typing, {
+        clipboardData: { getData: () => "Vermeil\nPlatino" },
+      })
+    )
+    expect(cells("price")).toHaveLength(6)
+  })
+
+  it("fills the new rows with a price changed meanwhile, unless one was typed", () => {
+    const { rerender } = render(page())
+    add22()
+    fireEvent.change(field("priceOf 22 · Oro"), { target: { value: "5" } })
+    rerender(
+      page({
+        variants: variants.map((variant) => ({
+          ...variant,
+          prices: [{ amount: 13500, currency_code: "uyu", rules: {} }],
+        })),
+      })
+    )
+    expect(cells("price").map((input) => input.value)).toEqual(["13.500", "5"])
+  })
+})
+
+describe("the search, while there are changes", () => {
+  const many = Array.from({ length: 11 }, (_, i) => String(20 + i)).flatMap(
+    (size) =>
+      METALS.map((metal) =>
+        makeVariant(null, null, {
+          id: `${size}-${metal}`,
+          sku: `UMB-${metal}-${size}`,
+          options: [
+            { option_id: "t", value: size },
+            { option_id: "m", value: metal },
+          ],
+        })
+      )
+  )
+  const over = {
+    product: makeProduct({
+      options: [
+        option("t", "Talle", [...new Set(many.map((v) => v.options![0].value!))]),
+        option("m", "Metal", METALS),
+      ],
+    }),
+    variants: many,
+  }
+  const search = () => screen.getByRole<HTMLInputElement>("searchbox")
+
+  it("a group is not new because the search hides its saved ones", () => {
+    render(page(over))
+    fireEvent.click(button("addValue metal"))
+    enter(field("addValue metal"), "Vermeil")
+    fireEvent.change(search(), { target: { value: "UMB-Oro-20" } })
+    expect(within(button(/^25/)).queryByText("new")).toBeNull()
+    expect(within(button(/^25/)).getByText("newCount 1")).toBeTruthy()
+  })
+
+  it("can still be cleared with few variants left, and hides the bar with nothing shown selected", () => {
+    const { rerender } = render(page(over))
+    fireEvent.click(screen.getByRole("checkbox", { name: "20" }))
+    expect(document.querySelector('[data-part="variant-bulk-bar"]')).toBeTruthy()
+    fireEvent.change(search(), { target: { value: "UMB-Oro-25" } })
+    expect(document.querySelector('[data-part="variant-bulk-bar"]')).toBeNull()
+    rerender(page({ ...over, variants: many.slice(0, 12) }))
+    expect(search().value).toBe("UMB-Oro-25")
+  })
+})
+
 it("a group's price and units are its saved variants', not the ones being typed", () => {
   render(page())
   fireEvent.click(button("addValue metal"))
