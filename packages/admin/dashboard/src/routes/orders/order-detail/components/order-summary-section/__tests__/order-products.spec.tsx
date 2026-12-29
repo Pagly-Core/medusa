@@ -87,6 +87,31 @@ describe("OrderSummarySection as Productos", () => {
     expect(screen.getAllByText("orders.lineState.toPrepare")).toHaveLength(2)
   })
 
+  it("puts a pack's pieces under its name, with how many and what they come to", () => {
+    const of = (unit: number) => ({
+      pagly_pack_id: "prod_luna",
+      pagly_bundle_key: "a",
+      pagly_bundle_title: "Conjunto Luna",
+      pagly_bundle_unit_quantity: unit,
+    })
+    const { container } = renderProducts(
+      makeOrder({
+        items: [
+          orderItem("ring", { quantity: 2, metadata: of(1), original_total: 200, total: 160 }),
+          orderItem("chain", { quantity: 4, metadata: of(2), original_total: 100, total: 80 }),
+        ],
+      })
+    )
+
+    const pack = container.querySelector("[data-line-set]")!
+    expect(pack.textContent).toContain("Conjunto Luna")
+    expect(pack.textContent).toContain("products.pack.badge")
+    expect(pack.textContent).toContain("2x")
+    expect(pack.textContent).toContain(getLocaleAmount(240, "uyu"))
+    expect(pack.querySelector("s")!.textContent).toBe(getLocaleAmount(300, "uyu"))
+    expect(container.querySelectorAll("[data-set-piece]")).toHaveLength(2)
+  })
+
   it("puts each plugin line part under its line, with the order and the line", () => {
     const seen: [string, string][] = []
     const Part = ({ data, item }: any) => {
