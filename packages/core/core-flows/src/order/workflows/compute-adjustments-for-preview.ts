@@ -17,12 +17,17 @@ import {
   prepareAdjustmentsFromPromotionActionsStep,
 } from "../../cart"
 import { promotionContextResult } from "../../cart/utils/schemas"
+import { useQueryGraphStep } from "../../common"
 import { previewOrderChangeStep } from "../steps/preview-order-change"
 import { createOrderChangeActionsWorkflow } from "./create-order-change-actions"
 import {
   deleteOrderChangeActionsStep,
   listOrderChangeActionsByTypeStep,
 } from "../steps"
+import {
+  fieldsOfBoughtLines,
+  keepStoppedDiscountsStep,
+} from "./order-edit/utils/keep-stopped-discounts"
 import { prepareOrderComputeActionContextStep } from "./order-edit/utils/prepare-order-compute-action-context"
 
 /**
@@ -51,6 +56,8 @@ export const computeAdjustmentsForPreviewWorkflowId =
   "compute-adjustments-for-preview"
 /**
  * This workflow computes adjustments for an order change if the carry over promotions flag is true on the order change.
+ * If the promotion of one of its discounts was switched off, deleted, or its campaign is over since, what was bought
+ * keeps the adjustments it has.
  * If the flag is false, it deletes the existing adjustments replacement actions.
  *
  * It is currently used as a part of the order edit and exchange flows. It's used by workflows
@@ -114,8 +121,9 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
       })
 
       const orderPromotions = transform({ order: input.order }, ({ order }) => {
+        // Pagly: a promotion deleted since is null here.
         return order.promotions
-          .map((p) => p.code)
+          .map((p) => p?.code)
           .filter((p) => p !== undefined)
       })
 
@@ -131,6 +139,23 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
       const { lineItemAdjustmentsToCreate, shippingMethodAdjustmentsToCreate } =
         prepareAdjustmentsFromPromotionActionsStep({ actions })
 
+      // Pagly: the discounts of an order with one whose promotion stopped since.
+      const { data: boughtOrder } = useQueryGraphStep({
+        entity: "order",
+        fields: fieldsOfBoughtLines,
+        filters: { id: input.order.id },
+        options: { throwIfKeyNotFound: true, isList: false },
+      }).config({ name: "bought-order-query" })
+
+      const carried = keepStoppedDiscountsStep({
+        order: boughtOrder,
+        previewedOrder,
+        computeActionContext: actionsToComputeItemsInput,
+        additional_promotion_context: setPromotionContextResult,
+        codes: orderPromotions,
+        actions,
+      })
+
       const orderChangeActionAdjustmentsInput = transform(
         {
           order: input.order,
@@ -138,6 +163,7 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
           orderChange: input.orderChange,
           lineItemAdjustmentsToCreate,
           shippingMethodAdjustmentsToCreate,
+          carried,
         },
         ({
           order,
@@ -145,11 +171,12 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
           orderChange,
           lineItemAdjustmentsToCreate,
           shippingMethodAdjustmentsToCreate,
+          carried,
         }) => {
           const itemActions = previewedOrder.items.map((item) => {
-            const itemAdjustments = lineItemAdjustmentsToCreate.filter(
-              (adjustment) => adjustment.item_id === item.id
-            )
+            const itemAdjustments = (
+              carried?.items ?? lineItemAdjustmentsToCreate
+            ).filter((adjustment) => adjustment.item_id === item.id)
 
             return {
               order_change_id: orderChange.id,
@@ -168,11 +195,12 @@ export const computeAdjustmentsForPreviewWorkflow = createWorkflow(
 
           const shippingActions = previewedOrder.shipping_methods.map(
             (shippingMethod) => {
-              const shippingAdjustments =
-                shippingMethodAdjustmentsToCreate.filter(
-                  (adjustment) =>
-                    adjustment.shipping_method_id === shippingMethod.id
-                )
+              const shippingAdjustments = (
+                carried?.shipping_methods ?? shippingMethodAdjustmentsToCreate
+              ).filter(
+                (adjustment) =>
+                  adjustment.shipping_method_id === shippingMethod.id
+              )
 
               return {
                 order_change_id: orderChange.id,

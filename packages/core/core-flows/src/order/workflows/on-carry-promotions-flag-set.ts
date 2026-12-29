@@ -6,6 +6,7 @@ import {
 import {
   ApplicationMethodAllocation,
   MedusaError,
+  Modules,
 } from "@medusajs/framework/utils"
 import {
   WorkflowData,
@@ -65,15 +66,18 @@ export type OnCarryPromotionsFlagSetWorkflowInput = {
  */
 export const validateCarryPromotionsFlagStep = createStep(
   "validate-carry-promotions-flag",
-  async function ({
-    orderChange,
-    order,
-    input,
-  }: {
-    orderChange: OrderChangeDTO
-    order: OrderDTO & { promotions?: PromotionDTO[] }
-    input: OnCarryPromotionsFlagSetWorkflowInput
-  }) {
+  async function (
+    {
+      orderChange,
+      order,
+      input,
+    }: {
+      orderChange: OrderChangeDTO
+      order: OrderDTO & { promotions?: (PromotionDTO | null)[] }
+      input: OnCarryPromotionsFlagSetWorkflowInput
+    },
+    { container }
+  ) {
     // Validate order change is active
     throwIfOrderChangeIsNotActive({ orderChange })
 
@@ -82,11 +86,24 @@ export const validateCarryPromotionsFlagStep = createStep(
       return
     }
 
+    // Pagly: a promotion deleted (null), switched off or expired since gives
+    // nothing to what the change adds, so its allocation doesn't matter.
+    const ids = (order.promotions ?? []).flatMap((p) => p?.id ?? [])
+    const active = ids.length
+      ? await container
+          .resolve(Modules.PROMOTION)
+          .listActivePromotions({ id: ids }, { select: ["id"], take: null })
+      : []
+    const promotions = (order.promotions ?? []).filter(
+      (promotion): promotion is PromotionDTO =>
+        active.some(({ id }) => id === promotion?.id)
+    )
+
     // Validate promotion allocation if promotions exist
-    if (order.promotions && order.promotions.length > 0) {
+    if (promotions.length > 0) {
       const invalidPromotions: string[] = []
 
-      for (const promotion of order.promotions) {
+      for (const promotion of promotions) {
         const applicationMethod = (promotion as any).application_method
 
         if (!applicationMethod) {
