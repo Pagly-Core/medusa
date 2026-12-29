@@ -42,6 +42,9 @@ export type DraftRow = {
   like: string
   counted: boolean
   price: string
+  /** The price is its siblings', not typed, and the option that told them. */
+  isPrefilled: boolean
+  from?: string
   sku: string
   stock: string
 }
@@ -53,6 +56,8 @@ export type VariantDraft = {
   goneValues: { option: string; id: string }[]
   goneVariants: string[]
   next: number
+  /** The saved variants the rows were made from. */
+  seen?: FactVariant[]
 }
 
 /** The most variants a product may have. */
@@ -253,11 +258,54 @@ const neighbours = (
 }
 
 /**
- * The rows for some combinations. Each is made like the saved variant that
+ * What a new variant takes from the saved ones. It is made like the one that
  * shares the most values with it, the last of them; its price is filled in
  * only when every variant that differs in `from` alone has the same one.
  * With no `from`, the option that says a price for the most variants tells.
  */
+const takenFrom = (
+  known: Known[],
+  options: string[],
+  values: Record<string, string>,
+  from: string | undefined,
+  currency: string
+): Pick<DraftRow, "like" | "counted" | "price"> => {
+  const told = (from !== undefined ? [from] : options)
+    .map((id) => neighbours(known, options, values, id, currency))
+    .filter(({ price }) => price !== null)
+    .sort((a, b) => b.count - a.count)
+  const [best, next] = told
+  const isTie = next?.count === best?.count && next?.price !== best?.price
+  const price = best && !isTie ? best.price : null
+  const like = closest(known, options, values, from ?? best?.from)
+  return {
+    like: like.id,
+    counted: isTracked(like),
+    price: price !== null ? String(price) : "",
+  }
+}
+
+/** The draft over the variants as they are now: a price nobody typed follows its siblings'. */
+export const refreshed = (
+  draft: VariantDraft,
+  facts: DraftFacts
+): VariantDraft => {
+  if (!draft.rows.length || draft.seen === facts.variants) return draft
+  const known = knownVariants(draft, facts)
+  if (!known.length) return draft
+  const options = liveOptions(draft).map(({ id }) => id)
+  return {
+    ...draft,
+    seen: facts.variants,
+    rows: draft.rows.map((row) => {
+      const from = options.find((id) => id === row.from)
+      const now = takenFrom(known, options, row.values, from, facts.currency)
+      return { ...row, ...now, price: row.isPrefilled ? now.price : row.price }
+    }),
+  }
+}
+
+/** The rows for some combinations. */
 const addRows = (
   draft: VariantDraft,
   facts: DraftFacts,
@@ -267,27 +315,20 @@ const addRows = (
   const known = knownVariants(draft, facts)
   if (!combos.length || !known.length) return draft
   const options = liveOptions(draft).map(({ id }) => id)
-  const rows = combos.map((values, index): DraftRow => {
-    const told = (from !== undefined ? [from] : options)
-      .map((id) => neighbours(known, options, values, id, facts.currency))
-      .filter(({ price }) => price !== null)
-      .sort((a, b) => b.count - a.count)
-    const [best, next] = told
-    const isTie = next?.count === best?.count && next?.price !== best?.price
-    const price = best && !isTie ? best.price : null
-    const like = closest(known, options, values, from ?? best?.from)
-    return {
+  const rows = combos.map(
+    (values, index): DraftRow => ({
       key: `n${draft.next + index}`,
       values,
-      like: like.id,
-      counted: isTracked(like),
-      price: price !== null ? String(price) : "",
+      ...takenFrom(known, options, values, from, facts.currency),
+      isPrefilled: true,
+      from,
       sku: "",
       stock: "",
-    }
-  })
+    })
+  )
   return {
     ...draft,
+    seen: facts.variants,
     rows: [...draft.rows, ...rows],
     next: draft.next + rows.length,
   }
@@ -582,7 +623,13 @@ export const setCells = (
 ): VariantDraft => ({
   ...draft,
   rows: draft.rows.map((row) =>
-    keys.includes(row.key) ? { ...row, ...cells } : row
+    keys.includes(row.key)
+      ? {
+          ...row,
+          ...cells,
+          isPrefilled: row.isPrefilled && cells.price === undefined,
+        }
+      : row
   ),
 })
 
@@ -598,11 +645,7 @@ export const fillMissing = (
   const missing = missingCombinations(draft, facts)
   const room =
     MAX_VARIANTS - stayingVariants(draft, facts).length - draft.rows.length
-  return addRows(
-    draft,
-    facts,
-    missing.slice(0, Math.max(0, room))
-  )
+  return addRows(draft, facts, missing.slice(0, Math.max(0, room)))
 }
 
 /** The new rows, by key, whose price, units or code can't be saved; the options with no name or no values. */

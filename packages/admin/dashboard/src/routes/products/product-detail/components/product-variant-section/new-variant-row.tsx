@@ -283,7 +283,8 @@ export const GroupFields = ({
   const fill = (cells: Partial<typeof all>) => {
     setAll({ ...all, ...cells })
     const [value] = Object.values(cells)
-    if (value && !isUnread(value)) {
+    // Cleared, it clears them: a price left behind would be saved.
+    if (value !== undefined && !isUnread(value)) {
       card.change(
         setCells(
           card.draft,

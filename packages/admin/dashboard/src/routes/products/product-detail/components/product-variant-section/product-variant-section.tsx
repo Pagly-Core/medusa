@@ -148,7 +148,8 @@ const Variants = ({ card }: { card: VariantCard }) => {
   } = card
   const options = realOptions(product)
 
-  const searchable = variants.length > SEARCH_FROM
+  // A search that is on can always be cleared.
+  const searchable = variants.length > SEARCH_FROM || query !== ""
   const needle = query.trim().toLowerCase()
   const shown = needle
     ? variants.filter((variant) =>
@@ -195,11 +196,16 @@ const Variants = ({ card }: { card: VariantCard }) => {
     })
   const allIds = shown.map((v) => v.id)
   const allState = checkState(allIds, selected)
+  // Only what the search shows: a hidden selection is never deleted.
+  const picked = [...selected].filter((id) => allIds.includes(id))
 
   return (
     <Container
       data-part="variants-card"
       className="divide-y overflow-hidden p-0"
+      aria-busy={card.isSaving || undefined}
+      // React 18 has no type for it, and only an empty text turns it on.
+      {...(card.isSaving ? { inert: "" } : {})}
     >
       <div className="flex flex-col gap-y-3 p-5">
         <CardHeadingRow
@@ -293,11 +299,10 @@ const Variants = ({ card }: { card: VariantCard }) => {
           />
         )}
       </div>
-      {selected.size > 0 ? (
+      {picked.length > 0 ? (
         <BulkBar
           product={product}
-          // Only what the search shows: a hidden selection is never deleted.
-          selected={[...selected].filter((id) => allIds.includes(id))}
+          selected={picked}
           onClear={() => setSelected(new Set())}
           allState={allState}
           onAll={(on) => toggle(allIds, on)}
@@ -949,9 +954,15 @@ const VariantGroup = ({
   const news = variants
     .map(({ id }) => rows.get(id))
     .filter((row): row is DraftRow => !!row)
-  const isNew = news.length === variants.length
   // Not the ones being typed: their offer's price is not known yet.
-  const saved = variants.filter((v) => !rows.has(v.id))
+  const listed = variants.filter((v) => !rows.has(v.id))
+  // The search may hide the ones it has: it is not new for that.
+  const saved = listed.length
+    ? listed
+    : card.variants.filter((v) =>
+        v.options?.some((o) => o.option_id === by.id && o.value === value)
+      )
+  const isNew = !saved.length
   const range = priceRange(
     saved.map(
       (v) => shopperPrice(v, facts.currency, facts.sales)?.amount ?? null
@@ -985,7 +996,7 @@ const VariantGroup = ({
       ...v,
       options: (v.options ?? []).filter((o) => o.option_id !== by.id),
     })
-  const ids = saved.map((v) => v.id)
+  const ids = listed.map((v) => v.id)
   const out = saved.filter(
     (v) => isOutOfStock(v) && !isCovered(v, facts.cover)
   ).length
@@ -1005,7 +1016,7 @@ const VariantGroup = ({
           !!ids.length && checkState(ids, selected) === true && "bg-[#f5f6fe]"
         )}
       >
-        {!isNew && (
+        {ids.length > 0 && (
           <Cell area="check">
             <Checkbox
               aria-label={value}

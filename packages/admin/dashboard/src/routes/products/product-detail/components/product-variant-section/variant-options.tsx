@@ -4,15 +4,17 @@ import {
   ClipboardEvent,
   ComponentPropsWithoutRef,
   KeyboardEvent,
+  useMemo,
   useRef,
   useState,
 } from "react"
 import { useTranslation } from "react-i18next"
 
 import { isColourOption } from "../../../../../lib/colour-swatches"
-import { VariantCard } from "../../use-variant-draft"
+import { useTyping, VariantCard } from "../../use-variant-draft"
 import {
   addOption,
+  addValues,
   dropOption,
   DraftOption,
   DraftValue,
@@ -22,6 +24,7 @@ import {
   splitValues,
   titleOption,
   typedValues,
+  VariantDraft,
 } from "../../variant-draft"
 import { Swatch } from "./variant-swatch"
 
@@ -93,6 +96,8 @@ const OptionRow = ({
     : card.full === option.id
     ? t("products.page.variants.tooMany", { count: MAX_VARIANTS })
     : null
+  const focusField = () =>
+    row.current?.querySelector<HTMLInputElement>("[data-value-field]")?.focus()
 
   return (
     <div
@@ -113,9 +118,7 @@ const OptionRow = ({
           onKeyDown={(e) => {
             if (e.key !== "Enter") return
             e.preventDefault()
-            row.current
-              ?.querySelector<HTMLInputElement>("[data-value-field]")
-              ?.focus()
+            focusField()
           }}
         />
       ) : (
@@ -149,9 +152,18 @@ const OptionRow = ({
               <button
                 key={value}
                 type="button"
+                data-next-value
                 // The field keeps the focus, and stays open.
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => card.add(option.id, value)}
+                onClick={() => {
+                  focusField()
+                  card.add(option.id, value)
+                }}
+                onBlur={(e) => {
+                  if (!row.current?.contains(e.relatedTarget)) {
+                    card.setAdding(null)
+                  }
+                }}
                 className="txt-compact-small bg-ui-bg-component text-ui-fg-subtle hover:text-ui-fg-interactive h-10 rounded-md px-2.5 md:h-[30px]"
               >
                 {value}
@@ -211,20 +223,26 @@ const ValueChip = ({
     <Swatch colours={[value.text]} />
   )
 
+  /** Null when another value has the name. */
+  const named = (draft: VariantDraft, name: string): VariantDraft | null => {
+    if (!name || name === value.text) return draft
+    const next = renameValue(draft, option.id, value.text, name)
+    if (next !== draft) return next
+    toast.error(t("products.page.variants.valueTaken", { value: name }))
+    return null
+  }
+
   if (isRenaming) {
     return (
       <RenameField
+        card={card}
         text={value.text}
         label={t("products.page.variants.valueName", { value: value.text })}
+        named={named}
         onDone={(name) => {
           setIsRenaming(false)
-          if (!name || name === value.text) return
-          const next = renameValue(card.draft, option.id, value.text, name)
-          if (next === card.draft) {
-            toast.error(t("products.page.variants.valueTaken", { value: name }))
-          } else {
-            card.change(next)
-          }
+          const next = name === null ? null : named(card.draft, name)
+          if (next && next !== card.draft) card.change(next)
         }}
       />
     )
@@ -291,14 +309,21 @@ const ValueChip = ({
 }
 
 const RenameField = ({
+  card,
   text,
   label,
+  named,
   onDone,
 }: {
+  card: VariantCard
   text: string
   label: string
+  /** The draft with this name; null when it can't have it. */
+  named: (draft: VariantDraft, name: string) => VariantDraft | null
+  /** Null leaves the name as it was. */
   onDone: (name: string | null) => void
 }) => {
+  const [typed, setTyped] = useState(text)
   // Enter and Escape take the field away, which also leaves it.
   const isDone = useRef(false)
   const done = (name: string | null) => {
@@ -306,6 +331,18 @@ const RenameField = ({
     isDone.current = true
     onDone(name)
   }
+  const latest = useRef({ named, done })
+  latest.current = { named, done }
+  useTyping(
+    card,
+    useMemo(
+      () => ({
+        take: (draft) => latest.current.named(draft, typed.trim()),
+        taken: () => latest.current.done(null),
+      }),
+      [typed]
+    )
+  )
 
   return (
     <input
@@ -315,7 +352,8 @@ const RenameField = ({
       )}
       autoFocus
       aria-label={label}
-      defaultValue={text}
+      value={typed}
+      onChange={(e) => setTyped(e.target.value)}
       onFocus={(e) => e.target.select()}
       onBlur={(e) => done(e.target.value.trim())}
       onKeyDown={(e) => {
@@ -350,8 +388,30 @@ const ValueField = ({
     if (values.trim()) card.add(option.id, values)
     setText(rest)
   }
+  const { setFull } = card
+  useTyping(
+    card,
+    useMemo(
+      () =>
+        text.trim()
+          ? {
+              take: (draft, facts) => {
+                const next = addValues(draft, facts, option.id, text)
+                if (!next) setFull(option.id)
+                return next
+              },
+              taken: () => setText(""),
+            }
+          : null,
+      [text, option.id, setFull]
+    )
+  )
   const props: ComponentPropsWithoutRef<"input"> = {
+    onFocus: () => {
+      isLeaving.current = false
+    },
     onChange: (e) => {
+      isLeaving.current = false
       const { done, rest } = typedValues(e.target.value)
       if (done) give(done, rest)
       else setText(rest)
@@ -360,7 +420,7 @@ const ValueField = ({
       const pasted = e.clipboardData.getData("text")
       if (splitValues(pasted).length < 2) return
       e.preventDefault()
-      give(pasted)
+      give([text, pasted].filter((one) => one.trim()).join(";"))
     },
     onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
       if (e.key === "Enter") {
@@ -373,11 +433,12 @@ const ValueField = ({
         card.setAdding(null)
       }
     },
-    onBlur: () => {
+    onBlur: (e) => {
       if (isLeaving.current) return
       if (text.trim()) card.add(option.id, text)
       setText("")
-      card.setAdding(null)
+      // The values it suggests are part of it.
+      if (!e.relatedTarget?.matches("[data-next-value]")) card.setAdding(null)
     },
   }
 

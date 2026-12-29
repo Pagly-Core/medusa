@@ -1,6 +1,6 @@
 import { HttpTypes } from "@medusajs/types"
 import { usePrompt } from "@medusajs/ui"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -18,6 +18,7 @@ import {
   liveOptions,
   placeOf,
   problemsOf,
+  refreshed,
   startDraft,
   stayingVariants,
   valuesOf,
@@ -26,6 +27,13 @@ import {
   type DraftRow,
   type VariantDraft,
 } from "./variant-draft"
+
+/** A field with text the draft doesn't have yet: null when it can't be taken. */
+type Typing = {
+  take: (draft: VariantDraft, facts: DraftFacts) => VariantDraft | null
+  /** Called once it is in the draft. */
+  taken: () => void
+}
 
 type Shown = { product: HttpTypes.AdminProduct; facts: ProductPageFacts }
 
@@ -37,7 +45,7 @@ type Shown = { product: HttpTypes.AdminProduct; facts: ProductPageFacts }
 export const useVariantDraft = (live: Shown) => {
   const { t } = useTranslation()
   const prompt = usePrompt()
-  const [kept, setKept] = useState<VariantDraft | null>(null)
+  const [stored, setKept] = useState<VariantDraft | null>(null)
   // What was there when the save began: it stays on the card until the new
   // ones are read, or they would show twice.
   const [held, setHeld] = useState<Shown | null>(null)
@@ -47,17 +55,23 @@ export const useVariantDraft = (live: Shown) => {
   const [adding, setAdding] = useState<string | null>(null)
   const [full, setFull] = useState<string | null>(null)
   const [isEditing, setIsEditing] = useState(false)
+  const typing = useRef<Typing | null>(null)
+  const isSaving = useRef(false)
 
   const { product, facts: page } = held ?? live
   const edits =
     page.isPending || !page.currency || !page.variants.length
       ? undefined
       : registeredVariantEdits()
-  const facts: DraftFacts = {
-    product: product as FactProduct,
-    variants: page.variants,
-    currency: page.currency,
-  }
+  const facts = useMemo(
+    (): DraftFacts => ({
+      product: product as FactProduct,
+      variants: page.variants,
+      currency: page.currency,
+    }),
+    [product, page.variants, page.currency]
+  )
+  const kept = useMemo(() => stored && refreshed(stored, facts), [stored, facts])
   const fresh = useMemo(
     () => startDraft({ product: product as FactProduct }),
     [product]
@@ -70,6 +84,8 @@ export const useVariantDraft = (live: Shown) => {
   )
 
   const change = (next: VariantDraft) => {
+    // What is saved is what was there when the save began.
+    if (isSaving.current) return
     setKept(isDirty(next) ? next : null)
     setFull(null)
   }
@@ -124,13 +140,23 @@ export const useVariantDraft = (live: Shown) => {
   }
 
   const save = async (send: SendVariantChange): Promise<void | false> => {
+    if (isSaving.current) return false
     setIsTried(true)
     setTakenSku(undefined)
-    if (problemsOf(draft, facts)) return false
+    // Saved from the keyboard, with the cursor still in a field.
+    const field = typing.current
+    const whole = field ? field.take(draft, facts) : draft
+    if (!whole) return false
+    if (field) {
+      change(whole)
+      field.taken()
+    }
+    if (problemsOf(whole, facts)) return false
+    isSaving.current = true
     setHeld({ product, facts: page })
     try {
       const saved = await send(product.id, {
-        ...changeOf(draft, facts),
+        ...changeOf(whole, facts),
         ...(stock.places.length ? { location_id: stock.place } : {}),
       })
       if (saved?.takenSku) {
@@ -139,6 +165,7 @@ export const useVariantDraft = (live: Shown) => {
       }
       reset()
     } finally {
+      isSaving.current = false
       setHeld(null)
     }
   }
@@ -154,6 +181,8 @@ export const useVariantDraft = (live: Shown) => {
     facts,
     page,
     isDirty: !!kept,
+    isSaving: !!held,
+    typing,
     product: shown?.product ?? product,
     /** The saved variants that stay, with the values they have now. */
     variants: shown?.variants ?? page.variants,
@@ -166,6 +195,7 @@ export const useVariantDraft = (live: Shown) => {
     adding,
     setAdding,
     full,
+    setFull,
     isEditing,
     setIsEditing,
     change,
@@ -177,6 +207,15 @@ export const useVariantDraft = (live: Shown) => {
 }
 
 export type VariantCard = ReturnType<typeof useVariantDraft>
+
+/** Has the save take what is still in a field, while there is something in it. */
+export const useTyping = ({ typing }: VariantCard, field: Typing | null) =>
+  useEffect(() => {
+    typing.current = field
+    return () => {
+      if (typing.current === field) typing.current = null
+    }
+  }, [typing, field])
 
 const NONE: FactVariant[] = []
 const NO_ROWS: ReadonlyMap<string, DraftRow> = new Map()
