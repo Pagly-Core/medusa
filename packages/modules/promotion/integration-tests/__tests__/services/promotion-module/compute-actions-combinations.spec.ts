@@ -629,7 +629,7 @@ moduleIntegrationTestRunner({
         await buyGet("CODIGO2X1", 100, [["taza"], ["remera"]], {
           method: { max_quantity: 2, apply_to_quantity: 1 },
         })
-        await buyGet("AUTO2X1", 100, [some, ["gorro", ...some]], {
+        await buyGet("DOSPORUNO", 100, [some, ["gorro", ...some]], {
           is_automatic: true,
           combines_with: ["code"],
           method: { max_quantity: 2, apply_to_quantity: 1 },
