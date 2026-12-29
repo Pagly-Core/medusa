@@ -107,13 +107,24 @@ describe("the variants card's draft", () => {
       "22",
     ])
     expect(draft.rows).toHaveLength(4)
-    // Three decimals are decimals here, as where the save puts them in order.
-    expect(
-      addValues(start, facts, "t", "19,5; 19.250")!.options[0].values.map(
-        (v) => v.text
-      )
-    ).toEqual(["18", "19.250", "19,5", "20"])
     expect(addValues(start, facts, "m", "PLATA")).toBe(start)
+  })
+
+  // The save puts them in order by the same rule, with these same cases in its
+  // spec (pagly-app, lib/variant-edits/plan.spec.ts): change both or neither.
+  it.each([
+    ["1.000", ["500", "750"], ["500", "750", "1.000"]],
+    ["1.000", ["0.750", "2"], ["0.750", "1.000", "2"]],
+    ["1.000", ["2,5", "500"], ["2,5", "500", "1.000"]],
+    ["1,250", ["1,5", "1"], ["1", "1,250", "1,5"]],
+    ["0,125", ["1.500", "20"], ["0,125", "20", "1.500"]],
+  ])("puts %s in its place among %j", (added, had, order) => {
+    const [size, ...others] = start.options
+    const values = had.map((text, at) => ({ id: `v${at}`, text, was: text }))
+    const draft = { ...start, options: [{ ...size, values }, ...others] }
+    expect(
+      addValues(draft, facts, "t", added)!.options[0].values.map((v) => v.text)
+    ).toEqual(order)
   })
 
   it("suggests the next numbers of a series only", () => {
