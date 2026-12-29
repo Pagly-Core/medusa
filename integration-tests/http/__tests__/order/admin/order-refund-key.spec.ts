@@ -271,6 +271,32 @@ medusaIntegrationTestRunner({
       expect(await read()).toEqual(given(300))
     })
 
+    it("keeps the note of the press that went, not of the one that failed", async () => {
+      jest
+        .spyOn(providers(), "refundPayment")
+        .mockRejectedValueOnce(new Error("The provider said no"))
+      const say = (note?: string) =>
+        press(`payments/${payment.id}/refund`, {
+          amount: 300,
+          idempotency_key: "press-1",
+          note,
+        })
+      const notes = async () => {
+        const { data } = await api.get(
+          `/admin/payments/${payment.id}?fields=*refunds`,
+          adminHeaders
+        )
+        return data.payment.refunds.map(({ note }) => note)
+      }
+
+      expect((await say("wrong size")).status).not.toEqual(200)
+      expect(await say("damaged item")).toEqual(DONE)
+      expect(await notes()).toEqual(["damaged item"])
+      // It went by then: nothing of it is written again.
+      expect(await say("another")).toEqual(DONE)
+      expect(await notes()).toEqual(["damaged item"])
+    })
+
     it("gives two of the same amount on purpose, each with its own key", async () => {
       const asked = listen()
 

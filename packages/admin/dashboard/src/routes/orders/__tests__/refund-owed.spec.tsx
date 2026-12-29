@@ -1201,7 +1201,11 @@ describe.each([
     await give(value)
   }
   /** The order as the server has it, with what was given by its key. */
-  const has = (key: string, value: number, status = "succeeded") => {
+  const has = (
+    key: string,
+    value: number,
+    { status = "succeeded", isBooked = true, sentAs = [] as string[] } = {}
+  ) => {
     if (inSaldo) {
       mocks.changes.mockResolvedValue({
         order_changes: [
@@ -1212,10 +1216,38 @@ describe.each([
     }
     const order = orderOf(0)
     order.payment_collections[0].payments[0].refunds = [
-      { id: "ref_1", amount: value, idempotency_key: key, status },
+      {
+        id: "ref_1",
+        amount: value,
+        idempotency_key: sentAs.length ? "another-press" : key,
+        status,
+        metadata: { pagly_sent_as: sentAs },
+      },
     ] as any
-    mocks.order.current = order
+    mocks.order.current = {
+      ...order,
+      transactions: isBooked
+        ? [{ reference: "refund", reference_id: "ref_1", amount: -value }]
+        : [],
+    }
   }
+  /** As if this long had gone by since then. */
+  const goBy = (ms: number) => {
+    const now = Date.now()
+    vi.spyOn(Date, "now").mockReturnValue(now + ms)
+  }
+  const says = async (word: string) => {
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toMatch(
+        new RegExp(`^${words}.${word} .*300`)
+      )
+    )
+    await settled()
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
 
   beforeEach(() => {
     owes({ now: 1290, coming: 0 })
@@ -1318,16 +1350,26 @@ describe.each([
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
+  it("says that it may still be on its way while it can be, and sends nothing else", async () => {
+    await open()
+    await lose("300")
+
+    for (const _ of [1, 2]) {
+      type("200")
+      press()
+      await says("stillGoing")
+    }
+    expect(sent).toHaveBeenCalledTimes(1)
+  })
+
   it("says that the order doesn't have the first one, and keeps it the same if it is wanted after all", async () => {
     await open()
     await lose("300")
+    goBy(3 * 60 * 1000)
     type("200")
     press()
 
-    expect((await screen.findByRole("alert")).textContent).toMatch(
-      new RegExp(`^${words}.wasNotMade .*300`)
-    )
-    await settled()
+    await says("wasNotMade")
     expect(sent).toHaveBeenCalledTimes(1)
 
     await give("300")
@@ -1371,19 +1413,59 @@ describe.each([
     it("sends nothing else while the first one is still being made", async () => {
       await open()
       await lose("300")
-      has(bodies()[0].key, 300, "pending")
+      has(bodies()[0].key, 300, { status: "pending" })
 
       for (const _ of [1, 2]) {
         type("200")
         press()
-        await waitFor(() =>
-          expect(screen.getByRole("alert").textContent).toMatch(
-            new RegExp(`^${words}.stillGoing .*300`)
-          )
-        )
-        await settled()
+        await says("stillGoing")
       }
       expect(sent).toHaveBeenCalledTimes(1)
+    })
+
+    it("waits too for one that went and the order doesn't count yet", async () => {
+      await open()
+      await lose("300")
+      has(bodies()[0].key, 300, { isBooked: false })
+      type("200")
+      press()
+
+      await says("stillGoing")
+      expect(sent).toHaveBeenCalledTimes(1)
+    })
+
+    it("finds the one the store made with the key of another press", async () => {
+      await open()
+      await lose("300")
+      has("", 300, { sentAs: [bodies()[0].key] })
+      type("200")
+      press()
+
+      await says("wasMade")
+    })
+
+    it("says what is left once a spent gift card is taken off, as it is now", async () => {
+      const keeps = (left: number) =>
+        mocks.fetch.mockResolvedValue({
+          reversals: [],
+          money: {
+            owed: { now: 0, coming: 0 },
+            cancel: {
+              back: left ? [{ to: "payment", amount: left }] : [],
+              kept: 1000,
+              cards: [],
+            },
+          },
+        })
+      keeps(300)
+      await open()
+      await lose("300")
+      has(bodies()[0].key, 300)
+      keeps(0)
+      type("200")
+      press()
+
+      await says("wasMadeNothingLeft")
     })
   }
 
@@ -1403,6 +1485,35 @@ describe.each([
       expect(again).toEqual(first)
     } finally {
       broken.mockRestore()
+    }
+  })
+
+  it("keeps it by itself when the browser stops keeping things, over what it kept before", async () => {
+    await open()
+    sent.mockRejectedValueOnce(
+      new FetchError("La tarjeta no contestó", "Bad Request", 400, "refund_no")
+    )
+    await give("100")
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError")
+    })
+    await lose("300")
+    await give("300")
+
+    const [, first, again] = bodies()
+    expect(first).toEqual({ amount: 300, key: KEY })
+    expect(again).toEqual(first)
+  })
+
+  it("opens with the order as it is now, not as the page read it before", async () => {
+    await open()
+    const reads = mocks.fetch.mock.calls.length
+    owes({ now: 990, coming: 0 })
+    await open()
+
+    expect(mocks.fetch.mock.calls.length).toBeGreaterThan(reads)
+    if (!inSaldo) {
+      expect(amount().value).toMatch(/^990/)
     }
   })
 })
