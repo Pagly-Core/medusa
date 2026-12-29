@@ -52,6 +52,28 @@ describe("SummarySection", () => {
   })
 })
 
+describe("SummarySection of a draft whose discount was deleted", () => {
+  // Its link outlives the promotion, so the store answers an empty entry for it.
+  it.each([
+    ["alone", [null], []],
+    ["beside one that is still there", [null, { id: "promo_1", code: "VERANO" }], ["VERANO"]],
+  ])("shows what it took off, %s", (_what, promotions, codes) => {
+    render(
+      <MemoryRouter>
+        <SummarySection order={draftOrder({ promotions, discount_total: 279 })} />
+      </MemoryRouter>
+    )
+
+    expect(pageText()).toContain("279")
+    expect(
+      screen
+        .queryAllByRole("link")
+        .filter((link) => link.getAttribute("href")?.startsWith("/promotions/"))
+        .map((link) => link.textContent)
+    ).toEqual(codes)
+  })
+})
+
 describe("SummarySection in Spanish", () => {
   inSpanish()
 
