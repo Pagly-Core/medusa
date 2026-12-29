@@ -286,6 +286,27 @@ export interface IPromotionModuleService extends IModuleService {
   ): Promise<PromotionDTO>
 
   /**
+   * This method retrieves the promotions that are on now: with the active status, and inside their campaign's dates if
+   * they have one.
+   *
+   * @param {FilterablePromotionProps} filters - The filters to apply on the retrieved promotions.
+   * @param {FindConfig<PromotionDTO>} config - The configurations determining how the promotion is retrieved. Its properties, such as `select` or `relations`, accept the
+   * attributes or relations associated with a promotion.
+   * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
+   * @returns {Promise<PromotionDTO[]>} The list of active promotions.
+   *
+   * @example
+   * const promotions = await promotionModuleService.listActivePromotions({
+   *   id: ["promo_123", "promo_321"],
+   * })
+   */
+  listActivePromotions(
+    filters?: FilterablePromotionProps,
+    config?: FindConfig<PromotionDTO>,
+    sharedContext?: Context
+  ): Promise<PromotionDTO[]>
+
+  /**
    * This method retrieves a paginated list of promotions based on optional filters and configuration.
    *
    * @param {FilterablePromotionProps} filters - The filters to apply on the retrieved promotions.

@@ -4,10 +4,6 @@ import {
   PromotionDTO,
 } from "@medusajs/framework/types"
 import {
-  ApplicationMethodAllocation,
-  MedusaError,
-} from "@medusajs/framework/utils"
-import {
   WorkflowData,
   WorkflowResponse,
   createStep,
@@ -34,107 +30,11 @@ export type OnCarryPromotionsFlagSetWorkflowInput = {
   carry_over_promotions: boolean
 }
 
-/**
- * This step validates that the order change is an exchange and validates that
- * the promotion allocation is valid for carrying over promotions.
- *
- * :::note
- *
- * You can retrieve details of the order and order change using [Query](https://docs.medusajs.com/learn/fundamentals/module-links/query),
- * or [useQueryGraphStep](https://docs.medusajs.com/resources/references/medusa-workflows/steps/useQueryGraphStep).
- *
- * :::
- * 
- * @since 2.12.0
- *
- * @example
- * const data = validateCarryPromotionsFlagStep({
- *   order: {
- *     id: "order_123",
- *     // other order details...
- *   },
- *   orderChange: {
- *     id: "orch_123",
- *     // other order change details...
- *   },
- *   input: {
- *     order_change_id: "orch_123",
- *     carry_over_promotions: true,
- *   }
- * })
- */
-export const validateCarryPromotionsFlagStep = createStep(
-  "validate-carry-promotions-flag",
-  async function ({
-    orderChange,
-    order,
-    input,
-  }: {
-    orderChange: OrderChangeDTO
-    order: OrderDTO & { promotions?: PromotionDTO[] }
-    input: OnCarryPromotionsFlagSetWorkflowInput
-  }) {
-    // Validate order change is active
+/** Pagly: the promotions are validated once it is known which ones stopped. */
+const validateOrderChangeIsActiveStep = createStep(
+  "validate-carry-promotions-order-change",
+  async function ({ orderChange }: { orderChange: OrderChangeDTO }) {
     throwIfOrderChangeIsNotActive({ orderChange })
-
-    // we don't need to validate promotion since we will be resetting the adjustments
-    if (!input.carry_over_promotions) {
-      return
-    }
-
-    // Validate promotion allocation if promotions exist
-    if (order.promotions && order.promotions.length > 0) {
-      const invalidPromotions: string[] = []
-
-      for (const promotion of order.promotions) {
-        const applicationMethod = (promotion as any).application_method
-
-        if (!applicationMethod) {
-          continue
-        }
-
-        const allocation = applicationMethod.allocation
-        const type = applicationMethod.type
-
-        if (
-          allocation !== ApplicationMethodAllocation.ACROSS &&
-          allocation !== ApplicationMethodAllocation.EACH
-        ) {
-          throw new MedusaError(
-            MedusaError.Types.INVALID_DATA,
-            `Promotion ${
-              promotion.code || promotion.id
-            } has invalid allocation. Only promotions with EACH or ACROSS allocation can be carried over to outbound exchange items.`
-          )
-        }
-
-        // For fixed promotions, allocation must be EACH
-        if (
-          type === "fixed" &&
-          allocation !== ApplicationMethodAllocation.EACH
-        ) {
-          invalidPromotions.push(promotion.code || promotion.id)
-        }
-
-        // For percentage promotions, allocation must be EACH or ACROSS
-        if (
-          type === "percentage" &&
-          allocation !== ApplicationMethodAllocation.EACH &&
-          allocation !== ApplicationMethodAllocation.ACROSS
-        ) {
-          invalidPromotions.push(promotion.code || promotion.id)
-        }
-      }
-
-      if (invalidPromotions.length > 0) {
-        throw new MedusaError(
-          MedusaError.Types.INVALID_DATA,
-          `Promotions with codes ${invalidPromotions.join(
-            ", "
-          )} have invalid allocation. Fixed promotions must have EACH allocation, and percentage promotions must have EACH or ACROSS allocation.`
-        )
-      }
-    }
   }
 )
 
@@ -211,11 +111,7 @@ export const onCarryPromotionsFlagSet = createWorkflow(
         throw_if_key_not_found: true,
       }).config({ name: "order-query" })
 
-    validateCarryPromotionsFlagStep({
-      orderChange,
-      order,
-      input,
-    })
+    validateOrderChangeIsActiveStep({ orderChange })
 
     const orderWithPromotions = transform({ order }, ({ order }) => {
       return {
@@ -224,10 +120,13 @@ export const onCarryPromotionsFlagSet = createWorkflow(
       } as OrderDTO & { promotions: PromotionDTO[] }
     })
 
+    // Pagly: it refuses the promotions that can't be carried over, before it
+    // writes anything, since it knows which ones stopped.
     computeAdjustmentsForPreviewWorkflow.runAsStep({
       input: {
         orderChange,
         order: orderWithPromotions,
+        validate_promotions: true,
       },
     })
 
