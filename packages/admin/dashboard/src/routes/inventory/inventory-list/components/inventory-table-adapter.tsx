@@ -48,7 +48,8 @@ export function createInventoryTableAdapter({
     useData: (fields, params) => {
       const { inventory_items, count, isError, error, isPending } =
         useInventoryItems({
-          fields,
+          // Pagly: the row's menu asks whether a product sells it.
+          fields: [fields, "variants.id"].filter(Boolean).join(","),
           ...params,
         })
       return {

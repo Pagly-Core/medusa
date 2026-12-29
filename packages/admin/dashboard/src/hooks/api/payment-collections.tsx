@@ -3,6 +3,7 @@ import { HttpTypes } from "@medusajs/types"
 import { useMutation, UseMutationOptions } from "@tanstack/react-query"
 import { sdk } from "../../lib/client"
 import { isAmountLessThenRoundingError } from "../../lib/money-amount-helpers"
+import { isUnpaidCollection } from "../../lib/payment"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import { ordersQueryKeys } from "./orders"
@@ -94,7 +95,7 @@ export const useMarkOrderAsPaid = (orderId: string) => {
         fields: "id,currency_code,total,+summary,*payment_collections",
       })
       const collections = order.payment_collections ?? []
-      const unpaid = collections.find(({ status }) => status === "not_paid")
+      const unpaid = collections.find(isUnpaidCollection)
       const amount =
         (unpaid ? unpaid.amount : order.summary?.pending_difference) ?? 0
 

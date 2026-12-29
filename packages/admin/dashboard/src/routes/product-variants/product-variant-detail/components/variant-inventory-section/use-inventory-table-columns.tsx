@@ -14,7 +14,11 @@ interface ExtendedInventoryItem extends AdminInventoryItem {
 
 const columnHelper = createColumnHelper<ExtendedInventoryItem>()
 
-export const useInventoryTableColumns = () => {
+export const useInventoryTableColumns = ({
+  showRequired,
+}: {
+  showRequired: boolean
+}) => {
   const { t } = useTranslation()
 
   return useMemo(
@@ -51,24 +55,28 @@ export const useInventoryTableColumns = () => {
           )
         },
       }),
-      columnHelper.accessor("required_quantity", {
-        header: t("fields.requiredQuantity"),
-        cell: ({ getValue, row }) => {
-          const quantity = getValue()
+      ...(showRequired
+        ? [
+            columnHelper.accessor("required_quantity", {
+              header: t("fields.requiredQuantity"),
+              cell: ({ getValue, row }) => {
+                const quantity = getValue()
 
-          if (Number.isNaN(quantity)) {
-            return <PlaceholderCell />
-          }
+                if (Number.isNaN(quantity)) {
+                  return <PlaceholderCell />
+                }
 
-          return (
-            <div className="flex size-full items-center overflow-hidden">
-              <span className="truncate">
-                {formatQuantity(quantity, row.original.unit_of_measure)}
-              </span>
-            </div>
-          )
-        },
-      }),
+                return (
+                  <div className="flex size-full items-center overflow-hidden">
+                    <span className="truncate">
+                      {formatQuantity(quantity, row.original.unit_of_measure)}
+                    </span>
+                  </div>
+                )
+              },
+            }),
+          ]
+        : []),
       columnHelper.display({
         id: "inventory_quantity",
         header: t("fields.inventory"),
@@ -106,6 +114,6 @@ export const useInventoryTableColumns = () => {
         cell: ({ row }) => <InventoryActions item={row.original} />,
       }),
     ],
-    [t]
+    [t, showRequired]
   )
 }

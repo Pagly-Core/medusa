@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
 import { useConvertDraftOrder } from "../../hooks/api/draft-orders"
+import { PluginParts } from "@medusajs/dashboard/components"
 import { getLocaleAmount, getStylizedAmount } from "@medusajs/dashboard/lib"
 import { isDefaultVariantTitle } from "../../lib/utils/default-names"
 import { ActionMenu } from "../common/action-menu"
@@ -296,6 +297,8 @@ const Footer = ({ order }: { order: HttpTypes.AdminOrder }) => {
       >
         {t("draftOrders.summary.convert")}
       </Button>
+      {/* Pagly: other ways to make it an order, of the store's plugins. */}
+      <PluginParts zone="draft_order.summary.actions" data={order} />
     </div>
   )
 }

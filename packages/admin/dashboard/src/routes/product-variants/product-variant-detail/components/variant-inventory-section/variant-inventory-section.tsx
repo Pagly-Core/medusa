@@ -1,10 +1,8 @@
 import { useTranslation } from "react-i18next"
 
-import { Buildings, Component } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import { Container, Heading } from "@medusajs/ui"
 
-import { ActionMenu } from "../../../../../components/common/action-menu"
 import { _DataTable } from "../../../../../components/table/data-table"
 
 import { LinkButton } from "../../../../../components/common/link-button"
@@ -25,7 +23,10 @@ export function VariantInventorySection({
 }: VariantInventorySectionProps) {
   const { t } = useTranslation()
 
-  const columns = useInventoryTableColumns()
+  // Pagly: a sale takes one unit unless the variant is made of more.
+  const columns = useInventoryTableColumns({
+    showRequired: inventoryItems.some((i) => (i.required_quantity ?? 1) !== 1),
+  })
 
   const { table } = useDataTable({
     data: inventoryItems ?? [],
@@ -36,32 +37,11 @@ export function VariantInventorySection({
     pageSize: PAGE_SIZE,
   })
 
-  const hasKit = inventoryItems.length > 1
-
   return (
     <Container className="divide-y p-0">
       <div className="flex items-center justify-between px-6 py-4">
         <div className="flex items-center gap-2">
-          <Heading level="h2">{t("fields.inventoryItems")}</Heading>
-        </div>
-        <div className="flex items-center gap-x-4">
-          <ActionMenu
-            groups={[
-              {
-                actions: [
-                  {
-                    label: t(
-                      hasKit
-                        ? "products.variant.inventory.manageKit"
-                        : "products.variant.inventory.manageItems"
-                    ),
-                    to: "manage-items",
-                    icon: hasKit ? <Component /> : <Buildings />,
-                  },
-                ],
-              },
-            ]}
-          />
+          <Heading level="h2">{t("fields.inventory")}</Heading>
         </div>
       </div>
 
@@ -83,7 +63,7 @@ export function InventorySectionPlaceholder() {
     <Container className="divide-y p-0">
       <div className="flex items-center justify-between px-6 py-4">
         <div className="flex flex-col gap-1">
-          <Heading level="h2">{t("fields.inventoryItems")}</Heading>
+          <Heading level="h2">{t("fields.inventory")}</Heading>
           <span className="txt-small text-ui-fg-subtle">
             {t("products.variant.inventory.notManagedDesc")}
           </span>

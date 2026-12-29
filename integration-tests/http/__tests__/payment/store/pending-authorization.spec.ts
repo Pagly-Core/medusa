@@ -415,6 +415,44 @@ medusaIntegrationTestRunner({
       })
     })
 
+    describe("a payment of an order with no cart", () => {
+      it.each([PaymentActions.SUCCESSFUL, PaymentActions.AUTHORIZED])(
+        "waits for whoever holds its payment collection (%s)",
+        async (action) => {
+          const payments = appContainer.resolve(Modules.PAYMENT)
+          const [collection] = await payments.createPaymentCollections([
+            { currency_code: "usd", amount: 25 },
+          ])
+          const session = await payments.createPaymentSession(collection.id, {
+            provider_id: "pp_system_default",
+            currency_code: "usd",
+            amount: 25,
+            data: {},
+          })
+          const recorded = () =>
+            payments.listPayments({ payment_session_id: session.id })
+
+          let work
+          await appContainer
+            .resolve(Modules.LOCKING)
+            .execute(collection.id, async () => {
+              work = processPaymentWorkflow(appContainer).run({
+                input: { action, data: { session_id: session.id, amount: 25 } },
+              })
+              await setTimeout(1500)
+              expect(await recorded()).toHaveLength(0)
+            })
+          await work
+          expect(await recorded()).toHaveLength(1)
+
+          // Released: the next one doesn't wait for it to expire.
+          await appContainer
+            .resolve(Modules.LOCKING)
+            .execute(collection.id, async () => undefined, { timeout: 1 })
+        }
+      )
+    })
+
     describe("POST /hooks/payment/:provider — webhook authorize for existing order", () => {
       const webhookProviderPath = "pending-auth_pending-auth"
 

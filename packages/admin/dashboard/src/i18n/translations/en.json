@@ -792,10 +792,10 @@
         "manageItems": "Manage inventory items",
         "notManagedDesc": "Inventory is not managed for this variant. Turn on ‘Manage Inventory’ to track the variant's inventory.",
         "manageKit": "Manage inventory kit",
-        "navigateToItem": "Go to inventory item",
+        "navigateToItem": "View stock",
         "actions": {
-          "inventoryItems": "Go to inventory item",
-          "inventoryKit": "Show inventory items"
+          "inventoryItems": "View stock",
+          "inventoryKit": "View stock"
         },
         "inventoryKit": "Inventory Kit",
         "inventoryKitHint": "Does this variant consist of several inventory items?",
@@ -804,14 +804,14 @@
           "quantity": "Quantity is required. Please input a positive number."
         },
         "header": "Stock & Inventory",
-        "editItemDetails": "Edit item details",
+        "editItemDetails": "Edit details",
         "manageInventoryLabel": "Manage inventory",
         "manageInventoryHint": "When enabled, we'll change the inventory quantity for you when orders and returns are created.",
         "allowBackordersLabel": "Allow backorders",
         "allowBackordersHint": "When enabled, customers can purchase the variant even if there's no available quantity.",
         "toast": {
           "levelsBatch": "Inventory levels updated.",
-          "update": "Inventory item updated successfully.",
+          "update": "Stock updated successfully.",
           "updateLevel": "Inventory level updated successfully.",
           "itemsManageSuccess": "Inventory items successfully updated."
         }
@@ -854,8 +854,8 @@
       "description": "Update the stocked inventory levels for all of the product's variants.",
       "loading": "Hang on this may take a moment...",
       "tooltips": {
-        "alreadyManaged": "This inventory item is already editable under {{title}}.",
-        "alreadyManagedWithSku": "This inventory item is already editable under {{title}} ({{sku}})."
+        "alreadyManaged": "This stock is already editable under {{title}}.",
+        "alreadyManagedWithSku": "This stock is already editable under {{title}} ({{sku}})."
       }
     },
     "shippingProfile": {
@@ -1288,7 +1288,7 @@
   },
   "inventory": {
     "domain": "Inventory",
-    "subtitle": "Manage your inventory items",
+    "subtitle": "Manage your products' stock",
     "export": {
       "header": "Export Inventory List",
       "description": "Export the inventory list to a CSV file.",
@@ -1307,8 +1307,8 @@
     "associatedVariants": "Associated variants",
     "manageLocations": "Manage locations",
     "manageLocationQuantity": "Manage location quantity",
-    "deleteWarning": "You are about to delete an inventory item. This action cannot be undone.",
-    "editItemDetails": "Edit item details",
+    "deleteWarning": "You are about to delete this stock. This action cannot be undone.",
+    "editItemDetails": "Edit details",
     "quantityAcrossLocations": "{{quantity}} across {{locations}} locations",
     "unitOfMeasurePlaceholder": "lb",
     "unitOfMeasureHint": "The unit stock is held and counted in. Shown next to quantities across the Admin.",
@@ -1355,11 +1355,11 @@
     "toast": {
       "updateLocations": "Locations updated successfully.",
       "updateLevel": "Inventory level updated successfully.",
-      "updateItem": "Inventory item updated successfully."
+      "updateItem": "Stock updated successfully."
     },
     "stock": {
       "title": "Update inventory levels",
-      "description": "Update the stocked inventory levels for the selected inventory items.",
+      "description": "Update the stock levels of the selected products.",
       "action": "Edit stock levels",
       "placeholder": "Not enabled",
       "disablePrompt_one": "You are about to disable {{count}} location level. This action cannot be undone.",
@@ -1369,6 +1369,7 @@
     },
     "list": {
       "create": "Create item",
+      "noProduct": "No product",
       "stock": "Stock",
       "low": "Low stock",
       "out": "Out of stock",
@@ -1682,7 +1683,7 @@
       "allocateItems": "Allocate items",
       "editOrder": "Edit order",
       "editOrderContinue": "Continue order edit",
-      "inventoryKit": "Consists of {{count}}x inventory items",
+      "inventoryKit": "Made up of {{count}} items",
       "itemTotal": "Item Total",
       "shippingTotal": "Shipping Total",
       "discountTotal": "Discount Total",
@@ -1989,7 +1990,7 @@
       "itemsToAllocate": "Items to allocate",
       "itemsToAllocateDesc": "Select the number of items you wish to allocate",
       "search": "Search items",
-      "consistsOf": "Consists of {{num}}x inventory items",
+      "consistsOf": "Made up of {{num}} items",
       "requires": "Requires {{num}} per variant",
       "toast": {
         "created": "Items successfully allocated",
@@ -3809,7 +3810,7 @@
   },
   "reservations": {
     "domain": "Reservations",
-    "subtitle": "Manage the reserved quantity of inventory items.",
+    "subtitle": "Manage your reserved stock.",
     "deleteWarning": "You are about to delete a reservation. This action cannot be undone."
   },
   "salesChannels": {
@@ -4330,8 +4331,8 @@
     "manageInventory": "Manage inventory",
     "inventoryKit": "Has inventory kit",
     "inventoryItems": "Inventory items",
-    "inventoryItem": "Inventory item",
-    "requiredQuantity": "Required quantity",
+    "inventoryItem": "Product stock",
+    "requiredQuantity": "Units per sale",
     "description": "Description",
     "email": "Email",
     "password": "Password",
@@ -4635,7 +4636,7 @@
     },
     "inventory": {
       "title": "Keep track of your stock",
-      "description": "Each item keeps how many units you have at each location.",
+      "description": "See how many units you have at each location.",
       "action": "Create item"
     },
     "reservations": {

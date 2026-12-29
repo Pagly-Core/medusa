@@ -164,6 +164,20 @@ describe("useMarkOrderAsPaid", () => {
     }
   )
 
+  it("uses one a card form was opened for, which is awaiting", async () => {
+    stored({
+      summary: { pending_difference: 1290 },
+      payment_collections: [
+        { id: "paycol_form", status: "awaiting", amount: 1290 },
+      ],
+    })
+
+    await press()
+
+    expect(create).not.toHaveBeenCalled()
+    expect(markAsPaid.mock.calls[0][0]).toBe("paycol_form")
+  })
+
   it("reads the order again when marking fails, so the next press uses the collection it made", async () => {
     stored({ summary: { pending_difference: 1290 }, payment_collections: [] })
     markAsPaid.mockRejectedValue(new Error("no network"))

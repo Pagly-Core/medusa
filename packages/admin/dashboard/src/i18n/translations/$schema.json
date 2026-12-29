@@ -5521,6 +5521,9 @@
             "create": {
               "type": "string"
             },
+            "noProduct": {
+              "type": "string"
+            },
             "stock": {
               "type": "string"
             },
@@ -5578,7 +5581,7 @@
               "additionalProperties": false
             }
           },
-          "required": ["create", "stock", "low", "out", "tabs", "stats"],
+          "required": ["create", "noProduct", "stock", "low", "out", "tabs", "stats"],
           "additionalProperties": false
         },
         "item": {
