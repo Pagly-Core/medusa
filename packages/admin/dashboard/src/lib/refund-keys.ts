@@ -20,15 +20,15 @@ export type RefundPress = Pick<SentRefund, "kind" | "payment_id" | "amount">
 const KEPT_FOR = 24 * 60 * 60 * 1000
 const nameOf = (orderId: string) => `pagly.refunds:${orderId}`
 
-/** For a browser that keeps nothing. */
+/** For a browser that keeps nothing, or no more: what is here is newer than what it has. */
 const inMemory = new Map<string, string>()
 
 const read = (orderId: string): SentRefund[] => {
-  let kept = inMemory.get(nameOf(orderId))
+  let kept: string | null | undefined = inMemory.get(nameOf(orderId))
   try {
-    kept = localStorage.getItem(nameOf(orderId)) ?? kept
+    kept ??= localStorage.getItem(nameOf(orderId))
   } catch {
-    // What is in memory.
+    // Nothing was kept.
   }
   try {
     const all = JSON.parse(kept ?? "[]") as SentRefund[]

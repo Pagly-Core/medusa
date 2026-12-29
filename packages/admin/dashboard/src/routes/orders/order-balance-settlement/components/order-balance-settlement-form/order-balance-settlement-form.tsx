@@ -187,15 +187,11 @@ export const OrderBalanceSettlementForm = ({
     isRegisteredCustomer
   const amount = form.watch(`${settlementType}.amount`)?.float
   const words = SUBMIT_WORDS[settlementType]
-  const extra = useExtraRefund(
-    order,
-    {
-      kind: settlementType,
-      payment_id: (settlementType === "refund" && activePayment?.id) || null,
-      amount: amount ?? 0,
-    },
-    gives
-  )
+  const extra = useExtraRefund(order, {
+    kind: settlementType,
+    payment_id: (settlementType === "refund" && activePayment?.id) || null,
+    amount: amount ?? 0,
+  })
   const over = overLeft(settlementType, amount)
 
   const submitSettlement = form.handleSubmit(async (data) => {

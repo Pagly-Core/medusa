@@ -8,8 +8,9 @@ import { UNSAFE_DataRouterContext, useLocation } from "react-router-dom"
 
 import { useRouteModal } from "../../../components/modals"
 import { readOrderRefunds } from "../../../hooks/api"
+import { readGives } from "../../../hooks/use-order-owed"
 import { formatCurrency } from "../../../lib/format-currency"
-import { CancelGives, getPaymentLeft } from "../../../lib/order-cancel"
+import { getPaymentLeft } from "../../../lib/order-cancel"
 import { orderNumber } from "../../../lib/order-number"
 import { getPaymentsFromOrder } from "../../../lib/orders"
 import { queryClient } from "../../../lib/query-client"
@@ -83,19 +84,35 @@ const questionOf = (
 
 type Found = "made" | "going" | "absent"
 
+/** How long one that isn't on the order can still be on its way to it. */
+const ON_ITS_WAY_MS = 2 * 60 * 1000
+
+type SentBefore = {
+  id: string
+  idempotency_key?: string | null
+  status?: string | null
+}
+
 /**
  * What became of refunds nobody heard the answer of, from the order as the
- * server has it now, and what is left of each one's payment.
+ * server has it now, and what is left of each one's payment. One that went and
+ * the order doesn't count yet is still going, and so is one it doesn't have
+ * while the first press can still arrive.
  */
 const lookUp = async (
   order: AdminOrder,
-  unknown: SentRefund[],
-  gives?: CancelGives | null
+  unknown: SentRefund[]
 ): Promise<{ sent: SentRefund; found: Found; left?: number }[]> => {
-  const { order: now, changes } = await readOrderRefunds(order.id, {
-    withCreditLines: unknown.some(({ kind }) => kind === "credit_line"),
-  })
+  const [{ order: now, changes }, gives] = await Promise.all([
+    readOrderRefunds(order.id, {
+      withCreditLines: unknown.some(({ kind }) => kind === "credit_line"),
+    }),
+    readGives(order.id),
+  ])
   const payments = getPaymentsFromOrder(now)
+  const booked = new Set(now.transactions?.map((one) => one.reference_id))
+  const notThere = ({ at }: SentRefund): Found =>
+    Date.now() - at < ON_ITS_WAY_MS ? "going" : "absent"
 
   return unknown.map((sent) => {
     if (sent.kind === "credit_line") {
@@ -103,21 +120,24 @@ const lookUp = async (
         ({ status, metadata }) =>
           status === "confirmed" && metadata?.idempotency_key === sent.key
       )
-      return { sent, found: isMade ? "made" : "absent" }
+      return { sent, found: isMade ? "made" : notThere(sent) }
     }
 
     const payment = payments.find(({ id }) => id === sent.payment_id)
-    const refund = (
-      payment?.refunds as
-        | { idempotency_key?: string | null; status?: string | null }[]
-        | undefined
-    )?.find(({ idempotency_key }) => idempotency_key === sent.key)
+    // The store's plugin keeps here the key a refund with no answer went by,
+    // when it was asked for again with another one from somewhere else.
+    const { [sent.key]: key = sent.key } = Object(
+      payment?.metadata?.pagly_sent_as
+    )
+    const refund = (payment?.refunds as SentBefore[] | undefined)?.find(
+      ({ idempotency_key }) => idempotency_key === key
+    )
 
     return {
       sent,
       found: !refund
-        ? "absent"
-        : refund.status === "pending"
+        ? notThere(sent)
+        : refund.status === "pending" || !booked.has(refund.id)
         ? "going"
         : "made",
       left: payment && Math.max(getPaymentLeft(payment, gives), 0),
@@ -139,8 +159,7 @@ const lookUp = async (
  */
 export const useExtraRefund = (
   order: AdminOrder,
-  press: RefundPress,
-  gives?: CancelGives | null
+  press: RefundPress
 ) => {
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
@@ -195,7 +214,7 @@ export const useExtraRefund = (
 
     setIsReading(true)
     try {
-      const found = await lookUp(order, unknown, gives)
+      const found = await lookUp(order, unknown)
       for (const { sent, found: came } of found) {
         if (came === "made") {
           forgetRefund(order.id, sent)

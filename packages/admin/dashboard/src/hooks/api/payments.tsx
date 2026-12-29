@@ -101,7 +101,7 @@ export const readOrderRefunds = async (
   const [{ order }, { order_changes: changes }] = await Promise.all([
     sdk.admin.order.retrieve(orderId, {
       fields:
-        "id,currency_code,*payment_collections.payments,*payment_collections.payments.refunds",
+        "id,currency_code,*transactions,*payment_collections.payments,*payment_collections.payments.refunds",
     }),
     withCreditLines
       ? sdk.admin.order.listChanges(orderId, { fields: "id,status,metadata" })

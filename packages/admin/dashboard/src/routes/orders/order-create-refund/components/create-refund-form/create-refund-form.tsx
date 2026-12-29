@@ -167,11 +167,11 @@ export const CreateRefundForm = ({
 
   const { mutateAsync, isPending } = useRefundPayment(order.id, payment?.id!)
   const amount = form.watch("amount").float
-  const extra = useExtraRefund(
-    order,
-    { kind: "refund", payment_id: payment?.id ?? null, amount: amount ?? 0 },
-    gives
-  )
+  const extra = useExtraRefund(order, {
+    kind: "refund",
+    payment_id: payment?.id ?? null,
+    amount: amount ?? 0,
+  })
   const over = overLeft(amount)
 
   const submitRefund = form.handleSubmit(async (data) => {

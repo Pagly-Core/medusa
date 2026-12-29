@@ -1204,7 +1204,7 @@ describe.each([
   const has = (
     key: string,
     value: number,
-    { status = "succeeded", isBooked = true, sentAs = [] as string[] } = {}
+    { status = "succeeded", isBooked = true, isAnothers = false } = {}
   ) => {
     if (inSaldo) {
       mocks.changes.mockResolvedValue({
@@ -1219,11 +1219,13 @@ describe.each([
       {
         id: "ref_1",
         amount: value,
-        idempotency_key: sentAs.length ? "another-press" : key,
+        idempotency_key: isAnothers ? "another-press" : key,
         status,
-        metadata: { pagly_sent_as: sentAs },
       },
     ] as any
+    Object.assign(order.payment_collections[0].payments[0], {
+      metadata: isAnothers ? { pagly_sent_as: { [key]: "another-press" } } : null,
+    })
     mocks.order.current = {
       ...order,
       transactions: isBooked
@@ -1437,7 +1439,7 @@ describe.each([
     it("finds the one the store made with the key of another press", async () => {
       await open()
       await lose("300")
-      has("", 300, { sentAs: [bodies()[0].key] })
+      has(bodies()[0].key, 300, { isAnothers: true })
       type("200")
       press()
 
@@ -1506,6 +1508,10 @@ describe.each([
   })
 
   it("opens with the order as it is now, not as the page read it before", async () => {
+    // As the admin's: what was read a moment ago is taken as good.
+    queryClient.setDefaultOptions({
+      queries: { retry: false, staleTime: 90000 },
+    })
     await open()
     const reads = mocks.fetch.mock.calls.length
     owes({ now: 990, coming: 0 })
