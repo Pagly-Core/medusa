@@ -443,6 +443,35 @@ describe("comparePrices", () => {
       })
     })
 
+    // Without them the core takes the prices of one save as the same one, and keeps the last.
+    it("tell the core their units when they change", () => {
+      const { pricesToUpdate } = comparePrices(
+        [
+          { ...from(5, 1800, "a"), maxQuantity: 9 },
+          from(10, 1500, "b"),
+          { ...from(0, 2000, "c"), minQuantity: undefined },
+        ],
+        [
+          { ...from(5, 1700, "a"), maxQuantity: 9 },
+          from(10, 1400, "b"),
+          { ...from(0, 1900, "c"), minQuantity: undefined },
+        ]
+      )
+
+      expect(
+        pricesToUpdate.map((one) => [
+          one.id,
+          one.amount,
+          one.min_quantity,
+          one.max_quantity,
+        ])
+      ).toEqual([
+        ["a", 1700, 5, 9],
+        ["b", 1400, 10, null],
+        ["c", 1900, null, null],
+      ])
+    })
+
     it("move to other units, though another one had them", () => {
       expect(
         saved(

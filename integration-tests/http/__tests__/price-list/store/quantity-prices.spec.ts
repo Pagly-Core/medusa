@@ -4,6 +4,7 @@ import {
   generatePublishableKey,
   generateStoreHeaders,
 } from "../../../../helpers/create-admin-user"
+import { comparePrices } from "../../../../../packages/admin/dashboard/src/routes/price-lists/common/utils"
 import { createAuthenticatedCustomer } from "../../../../modules/helpers/create-authenticated-customer"
 
 jest.setTimeout(100000)
@@ -183,38 +184,132 @@ medusaIntegrationTestRunner({
         expect(await charged("uyu", stranger)).toEqual([2400, 1500, 2400])
       })
 
-      it("move to other units in one save, though another one had them", async () => {
-        const list = await createList([
-          { currency_code: "uyu", amount: 1800, min_quantity: 5 },
-          { currency_code: "uyu", amount: 1500, min_quantity: 10 },
-        ])
-        const idOf = (amount) =>
-          list.prices.find((price) => price.amount === amount).id
+      type Step = { amount: number; min?: number; max?: number }
 
+      // A list with the first steps, saved with the others by the admin's own
+      // grid: a step keeps its place, null is taken out, a further one is new.
+      const saveInGrid = async (before: Step[], after: (Step | null)[]) => {
+        const list = await createList(
+          before.map(({ amount, min, max }) => ({
+            currency_code: "uyu",
+            amount,
+            min_quantity: min,
+            max_quantity: max,
+          }))
+        )
+        const inGrid = (step: Step, place: number) => ({
+          id: list.prices.find((one) => one.amount === before[place]?.amount)
+            ?.id,
+          variantId: variant,
+          currencyCode: "uyu",
+          amount: step.amount,
+          minQuantity: step.min,
+          maxQuantity: step.max,
+        })
+        const { pricesToCreate, pricesToUpdate, pricesToDelete } =
+          comparePrices(
+            before.map(inGrid),
+            after.flatMap((step, place) => (step ? [inGrid(step, place)] : []))
+          )
         await api.post(
           `/admin/price-lists/${list.id}/prices/batch`,
           {
-            create: [
-              {
-                variant_id: variant,
-                currency_code: "uyu",
-                amount: 1500,
-                min_quantity: 20,
-              },
-            ],
-            update: [
-              {
-                id: idOf(1500),
-                variant_id: variant,
-                currency_code: "uyu",
-                amount: 1800,
-              },
-            ],
-            delete: [idOf(1800)],
+            create: pricesToCreate,
+            update: pricesToUpdate,
+            delete: pricesToDelete,
           },
           adminHeaders
         )
+        const { prices } = (
+          await api.get(
+            `/admin/price-lists/${list.id}?fields=*prices`,
+            adminHeaders
+          )
+        ).data.price_list
 
+        return prices
+          .map(({ amount, min_quantity, max_quantity }) => ({
+            amount,
+            ...(min_quantity ? { min: min_quantity } : {}),
+            ...(max_quantity ? { max: max_quantity } : {}),
+          }))
+          .sort((one, other) => (one.min ?? 0) - (other.min ?? 0))
+      }
+
+      it.each<[string, Step[], (Step | null)[]]>([
+        [
+          "two amounts",
+          [{ amount: 2000 }, { amount: 1500, min: 10 }],
+          [{ amount: 1900 }, { amount: 1400, min: 10 }],
+        ],
+        [
+          "two amounts by quantity",
+          [
+            { amount: 1800, min: 5, max: 9 },
+            { amount: 1500, min: 10 },
+          ],
+          [
+            { amount: 1700, min: 5, max: 9 },
+            { amount: 1400, min: 10 },
+          ],
+        ],
+        [
+          "three amounts",
+          [
+            { amount: 2000 },
+            { amount: 1800, min: 5, max: 9 },
+            { amount: 1500, min: 10 },
+          ],
+          [
+            { amount: 1900 },
+            { amount: 1700, min: 5, max: 9 },
+            { amount: 1400, min: 10 },
+          ],
+        ],
+        [
+          "a swap",
+          [
+            { amount: 1800, min: 5 },
+            { amount: 1500, min: 10 },
+          ],
+          [
+            { amount: 1500, min: 5 },
+            { amount: 1800, min: 10 },
+          ],
+        ],
+        [
+          "two amounts, one taken out and one added",
+          [
+            { amount: 2000 },
+            { amount: 1800, min: 5 },
+            { amount: 1500, min: 10 },
+          ],
+          [
+            { amount: 1900 },
+            null,
+            { amount: 1400, min: 10 },
+            { amount: 1200, min: 20 },
+          ],
+        ],
+      ])("change together in one save: %s", async (_, before, after) => {
+        expect(await saveInGrid(before, after)).toEqual(after.filter(Boolean))
+      })
+
+      it("move to other units in one save, though another one had them", async () => {
+        const after = [
+          { amount: 1800, min: 10 },
+          { amount: 1500, min: 20 },
+        ]
+
+        expect(
+          await saveInGrid(
+            [
+              { amount: 1800, min: 5 },
+              { amount: 1500, min: 10 },
+            ],
+            after
+          )
+        ).toEqual(after)
         expect(await charged("uyu", stranger, [5, 9, 10, 19, 20])).toEqual([
           2400, 2400, 1800, 1800, 1500,
         ])
