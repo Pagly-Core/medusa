@@ -54,7 +54,13 @@ medusaIntegrationTestRunner({
             Object.fromEntries(
               input.lines.map(({ id, context }) => [
                 id,
-                { calculated_amount: context.quantity >= 3 ? 400 : 600 },
+                context.quantity >= 3
+                  ? {
+                      calculated_amount: 400,
+                      original_amount: 600,
+                      price_list_type: "sale",
+                    }
+                  : { calculated_amount: 600 },
               ])
             )
           )
@@ -340,6 +346,29 @@ medusaIntegrationTestRunner({
               }),
             },
           ])
+        })
+
+        it("takes its compare-at price with it, never the other currency's", async () => {
+          const cart = (await createCart()).data.cart
+          convert = true
+          byLine = true
+          const compareAt = async () =>
+            (
+              await appContainer
+                .resolve(Modules.CART)
+                .listLineItems({ cart_id: cart.id })
+            ).map((line) => [
+              Number(line.unit_price),
+              line.compare_at_unit_price && Number(line.compare_at_unit_price),
+            ])
+
+          await addLine(cart.id, eurVariantId, 3)
+          expect(await compareAt()).toEqual([[400, 600]])
+
+          await updateCartWorkflow(appContainer).run({
+            input: { id: cart.id, currency_code: "eur" },
+          })
+          expect(await compareAt()).toEqual([[300, null]])
         })
 
         it("prices two lines of one variant apart", async () => {
