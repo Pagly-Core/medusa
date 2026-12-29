@@ -39,6 +39,8 @@ import {
 } from "../utils/prepare-line-item-data"
 import {
   asCalculatedPriceSet,
+  missingPriceLines,
+  missingPriceOf,
   MissingPrices,
   missingPriceVariantIds,
 } from "../utils/missing-price"
@@ -95,8 +97,8 @@ interface PrepareVariantsAndItemsWithPricesStepInput {
    */
   unitPriceAdditions?: number[]
   /**
-   * Pagly: the `setMissingPrices` hook's result, prices by variant id for
-   * variants with none in the cart's currency.
+   * Pagly: the `setMissingPrices` hook's result, prices by line id or by
+   * variant id for lines with none in the cart's currency.
    */
   missingPrices?: MissingPrices
 }
@@ -142,12 +144,12 @@ export const prepareVariantsAndItemsWithPricesStep = createStep(
 
       const isCustomPrice = item_.is_custom_price ?? isDefined(item?.unit_price)
 
-      // Pagly: a variant with no price in the cart's currency takes the one
+      // Pagly: a line with no price in the cart's currency takes the one
       // the setMissingPrices hook gave it (its price in another currency,
       // converted).
       const missingPrice =
         item_.variant_id && !isCustomPrice
-          ? missingPrices?.[item_.variant_id]
+          ? missingPriceOf(missingPrices, idLike, item_.variant_id)
           : undefined
       if (!calculatedPriceSet && missingPrice) {
         calculatedPriceSet = asCalculatedPriceSet(missingPrice)
@@ -199,7 +201,18 @@ export const prepareVariantsAndItemsWithPricesStep = createStep(
           calculatedPriceSet.is_calculated_price_tax_inclusive
       }
 
+      // Pagly: a stored line's compare-at price is worked out with its price, as
+      // `updateLineItemInCartWorkflow` does. The one it had may be of a list
+      // that ended, or in the currency the cart was in before.
+      const isRepriced = !!item_.id && !isCustomPrice && !!calculatedPriceSet
+      if (isRepriced) {
+        input.item = { ...item_, compare_at_unit_price: undefined }
+      }
+
       const preparedItem = prepareLineItemData(input)
+      if (isRepriced) {
+        preparedItem.compare_at_unit_price ??= null
+      }
 
       return {
         selector: { id: (item_ as CartLineItemDTO).id },
@@ -257,8 +270,10 @@ export const getVariantsAndItemsWithPricesId =
  * compare-at price. Custom-priced items ignore their amount, a missing entry counts as 0, and a
  * handler that throws fails the workflow.
  * @property hooks.setMissingPrices - Pagly: executed after the prices are calculated. It receives
- * `{ currency_code, cart, variant_ids, variants }`, where `variant_ids` are the variants of lines that
- * got no price in the cart's currency, and can return a price for each by variant id
+ * `{ currency_code, cart, lines, variant_ids, variants }`, where `lines` are the ones that got no price in
+ * the cart's currency, each `{ id, variant_id, context }` with the context it is priced by (its quantity,
+ * the region, the customer and their groups), and `variant_ids` their variants. It can return a price for
+ * each line by its id, or one for every line of a variant by the variant's
  * (`{ calculated_amount, original_amount?, price_list_type?, is_calculated_price_tax_inclusive? }`),
  * in the cart's currency. A variant left without one fails the workflow as upstream does.
  */
@@ -385,13 +400,18 @@ export const getVariantsAndItemsWithPrices = createWorkflow(
     // Pagly: lets a plugin price the variants that have no price in the
     // cart's currency (a store selling in pesos and dollars converts one).
     const missingPricesInput = transform(
-      { input, calculatedPriceSets },
-      ({ input, calculatedPriceSets }) => ({
+      { input, calculatedPriceSets, cartPricingContext },
+      ({ input, calculatedPriceSets, cartPricingContext }) => ({
         currency_code:
           input.cart.currency_code ?? input.cart.region?.currency_code,
         variant_ids: missingPriceVariantIds(
           (input.items ?? input.cart.items ?? []) as any[],
           calculatedPriceSets ?? {}
+        ),
+        lines: missingPriceLines(
+          (input.items ?? input.cart.items ?? []) as any[],
+          calculatedPriceSets ?? {},
+          cartPricingContext
         ),
       })
     )
@@ -401,6 +421,7 @@ export const getVariantsAndItemsWithPrices = createWorkflow(
       {
         currency_code: missingPricesInput.currency_code,
         cart: input.cart,
+        lines: missingPricesInput.lines,
         variant_ids: missingPricesInput.variant_ids,
         variants: variantsData,
       },

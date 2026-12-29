@@ -45,7 +45,11 @@ import {
   missingPricesResult,
   unitPriceAdditionsResult,
 } from "../utils/schemas"
-import { asCalculatedPriceSet } from "../utils/missing-price"
+import {
+  asCalculatedPriceSet,
+  MissingPriceLine,
+  missingPriceOf,
+} from "../utils/missing-price"
 import {
   UnitPriceAdditionsHookItem,
   withUnitPriceAddition,
@@ -425,11 +429,22 @@ export const updateLineItemInCartWorkflow = createWorkflow(
       }
     )
 
+    const missingPriceLines = transform(
+      { item, pricingContext, missingPriceVariants },
+      ({ item, pricingContext, missingPriceVariants }): MissingPriceLine[] =>
+        missingPriceVariants.map((variantId) => ({
+          id: item.id,
+          variant_id: variantId,
+          context: pricingContext,
+        }))
+    )
+
     const setMissingPrices = createHook(
       "setMissingPrices",
       {
         currency_code: cart.currency_code,
         cart,
+        lines: missingPriceLines,
         variant_ids: missingPriceVariants,
         variants: unitPriceAdditionsInput.variants,
       },
@@ -441,10 +456,10 @@ export const updateLineItemInCartWorkflow = createWorkflow(
     const missingPrices = setMissingPrices.getResult()
 
     const pricedVariants = transform(
-      { variants, missingPrices },
-      ({ variants, missingPrices }) =>
+      { item, variants, missingPrices },
+      ({ item, variants, missingPrices }) =>
         variants?.map((variant: any) => {
-          const missing = missingPrices?.[variant.id]
+          const missing = missingPriceOf(missingPrices, item.id, variant.id)
           return missing &&
             !isPresent(variant?.calculated_price?.calculated_amount)
             ? { ...variant, calculated_price: asCalculatedPriceSet(missing) }

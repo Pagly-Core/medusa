@@ -4,7 +4,7 @@ export const pricingContextResult = z.record(z.string(), z.any()).optional()
 export const unitPriceAdditionsResult = z
   .array(z.number().finite().nonnegative())
   .optional()
-// Pagly: a setMissingPrices handler's prices, by variant id.
+// Pagly: a setMissingPrices handler's prices, by line id or by variant id.
 export const missingPricesResult = z
   .record(
     z.string(),
