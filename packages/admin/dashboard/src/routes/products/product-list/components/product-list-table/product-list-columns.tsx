@@ -8,7 +8,7 @@ import { StatusBadge, TagBadge } from "../../../../../components/common/status-b
 import { Thumbnail } from "../../../../../components/common/thumbnail"
 import { selectColumn } from "../../../../../components/table/selection-bar"
 import { PlaceholderCell } from "../../../../../components/table/table-cells/common/placeholder-cell"
-import { readPack } from "../../../../../lib/packs"
+import { packPriceRange, readPack } from "../../../../../lib/packs"
 import { productCollections } from "../../../../../lib/product-collections"
 import { seededName } from "../../../../../lib/seeded-names"
 import {
@@ -35,13 +35,17 @@ const STATUS_TONE = {
  * product's own currency when it has no price in the store's: "USD 60".
  */
 export const productPriceLabel = (
-  product: Pick<HttpTypes.AdminProduct, "variants">,
+  product: Pick<HttpTypes.AdminProduct, "variants"> & {
+    metadata?: Record<string, unknown> | null
+  },
   soldIn: StoreCurrencies | undefined
 ): string | null => {
   const variants = (product.variants ?? []) as FactVariant[]
   const read = readCurrency(variants, soldIn)
   if (!read.currency) return null
-  const range = priceRange(variants.map((v) => variantPrice(v, read.currency)))
+  const range =
+    packPriceRange(product, read.currency) ??
+    priceRange(variants.map((v) => variantPrice(v, read.currency)))
   if (!range) return null
   const format = (amount: number) => readAmount(amount, read)
   return range.min === range.max

@@ -5,6 +5,7 @@ import {
   getVariantTitle,
   isDefaultOption,
 } from "../../../lib/default-names"
+import { packPriceRange, readPack } from "../../../lib/packs"
 import { getLocaleAmount } from "../../../lib/money-amount-helpers"
 
 /**
@@ -51,6 +52,7 @@ export type FactProduct = Pick<
       }[]
     | null
   sales_channels?: { id: string }[] | null
+  metadata?: Record<string, unknown> | null
 }
 
 /**
@@ -290,7 +292,12 @@ export const getBlockers = ({
     blockers.push({ id: "noPhotos" })
   }
 
-  if (variants.length) {
+  const pack = readPack(product)
+  if (pack) {
+    if (pack.available === 0) {
+      blockers.push({ id: "noStock" })
+    }
+  } else if (variants.length) {
     const out = variants.filter((v) => isOutOfStock(v) && !isCovered(v, cover))
 
     if (out.length && out.length === variants.length) {
@@ -343,11 +350,13 @@ export const getSummary = ({
   places: number
   sales?: Map<string, SalePrice>
 }): Summary => {
-  const price = priceRange(
-    variants.map(
-      (v) => shopperPrice(v, currency, sales ?? new Map())?.amount ?? null
+  const price =
+    packPriceRange(product, currency) ??
+    priceRange(
+      variants.map(
+        (v) => shopperPrice(v, currency, sales ?? new Map())?.amount ?? null
+      )
     )
-  )
 
   const tracked = variants.filter(isTracked)
   const count = tracked.reduce(

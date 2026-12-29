@@ -130,7 +130,7 @@ describe("readyItems, the store's channel", () => {
     const base = { variants: [priced()], currency: "uyu", alts: null }
     expect(
       readyItems({ ...base, product: product({ sales_channels: [] }) }).find((i) => i.id === "channel")
-    ).toEqual({ id: "channel", done: false })
+    ).toEqual({ id: "channel", done: false, fix: "sales-channels" })
     expect(
       readyItems({ ...base, product: product({ sales_channels: [{ id: "sc_1" }] }) }).map((i) => i.id)
     ).not.toContain("channel")

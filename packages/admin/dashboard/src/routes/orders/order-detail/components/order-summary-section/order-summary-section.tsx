@@ -362,7 +362,7 @@ const everyReturnOf = (orderId: string) => ({
   limit: 100,
 })
 
-/** Pagly: a pack, or products bought together: how many, and what they came to. */
+/** Pagly: a pack, or products bought together: how many, and what they came to, with tax or without as their lines read. */
 const SetHeading = ({
   set,
   items,
@@ -376,8 +376,15 @@ const SetHeading = ({
   const sum = (amount: (item: AdminOrderLineItem) => unknown) =>
     items.reduce((total, item) => total + Number(amount(item) || 0), 0)
   const [total, original] = [
-    sum((item) => item.total),
-    sum((item) => item.original_total),
+    sum((item) =>
+      item.is_tax_inclusive
+        ? item.total
+        : item.subtotal -
+          ((item.discount_total ?? 0) - (item.discount_tax_total ?? 0))
+    ),
+    sum((item) =>
+      item.is_tax_inclusive ? item.original_total : item.subtotal
+    ),
   ]
 
   return (

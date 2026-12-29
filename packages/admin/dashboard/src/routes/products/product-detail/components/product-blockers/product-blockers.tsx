@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import { useUpdateProduct } from "../../../../../hooks/api/products"
+import { readPack } from "../../../../../lib/packs"
 import { Blocker, BlockerId, getBlockers } from "../../product-facts"
 import { ProductPageFacts } from "../../use-product-page-facts"
 import { ReadyChecklist } from "./ready-checklist"
@@ -144,6 +145,9 @@ const BlockerRow = ({
   const { mutateAsync, isPending } = useUpdateProduct(product.id)
   const copy = COPY[blocker.id]
   const variant = primary ? "primary" : "secondary"
+  // Pagly: what a pack costs and has comes from its products, in its own cards below.
+  const ownCards =
+    !!readPack(product) && (blocker.id === "noPrice" || blocker.id === "noStock")
 
   const title: string =
     blocker.id === "someOut"
@@ -167,11 +171,13 @@ const BlockerRow = ({
         <Text size="small" leading="compact" weight="plus">
           {title}
         </Text>
-        <Text size="small" leading="compact" className="text-ui-fg-subtle">
-          {detail}
-        </Text>
+        {!ownCards && (
+          <Text size="small" leading="compact" className="text-ui-fg-subtle">
+            {detail}
+          </Text>
+        )}
       </div>
-      {blocker.id === "draft" || blocker.id === "unpublished" ? (
+      {ownCards ? null : blocker.id === "draft" || blocker.id === "unpublished" ? (
         <Button
           size="small"
           variant={variant}
