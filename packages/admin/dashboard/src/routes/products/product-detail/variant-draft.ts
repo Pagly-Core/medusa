@@ -100,17 +100,28 @@ export const typedValues = (text: string): { done: string; rest: string } => {
 
 const NUMBER = /^\d+([.,]\d+)?$/
 /**
- * A size as a number, only to put sizes in order. "1.250" could be 1250 too:
- * here it is the decimal, as the save orders it, or it would move on saving.
+ * Sizes as numbers, only to put them in order. "1.000" is a thousand, as in
+ * the rest of the admin, unless another of them has decimals after the same
+ * mark: beside "0.750" it is one. The save orders them by this same rule.
  */
-const numberOf = (text: string) => {
-  const reading = readNumber(text, { decimals: Infinity })
-  if (reading.kind === "number") {
-    return Number(reading.value)
-  }
-  return reading.kind === "refused" && reading.why === "unclear"
-    ? Number(reading.readings[1])
-    : NaN
+const sizesOf = (texts: string[]) => {
+  const readings = texts.map((text) => ({
+    text,
+    mark: /[.,]/.exec(text)?.[0],
+    reading: readNumber(text, { decimals: Infinity }),
+  }))
+  const decimalMarks = readings.flatMap(({ mark, reading }) =>
+    mark && reading.kind === "number" ? [mark] : []
+  )
+  return new Map(
+    readings.map(({ text, mark, reading }) => {
+      if (reading.kind === "refused" && reading.why === "unclear") {
+        const [whole, decimal] = reading.readings
+        return [text, Number(decimalMarks.includes(mark!) ? decimal : whole)]
+      }
+      return [text, reading.kind === "number" ? Number(reading.value) : NaN]
+    })
+  )
 }
 
 export const startDraft = ({
@@ -453,7 +464,8 @@ export const addValues = (
     ...fresh.map((text): DraftValue => ({ text })),
   ]
   if (values.every(({ text }) => NUMBER.test(text)) && !option.isNew) {
-    values.sort((a, b) => numberOf(a.text) - numberOf(b.text))
+    const sizes = sizesOf(values.map(({ text }) => text))
+    values.sort((a, b) => sizes.get(a.text)! - sizes.get(b.text)!)
   }
   const next = changeOption(draft, id, (one) => ({ ...one, values }))
   // A new option's first value is the saved variants' own.
