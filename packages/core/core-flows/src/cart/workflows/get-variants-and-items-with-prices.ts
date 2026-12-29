@@ -201,7 +201,18 @@ export const prepareVariantsAndItemsWithPricesStep = createStep(
           calculatedPriceSet.is_calculated_price_tax_inclusive
       }
 
+      // Pagly: a stored line's compare-at price is worked out with its price, as
+      // `updateLineItemInCartWorkflow` does. The one it had may be of a list
+      // that ended, or in the currency the cart was in before.
+      const isRepriced = !!item_.id && !isCustomPrice && !!calculatedPriceSet
+      if (isRepriced) {
+        input.item = { ...item_, compare_at_unit_price: undefined }
+      }
+
       const preparedItem = prepareLineItemData(input)
+      if (isRepriced) {
+        preparedItem.compare_at_unit_price ??= null
+      }
 
       return {
         selector: { id: (item_ as CartLineItemDTO).id },
