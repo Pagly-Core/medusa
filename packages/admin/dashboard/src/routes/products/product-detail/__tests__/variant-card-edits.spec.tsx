@@ -520,6 +520,17 @@ describe("what is easy to lose", () => {
       })
     )
     expect(cells("price")).toHaveLength(6)
+    // What was selected is what the list replaces.
+    fireEvent.change(typing, { target: { value: "Hierro" } })
+    typing.setSelectionRange(0, 6)
+    fireEvent(
+      typing,
+      createEvent.paste(typing, {
+        clipboardData: { getData: () => "Titanio, Acero" },
+      })
+    )
+    expect(cells("price")).toHaveLength(10)
+    expect(screen.queryByText("Hierro")).toBeNull()
   })
 
   it("fills the new rows with a price changed meanwhile, unless one was typed", () => {

@@ -420,7 +420,11 @@ const ValueField = ({
       const pasted = e.clipboardData.getData("text")
       if (splitValues(pasted).length < 2) return
       e.preventDefault()
-      give([text, pasted].filter((one) => one.trim()).join(";"))
+      const { selectionStart, selectionEnd } = e.currentTarget
+      const kept =
+        text.slice(0, selectionStart ?? text.length) +
+        text.slice(selectionEnd ?? text.length)
+      give([kept, pasted].filter((one) => one.trim()).join(";"))
     },
     onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
       if (e.key === "Enter") {
