@@ -38,4 +38,11 @@ describe("the product list's price", () => {
     expect(productPriceLabel({ variants: [] }, SOLD_IN)).toBeNull()
     expect(label([60, "eur"])).toBeUndefined()
   })
+
+  it("goes from the least to the most a pack costs", () => {
+    const prices = { currency_code: "uyu", price: 4400, original: 5500, most: 6800, most_original: 8500 }
+    const pack = { ...product([4400, "uyu"]), metadata: { pagly_pack: { prices, available: 2 } } }
+
+    expect(productPriceLabel(pack, SOLD_IN)).toMatch(/4[.,]400 - .*6[.,]800/)
+  })
 })

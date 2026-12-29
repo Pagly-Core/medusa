@@ -254,3 +254,33 @@ describe("ProductBlockers", () => {
     )
   })
 })
+
+describe("a pack's page", () => {
+  const pack = (mark: Record<string, unknown>, over: Record<string, unknown> = {}) =>
+    makeProduct({ options: [], metadata: { pagly_pack: { prices: null, available: 3, ...mark } }, ...over })
+  // Its own variant counts no stock; its price is what the plugin works out.
+  const facts = (prices = [{ amount: 4400, currency_code: "uyu", rules: {} }]) =>
+    makeFacts({ variants: [makeVariant(null, null, { sku: null, manage_inventory: false, prices })] })
+
+  it("says from what to what it sells", () => {
+    const prices = { currency_code: "uyu", price: 4400, original: 5500, most: 6800, most_original: 8500 }
+    renderIn(<ProductHeader product={pack({ prices })} facts={facts()} />)
+
+    expect(screen.getByText(/products\.page\.summary\.range/).textContent).toMatch(/6[.,]800/)
+  })
+
+  it("says it is sold out or has no price, with no form of a variant to go to", () => {
+    renderIn(<ProductBlockers product={pack({ available: 0 })} facts={facts([])} />)
+
+    expect(screen.getByText("products.page.blockers.noStock.title")).toBeTruthy()
+    expect(screen.getByText("products.page.blockers.noPrice.title")).toBeTruthy()
+    expect(screen.queryByText(/blockers\.(noStock|noPrice)\.detail/)).toBeNull()
+    expect(screen.queryAllByRole("link")).toHaveLength(0)
+  })
+
+  it.each([3, null])("says nothing with %s to sell", (available) => {
+    const { container } = renderIn(<ProductBlockers product={pack({ available })} facts={facts()} />)
+
+    expect(container.textContent).toBe("")
+  })
+})
