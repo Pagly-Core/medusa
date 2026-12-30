@@ -398,26 +398,18 @@ export const ExchangeOutboundSection = ({
 
                 if (actionId) {
                   saves.track(
-                    updateOutboundItem(
-                      { ...payload, actionId },
-                      {
-                        onError: (error) => {
-                          // Pagly: what will be sent is what is on the page.
-                          const { quantity } =
-                            previewOutboundItems.find(
-                              (i) => i.id === item.item_id
-                            )?.detail ?? {}
-                          if (payload.quantity && quantity) {
-                            form.setValue(
-                              `outbound_items.${index}.quantity`,
-                              quantity
-                            )
-                          }
-
-                          toast.error(error.message)
-                        },
+                    updateOutboundItem({ ...payload, actionId }),
+                    () => {
+                      const quantity = previewOutboundItems.find(
+                        (i) => i.id === item.item_id
+                      )?.detail.quantity
+                      if (payload.quantity && quantity) {
+                        form.setValue(
+                          `outbound_items.${index}.quantity`,
+                          quantity
+                        )
                       }
-                    )
+                    }
                   )
                 }
               }}

@@ -432,21 +432,15 @@ export const ExchangeInboundSection = ({
 
                 if (action) {
                   saves.track(
-                    updateInboundItem(
-                      { ...payload, actionId: action.id },
-                      {
-                        onError: (error) => {
-                          if (action.details?.quantity && payload.quantity) {
-                            form.setValue(
-                              `inbound_items.${index}.quantity`,
-                              action.details?.quantity as number
-                            )
-                          }
-
-                          toast.error(error.message)
-                        },
+                    updateInboundItem({ ...payload, actionId: action.id }),
+                    () => {
+                      if (action.details?.quantity && payload.quantity) {
+                        form.setValue(
+                          `inbound_items.${index}.quantity`,
+                          action.details?.quantity as number
+                        )
                       }
-                    )
+                    }
                   )
                 }
               }}

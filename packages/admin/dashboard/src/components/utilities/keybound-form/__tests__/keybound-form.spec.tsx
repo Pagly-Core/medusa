@@ -81,9 +81,7 @@ describe("a form with a number that couldn't be read", () => {
     fireEvent.click(screen.getByText("Save"))
 
     expect(onSubmit).not.toHaveBeenCalled()
-    expect(toastError).toHaveBeenCalledWith(
-      "validation.unreadNumbers: 1,2,3"
-    )
+    expect(toastError).toHaveBeenCalledWith("validation.unreadNumbers: 1,2,3")
   })
 
   it("is sent once it is put right", () => {
@@ -118,9 +116,7 @@ describe("Ctrl+Enter while a field is being typed in", () => {
           <Controller
             control={form.control}
             name="tags"
-            render={({ field }) => (
-              <ChipInput {...field} variant="base" />
-            )}
+            render={({ field }) => <ChipInput {...field} variant="base" />}
           />
           <button type="submit">Save</button>
         </KeyboundForm>

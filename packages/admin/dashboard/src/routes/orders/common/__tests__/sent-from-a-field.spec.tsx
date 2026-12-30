@@ -43,9 +43,7 @@ const requests = vi.hoisted(
                 const request = Promise.resolve(answer(payload))
                 const isLast = () => mocks.last[name] === request
                 mocks.last[name] = request
-                request.catch(
-                  (error) => isLast() && options?.onError?.(error)
-                )
+                request.catch((error) => isLast() && options?.onError?.(error))
                 return request.then((data) => {
                   if (isLast()) {
                     options?.onSuccess?.(data)
@@ -184,7 +182,7 @@ const preview = (over = {}) =>
       },
     ],
     ...over,
-  }) as any
+  } as any)
 
 const twoLines = () => {
   const { items } = preview()

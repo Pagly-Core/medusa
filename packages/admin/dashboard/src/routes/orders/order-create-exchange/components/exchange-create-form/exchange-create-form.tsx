@@ -437,17 +437,10 @@ export const ExchangeCreateForm = ({
 
                         if (actionId) {
                           saves.track(
-                            updateInboundShipping(
-                              {
-                                actionId,
-                                custom_amount: customPrice,
-                              },
-                              {
-                                onError: (error) => {
-                                  toast.error(error.message)
-                                },
-                              }
-                            )
+                            updateInboundShipping({
+                              actionId,
+                              custom_amount: customPrice,
+                            })
                           )
                         }
                         setIsInboundShippingPriceEdit(false)
@@ -518,17 +511,10 @@ export const ExchangeCreateForm = ({
 
                         if (actionId) {
                           saves.track(
-                            updateOutboundShipping(
-                              {
-                                actionId,
-                                custom_amount: customPrice,
-                              },
-                              {
-                                onError: (error) => {
-                                  toast.error(error.message)
-                                },
-                              }
-                            )
+                            updateOutboundShipping({
+                              actionId,
+                              custom_amount: customPrice,
+                            })
                           )
                         }
                         setIsOutboundShippingPriceEdit(false)

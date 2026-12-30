@@ -530,24 +530,15 @@ export const ReturnCreateForm = ({
 
                       if (action) {
                         saves.track(
-                          updateReturnItem(
-                            { ...payload, actionId: action.id },
-                            {
-                              onError: (error) => {
-                                if (
-                                  action.details?.quantity &&
-                                  payload.quantity
-                                ) {
-                                  form.setValue(
-                                    `items.${index}.quantity`,
-                                    action.details?.quantity as number
-                                  )
-                                }
-
-                                toast.error(error.message)
-                              },
+                          updateReturnItem({ ...payload, actionId: action.id }),
+                          () => {
+                            if (action.details?.quantity && payload.quantity) {
+                              form.setValue(
+                                `items.${index}.quantity`,
+                                action.details?.quantity as number
+                              )
                             }
-                          )
+                          }
                         )
                       }
                     }}
@@ -723,18 +714,11 @@ export const ReturnCreateForm = ({
 
                         if (actionId) {
                           saves.track(
-                            updateReturnShipping(
-                              {
-                                actionId,
-                                custom_amount:
-                                  customShippingAmount.float ?? undefined,
-                              },
-                              {
-                                onError: (error) => {
-                                  toast.error(error.message)
-                                },
-                              }
-                            )
+                            updateReturnShipping({
+                              actionId,
+                              custom_amount:
+                                customShippingAmount.float ?? undefined,
+                            })
                           )
                         }
                         setIsShippingPriceEdit(false)

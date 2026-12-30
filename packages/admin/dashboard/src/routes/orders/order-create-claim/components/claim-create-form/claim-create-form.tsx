@@ -729,24 +729,18 @@ export const ClaimCreateForm = ({
 
                       if (action) {
                         saves.track(
-                          updateInboundItem(
-                            { ...payload, actionId: action.id },
-                            {
-                              onError: (error) => {
-                                if (
-                                  action.details?.quantity &&
-                                  payload.quantity
-                                ) {
-                                  form.setValue(
-                                    `inbound_items.${index}.quantity`,
-                                    action.details?.quantity as number
-                                  )
-                                }
-
-                                toast.error(error.message)
-                              },
+                          updateInboundItem({
+                            ...payload,
+                            actionId: action.id,
+                          }),
+                          () => {
+                            if (action.details?.quantity && payload.quantity) {
+                              form.setValue(
+                                `inbound_items.${index}.quantity`,
+                                action.details?.quantity as number
+                              )
                             }
-                          )
+                          }
                         )
                       }
                     }}
@@ -956,17 +950,10 @@ export const ClaimCreateForm = ({
 
                         if (actionId) {
                           saves.track(
-                            updateInboundShipping(
-                              {
-                                actionId,
-                                custom_amount: customPrice,
-                              },
-                              {
-                                onError: (error) => {
-                                  toast.error(error.message)
-                                },
-                              }
-                            )
+                            updateInboundShipping({
+                              actionId,
+                              custom_amount: customPrice,
+                            })
                           )
                         }
                         setIsShippingInboundPriceEdit(false)
@@ -1037,17 +1024,10 @@ export const ClaimCreateForm = ({
 
                         if (actionId) {
                           saves.track(
-                            updateOutboundShipping(
-                              {
-                                actionId,
-                                custom_amount: customPrice,
-                              },
-                              {
-                                onError: (error) => {
-                                  toast.error(error.message)
-                                },
-                              }
-                            )
+                            updateOutboundShipping({
+                              actionId,
+                              custom_amount: customPrice,
+                            })
                           )
                         }
                         setIsShippingOutboundPriceEdit(false)

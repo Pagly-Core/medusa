@@ -1,9 +1,10 @@
+import { toast } from "@medusajs/ui"
 import { useCallback, useEffect, useRef } from "react"
 
 /**
  * Pagly: what a form saves by itself as its fields are left, for the button
- * that confirms the whole to wait for. A save that is refused has already said
- * why and put its field back, and the press it came with goes no further.
+ * that confirms the whole to wait for. A refused one says why and stops the
+ * press it came with, so nothing is confirmed over it unseen.
  */
 export const useFieldSaves = () => {
   const saving = useRef(new Set<Promise<boolean>>())
@@ -26,11 +27,20 @@ export const useFieldSaves = () => {
     }
   }, [])
 
-  /** Follows a save. One that never reaches the server answers `false`. */
-  const track = useCallback((save: Promise<unknown>) => {
+  /**
+   * Follows a save. When it is refused, `putBack` returns the field to what is
+   * saved. Said here and not in the mutation's own `onError`: that one is told
+   * of its last call alone, and a form's lines share it. A save that refuses
+   * by itself, having said why, answers `false`.
+   */
+  const track = useCallback((save: Promise<unknown>, putBack?: () => void) => {
     const isSaved = save.then(
       (answer) => answer !== false,
-      () => false
+      (error: Error) => {
+        putBack?.()
+        toast.error(error.message)
+        return false
+      }
     )
     saving.current.add(isSaved)
 
