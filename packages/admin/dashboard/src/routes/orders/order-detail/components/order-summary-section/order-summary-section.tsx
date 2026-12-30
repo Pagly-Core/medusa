@@ -221,7 +221,7 @@ const Item = ({
       ))
   const hasUnfulfilledItems = getFulfillableQuantity(item) > 0
   // Pagly: on the same footing as the subtotal under the lines: IVA included
-  // when every price includes it (F29-75).
+  // when every price includes it.
   const { unit, total } = lineAmounts(item, isTaxIncluded(order))
 
   // Pagly: each discount by its name (offer, bank, campaign), once, falling back to its code.
