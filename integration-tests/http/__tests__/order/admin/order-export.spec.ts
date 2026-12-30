@@ -182,10 +182,12 @@ medusaIntegrationTestRunner({
         await numberIt("1024")
         await credit("gift-card", 20)
 
-        const test = createWorkflow("test-export-few-fields", () =>
-          new WorkflowResponse(
-            exportOrdersStep({ select: ["id"], filter: { id: [order.id] } })
-          )
+        const test = createWorkflow(
+          "test-export-few-fields",
+          () =>
+            new WorkflowResponse(
+              exportOrdersStep({ select: ["id"], filter: { id: [order.id] } })
+            )
         )
         const { result } = await test(getContainer()).run()
         const csv = await getContainer()

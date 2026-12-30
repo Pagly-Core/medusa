@@ -42,9 +42,22 @@ const GIVEN_BACK = ["refund", "pagly_return_by_hand"]
  * its page says them. Nothing works these two out: the columns were empty.
  */
 const getSettledTotals = (order: any) => {
+  // A refund over what was owed writes a credit line under its reason's words,
+  // which can be the same as one of these references.
+  const reasons = (order.payment_collections ?? [])
+    .flatMap(({ payments }) => payments ?? [])
+    .flatMap(({ refunds }) => refunds ?? [])
+    .flatMap(({ refund_reason }) => refund_reason ?? [])
+  const creditLines = (order.credit_lines ?? []).filter(
+    ({ amount, reference, reference_id }) =>
+      MathBN.lte(amount, 0) ||
+      !reasons.some(
+        ({ label, code }) => label === reference && code === reference_id
+      )
+  )
   const inCreditLines = (references: string[]) =>
     MathBN.sum(
-      ...(order.credit_lines ?? [])
+      ...creditLines
         .filter(({ reference }) => references.includes(reference))
         .map(({ amount }) => amount)
     )
@@ -132,6 +145,9 @@ export const exportOrdersStep = createStep(
       "payment_collections.refunded_amount",
       "credit_lines.amount",
       "credit_lines.reference",
+      "credit_lines.reference_id",
+      "payment_collections.payments.refunds.refund_reason.label",
+      "payment_collections.payments.refunds.refund_reason.code",
       "fulfillments.packed_at",
       "fulfillments.shipped_at",
       "fulfillments.delivered_at",
