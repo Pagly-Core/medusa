@@ -7,6 +7,7 @@ import {
   StepResponse,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
+import { updateDraftOrderStep } from "../../../draft-order"
 import { updateOrdersStep } from "../update-orders"
 
 /**
@@ -84,5 +85,29 @@ describe("updateOrdersStep's undo and metadata (Pagly)", () => {
 
     expect(order.email).toBe("a@b.com")
     expect(order.metadata).toEqual({ bank: "new", labels: "new" })
+  })
+
+  it("and so does a draft's update", async () => {
+    const { order, container } = fakeOrderModule({ note: "old", bank: "old" })
+    const workflow = createWorkflow("update-draft-metadata", (input: any) => {
+      const updated = updateDraftOrderStep(input)
+      anotherWrites()
+      failStep()
+      return new WorkflowResponse(updated)
+    })
+    const { errors } = await workflow(container).run({
+      input: {
+        order: { ...order },
+        input: {
+          email: "c@d.com",
+          metadata: { note: "changed", added: true },
+        },
+      } as any,
+      throwOnError: false,
+    })
+
+    expect(errors).toHaveLength(1)
+    expect(order.email).toBe("a@b.com")
+    expect(order.metadata).toEqual({ note: "old", bank: "new", labels: "new" })
   })
 })

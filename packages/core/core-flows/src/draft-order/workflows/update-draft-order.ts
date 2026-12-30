@@ -17,6 +17,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
 import { emitEventStep, useRemoteQueryStep } from "../../common"
+import { metadataToRestore } from "../../common/utils/metadata-to-restore"
 import { acquireLockStep, releaseLockStep } from "../../locking"
 import {
   previewOrderChangeStep,
@@ -124,7 +125,15 @@ export const updateDraftOrderStep = createStep(
 
     const updatedOrder = updatedOrders[0]
 
-    return new StepResponse(updatedOrder, order)
+    // Pagly: the undo puts back the metadata keys this update wrote and no
+    // other: one written since stays.
+    const { metadata, ...prevData } = order
+    const keys = Object.keys(input.metadata ?? {})
+
+    return new StepResponse(updatedOrder, {
+      ...prevData,
+      ...(keys.length ? { metadata: metadataToRestore(metadata, keys) } : {}),
+    })
   },
   async function (prevData, { container }) {
     if (!prevData) {
