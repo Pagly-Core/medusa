@@ -122,11 +122,30 @@ export const setOrderTaxLinesForItemsStep = createStep(
           : [],
       ])
 
+    // Pagly: the new tax lines carry no id, so an "upsert" only adds rows: the ones the same items and shipping
+    // methods had go, or each time one is worked out again it is taxed once more.
+    const upsertItemTaxLines = async () => {
+      await orderService.upsertOrderLineItemTaxLines(itemsTaxLinesData)
+      if (existingLineItemTaxLines.length) {
+        await orderService.deleteOrderLineItemTaxLines(
+          existingLineItemTaxLines.map(({ id }) => id)
+        )
+      }
+    }
+    const upsertShippingTaxLines = async () => {
+      await orderService.upsertOrderShippingMethodTaxLines(shippingTaxLinesData)
+      if (existingShippingMethodTaxLines.length) {
+        await orderService.deleteOrderShippingMethodTaxLines(
+          existingShippingMethodTaxLines.map(({ id }) => id)
+        )
+      }
+    }
+
     await promiseAll([
       itemsOp === "replace"
         ? orderService.setOrderLineItemTaxLines(order.id, itemsTaxLinesData)
         : itemsOp === "upsert"
-        ? orderService.upsertOrderLineItemTaxLines(itemsTaxLinesData)
+        ? upsertItemTaxLines()
         : Promise.resolve(void 0),
       shippingOp === "replace"
         ? orderService.setOrderShippingMethodTaxLines(
@@ -134,7 +153,7 @@ export const setOrderTaxLinesForItemsStep = createStep(
             shippingTaxLinesData
           )
         : shippingOp === "upsert"
-        ? orderService.upsertOrderShippingMethodTaxLines(shippingTaxLinesData)
+        ? upsertShippingTaxLines()
         : Promise.resolve(void 0),
     ])
 
