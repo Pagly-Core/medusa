@@ -1,7 +1,7 @@
 import {
   ChangeActionType,
+  Modules,
   OrderChangeStatus,
-  PromotionActions,
 } from "@medusajs/framework/utils"
 import {
   createWorkflow,
@@ -11,13 +11,21 @@ import {
   WorkflowData,
 } from "@medusajs/framework/workflows-sdk"
 import type { OrderChangeDTO, OrderDTO } from "@medusajs/framework/types"
-import { useRemoteQueryStep } from "../../common"
-import { deleteOrderChangesStep, deleteOrderShippingMethods } from "../../order"
+import {
+  createRemoteLinkStep,
+  dismissRemoteLinkStep,
+  useRemoteQueryStep,
+} from "../../common"
+import {
+  deleteOrderChangesStep,
+  deleteOrderShippingMethods,
+  updateOrderTaxLinesWorkflow,
+} from "../../order"
 import { restoreDraftOrderShippingMethodsStep } from "../steps/restore-draft-order-shipping-methods"
 import { validateDraftOrderChangeStep } from "../steps/validate-draft-order-change"
 import { draftOrderFieldsForRefreshSteps } from "../utils/fields"
+import { getNetChanges } from "../utils/net-changes"
 import { acquireLockStep, releaseLockStep } from "../../locking"
-import { updateDraftOrderPromotionsStep } from "../steps/update-draft-order-promotions"
 
 export const cancelDraftOrderEditWorkflowId = "cancel-draft-order-edit"
 
@@ -90,41 +98,36 @@ export const cancelDraftOrderEditWorkflow = createWorkflow(
 
     validateDraftOrderChangeStep({ order, orderChange })
 
-    const promotionsToRemove = transform(
+    // Pagly: only what the edit did to the promotions is undone, and the rest of the links stay as they are. The
+    // links are undone by id: one to a promotion deleted since has no code, and the next edit still has to work it out.
+    const promotionLinks = transform(
       { orderChange, input },
-      ({ orderChange }) => {
-        return (orderChange.actions ?? [])
-          .filter((a) => a.action === ChangeActionType.PROMOTION_ADD)
-          .map(({ details }) => details?.added_code)
-          .filter(Boolean) as string[]
+      ({ orderChange, input }) => {
+        const changes = getNetChanges(orderChange.actions, [
+          ChangeActionType.PROMOTION_ADD,
+          ChangeActionType.PROMOTION_REMOVE,
+        ])
+        // Added and taken off, or taken off and added again: the draft has it, or not, as before.
+        const linksOf = (action: ChangeActionType) =>
+          changes
+            .filter(
+              ({ first, last }) =>
+                first.action === action && last.action === action
+            )
+            .map(({ id }) => ({
+              [Modules.ORDER]: { order_id: input.order_id },
+              [Modules.PROMOTION]: { promotion_id: id },
+            }))
+
+        return {
+          added: linksOf(ChangeActionType.PROMOTION_ADD),
+          removed: linksOf(ChangeActionType.PROMOTION_REMOVE),
+        }
       }
     )
 
-    const promotionsToRestore = transform(
-      { orderChange, input },
-      ({ orderChange }) => {
-        return (orderChange.actions ?? [])
-          .filter((a) => a.action === ChangeActionType.PROMOTION_REMOVE)
-          .map(({ details }) => details?.removed_code)
-          .filter(Boolean) as string[]
-      }
-    )
-
-    // Pagly: only what the edit did to the promotions is undone, and the rest of the links stay as they are. One to
-    // a promotion deleted since has no code to be put back by, and the next edit still has to work it out.
-    updateDraftOrderPromotionsStep({
-      id: input.order_id,
-      promo_codes: promotionsToRemove,
-      action: PromotionActions.REMOVE,
-    })
-
-    // A step that returns nothing is typed `never`, which can't be given a name.
-    const restorePromotions = updateDraftOrderPromotionsStep({
-      id: input.order_id,
-      promo_codes: promotionsToRestore,
-      action: PromotionActions.ADD,
-    }) as unknown as WorkflowData<void>
-    restorePromotions.config({ name: "restore-draft-order-promotions" })
+    dismissRemoteLinkStep(promotionLinks.added)
+    createRemoteLinkStep(promotionLinks.removed)
 
     const shippingToRemove = transform(
       { orderChange, input },
@@ -136,19 +139,24 @@ export const cancelDraftOrderEditWorkflow = createWorkflow(
     )
 
     const shippingToRestore = transform(
-      { orderChange, input },
-      ({ orderChange }) => {
-        return (orderChange.actions ?? [])
-          .filter((a) => a.action === ChangeActionType.SHIPPING_UPDATE)
-          .map(({ reference_id, details }) => ({
-            id: reference_id,
+      { order, orderChange },
+      ({ order, orderChange }) => {
+        // Pagly: a way to ship the edit added goes away with it, so there is nothing to put back on it.
+        const methodIds = (order.shipping_methods ?? []).map(({ id }) => id)
+
+        return getNetChanges(orderChange.actions, [
+          ChangeActionType.SHIPPING_UPDATE,
+        ])
+          .filter(({ id }) => methodIds.includes(id))
+          .map(({ id, first, last }) => ({
+            id,
             before: {
-              shipping_option_id: details?.old_shipping_option_id,
-              amount: details?.old_amount,
+              shipping_option_id: first.details?.old_shipping_option_id,
+              amount: first.details?.old_amount,
             },
             after: {
-              shipping_option_id: details?.new_shipping_option_id,
-              amount: details?.new_amount,
+              shipping_option_id: last.details?.new_shipping_option_id,
+              amount: last.details?.new_amount,
             },
           }))
       }
@@ -162,6 +170,16 @@ export const cancelDraftOrderEditWorkflow = createWorkflow(
     when(shippingToRestore, (methods) => !!methods?.length).then(() => {
       restoreDraftOrderShippingMethodsStep({
         shippingMethods: shippingToRestore as any,
+      })
+
+      // Pagly: each change worked its taxes out again.
+      updateOrderTaxLinesWorkflow.runAsStep({
+        input: {
+          order_id: input.order_id,
+          shipping_method_ids: transform(shippingToRestore, (methods) =>
+            methods.map(({ id }) => id)
+          ),
+        },
       })
     })
 
