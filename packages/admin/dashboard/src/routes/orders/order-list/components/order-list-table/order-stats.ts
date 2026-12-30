@@ -4,6 +4,7 @@ import {
   REFUNDED_FIELDS,
   RefundedOrder,
 } from "../../../../../lib/order-refunded"
+import { OpenOrders, useOpenOrders } from "../../../../../lib/open-orders"
 
 /**
  * The cards and tabs read the store's latest orders in one call. A store
@@ -62,7 +63,12 @@ export const orderBuckets = (order: StatOrder): OrderBucket[] => {
 }
 
 /** What the cards over the orders say, and the orders each tab holds. */
-export const orderStats = (orders: StatOrder[], now = new Date()) => {
+export const orderStats = (
+  orders: StatOrder[],
+  now = new Date(),
+  // Pagly: what the store says is left to do, which every other count reads too.
+  open?: OpenOrders
+) => {
   const ids: Record<OrderBucket, string[]> = {
     all: [],
     prepare: [],
@@ -76,6 +82,7 @@ export const orderStats = (orders: StatOrder[], now = new Date()) => {
   let shippedToday = 0
   let trackedToday = 0
   let currency = ""
+  const held = new Set(open?.waiting_for_payment)
 
   for (const order of orders) {
     for (const bucket of orderBuckets(order)) ids[bucket].push(order.id)
@@ -83,7 +90,7 @@ export const orderStats = (orders: StatOrder[], now = new Date()) => {
     if (who) perCustomer.set(who, (perCustomer.get(who) ?? 0) + 1)
     if (order.status === "canceled") continue
     currency ||= order.currency_code ?? ""
-    if (sameDay(new Date(order.created_at), now)) {
+    if (sameDay(new Date(order.created_at), now) && !held.has(order.id)) {
       today++
       todaySales += order.total ?? 0
     }
@@ -97,6 +104,10 @@ export const orderStats = (orders: StatOrder[], now = new Date()) => {
         trackedToday++
       }
     }
+  }
+
+  if (open) {
+    ids.prepare = open.prepare
   }
 
   return {
@@ -131,8 +142,9 @@ export const useOrderStats = ({
     },
     { enabled }
   )
-  if (isPending || !orders || (count ?? 0) > ORDER_STATS_LIMIT) {
+  const open = useOpenOrders()
+  if (open === null || isPending || !orders || (count ?? 0) > ORDER_STATS_LIMIT) {
     return null
   }
-  return orderStats(orders as unknown as StatOrder[])
+  return orderStats(orders as unknown as StatOrder[], new Date(), open)
 }
