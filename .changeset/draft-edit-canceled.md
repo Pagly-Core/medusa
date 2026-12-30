@@ -1,6 +1,7 @@
 ---
 "@medusajs/core-flows": patch
 "@medusajs/order": patch
+"@medusajs/draft-order": patch
 ---
 
-fix(core-flows,order): canceling a draft order's edit leaves its codes, shipping and taxes as they were, and an edit works out the discounts of the shipping too
+fix(core-flows,order,draft-order): canceling a draft order's edit leaves its codes, shipping and taxes as they were, an edit works out the discounts of the shipping too, taxes it once, and changes it at its option's price when none is given

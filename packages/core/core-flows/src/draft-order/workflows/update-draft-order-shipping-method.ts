@@ -134,7 +134,7 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
 
       return transform(shippingOption, (option) => {
         const price = option?.calculated_price
-        if (!isDefined(price?.calculated_amount)) {
+        if ((price?.calculated_amount ?? null) === null) {
           throw new MedusaError(
             MedusaError.Types.INVALID_DATA,
             `Shipping option ${option?.id} has no price in the draft order's currency. Pass custom_amount.`
@@ -156,7 +156,7 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
           shipping_method_id: data.shipping_method_id,
           shipping_option_id: data.shipping_option_id,
           ...(isDefined(data.custom_amount)
-            ? { amount: data.custom_amount, is_custom_amount: true }
+            ? { amount: data.custom_amount }
             : optionPrice),
         })
       )

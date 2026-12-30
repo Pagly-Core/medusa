@@ -59,7 +59,7 @@ import {
   getOptionValues,
   isDefaultVariantTitle,
 } from "../../../../lib/utils/default-names"
-import { convertNumber } from "../../../../lib/utils/number-utils"
+import { customAmountOf } from "../../../../lib/utils/number-utils"
 import {
   getItemsWithShippingProfile,
   getUniqueShippingProfiles,
@@ -675,9 +675,7 @@ const ShippingProfileForm = ({
         {
           method_id: data.shippingMethod.id,
           shipping_option_id: values.shipping_option_id,
-          custom_amount: values.custom_amount
-            ? convertNumber(values.custom_amount)
-            : undefined,
+          custom_amount: customAmountOf(values.custom_amount),
         },
         {
           onError: (e) => {
@@ -695,9 +693,7 @@ const ShippingProfileForm = ({
     await addShippingMethod(
       {
         shipping_option_id: values.shipping_option_id,
-        custom_amount: values.custom_amount
-          ? convertNumber(values.custom_amount)
-          : undefined,
+        custom_amount: customAmountOf(values.custom_amount),
       },
       {
         onError: (e) => {
