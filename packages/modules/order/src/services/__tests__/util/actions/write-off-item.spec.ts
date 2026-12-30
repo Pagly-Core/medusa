@@ -3,7 +3,10 @@ import { VirtualOrder } from "@types"
 import { calculateOrderChange } from "../../../../utils"
 
 describe("Action: Write Off Item and Reinstate Item", function () {
-  const buildOrder = (writtenOffQuantity: number): VirtualOrder => ({
+  const buildOrder = (
+    writtenOffQuantity: number,
+    detail: Partial<VirtualOrder["items"][0]["detail"]> = {}
+  ): VirtualOrder => ({
     id: "order_1",
     items: [
       {
@@ -23,6 +26,7 @@ describe("Action: Write Off Item and Reinstate Item", function () {
           return_received_quantity: 0,
           return_dismissed_quantity: 0,
           written_off_quantity: writtenOffQuantity,
+          ...detail,
         },
       },
     ],
@@ -70,6 +74,71 @@ describe("Action: Write Off Item and Reinstate Item", function () {
         actions: [writeOff(2), writeOff(1)],
       })
     ).toThrow("Cannot claim more items than what was ordered.")
+  })
+
+  describe("with units on a return", function () {
+    const askBack = (quantity: number) => ({
+      action: ChangeActionType.RETURN_ITEM,
+      reference: "return",
+      reference_id: "return_1",
+      details: { reference_id: "item_1", quantity },
+    })
+
+    /** The most units that can still be written off, of the two. */
+    const most = (
+      writtenOffQuantity: number,
+      detail: Parameters<typeof buildOrder>[1] = {},
+      kept = 0,
+      before: { action: string }[] = []
+    ) =>
+      [2, 1].find((quantity) => {
+        try {
+          calculateOrderChange({
+            order: buildOrder(writtenOffQuantity, detail),
+            actions: [...before, writeOff(quantity)],
+            options: { unitsKeptByClaims: { item_1: kept } },
+          })
+          return true
+        } catch {
+          return false
+        }
+      }) ?? 0
+
+    it("should not write off those on their way back, back, or damaged", function () {
+      expect(most(0)).toBe(2)
+      expect(most(0, { return_requested_quantity: 1 })).toBe(1)
+      expect(most(0, { return_received_quantity: 1 })).toBe(1)
+      // A damaged receipt adds to both, and is one unit.
+      expect(most(1, { return_dismissed_quantity: 1 })).toBe(1)
+      expect(most(0, { return_received_quantity: 2 })).toBe(0)
+      expect(
+        most(0, { return_requested_quantity: 1, return_received_quantity: 1 })
+      ).toBe(0)
+    })
+
+    it("should count once a unit that a claim wrote off and asked back", function () {
+      expect(most(1, { return_requested_quantity: 1 })).toBe(1)
+      expect(most(1, { return_received_quantity: 1 })).toBe(1)
+    })
+
+    it("should count one that a claim left with the customer besides one that came back", function () {
+      expect(most(1, {}, 1)).toBe(1)
+      expect(most(1, { return_received_quantity: 1 }, 1)).toBe(0)
+    })
+
+    it("should count once those the same change writes off and asks back, in either order", function () {
+      expect(most(0, {}, 0, [askBack(2)])).toBe(2)
+      expect(most(0, {}, 0, [askBack(1)])).toBe(2)
+      expect(most(0, {}, 0, [writeOff(1), askBack(1)])).toBe(1)
+      expect(most(0, {}, 0, [askBack(1), writeOff(1)])).toBe(1)
+      expect(most(0, {}, 0, [askBack(2), writeOff(2)])).toBe(0)
+    })
+
+    it("should add up those the same change writes off beside one that came back", function () {
+      expect(
+        most(0, { return_received_quantity: 1 }, 0, [writeOff(1)])
+      ).toBe(0)
+    })
   })
 
   it("should not write off a negative quantity", function () {

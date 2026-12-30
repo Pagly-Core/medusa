@@ -59,6 +59,43 @@ export const holdsReservations = (
 }
 
 /**
+ * Pagly: what each reservation of a line is left with when they hold `enough`
+ * for the given quantity of its variant, and what that frees. None when a piece
+ * has several, or one isn't of the variant anymore: those are made again.
+ */
+export const lowerReservations = (
+  reservations: (Reservation & { id: string })[],
+  variant: any,
+  quantity: BigNumberInput
+) => {
+  const pieces: any[] = variant.inventory_items
+  const lowered = pieces.flatMap(({ inventory_item_id, required_quantity }) => {
+    const held = reservations.filter(
+      (r) => r.inventory_item_id === inventory_item_id
+    )
+    if (held.length !== 1) {
+      return []
+    }
+
+    const [reservation] = held
+    const left = MathBN.mult(required_quantity, quantity)
+    const freed: Reservation = {
+      ...reservation,
+      raw_quantity: MathBN.sub(
+        reservation.raw_quantity ?? reservation.quantity,
+        left
+      ),
+    }
+    return { id: reservation.id, quantity: left, freed }
+  })
+
+  return lowered.length === pieces.length &&
+    lowered.length === reservations.length
+    ? lowered
+    : undefined
+}
+
+/**
  * Pagly: the variants as they will be once the given reservations are deleted,
  * with what those hold available again in the stock levels.
  */

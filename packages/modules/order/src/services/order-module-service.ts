@@ -2610,29 +2610,36 @@ export default class OrderModuleService
   }
 
   /**
-   * Pagly: by line, for `RETURN_ITEM` to validate. Not of the claim these
-   * actions make, whose rows may exist already.
+   * Pagly: by line, for `RETURN_ITEM` and `WRITE_OFF_ITEM` to validate. Not of
+   * the claim these actions make, whose rows may exist already.
    */
   private async getUnitsKeptByClaims_(
     actions: Pick<
       OrderTypes.OrderChangeActionDTO,
-      "action" | "order_id" | "claim_id"
+      "action" | "order_id" | "claim_id" | "reference_id"
     >[],
     sharedContext: Context
   ) {
-    const returned = actions.filter(
-      ({ action }) => action === ChangeActionType.RETURN_ITEM
+    const settled = actions.filter(
+      ({ action }) =>
+        action === ChangeActionType.RETURN_ITEM ||
+        action === ChangeActionType.WRITE_OFF_ITEM
     )
-    if (!returned.length) {
+    if (!settled.length) {
       return {}
     }
 
     const claims = await this.orderClaimService_.list(
-      { order_id: deduplicate(returned.map(({ order_id }) => order_id!)) },
+      { order_id: deduplicate(settled.map(({ order_id }) => order_id!)) },
       { relations: ["claim_items", "return", "return.items"] },
       sharedContext
     )
-    const making = actions.map(({ claim_id }) => claim_id)
+    // What a claim writes off refers to it.
+    const making = actions.flatMap(({ action, claim_id, reference_id }) =>
+      action === ChangeActionType.WRITE_OFF_ITEM
+        ? [claim_id, reference_id]
+        : claim_id
+    )
 
     return getUnitsKeptByClaims(claims.filter(({ id }) => !making.includes(id)))
   }

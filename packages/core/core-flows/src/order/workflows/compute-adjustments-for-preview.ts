@@ -63,8 +63,8 @@ export const computeAdjustmentsForPreviewWorkflowId =
   "compute-adjustments-for-preview"
 /**
  * This workflow computes adjustments for an order change if the carry over promotions flag is true on the order change.
- * If the promotion of one of its discounts was switched off, deleted, or its campaign is over since, what was bought
- * keeps the adjustments it has.
+ * If the promotion of one of its discounts was switched off, deleted, or its campaign is over since, or is an offer's,
+ * what was bought keeps the adjustments it has.
  * If the flag is false, it deletes the existing adjustments replacement actions.
  *
  * It is currently used as a part of the order edit and exchange flows. It's used by workflows
