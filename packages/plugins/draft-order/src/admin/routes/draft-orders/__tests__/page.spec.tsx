@@ -121,7 +121,7 @@ describe("Draft orders list in Spanish", () => {
   })
 
   it.each([
-    ["email", { email: "ana@ejemplo.com", first_name: "Ana" }, "ana@ejemplo.com"],
+    ["email", { email: "bea@ejemplo.com", first_name: "Bea" }, "bea@ejemplo.com"],
     ["name, with no email", { email: null, first_name: "Lucía", last_name: "Sosa" }, "Lucía Sosa"],
     ["phone, with nothing else", { email: null, phone: "+59899123456" }, "+59899123456"],
   ])("names a customer picked by their %s", (_, customer, shown) => {
