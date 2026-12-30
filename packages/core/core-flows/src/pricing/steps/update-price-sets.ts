@@ -4,7 +4,7 @@ import type {
 } from "@medusajs/framework/types"
 import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
-import { getPriceToRestore } from "../utils/get-price-to-restore"
+import { getPriceSetsToRestore } from "../utils/get-price-sets-to-restore"
 
 /**
  * The data to update price sets. You can either update price sets with a selector
@@ -27,38 +27,6 @@ export type UpdatePriceSetsStepInput =
        */
       price_sets: PricingTypes.UpsertPriceSetDTO[]
     }
-
-/**
- * Pagly: what the undo saves, one entry per price set with all its prices. The
- * pricing module deletes the prices a set is updated without. Prices of a
- * price list aren't here: updating a set doesn't touch them.
- */
-const getPriceSetsToRestore = async (
-  pricingModule: IPricingModuleService,
-  priceSetIds: string[]
-): Promise<PricingTypes.UpsertPriceSetDTO[]> => {
-  const pricesBySet = new Map<string, PricingTypes.CreatePricesDTO[]>(
-    priceSetIds.map((id) => [id, []])
-  )
-
-  if (!pricesBySet.size) {
-    return []
-  }
-
-  const prices = await pricingModule.listPrices(
-    {
-      price_set_id: [...pricesBySet.keys()],
-      price_list_id: null,
-    } as unknown as PricingTypes.FilterablePriceProps,
-    { relations: ["price_rules"] }
-  )
-
-  for (const price of prices) {
-    pricesBySet.get(price.price_set_id!)!.push(getPriceToRestore(price))
-  }
-
-  return Array.from(pricesBySet, ([id, prices]) => ({ id, prices }))
-}
 
 export const updatePriceSetsStepId = "update-price-sets"
 /**

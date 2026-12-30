@@ -25,10 +25,6 @@ export type PriceListPricesUndo = {
    */
   changed: {
     price_list_id: string
-    /**
-     * The price set that the save left the price in.
-     */
-    saved_price_set_id: string
     price: PricingTypes.UpdatePriceListPriceDTO
   }[]
 }
@@ -76,7 +72,7 @@ export const getPriceListPricesUndo = (
   const beforeById = new Map(before.map((price) => [price.id, price]))
   const undo: PriceListPricesUndo = { added: [], changed: [] }
 
-  for (const { id, price_set_id } of saved) {
+  for (const { id } of saved) {
     const price = beforeById.get(id)
 
     if (!price) {
@@ -84,7 +80,6 @@ export const getPriceListPricesUndo = (
     } else if (price.price_list_id) {
       undo.changed.push({
         price_list_id: price.price_list_id,
-        saved_price_set_id: price_set_id!,
         price: {
           ...getPriceToRestore(price),
           price_set_id: price.price_set_id!,
@@ -123,38 +118,23 @@ export const undoPriceListPrices = async (
   const priceIds = new Set(prices.map((price) => price.id))
   const priceListIds = new Set(priceLists.map((list) => list.id))
 
-  // The module takes two prices of a set for the same one when one is as the
-  // other was. So each call has one price per set, which is saved by its ID.
-  const calls: {
-    priceSetIds: Set<string>
-    pricesByList: Map<string, PricingTypes.UpdatePriceListPriceDTO[]>
-  }[] = []
+  const pricesByList = new Map<
+    string,
+    PricingTypes.UpdatePriceListPriceDTO[]
+  >()
 
-  for (const { price_list_id, saved_price_set_id, price } of changed) {
+  for (const { price_list_id, price } of changed) {
     if (!priceIds.has(price.id) || !priceListIds.has(price_list_id)) {
       continue
     }
 
-    const priceSetIds = [price.price_set_id, saved_price_set_id]
-    let call = calls.find(
-      (call) => !priceSetIds.some((id) => call.priceSetIds.has(id))
-    )
-
-    if (!call) {
-      call = { priceSetIds: new Set(), pricesByList: new Map() }
-      calls.push(call)
-    }
-
-    priceSetIds.forEach((id) => call.priceSetIds.add(id))
-
-    if (!call.pricesByList.has(price_list_id)) {
-      call.pricesByList.set(price_list_id, [])
-    }
-
-    call.pricesByList.get(price_list_id)!.push(price)
+    pricesByList.set(price_list_id, [
+      ...(pricesByList.get(price_list_id) ?? []),
+      price,
+    ])
   }
 
-  for (const { pricesByList } of calls) {
+  if (pricesByList.size) {
     await pricingModule.updatePriceListPrices(
       Array.from(pricesByList, ([price_list_id, prices]) => ({
         price_list_id,

@@ -1,12 +1,9 @@
 import {
   CreatePriceDTO,
   CreatePriceSetPriceRules,
-  CreatePricesDTO,
   FulfillmentWorkflow,
   IPricingModuleService,
   IRegionModuleService,
-  PriceDTO,
-  PriceSetDTO,
   RemoteQueryFunction,
 } from "@medusajs/framework/types"
 import {
@@ -17,6 +14,7 @@ import {
   isString,
 } from "@medusajs/framework/utils"
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
+import { getPriceSetsToRestore } from "../../pricing/utils/get-price-sets-to-restore"
 
 interface PriceRegionId {
   region_id: string
@@ -37,38 +35,23 @@ export type SetShippingOptionsPricesStepInput = {
   prices?: FulfillmentWorkflow.UpdateShippingOptionPriceRecord[]
 }[]
 
-async function getCurrentShippingOptionPrices(
+async function getShippingOptionPriceSets(
   shippingOptionIds: string[],
   { remoteQuery }: { remoteQuery: RemoteQueryFunction }
-): Promise<
-  { shipping_option_id: string; price_set_id: string; prices: PriceDTO[] }[]
-> {
-  const shippingOptionPrices = (await remoteQuery({
+): Promise<{ shipping_option_id: string; price_set_id: string }[]> {
+  return (await remoteQuery({
     service: LINKS.ShippingOptionPriceSet,
     variables: {
       filters: { shipping_option_id: shippingOptionIds },
     },
-    fields: ["shipping_option_id", "price_set_id", "price_set.prices.*"],
-  } as any)) as {
-    shipping_option_id: string
-    price_set_id: string
-    price_set: PriceSetDTO
-  }[]
-
-  return shippingOptionPrices.map((shippingOption) => {
-    const prices = shippingOption.price_set?.prices ?? []
-    const price_set_id = shippingOption.price_set_id
-    return {
-      shipping_option_id: shippingOption.shipping_option_id,
-      price_set_id,
-      prices,
-    }
-  })
+    fields: ["shipping_option_id", "price_set_id"],
+  } as any)) as { shipping_option_id: string; price_set_id: string }[]
 }
 
 function buildPrices(
   prices: SetShippingOptionsPricesStepInput[0]["prices"],
-  regionToCurrencyMap: Map<string, string>
+  regionToCurrencyMap: Map<string, string>,
+  storedRules: Map<string, CreatePriceSetPriceRules>
 ): CreatePriceDTO[] {
   if (!prices) {
     return []
@@ -77,6 +60,9 @@ function buildPrices(
   const shippingOptionPrices = prices.map((price) => {
     const { rules = [] } = price
     const additionalRules: CreatePriceSetPriceRules = {}
+    // Pagly: a stored price keeps the conditions that aren't sent
+    const { region_id: storedRegionId, ...storedConditions } =
+      storedRules.get(price.id!) ?? {}
 
     for (const rule of rules) {
       let existingPriceRules = additionalRules[rule.attribute]
@@ -105,9 +91,13 @@ function buildPrices(
         amount: price.amount,
         rules: {
           region_id: regionId,
-          ...additionalRules,
+          ...(price.rules ? additionalRules : storedConditions),
         },
       }
+    }
+
+    if (!price.rules) {
+      return price
     }
 
     if ("currency_code" in price) {
@@ -120,7 +110,13 @@ function buildPrices(
       }
     }
 
-    return price
+    return {
+      ...price,
+      rules: {
+        ...(storedRegionId && { region_id: storedRegionId }),
+        ...additionalRules,
+      },
+    }
   })
 
   return shippingOptionPrices as CreatePriceDTO[]
@@ -180,14 +176,27 @@ export const setShippingOptionsPricesStep = createStep(
       ContainerRegistrationKeys.REMOTE_QUERY
     )
 
-    const currentShippingOptionPricesData =
-      await getCurrentShippingOptionPrices(
-        data.map((d) => d.id),
-        { remoteQuery }
-      )
+    const optionPriceSets = await getShippingOptionPriceSets(
+      data.map((d) => d.id),
+      { remoteQuery }
+    )
+
+    const pricingService = container.resolve<IPricingModuleService>(
+      Modules.PRICING
+    )
+
+    const priceSetsToRestore = await getPriceSetsToRestore(
+      pricingService,
+      optionPriceSets.map(({ price_set_id }) => price_set_id)
+    )
+    const storedRules = new Map(
+      priceSetsToRestore
+        .flatMap(({ prices = [] }) => prices)
+        .map((price) => [price.id!, price.rules!])
+    )
 
     const shippingOptionPricesMap = new Map(
-      currentShippingOptionPricesData.map((currentShippingOptionDataItem) => {
+      optionPriceSets.map((currentShippingOptionDataItem) => {
         const shippingOptionData = data.find(
           (d) => d.id === currentShippingOptionDataItem.shipping_option_id
         )!
@@ -199,7 +208,8 @@ export const setShippingOptionsPricesStep = createStep(
         })
 
         const buildPricesData =
-          pricesData && buildPrices(pricesData, regionToCurrencyMap)
+          pricesData &&
+          buildPrices(pricesData, regionToCurrencyMap, storedRules)
 
         return [
           currentShippingOptionDataItem.shipping_option_id,
@@ -211,23 +221,23 @@ export const setShippingOptionsPricesStep = createStep(
       })
     )
 
-    const pricingService = container.resolve<IPricingModuleService>(
-      Modules.PRICING
-    )
+    // Pagly: in one call, so either every option is saved or none is
+    const optionIds = [...new Set(data.map(({ id }) => id))]
+    const priceSets = optionIds.flatMap((id) => {
+      const { price_set_id, prices } = shippingOptionPricesMap.get(id)!
+      return isDefined(prices) ? [{ id: price_set_id, prices }] : []
+    })
 
-    for (const data_ of data) {
-      const shippingOptionData = shippingOptionPricesMap.get(data_.id)!
-
-      if (!isDefined(shippingOptionData.prices)) {
-        continue
-      }
-
-      await pricingService.updatePriceSets(shippingOptionData.price_set_id, {
-        prices: shippingOptionData.prices,
-      })
+    if (priceSets.length) {
+      await pricingService.upsertPriceSets(priceSets)
     }
 
-    return new StepResponse(void 0, currentShippingOptionPricesData)
+    const savedIds = new Set(priceSets.map(({ id }) => id))
+
+    return new StepResponse(
+      void 0,
+      priceSetsToRestore.filter(({ id }) => savedIds.has(id!))
+    )
   },
   async (rollbackData, { container }) => {
     if (!rollbackData?.length) {
@@ -238,12 +248,6 @@ export const setShippingOptionsPricesStep = createStep(
       Modules.PRICING
     )
 
-    for (const data_ of rollbackData) {
-      const prices = data_.prices as CreatePricesDTO[]
-      if (!isDefined(prices)) {
-        continue
-      }
-      await pricingService.updatePriceSets(data_.price_set_id, { prices })
-    }
+    await pricingService.upsertPriceSets(rollbackData)
   }
 )

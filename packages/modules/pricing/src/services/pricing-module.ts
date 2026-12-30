@@ -724,9 +724,7 @@ export default class PricingModuleService
     data: ServiceTypes.UpdatePriceSetInput[],
     @MedusaContext() sharedContext: Context = {}
   ): Promise<InferEntityType<typeof PriceSet>[]> {
-    const normalizedData = await this.normalizeUpdateData(data)
-
-    const priceSetIds = normalizedData.map(({ id }) => id)
+    const priceSetIds = data.map(({ id }) => id)
     const existingPrices = await this.priceService_.list(
       {
         price_set_id: priceSetIds,
@@ -743,6 +741,7 @@ export default class PricingModuleService
       existingPrices.map((p) => [p.id, p])
     )
 
+    const normalizedData = this.normalizeUpdateData(data, existingPricesMap)
     const prices = normalizedData.flatMap((priceSet) => priceSet.prices || [])
 
     const pricesToCreate = prices.filter(
@@ -893,13 +892,20 @@ export default class PricingModuleService
     return priceSets
   }
 
-  private async normalizeUpdateData(data: ServiceTypes.UpdatePriceSetInput[]) {
+  private normalizeUpdateData(
+    data: ServiceTypes.UpdatePriceSetInput[],
+    existingPricesMap: Map<string, InferEntityType<typeof Price>>
+  ) {
     return data.map((priceSet) => {
       return {
         ...priceSet,
         prices: this.normalizePrices(
           priceSet.prices?.map((p) => ({ ...p, price_set_id: priceSet.id })),
-          []
+          // Pagly: only the ones sent by id. The list sent replaces the stored
+          // one, so a price sent without its id is a new one.
+          (priceSet.prices ?? []).flatMap(
+            (p) => (p.id && existingPricesMap.get(p.id)) || []
+          ) as unknown as PricingTypes.PriceDTO[]
         ),
       }
     })
@@ -915,9 +921,9 @@ export default class PricingModuleService
       CreatePricesDTO & { price_rules?: CreatePriceRuleDTO[] }
     >()
     const existingPricesMap = new Map<string, PricingTypes.PriceDTO>()
-    Array.from(existingPrices ?? []).forEach((price) => {
-      existingPricesMap.set(hashPrice(price), price)
-    })
+    const existingPricesById = new Map<string, PricingTypes.PriceDTO>(
+      Array.from(existingPrices ?? []).map((price) => [price.id, price])
+    )
 
     const ruleOperatorsSet = new Set<PricingRuleOperatorValues>(
       Object.values(PricingRuleOperator)
@@ -925,7 +931,7 @@ export default class PricingModuleService
     const validOperatorsList = Array.from(ruleOperatorsSet).join(", ")
     const invalidOperatorError = `operator should be one of ${validOperatorsList}`
 
-    data?.forEach((price) => {
+    const entries = (data ?? []).map((price) => {
       const cleanRules = price.rules ? removeNullish(price.rules) : {}
 
       const rules = Object.entries(cleanRules).flatMap(([attribute, value]) => {
@@ -974,10 +980,48 @@ export default class PricingModuleService
         entry.currency_code = normalizeCurrencyCode(entry.currency_code)!
       }
 
+      return entry
+    })
+
+    // Pagly: a price sent with its id is that one, however little is sent of
+    // it, and is never taken for another. The ones sent without an id are held
+    // to what it will be once saved, and to the stored prices that aren't sent.
+    const sentPriceIds = new Map<string, string>()
+    const incomingIds = new Set(entries.map(({ id }) => id))
+
+    entries.forEach((entry) => {
+      if (entry.id) {
+        const stored = existingPricesById.get(entry.id)
+        sentPriceIds.set(hashSavedPrice(entry, stored), entry.id)
+      }
+    })
+    existingPricesById.forEach((price, id) => {
+      if (!incomingIds.has(id)) {
+        existingPricesMap.set(hashPrice(price), price)
+      }
+    })
+
+    entries.forEach((entry) => {
+      const sentId = !entry.id && sentPriceIds.get(hashSavedPrice(entry))
+
+      // Pagly: the same price twice in one save, with its id and without it.
+      // The later amount stays.
+      if (sentId) {
+        const sent = pricesToUpsert.get(sentId)
+        if (sent) {
+          sent.amount = entry.amount
+        }
+        return
+      }
+
       const entryHash = hashPrice(entry)
+      const stored = entry.id
+        ? existingPricesById.get(entry.id)
+        : existingPricesMap.get(entryHash)
 
       // We want to keep the existing rules as they might already have ids, but any other data should come from the updated input
-      const existing = existingPricesMap.get(entryHash)
+      const existing =
+        stored && hashPrice(stored) === entryHash ? stored : undefined
 
       if (existing) {
         entry.id = existing.id ?? entry.id
@@ -992,7 +1036,7 @@ export default class PricingModuleService
           })) ?? entry.price_rules
       }
 
-      pricesToUpsert.set(entryHash, entry)
+      pricesToUpsert.set(entry.id ?? entryHash, entry)
     })
 
     return Array.from(pricesToUpsert.values())
@@ -1881,6 +1925,31 @@ const hashPrice = (
   }
 
   return parts.sort().join("|")
+}
+
+/**
+ * Pagly: what a price sent will be told apart by once it's saved, over the
+ * stored one it updates: what isn't sent stays as it is, and a new price has
+ * no quantities unless it's sent with them.
+ */
+const hashSavedPrice = (
+  price: ServiceTypes.UpsertPriceDTO,
+  stored?: PricingTypes.PriceDTO
+): string => {
+  const saved = { ...price }
+
+  for (const key of [
+    "currency_code",
+    "price_set_id",
+    "price_list_id",
+    "min_quantity",
+    "max_quantity",
+    "price_rules",
+  ]) {
+    saved[key] = isDefined(price[key]) ? price[key] : stored?.[key] ?? null
+  }
+
+  return hashPrice(saved)
 }
 
 /**
