@@ -118,10 +118,7 @@ export const undoPriceListPrices = async (
   const priceIds = new Set(prices.map((price) => price.id))
   const priceListIds = new Set(priceLists.map((list) => list.id))
 
-  const pricesByList = new Map<
-    string,
-    PricingTypes.UpdatePriceListPriceDTO[]
-  >()
+  const pricesByList = new Map<string, PricingTypes.UpdatePriceListPriceDTO[]>()
 
   for (const { price_list_id, price } of changed) {
     if (!priceIds.has(price.id) || !priceListIds.has(price_list_id)) {

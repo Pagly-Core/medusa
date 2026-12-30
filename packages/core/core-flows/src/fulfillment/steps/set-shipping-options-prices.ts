@@ -1,6 +1,7 @@
 import {
   CreatePriceDTO,
   CreatePriceSetPriceRules,
+  CreatePricesDTO,
   FulfillmentWorkflow,
   IPricingModuleService,
   IRegionModuleService,
@@ -9,6 +10,7 @@ import {
 import {
   ContainerRegistrationKeys,
   LINKS,
+  MedusaError,
   Modules,
   isDefined,
   isString,
@@ -51,7 +53,7 @@ async function getShippingOptionPriceSets(
 function buildPrices(
   prices: SetShippingOptionsPricesStepInput[0]["prices"],
   regionToCurrencyMap: Map<string, string>,
-  storedRules: Map<string, CreatePriceSetPriceRules>
+  storedPrices: Map<string, CreatePricesDTO>
 ): CreatePriceDTO[] {
   if (!prices) {
     return []
@@ -60,9 +62,29 @@ function buildPrices(
   const shippingOptionPrices = prices.map((price) => {
     const { rules = [] } = price
     const additionalRules: CreatePriceSetPriceRules = {}
-    // Pagly: a stored price keeps the conditions that aren't sent
+    const stored = storedPrices.get(price.id!)
+    const currencyCode =
+      "region_id" in price
+        ? regionToCurrencyMap.get(price.region_id!)
+        : "currency_code" in price
+        ? price.currency_code
+        : undefined
     const { region_id: storedRegionId, ...storedConditions } =
-      storedRules.get(price.id!) ?? {}
+      stored?.rules ?? {}
+    // Pagly: a stored price keeps the conditions that aren't sent. The amounts
+    // in them say nothing in another currency, so there they have to be sent
+    const isMoved =
+      !!stored &&
+      !!currencyCode &&
+      currencyCode.toLowerCase() !== stored.currency_code &&
+      !("region_id" in price && price.region_id === storedRegionId)
+
+    if (isMoved && !price.rules && Object.keys(storedConditions).length) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Price ${price.id} has conditions: send its rules to move it to another currency`
+      )
+    }
 
     for (const rule of rules) {
       let existingPriceRules = additionalRules[rule.attribute]
@@ -82,12 +104,11 @@ function buildPrices(
     }
 
     if ("region_id" in price) {
-      const currency_code = regionToCurrencyMap.get(price.region_id!)!
       const regionId = price.region_id
       delete price.region_id
       return {
         ...price,
-        currency_code: currency_code,
+        currency_code: currencyCode!,
         amount: price.amount,
         rules: {
           region_id: regionId,
@@ -96,7 +117,7 @@ function buildPrices(
       }
     }
 
-    if (!price.rules) {
+    if (!price.rules && !isMoved) {
       return price
     }
 
@@ -146,6 +167,14 @@ export const setShippingOptionsPricesStep = createStep(
       return
     }
 
+    // Pagly: the prices of one of the two would be lost
+    if (new Set(data.map(({ id }) => id)).size !== data.length) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "Each shipping option can be sent only once"
+      )
+    }
+
     const regionIds = data
       .map((input) => input.prices)
       .flat()
@@ -189,10 +218,11 @@ export const setShippingOptionsPricesStep = createStep(
       pricingService,
       optionPriceSets.map(({ price_set_id }) => price_set_id)
     )
-    const storedRules = new Map(
-      priceSetsToRestore
-        .flatMap(({ prices = [] }) => prices)
-        .map((price) => [price.id!, price.rules!])
+    const storedPricesBySet = new Map(
+      priceSetsToRestore.map(({ id, prices = [] }) => [
+        id!,
+        new Map(prices.map((price) => [price.id!, price])),
+      ])
     )
 
     const shippingOptionPricesMap = new Map(
@@ -200,6 +230,24 @@ export const setShippingOptionsPricesStep = createStep(
         const shippingOptionData = data.find(
           (d) => d.id === currentShippingOptionDataItem.shipping_option_id
         )!
+        const storedPrices = storedPricesBySet.get(
+          currentShippingOptionDataItem.price_set_id
+        )!
+
+        // Pagly: the module would take the price from the other option
+        const taken = shippingOptionData.prices?.find(
+          ({ id }) =>
+            id &&
+            !storedPrices.has(id) &&
+            [...storedPricesBySet.values()].some((prices) => prices.has(id))
+        )
+        if (taken) {
+          throw new MedusaError(
+            MedusaError.Types.INVALID_DATA,
+            `Price ${taken.id} is of another shipping option`
+          )
+        }
+
         const pricesData = shippingOptionData?.prices?.map((priceData) => {
           return {
             ...priceData,
@@ -209,7 +257,7 @@ export const setShippingOptionsPricesStep = createStep(
 
         const buildPricesData =
           pricesData &&
-          buildPrices(pricesData, regionToCurrencyMap, storedRules)
+          buildPrices(pricesData, regionToCurrencyMap, storedPrices)
 
         return [
           currentShippingOptionDataItem.shipping_option_id,
@@ -222,8 +270,7 @@ export const setShippingOptionsPricesStep = createStep(
     )
 
     // Pagly: in one call, so either every option is saved or none is
-    const optionIds = [...new Set(data.map(({ id }) => id))]
-    const priceSets = optionIds.flatMap((id) => {
+    const priceSets = data.flatMap(({ id }) => {
       const { price_set_id, prices } = shippingOptionPricesMap.get(id)!
       return isDefined(prices) ? [{ id: price_set_id, prices }] : []
     })
