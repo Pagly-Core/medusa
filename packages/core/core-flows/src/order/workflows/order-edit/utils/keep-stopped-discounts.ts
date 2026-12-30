@@ -8,7 +8,12 @@ import {
   OrderDTO,
   OrderPreviewDTO,
 } from "@medusajs/framework/types"
-import { ComputedActions, MathBN, Modules } from "@medusajs/framework/utils"
+import {
+  ComputedActions,
+  MathBN,
+  Modules,
+  PromotionType,
+} from "@medusajs/framework/utils"
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk"
 
 /*
@@ -19,6 +24,10 @@ import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk"
  * follow the units bought, and the ones still on change by what the promotions
  * give the order more, or less, for the change. Upstream took the ones that
  * stopped off what the customer had already paid.
+ *
+ * An offer's promotion, a pack's too, counts as one that stopped. Only a cart
+ * says which offer each line is on, so on an order it gives nothing, also while
+ * it is on: what was bought keeps its discount, and what is added gets none.
  */
 
 /** The order's fields the change is compared with, at its current version. */
@@ -378,8 +387,8 @@ export type FindStoppedPromotionsStepInput = {
 
 /**
  * This step finds the promotions of an order that stopped since: the ones
- * switched off, deleted or whose campaign is over, by its dates or its budget.
- * It returns their IDs.
+ * switched off, deleted or whose campaign is over, by its dates or its budget,
+ * and the offers, which only work on a cart. It returns their IDs.
  */
 export const findStoppedPromotionsStep = createStep(
   "find-stopped-promotions",
@@ -403,12 +412,17 @@ export const findStoppedPromotionsStep = createStep(
           .resolve(Modules.PROMOTION)
           .listActivePromotions(
             { id: ids },
-            { select: ["id", "code"], take: null }
+            { select: ["id", "code", "type"], take: null }
           )
       : []
     const outOfBudget = findCodesOutOfBudget(order, previewedOrder, actions)
     const stillOn = new Set(
-      active.filter(({ code }) => !outOfBudget.has(code!)).map(({ id }) => id)
+      active
+        .filter(
+          ({ code, type }) =>
+            type !== PromotionType.OFFER && !outOfBudget.has(code!)
+        )
+        .map(({ id }) => id)
     )
 
     return new StepResponse(ids.filter((id) => !stillOn.has(id)))
