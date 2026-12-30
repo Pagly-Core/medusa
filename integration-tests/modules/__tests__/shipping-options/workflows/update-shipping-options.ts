@@ -639,6 +639,29 @@ medusaIntegrationTestRunner({
           expect(await storedPrices(home, agency)).toEqual(before)
         })
 
+        it("are each option's own when several are saved, in any order", async () => {
+          const { home, agency } = await setOptions()
+
+          for (const ids of [
+            [home, agency],
+            [agency, home],
+          ]) {
+            await updateShippingOptionsWorkflow(container).run({
+              input: ids.map((id) => ({
+                id,
+                prices: [{ currency_code: "uyu", amount: id === home ? 1 : 2 }],
+              })),
+            })
+
+            expect(
+              (await storedPrices(home)).map(({ amount }) => amount)
+            ).toEqual([1])
+            expect(
+              (await storedPrices(agency)).map(({ amount }) => amount)
+            ).toEqual([2])
+          }
+        })
+
         it("stay as they were in every option when one of them can't be saved", async () => {
           const { home, agency } = await setOptions()
           const before = await storedPrices(home, agency)
@@ -663,6 +686,127 @@ medusaIntegrationTestRunner({
           )
 
           expect(errors[0].error.message).toContain("operator should be one of")
+          expect(await storedPrices(home, agency)).toEqual(before)
+        })
+
+        it("go to another currency only with the conditions they have there", async () => {
+          const { region, home } = await setOptions()
+          const before = await storedPrices(home)
+          const { id } = priceOf(before, 250)
+          const save = (price) =>
+            updateShippingOptionsWorkflow(container).run({
+              input: [
+                { id: home, prices: [{ id, currency_code: "usd", ...price }] },
+              ],
+              throwOnError: false,
+            })
+
+          const { errors } = await save({ amount: 8 })
+          expect(errors[0].error.message).toEqual(
+            `Price ${id} has conditions: send its rules to move it to another currency`
+          )
+          expect(await storedPrices(home)).toEqual(before)
+
+          await save({ amount: 8, rules: [itemTotal("lte", 100)] })
+          expect(await storedPrices(home)).toEqual([
+            expect.objectContaining({
+              id,
+              currency_code: "usd",
+              amount: 8,
+              rules: ["item_total lte 100"],
+            }),
+          ])
+
+          // Its region alone isn't a condition of that kind
+          await updateShippingOptionsWorkflow(container).run({
+            input: [
+              {
+                id: home,
+                prices: [{ id, region_id: region.id, amount: 250, rules: [] }],
+              },
+            ],
+          })
+          await save({ amount: 9 })
+          expect(await storedPrices(home)).toEqual([
+            expect.objectContaining({
+              id,
+              currency_code: "usd",
+              amount: 9,
+              rules: [],
+            }),
+          ])
+        })
+
+        it("keep their conditions when their region's currency changed", async () => {
+          const { region, home } = await setOptions()
+          const { id } = priceOf(await storedPrices(home), 250)
+          await container
+            .resolve(Modules.REGION)
+            .updateRegions(region.id, { currency_code: "usd" })
+
+          await updateShippingOptionsWorkflow(container).run({
+            input: [
+              {
+                id: home,
+                prices: [{ id, region_id: region.id, amount: 8 }],
+              },
+            ],
+          })
+
+          expect(await storedPrices(home)).toEqual([
+            expect.objectContaining({
+              id,
+              currency_code: "usd",
+              amount: 8,
+              rules: ["item_total lte 4000", `region_id eq ${region.id}`],
+            }),
+          ])
+        })
+
+        it("are refused when an option is sent twice", async () => {
+          const { home } = await setOptions()
+          const before = await storedPrices(home)
+
+          const { errors } = await updateShippingOptionsWorkflow(container).run(
+            {
+              input: [
+                { id: home },
+                { id: home, prices: [{ currency_code: "uyu", amount: 5 }] },
+              ],
+              throwOnError: false,
+            }
+          )
+
+          expect(errors[0].error.message).toEqual(
+            "Each shipping option can be sent only once"
+          )
+          expect(await storedPrices(home)).toEqual(before)
+        })
+
+        it("are never taken from another option saved with it", async () => {
+          const { home, agency } = await setOptions()
+          const before = await storedPrices(home, agency)
+          const prices = [
+            {
+              id: priceOf(await storedPrices(home), 300).id,
+              currency_code: "uyu",
+              amount: 310,
+            },
+          ]
+
+          const { errors } = await updateShippingOptionsWorkflow(container).run(
+            {
+              input: [
+                { id: home, prices },
+                { id: agency, prices },
+              ],
+              throwOnError: false,
+            }
+          )
+
+          expect(errors[0].error.message).toEqual(
+            `Price ${prices[0].id} is of another shipping option`
+          )
           expect(await storedPrices(home, agency)).toEqual(before)
         })
       })

@@ -135,9 +135,7 @@ moduleIntegrationTestRunner<IPricingModuleService>({
             }))
           )
 
-          expect(
-            (await pricesOf({ price_set_id: one.id })).map(said)
-          ).toEqual([
+          expect((await pricesOf({ price_set_id: one.id })).map(said)).toEqual([
             "300 for item_total lte 4000 and region_id eq reg_1",
             "299 for item_total gte 4001 and region_id eq reg_1",
             "298",
