@@ -258,14 +258,29 @@ describe("The price of a way to ship", () => {
     await choose(1, "Envío al interior")
     expect(price().value).toBe("250")
     await choose(1, "Envío Montevideo — moto")
-    expect(price().value).toBe("")
     await choose(1, "Envío al interior")
+    expect(price().value).toBe("")
     type("0")
 
     expect(await save("Update", update)).toMatchObject({
       shipping_option_id: "so_interior",
       custom_amount: 0,
     })
+  })
+
+  it("is the draft's again when its own way to ship is chosen back", async () => {
+    editMoto()
+    await choose(1, "Envío al interior")
+    await choose(1, "Envío Montevideo — moto")
+    expect(price().value).toBe("180")
+
+    await choose(0, "Depósito Norte")
+    await choose(0, "Depósito Centro")
+    await choose(1, "Envío Montevideo — moto")
+    expect(price().value).toBe("180")
+    fireEvent.click(screen.getByRole("button", { name: "Update" }))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(update).not.toHaveBeenCalled()
   })
 
   it("is the one typed for the same way to ship", async () => {
