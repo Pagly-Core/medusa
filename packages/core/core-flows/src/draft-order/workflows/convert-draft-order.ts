@@ -1,6 +1,7 @@
 import {
   ChangeActionType,
   EventPriority,
+  MathBN,
   Modules,
   OrderChangeStatus,
   OrderChangeType,
@@ -141,6 +142,8 @@ export const convertDraftOrderWorkflow = createWorkflow(
         "status",
         "is_draft_order",
         "payment_collections.status",
+        "payment_collections.captured_amount",
+        "payment_collections.refunded_amount",
         // Pagly: for the use of its promotions.
         "email",
         "customer_id",
@@ -158,17 +161,16 @@ export const convertDraftOrderWorkflow = createWorkflow(
 
     // Pagly: the promotions count here, as a cart's do when it becomes an order.
     // First of all, so that one with no uses left leaves the draft as it was. The
-    // discount stays the one agreed: it isn't worked out again.
+    // discount stays the one agreed: it isn't worked out again. Only a draft whose
+    // money the store has is never refused; one paid and refunded can be.
     const isPaid = transform(
       { order },
       ({ order }) =>
-        !!order.payment_collections?.some(({ status }) =>
-          [
-            PaymentCollectionStatus.AUTHORIZED,
-            PaymentCollectionStatus.PARTIALLY_AUTHORIZED,
-            PaymentCollectionStatus.PARTIALLY_CAPTURED,
-            PaymentCollectionStatus.COMPLETED,
-          ].includes(status)
+        !!order.payment_collections?.some(
+          ({ status, captured_amount, refunded_amount }) =>
+            status === PaymentCollectionStatus.AUTHORIZED ||
+            status === PaymentCollectionStatus.PARTIALLY_AUTHORIZED ||
+            MathBN.gt(captured_amount ?? 0, refunded_amount ?? 0)
         )
     )
     const usage = registerDraftOrderUsageStep({ order, is_paid: isPaid })
