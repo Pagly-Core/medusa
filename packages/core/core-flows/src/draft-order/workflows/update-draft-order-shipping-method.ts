@@ -24,7 +24,10 @@ import {
   previewOrderChangeStep,
   updateOrderTaxLinesWorkflow,
 } from "../../order"
-import { updateDraftOrderShippingMethodStep } from "../steps/update-draft-order-shipping-metod"
+import {
+  updateDraftOrderShippingMethodStep,
+  UpdateDraftOrderShippingMethodStepInput,
+} from "../steps/update-draft-order-shipping-metod"
 import { validateDraftOrderChangeStep } from "../steps/validate-draft-order-change"
 import { draftOrderFieldsForRefreshSteps } from "../utils/fields"
 import { getShippingToRestore } from "../utils/shipping-to-restore"
@@ -168,7 +171,8 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
         input.data.shipping_option_id !== shippingMethod.shipping_option_id
     )
 
-    // The one it had before the edit, chosen again, has what it had then.
+    // The one it had before the edit, chosen again, has what it had then. A change saved before names were kept
+    // renamed nothing, so it has them still.
     const own = transform(
       { input, orderChange, isAnother },
       ({ input: { data }, orderChange, isAnother }) => {
@@ -176,10 +180,12 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
           ? getShippingToRestore(orderChange.actions, [data.shipping_method_id])
           : []
         const before = method?.before
-        return before?.shipping_option_id === data.shipping_option_id &&
-          isDefined(before?.name)
+        if (before?.shipping_option_id !== data.shipping_option_id) {
+          return
+        }
+        return isDefined(before?.name)
           ? { name: before.name, data: before.data ?? null }
-          : undefined
+          : {}
       }
     )
 
@@ -210,7 +216,11 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
     })
     const renamed = transform(
       { own, optionName },
-      ({ own, optionName }) => own ?? optionName
+      ({
+        own,
+        optionName,
+      }): Pick<UpdateDraftOrderShippingMethodStepInput, "name" | "data"> =>
+        own ?? optionName ?? {}
     )
 
     const { before, after } = updateDraftOrderShippingMethodStep(
@@ -256,7 +266,7 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
             new_is_custom_amount: after.is_custom_amount,
             old_is_tax_inclusive: before.is_tax_inclusive,
             new_is_tax_inclusive: after.is_tax_inclusive,
-            ...(renamed && {
+            ...(isDefined(renamed.name) && {
               old_name: before.name,
               new_name: renamed.name,
               old_data: before.data ?? null,

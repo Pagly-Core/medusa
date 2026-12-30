@@ -309,8 +309,11 @@ medusaIntegrationTestRunner({
 
         it("it can be canceled after a change that keeps them", async () => {
           const { id, before } = await beginBefore()
+          // Back to the way to ship it had: it still has its name.
           await change(id, { shipping_option_id: standardId })
-          expect((await read(id)).name).toEqual("standard")
+          expect(await read(id)).toEqual(before)
+          await change(id, { shipping_option_id: expressId })
+          expect((await read(id)).name).toEqual("express")
           await cancel(id)
           expect(await read(id)).toEqual(before)
         })
