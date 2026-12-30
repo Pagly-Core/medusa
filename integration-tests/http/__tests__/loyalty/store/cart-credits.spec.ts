@@ -1,4 +1,5 @@
-import { ProductStatus } from "@medusajs/framework/utils"
+import { releaseHeldCartDebitsWorkflow } from "@medusajs/loyalty-plugin/workflows"
+import { Modules, ProductStatus } from "@medusajs/framework/utils"
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
 import {
   adminHeaders,
@@ -431,6 +432,291 @@ medusaIntegrationTestRunner({
           )
         ).data.cart
         expect(removed.total).toBe(800)
+      })
+
+      const use = (cartId, body) =>
+        api
+          .post(`/store/carts/${cartId}/store-credits`, body, ownerHeaders)
+          .then(
+            () => ({ status: 200 }),
+            (e) => ({
+              status: e.response.status,
+              message: e.response.data.message,
+            })
+          )
+      const used = async (cartId) => {
+        const cart = await getCart(cartId, ownerHeaders)
+        return {
+          total: cart.total,
+          lines: linesFor(cart, "store-credit").map((line) => line.amount),
+        }
+      }
+      const cartOf = async (variant = expensiveVariant) =>
+        (
+          await createCart(ownerHeaders, [
+            { variant_id: variant.id, quantity: 1 },
+          ])
+        ).id
+
+      // F-1702: what the cart had on counted as already paid, so asking again
+      // took the new amount from what was left.
+      it("leaves the same store credit on when it is asked for again", async () => {
+        const id = await cartOf()
+
+        for (let time = 0; time < 3; time++) {
+          expect(await use(id, { amount: 500 })).toEqual({ status: 200 })
+          expect(await used(id)).toEqual({ total: 300, lines: [500] })
+        }
+      })
+
+      it("leaves it on once when it is asked for twice at the same moment", async () => {
+        const id = await cartOf()
+
+        const answers = await Promise.all([
+          use(id, { amount: 500 }),
+          use(id, { amount: 500 }),
+        ])
+
+        expect(answers).toEqual([{ status: 200 }, { status: 200 }])
+        expect(await used(id)).toEqual({ total: 300, lines: [500] })
+      })
+
+      it("raises it up to what the cart owes, lowers it, and takes all there is when no amount is given", async () => {
+        const id = await cartOf()
+
+        await use(id, { amount: 500 })
+        await use(id, { amount: 1000 })
+        expect(await used(id)).toEqual({ total: 0, lines: [800] })
+
+        await use(id, { amount: 200 })
+        expect(await used(id)).toEqual({ total: 600, lines: [200] })
+
+        for (let time = 0; time < 2; time++) {
+          await use(id, {})
+          expect(await used(id)).toEqual({ total: 0, lines: [800] })
+        }
+      })
+
+      it("covers what the cart owes again once its discount ends", async () => {
+        const promotion = (
+          await api.post(
+            `/admin/promotions`,
+            {
+              code: "HALF-OFF",
+              type: "standard",
+              status: "active",
+              application_method: {
+                type: "percentage",
+                target_type: "order",
+                value: 50,
+                currency_code: "usd",
+              },
+            },
+            adminHeaders
+          )
+        ).data.promotion
+        const id = await cartOf()
+        await api.post(
+          `/store/carts/${id}/promotions`,
+          { promo_codes: [promotion.code] },
+          ownerHeaders
+        )
+        await use(id, { amount: 300 })
+        expect(await used(id)).toEqual({ total: 100, lines: [300] })
+        await api.delete(`/store/carts/${id}/promotions`, {
+          ...ownerHeaders,
+          data: { promo_codes: [promotion.code] },
+        })
+
+        await use(id, { amount: 1000 })
+
+        expect(await used(id)).toEqual({ total: 0, lines: [800] })
+      })
+
+      // F-1166: the part a charge with no final answer holds is out of the
+      // account's balance, and the balance alone was looked at.
+      describe("while a charge with no final answer holds the cart's part", () => {
+        const ledger = async (cartId) => {
+          const { rows } = await dbConnection.raw(
+            `select amount, metadata from store_credit_account_transaction
+               where reference = 'cart' and reference_id = ? and type = 'debit' and deleted_at is null
+               order by created_at`,
+            [cartId]
+          )
+          const account = (
+            await api.get(
+              `/admin/store-credit-accounts/${ownerAccount.id}?fields=id,balance`,
+              adminHeaders
+            )
+          ).data.store_credit_account
+          return {
+            balance: account.balance,
+            debits: rows.map((row) => ({
+              amount: Number(row.amount),
+              held: !!row.metadata?.held_for_payment_session,
+            })),
+          }
+        }
+        const pay = async (cartId) => {
+          const collection = (
+            await api.post(
+              `/store/payment-collections`,
+              { cart_id: cartId },
+              ownerHeaders
+            )
+          ).data.payment_collection
+          return (
+            await api.post(
+              `/store/payment-collections/${collection.id}/payment-sessions`,
+              { provider_id: "pp_system_default" },
+              ownerHeaders
+            )
+          ).data.payment_collection.payment_sessions[0].id
+        }
+        const complete = (cartId) =>
+          api.post(`/store/carts/${cartId}/complete`, {}, ownerHeaders).then(
+            (response) => response.data.type,
+            (e) => e.response.data.type
+          )
+        /** The charge's final failure, as the payment plugin tells of it. */
+        const chargeFails = (cartId, sessionId) =>
+          releaseHeldCartDebitsWorkflow(getContainer()).run({
+            input: { cart_id: cartId, payment_session_id: sessionId },
+          })
+
+        /** A cart of 800 with all the 500 the customer has on it, left at a charge that never answered. */
+        const leftAtTheCharge = async () => {
+          await debit(ownerAccount.id, 500)
+          const id = await cartOf()
+          await use(id, { amount: 500 })
+          const sessionId = await pay(id)
+          jest
+            .spyOn(
+              getContainer().resolve(Modules.PAYMENT),
+              "authorizePaymentSession"
+            )
+            .mockImplementationOnce(async () => {
+              await getContainer()
+                .resolve("store_credit")
+                .holdCartDebits(id, sessionId)
+              throw new Error("Timed out waiting for the provider")
+            })
+          expect(await complete(id)).not.toBe("order")
+          jest.restoreAllMocks()
+          expect(await ledger(id)).toEqual({
+            balance: 0,
+            debits: [{ amount: 500, held: true }],
+          })
+          return { id, sessionId }
+        }
+
+        afterEach(() => jest.restoreAllMocks())
+
+        it("takes the credit off the cart, and the held part waits for its charge", async () => {
+          const { id, sessionId } = await leftAtTheCharge()
+
+          expect(await use(id, { amount: 0 })).toEqual({ status: 200 })
+
+          expect(await used(id)).toEqual({ total: 800, lines: [] })
+          expect(await ledger(id)).toEqual({
+            balance: 0,
+            debits: [{ amount: 500, held: true }],
+          })
+
+          await chargeFails(id, sessionId)
+          expect(await ledger(id)).toEqual({ balance: 500, debits: [] })
+        })
+
+        it("never leaves it on the order that was paid without it", async () => {
+          const { id, sessionId } = await leftAtTheCharge()
+          expect(await use(id, { amount: 0 })).toEqual({ status: 200 })
+          await pay(id)
+
+          expect(await complete(id)).toBe("order")
+          await chargeFails(id, sessionId)
+
+          expect(await ledger(id)).toEqual({ balance: 500, debits: [] })
+        })
+
+        it("puts it back on as often as it is asked for, and the order takes the held part once", async () => {
+          const { id, sessionId } = await leftAtTheCharge()
+
+          expect(await use(id, { amount: 0 })).toEqual({ status: 200 })
+          for (const body of [{ amount: 500 }, { amount: 500 }, {}]) {
+            expect(await use(id, body)).toEqual({ status: 200 })
+            expect(await used(id)).toEqual({ total: 300, lines: [500] })
+          }
+          await pay(id)
+          expect(await complete(id)).toBe("order")
+
+          await chargeFails(id, sessionId)
+          expect(await ledger(id)).toEqual({
+            balance: 0,
+            debits: [{ amount: 500, held: false }],
+          })
+        })
+
+        it("takes it off once when it is asked twice at the same moment", async () => {
+          const { id } = await leftAtTheCharge()
+
+          const answers = await Promise.all([
+            use(id, { amount: 0 }),
+            use(id, { amount: 0 }),
+          ])
+
+          expect(answers).toEqual([{ status: 200 }, { status: 200 }])
+          expect(await used(id)).toEqual({ total: 800, lines: [] })
+          expect(await ledger(id)).toEqual({
+            balance: 0,
+            debits: [{ amount: 500, held: true }],
+          })
+        })
+
+        it("refuses a part of it, which the order could not be placed with, and leaves the cart as it was", async () => {
+          const { id } = await leftAtTheCharge()
+
+          expect(await use(id, { amount: 200 })).toMatchObject({ status: 400 })
+          expect(await used(id)).toEqual({ total: 300, lines: [500] })
+        })
+
+        it("uses new credit beside it, up to what is free", async () => {
+          const { id, sessionId } = await leftAtTheCharge()
+          await api.post(
+            `/admin/store-credit-accounts/${ownerAccount.id}/credit`,
+            { amount: 100 },
+            adminHeaders
+          )
+
+          expect(await use(id, { amount: 600 })).toMatchObject({ status: 400 })
+          expect(await use(id, { amount: 100 })).toEqual({ status: 200 })
+          expect(await used(id)).toEqual({ total: 700, lines: [100] })
+          await pay(id)
+          expect(await complete(id)).toBe("order")
+          expect(await ledger(id)).toEqual({
+            balance: 0,
+            debits: [
+              { amount: 500, held: true },
+              { amount: 100, held: false },
+            ],
+          })
+
+          await chargeFails(id, sessionId)
+          expect(await ledger(id)).toEqual({
+            balance: 500,
+            debits: [{ amount: 100, held: false }],
+          })
+        })
+
+        it("still says there is no balance to another cart of theirs", async () => {
+          await leftAtTheCharge()
+          const other = await cartOf(cheapVariant)
+
+          expect(await use(other, { amount: 100 })).toEqual({
+            status: 400,
+            message: "Store credit account has no balance",
+          })
+          expect(await use(other, { amount: 0 })).toEqual({ status: 200 })
+        })
       })
     })
   },
