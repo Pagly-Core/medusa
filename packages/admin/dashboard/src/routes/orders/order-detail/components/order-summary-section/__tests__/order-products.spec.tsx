@@ -87,6 +87,59 @@ describe("OrderSummarySection as Productos", () => {
     expect(screen.getAllByText("orders.lineState.toPrepare")).toHaveLength(2)
   })
 
+  it("puts a pack's pieces under its name, with how many and what they come to", () => {
+    const of = (position: number, unit: number) => ({
+      pagly_pack_id: "prod_luna",
+      pagly_bundle_key: "a",
+      pagly_bundle_title: "Conjunto Luna",
+      pagly_bundle_unit_quantity: unit,
+      pagly_bundle_position: position,
+      pagly_bundle_size: 2,
+    })
+    const { container } = renderProducts(
+      makeOrder({
+        items: [
+          orderItem("ring", { quantity: 2, metadata: of(1, 1), is_tax_inclusive: true, original_total: 200, total: 160 }),
+          orderItem("chain", { quantity: 4, metadata: of(2, 2), is_tax_inclusive: true, original_total: 100, total: 80 }),
+        ],
+      })
+    )
+
+    const pack = container.querySelector("[data-line-set]")!
+    expect(pack.textContent).toContain("Conjunto Luna")
+    expect(pack.textContent).toContain("products.pack.badge")
+    expect(pack.textContent).toContain("2x")
+    expect(pack.textContent).toContain(getLocaleAmount(240, "uyu"))
+    expect(pack.querySelector("s")!.textContent).toBe(getLocaleAmount(300, "uyu"))
+    expect(container.querySelectorAll("[data-set-piece]")).toHaveLength(2)
+  })
+
+  it("adds up a pack as its lines read: without tax when their prices leave it out", () => {
+    const piece = (id: string, position: number) =>
+      orderItem(id, {
+        quantity: 1,
+        metadata: {
+          pagly_pack_id: "prod_luna",
+          pagly_bundle_key: "a",
+          pagly_bundle_title: "Conjunto Luna",
+          pagly_bundle_unit_quantity: 1,
+          pagly_bundle_position: position,
+          pagly_bundle_size: 2,
+        },
+        is_tax_inclusive: false,
+        subtotal: 100,
+        original_total: 122,
+        discount_total: 12.2,
+        discount_tax_total: 2.2,
+        total: 109.8,
+      })
+    const { container } = renderProducts(makeOrder({ items: [piece("ring", 1), piece("chain", 2)] }))
+
+    const pack = container.querySelector("[data-line-set]")!
+    expect(pack.querySelector("s")!.textContent).toBe(getLocaleAmount(200, "uyu"))
+    expect(pack.textContent).toContain(getLocaleAmount(180, "uyu"))
+  })
+
   it("puts each plugin line part under its line, with the order and the line", () => {
     const seen: [string, string][] = []
     const Part = ({ data, item }: any) => {

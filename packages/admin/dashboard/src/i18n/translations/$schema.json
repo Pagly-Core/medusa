@@ -1994,6 +1994,44 @@
         "domain": {
           "type": "string"
         },
+        "pack": {
+          "type": "object",
+          "properties": {
+            "badge": {
+              "type": "string"
+            },
+            "together": {
+              "type": "string"
+            },
+            "count_one": {
+              "type": "string"
+            },
+            "count_other": {
+              "type": "string"
+            },
+            "soldOut": {
+              "type": "string"
+            },
+            "always": {
+              "type": "string"
+            },
+            "create": {
+              "type": "object",
+              "properties": {
+                "product": {
+                  "type": "string"
+                },
+                "pack": {
+                  "type": "string"
+                }
+              },
+              "required": ["product", "pack"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["badge", "together", "count_one", "count_other", "soldOut", "always", "create"],
+          "additionalProperties": false
+        },
         "list": {
           "type": "object",
           "properties": {
@@ -4555,6 +4593,7 @@
       },
       "required": [
         "domain",
+        "pack",
         "list",
         "edit",
         "create",

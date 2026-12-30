@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import { useUpdateProduct } from "../../../../../hooks/api/products"
+import { readPack } from "../../../../../lib/packs"
 import { useMediaAlts } from "../../../../../lib/media-alt"
 import {
   FactVariant,
@@ -24,7 +25,8 @@ export type ReadyItemId =
   | "alt"
   | "channel"
 
-export type ReadyItem = { id: ReadyItemId; done: boolean }
+/** `fix`: where it is finished when it isn't done; null when a card of the page does it. */
+export type ReadyItem = { id: ReadyItemId; done: boolean; fix: string | null }
 
 const hasText = (html?: string | null) =>
   !!html && html.replace(/<[^>]*>/g, "").trim().length > 0
@@ -50,6 +52,7 @@ export const readyItems = ({
     | "width"
     | "height"
     | "sales_channels"
+    | "metadata"
   >
   variants: FactVariant[]
   currency: string
@@ -63,19 +66,23 @@ export const readyItems = ({
     variants.every((v) => variantPrice(v, currency) !== null)
   // As the blockers read it: a variant sells when it isn't out of stock or
   // a part (a preorder) sells it without stock.
-  const stocked = variants.some(
-    (v) => !isOutOfStock(v) || isCovered(v, cover)
-  )
+  const pack = readPack(product)
+  const stocked = pack
+    ? pack.available !== 0
+    : variants.some((v) => !isOutOfStock(v) || isCovered(v, cover))
   const measured =
     !!product.weight && !!product.length && !!product.width && !!product.height
 
-  const items: ReadyItem[] = [
+  const items: Omit<ReadyItem, "fix">[] = [
     { id: "photos", done: photos },
     { id: "price", done: priced },
     { id: "stock", done: stocked },
     { id: "description", done: hasText(product.description) },
-    { id: "measures", done: measured },
   ]
+  // A pack's products are what ships.
+  if (!pack) {
+    items.push({ id: "measures", done: measured })
+  }
   if (alts?.enabled && photos) {
     items.push({ id: "alt", done: alts.missing === 0 })
   }
@@ -84,7 +91,14 @@ export const readyItems = ({
   if (Array.isArray(product.sales_channels) && !product.sales_channels.length) {
     items.push({ id: "channel", done: false })
   }
-  return items
+  // What a pack costs and has comes from its products, in its own cards.
+  return items.map((item) => ({
+    ...item,
+    fix:
+      pack && (item.id === "price" || item.id === "stock")
+        ? null
+        : FIX[item.id],
+  }))
 }
 
 /** Where an item that isn't done is finished. */
@@ -189,9 +203,9 @@ export const ReadyChecklist = ({
             <span className="txt-small text-ui-fg-base">
               {t(`products.page.ready.items.${item.id}`)}
             </span>
-            {!item.done && (
+            {!item.done && item.fix && (
               <Link
-                to={FIX[item.id]}
+                to={item.fix}
                 className="txt-small-plus text-ui-fg-interactive hover:text-ui-fg-interactive-hover"
               >
                 {t(

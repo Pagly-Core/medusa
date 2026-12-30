@@ -5,6 +5,7 @@ import { useLoaderData, useParams } from "react-router-dom"
 import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
 import { TwoColumnPage } from "../../../components/layout/pages"
 import { useProduct } from "../../../hooks/api/products"
+import { readPack } from "../../../lib/packs"
 import { useExtension } from "../../../providers/extension-provider"
 import { ProductBlockers } from "./components/product-blockers"
 import { ProductDescriptionSection } from "./components/product-description-section"
@@ -79,6 +80,12 @@ const ProductPage = ({ product }: { product: HttpTypes.AdminProduct }) => {
     "product.details.side" as any
   ) as ComponentType<CardPartProps>[]
 
+  // Pagly: what a pack sells, sends and takes off is its pieces': no variants, shipping or selling of its own.
+  const packCards = readPack(product)
+    ? (getWidgets("product.details.pack" as any) as ComponentType<CardPartProps>[])
+    : []
+  const isPack = packCards.length > 0
+
   // Pagly: the header and a draft's checklist span both columns, 20px apart.
   return (
     <TwoColumnPage
@@ -96,7 +103,11 @@ const ProductPage = ({ product }: { product: HttpTypes.AdminProduct }) => {
     >
       <TwoColumnPage.Main>
         <ProductMediaSection product={product} />
-        <ProductVariantSection product={product} facts={facts} />
+        {isPack ? (
+          packCards.map((Card, index) => <Card key={index} data={product} />)
+        ) : (
+          <ProductVariantSection product={product} facts={facts} />
+        )}
         <ProductDescriptionSection product={product} />
         {mainCards.map((Card, index) => (
           <Card key={index} data={product} />
@@ -106,8 +117,15 @@ const ProductPage = ({ product }: { product: HttpTypes.AdminProduct }) => {
       <TwoColumnPage.Sidebar plain>
         <ProductWhereSection product={product} />
         <ProductOrganizationSection product={product} />
-        <ProductShippingSection product={product} />
-        <ProductSellingSection product={product} onCoverStock={coverStock} />
+        {!isPack && (
+          <>
+            <ProductShippingSection product={product} />
+            <ProductSellingSection
+              product={product}
+              onCoverStock={coverStock}
+            />
+          </>
+        )}
         {sideCards.map((Card, index) => (
           <Card key={index} data={product} />
         ))}

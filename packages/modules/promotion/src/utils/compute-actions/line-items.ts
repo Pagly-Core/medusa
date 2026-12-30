@@ -16,6 +16,7 @@ import {
 } from "@medusajs/framework/utils"
 import { Promotion } from "@models"
 import { areRulesValidForContext } from "../validations"
+import { promotionValueOn } from "./offer-percentage"
 import { sortLineItemByPriceAscending } from "./sort-by-price"
 import {
   computeActionForBudgetExceeded,
@@ -149,7 +150,8 @@ function applyPromotionToItems(
     const amount = calculateAdjustmentAmountFromPromotion(
       item,
       {
-        value: promotionValue,
+        // Pagly: an offer's line may carry a percentage of its own.
+        value: promotionValueOn(promotion, item, promotionValue),
         applied_value: appliedPromoValue,
         is_tax_inclusive: promotion.is_tax_inclusive,
         max_quantity: effectiveMaxQuantity,

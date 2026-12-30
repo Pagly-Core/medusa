@@ -1,5 +1,5 @@
-import { ArrowLeft, Plus } from "@medusajs/icons"
-import { Button, clx, IconButton } from "@medusajs/ui"
+import { ArrowLeft, Plus, TriangleDownMini } from "@medusajs/icons"
+import { Button, clx, DropdownMenu, IconButton } from "@medusajs/ui"
 import { Fragment, ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useSearchParams } from "react-router-dom"
@@ -70,6 +70,8 @@ export type PagePrimaryAction = {
 } & (
   | { to: string; state?: unknown }
   | { onClick: () => void; isLoading?: boolean }
+  /** Asks which, in a menu ("Producto", "Pack"). */
+  | { options: { label: string; to: string }[] }
 )
 
 export type PageHeaderProps = {
@@ -213,6 +215,26 @@ const PrimaryAction = ({ label, icon, ...action }: PagePrimaryAction) => {
       {label}
     </>
   )
+
+  if ("options" in action) {
+    return (
+      <DropdownMenu>
+        <DropdownMenu.Trigger asChild>
+          <Button size="small" variant="primary" type="button">
+            {content}
+            <TriangleDownMini />
+          </Button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end">
+          {action.options.map((option) => (
+            <DropdownMenu.Item key={option.to} asChild>
+              <Link to={option.to}>{option.label}</Link>
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu>
+    )
+  }
 
   return "to" in action ? (
     <Button size="small" variant="primary" asChild>

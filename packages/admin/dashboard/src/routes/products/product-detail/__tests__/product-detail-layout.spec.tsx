@@ -26,13 +26,13 @@ vi.mock("react-router-dom", async (importOriginal) => ({
 }))
 
 const { current, covers } = vi.hoisted(() => ({
-  current: { id: "prod_1" },
+  current: { id: "prod_1", metadata: {} as Record<string, unknown> },
   covers: [] as unknown[],
 }))
 
 vi.mock("../../../../hooks/api/products", () => ({
   useProduct: () => ({
-    product: makeProduct({ id: current.id }),
+    product: makeProduct({ id: current.id, metadata: current.metadata }),
     isLoading: false,
     isError: false,
   }),
@@ -130,11 +130,34 @@ vi.mock("../components/product-selling-section", async () => {
 afterEach(() => {
   cleanup()
   parts.current = {}
+  current.metadata = {}
 })
 
 const ids = () => screen.getAllByTestId(/.+/).map((el) => el.dataset.testid)
 
 describe("ProductDetail", () => {
+  it("shows a pack's contents where another product has its variants, and nothing its pieces decide", () => {
+    parts.current["product.details.pack"] = [() => <div data-testid="pack" />]
+    current.metadata = { pagly_pack: { available: 3 } }
+    render(<ProductDetail />)
+
+    expect(ids().filter((id) => ["photos", "pack", "variants", "description", "where", "organization", "shipping", "selling"].includes(id!))).toEqual([
+      "photos",
+      "pack",
+      "description",
+      "where",
+      "organization",
+    ])
+  })
+
+  it("shows no pack's card on any other product", () => {
+    parts.current["product.details.pack"] = [() => <div data-testid="pack" />]
+    render(<ProductDetail />)
+
+    expect(ids()).toContain("variants")
+    expect(ids()).not.toContain("pack")
+  })
+
   it("lays the product out as the approved design, with no drag-and-drop layout", () => {
     parts.current["product.details.main"] = [
       () => <div data-testid="more-data" />,

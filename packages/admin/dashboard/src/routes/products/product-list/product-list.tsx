@@ -46,7 +46,10 @@ export const ProductList = () => {
       }
       primary={{
         label: t("emptyStates.products.action"),
-        to: "create",
+        options: [
+          { label: t("products.pack.create.product"), to: "create" },
+          { label: t("products.pack.create.pack"), to: "create?pack" },
+        ],
       }}
       // The configurable table keeps status among its filters.
       tabs={isViewConfigEnabled ? undefined : { items: tabs, param: "status" }}

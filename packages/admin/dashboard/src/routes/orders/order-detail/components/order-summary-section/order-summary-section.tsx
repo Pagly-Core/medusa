@@ -48,6 +48,7 @@ import {
   getStylizedAmount,
   isAmountLessThenRoundingError,
 } from "../../../../../lib/money-amount-helpers"
+import { linesBySet, LineSet } from "../../../../../lib/packs"
 import { OrderOwed, orderOwed } from "../../../../../lib/order-owed"
 import { exchangeOnItsWay } from "../../../../../lib/exchange-on-its-way"
 import { getTotalCaptured, getTotalPending } from "../../../../../lib/payment"
@@ -195,9 +196,12 @@ const Item = ({
   claims,
   exchanges,
   discountLabels,
+  inSet,
 }: {
   order: AdminOrder
   item: AdminOrderLineItem
+  /** Pagly: a piece of a pack, set in under its name. */
+  inSet?: boolean
   currencyCode: string
   reservation?: AdminReservation
   returns: AdminReturn[]
@@ -230,7 +234,11 @@ const Item = ({
     <>
       <div
         key={item.id}
-        className="text-ui-fg-subtle grid grid-cols-2 items-center gap-x-4 px-6 py-4"
+        data-set-piece={inSet || undefined}
+        className={clx(
+          "text-ui-fg-subtle grid grid-cols-2 items-center gap-x-4 px-6 py-4",
+          inSet && "pl-10"
+        )}
       >
         <div className=" flex justify-between gap-x-2 ">
           <div className=" group flex items-start gap-x-4">
@@ -354,6 +362,58 @@ const everyReturnOf = (orderId: string) => ({
   limit: 100,
 })
 
+/** Pagly: a pack, or products bought together: how many, and what they came to, with tax or without as their lines read. */
+const SetHeading = ({
+  set,
+  items,
+  currencyCode,
+}: {
+  set: LineSet
+  items: AdminOrderLineItem[]
+  currencyCode: string
+}) => {
+  const { t } = useTranslation()
+  const sum = (amount: (item: AdminOrderLineItem) => unknown) =>
+    items.reduce((total, item) => total + Number(amount(item) || 0), 0)
+  const [total, original] = [
+    sum((item) =>
+      item.is_tax_inclusive
+        ? item.total
+        : item.subtotal -
+          ((item.discount_total ?? 0) - (item.discount_tax_total ?? 0))
+    ),
+    sum((item) =>
+      item.is_tax_inclusive ? item.original_total : item.subtotal
+    ),
+  ]
+
+  return (
+    <div className="flex items-center justify-between gap-x-4 px-6 pt-4">
+      <div className="flex min-w-0 items-center gap-x-2">
+        <Text size="small" leading="compact" weight="plus" className="truncate">
+          {set.title}
+        </Text>
+        <Badge size="2xsmall">
+          {t(set.pack ? "products.pack.badge" : "products.pack.together")}
+        </Badge>
+        <Text size="small" leading="compact" className="text-ui-fg-subtle">
+          <span className="tabular-nums">{set.count}</span>x
+        </Text>
+      </div>
+      <div className="flex shrink-0 items-baseline gap-x-2 tabular-nums">
+        {original > total && (
+          <s className="txt-compact-small text-ui-fg-muted">
+            {getLocaleAmount(original, currencyCode)}
+          </s>
+        )}
+        <Text size="small" leading="compact" weight="plus">
+          {getLocaleAmount(total, currencyCode)}
+        </Text>
+      </div>
+    </div>
+  )
+}
+
 const ItemBreakdown = ({
   order,
   reservations,
@@ -386,25 +446,30 @@ const ItemBreakdown = ({
 
   return (
     <div>
-      {order.items?.map((item) => {
-        const reservation = reservationsMap.get(item.id)
-
-        return (
-          <Item
-            key={item.id}
-            order={order}
-            item={item}
-            currencyCode={order.currency_code}
-            reservation={reservation}
-            returns={
-              reversalsShown ? returns.filter((r) => r.claim_id) : returns
-            }
-            exchanges={reversalsShown ? [] : exchanges}
-            claims={claims}
-            discountLabels={discountLabels}
-          />
-        )
-      })}
+      {/* Pagly: a pack's pieces under its name. */}
+      {linesBySet(order.items ?? []).map(({ set, items }) => (
+        <div key={set?.key ?? items[0].id} data-line-set={set?.key}>
+          {set && (
+            <SetHeading set={set} items={items} currencyCode={order.currency_code} />
+          )}
+          {items.map((item) => (
+            <Item
+              key={item.id}
+              order={order}
+              item={item}
+              inSet={!!set}
+              currencyCode={order.currency_code}
+              reservation={reservationsMap.get(item.id)}
+              returns={
+                reversalsShown ? returns.filter((r) => r.claim_id) : returns
+              }
+              exchanges={reversalsShown ? [] : exchanges}
+              claims={claims}
+              discountLabels={discountLabels}
+            />
+          ))}
+        </div>
+      ))}
     </div>
   )
 }

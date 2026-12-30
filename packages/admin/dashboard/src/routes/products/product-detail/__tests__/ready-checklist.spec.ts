@@ -130,10 +130,35 @@ describe("readyItems, the store's channel", () => {
     const base = { variants: [priced()], currency: "uyu", alts: null }
     expect(
       readyItems({ ...base, product: product({ sales_channels: [] }) }).find((i) => i.id === "channel")
-    ).toEqual({ id: "channel", done: false })
+    ).toEqual({ id: "channel", done: false, fix: "sales-channels" })
     expect(
       readyItems({ ...base, product: product({ sales_channels: [{ id: "sc_1" }] }) }).map((i) => i.id)
     ).not.toContain("channel")
     expect(readyItems({ ...base, product: product() }).map((i) => i.id)).not.toContain("channel")
+  })
+})
+
+describe("a draft pack's list", () => {
+  const items = (available: number | null) =>
+    readyItems({
+      product: product({ weight: null, length: null, metadata: { pagly_pack: { available } } }),
+      variants: [makeVariant(null, null, { manage_inventory: false } as any)],
+      currency: "uyu",
+      alts: null,
+    })
+
+  it("asks no measures of it: its products are what ships", () => {
+    expect(items(3).map((i) => i.id)).toEqual(["photos", "price", "stock", "description"])
+  })
+
+  it("has stock when there are packs to sell", () => {
+    expect(done(items(3)).stock).toBe(true)
+    expect(done(items(null)).stock).toBe(true)
+    expect(done(items(0)).stock).toBe(false)
+  })
+
+  it("leaves its price and stock to its own cards: no form to go to", () => {
+    expect(items(0).filter((i) => i.fix === null).map((i) => i.id)).toEqual(["price", "stock"])
+    expect(items(0).find((i) => i.id === "photos")!.fix).toBe("media?view=edit")
   })
 })
