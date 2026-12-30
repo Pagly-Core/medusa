@@ -66,6 +66,7 @@ import {
 } from "../../../../lib/utils/default-names"
 import { required } from "../../../../lib/schemas/messages"
 import { convertNumber } from "../../../../lib/utils/number-utils"
+import { isTaxIncluded } from "../../../../lib/utils/tax-utils"
 
 const STACKED_MODAL_ID = "items_stacked_modal"
 
@@ -340,7 +341,13 @@ const ItemsForm = ({ preview, currencyCode }: ItemsFormProps) => {
                 </div>
                 <div className="text-right">
                   <Text size="small" weight="plus" leading="compact">
-                    {getStylizedAmount(preview.item_subtotal, currencyCode)}
+                    {/* Pagly: the same subtotal as the draft's page. */}
+                    {getStylizedAmount(
+                      isTaxIncluded(preview)
+                        ? preview.original_item_total
+                        : preview.item_subtotal,
+                      currencyCode
+                    )}
                   </Text>
                 </div>
               </div>

@@ -19,6 +19,8 @@ import { inSpanish } from "../../../../../__tests__/fixtures/i18n"
 import { openActionMenu } from "../../../../../__tests__/fixtures/menus"
 import Items from "../page"
 
+const amounts = vi.hoisted(() => ({ preview: {} as Record<string, unknown> }))
+
 const mutation = vi.hoisted(() => () => ({
   mutateAsync: () => Promise.resolve(),
   isPending: false,
@@ -57,6 +59,7 @@ vi.mock("../../../../../hooks/api/orders", async () => {
         id: "order_draft",
         items: [mugItem, shirtItem],
         item_subtotal: 2790,
+        ...amounts.preview,
       },
       isPending: false,
       isError: false,
@@ -105,6 +108,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup()
+  amounts.preview = {}
 })
 
 const renderItems = () =>
@@ -126,6 +130,24 @@ const openVariantPicker = () => {
 }
 
 describe("Edit items", () => {
+  it.each([
+    ["in, when its prices do", true, "3,403.80"],
+    ["apart, when its shipping has them so", false, "2,790.00"],
+  ])("says the draft's subtotal with the taxes %s", (_, shippingTaxesIn, subtotal) => {
+    amounts.preview = {
+      items: [mugItem, shirtItem].map((item) => ({
+        ...item,
+        is_tax_inclusive: true,
+      })),
+      shipping_methods: [{ id: "sm_1", is_tax_inclusive: shippingTaxesIn }],
+      original_item_total: 3403.8,
+    }
+    renderItems()
+
+    const row = screen.getByText("Subtotal").closest("div.grid")!
+    expect(row.lastElementChild!.textContent).toContain(subtotal)
+  })
+
   it("names a product's one version by the product alone", () => {
     renderItems()
 

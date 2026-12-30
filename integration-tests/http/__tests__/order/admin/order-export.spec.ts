@@ -104,7 +104,7 @@ medusaIntegrationTestRunner({
         await credit("pagly_return_covered", 7)
 
         const { data } = await api.get(
-          `/admin/orders/${order.id}?fields=total,subtotal,tax_total,shipping_total,discount_total,credit_lines.*,payment_collections.refunded_amount`,
+          `/admin/orders/${order.id}?fields=total,item_subtotal,shipping_subtotal,tax_total,credit_lines.*,payment_collections.refunded_amount`,
           adminHeaders
         )
         const [row] = await exported()
@@ -114,10 +114,14 @@ medusaIntegrationTestRunner({
         expect(row).toEqual(
           expect.objectContaining({
             "Gift Card Total": 20,
+            "Store Credit Total": 5,
+            // What went back raises the total again; the refund and what the
+            // store covers lower it.
+            "Adjustments Total": -25.25,
             "Refunded Total": 42.75,
-            Subtotal: data.order.subtotal,
-            "Shipping Total": data.order.shipping_total,
-            "Discount Total": data.order.discount_total,
+            Subtotal: data.order.item_subtotal,
+            "Shipping Total": data.order.shipping_subtotal,
+            "Discount Total": 0,
             "Tax Total": data.order.tax_total,
             Total: data.order.total,
           })
