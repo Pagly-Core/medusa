@@ -350,7 +350,11 @@ export function mikroOrmBaseRepositoryFactory<const T extends object>(
       await manager
         .createQueryBuilder(this.entity.name)
         .select(keys as any)
-        .where({ $or: primaryKeys } as any)
+        .where(
+          (keys.length === 1
+            ? { [keys[0]]: primaryKeys.map((row) => row[keys[0]]) }
+            : { $or: primaryKeys }) as any
+        )
         .orderBy(keys.map((key) => ({ [key]: "ASC" })) as any)
         .getKnexQuery()
         .transacting(transaction)
