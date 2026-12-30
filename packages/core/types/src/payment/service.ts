@@ -542,7 +542,8 @@ export interface IPaymentModuleService extends IModuleService {
    * This method checks whether a payment session's payment stands, from the payment recorded for it and the
    * payment provider's status. A payment that was canceled or refunded in full, or that the provider doesn't report
    * as authorized or captured, doesn't. If the provider can't be read, a recorded payment stands and a session
-   * without one doesn't. A session whose recorded payment was given back is marked as canceled.
+   * without one doesn't. A session whose recorded payment was given back is marked as canceled. While a refund of
+   * the whole payment waits for the provider's answer, the payment doesn't stand and the session isn't canceled.
    *
    * @param {string} id - The payment session's ID.
    * @param {Context} sharedContext - A context used to share resources, such as transaction manager, between the application and the module.
