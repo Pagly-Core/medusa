@@ -25,6 +25,7 @@ import { restoreDraftOrderShippingMethodsStep } from "../steps/restore-draft-ord
 import { validateDraftOrderChangeStep } from "../steps/validate-draft-order-change"
 import { draftOrderFieldsForRefreshSteps } from "../utils/fields"
 import { getNetChanges } from "../utils/net-changes"
+import { getShippingToRestore } from "../utils/shipping-to-restore"
 import { acquireLockStep, releaseLockStep } from "../../locking"
 
 export const cancelDraftOrderEditWorkflowId = "cancel-draft-order-edit"
@@ -137,30 +138,11 @@ export const cancelDraftOrderEditWorkflow = createWorkflow(
 
     const shippingToRestore = transform(
       { order, orderChange },
-      ({ order, orderChange }) => {
-        // Pagly: a way to ship the edit added goes away with it, so there is nothing to put back on it.
-        const methodIds = (order.shipping_methods ?? []).map(({ id }) => id)
-
-        return getNetChanges(orderChange.actions, [
-          ChangeActionType.SHIPPING_UPDATE,
-        ])
-          .filter(({ id }) => methodIds.includes(id))
-          .map(({ id, first, last }) => ({
-            id,
-            before: {
-              shipping_option_id: first.details?.old_shipping_option_id,
-              amount: first.details?.old_amount,
-              is_custom_amount: first.details?.old_is_custom_amount,
-              is_tax_inclusive: first.details?.old_is_tax_inclusive,
-            },
-            after: {
-              shipping_option_id: last.details?.new_shipping_option_id,
-              amount: last.details?.new_amount,
-              is_custom_amount: last.details?.new_is_custom_amount,
-              is_tax_inclusive: last.details?.new_is_tax_inclusive,
-            },
-          }))
-      }
+      ({ order, orderChange }) =>
+        getShippingToRestore(
+          orderChange.actions,
+          (order.shipping_methods ?? []).map(({ id }) => id)
+        )
     )
 
     parallelize(
@@ -170,7 +152,7 @@ export const cancelDraftOrderEditWorkflow = createWorkflow(
 
     when(shippingToRestore, (methods) => !!methods?.length).then(() => {
       restoreDraftOrderShippingMethodsStep({
-        shippingMethods: shippingToRestore as any,
+        shippingMethods: shippingToRestore,
       })
 
       // Pagly: each change worked its taxes out again.
