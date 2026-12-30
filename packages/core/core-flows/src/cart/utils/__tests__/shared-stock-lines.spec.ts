@@ -26,9 +26,13 @@ const variant = (
   settings = {}
 ) => ({ id, manage_inventory: true, inventory_items, ...settings })
 
-const prepare = (input: Record<string, unknown>) =>
+const prepare = (
+  input: Record<string, unknown>,
+  fulfillment_location_ids?: Record<string, string>
+) =>
   prepareConfirmInventoryInput({
     input: { sales_channel_id: "sc_1", ...input } as any,
+    fulfillment_location_ids,
   }).items
 
 /** Where each line is reserved, and how much of it. */
@@ -141,6 +145,44 @@ describe("prepareConfirmInventoryInput: lines that share stock", () => {
     expect(items).toHaveLength(quantities.length)
     expect(asked).toEqual(stock)
   })
+
+  // None of these fits in the order they come.
+  it.each([
+    [
+      "keeps the location a line is fulfilled from",
+      [2, 3, 3],
+      { a: 3, b: 3, c: 2 },
+      { li_1: "b" },
+      ["c", "b", "a"],
+    ],
+    [
+      "gives up the location a line is fulfilled from when the rest need it",
+      [2, 3],
+      { a: 3, b: 2 },
+      { li_0: "a" },
+      ["b", "a"],
+    ],
+  ])(
+    "%s while it finds room for all",
+    (_, quantities, stock, own, expected) => {
+      const items = prepare(
+        {
+          variants: [ring(stock as any)],
+          items: quantities.map((quantity, i) => ({
+            id: `li_${i}`,
+            variant_id: "ring",
+            quantity,
+          })),
+        },
+        own as any
+      )
+
+      const placed = places(items)
+      expect(quantities.map((_, i) => placed[`li_${i}:ii_ring`][0])).toEqual(
+        expected
+      )
+    }
+  )
 
   it("gives the stock to the line that can't be backordered", () => {
     const items = prepare({

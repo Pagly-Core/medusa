@@ -363,6 +363,99 @@ medusaIntegrationTestRunner({
       )
     })
 
+    describe("Store: lines that share stock kept in two locations", () => {
+      let second
+
+      const setStocks = async (first: number, other: number) => {
+        await setStock(ringItem, first)
+        await admin(
+          `inventory-items/${ringItem.id}/location-levels/${second.id}`,
+          { stocked_quantity: other }
+        )
+      }
+      /** What is reserved in the first location, and in the second. */
+      const getPlaces = async () => {
+        const { inventory_levels } = (
+          await api.get(
+            `/admin/inventory-items/${ringItem.id}/location-levels`,
+            adminHeaders
+          )
+        ).data
+
+        return [location, second].map(
+          ({ id }) =>
+            inventory_levels.find((level) => level.location_id === id)
+              .reserved_quantity
+        )
+      }
+
+      beforeEach(async () => {
+        ;({ stock_location: second } = await admin("stock-locations", {
+          name: "Shop",
+        }))
+        await admin(`stock-locations/${second.id}/sales-channels`, {
+          add: [salesChannel.id],
+        })
+        await admin(`inventory-items/${ringItem.id}/location-levels`, {
+          location_id: second.id,
+          stocked_quantity: 3,
+        })
+      })
+
+      it("places the order with each line where it fits", async () => {
+        await setStocks(3, 3)
+        const cart = await createCart(
+          line("ring", 2, "Ana"),
+          line("ring", 2, "Eva")
+        )
+
+        expect((await pay(cart.id)).data.type).toEqual("order")
+        expect(await getPlaces()).toEqual([2, 2])
+      })
+
+      it.each([
+        [2, 3, 3, 2],
+        [2, 3, 2, 3],
+        [3, 2, 3, 2],
+        [3, 2, 2, 3],
+      ])(
+        "places the order of a %s and a %s with %s and %s in them",
+        async (ana, eva, first, other) => {
+          await setStocks(first, other)
+          const cart = await createCart(
+            line("ring", ana, "Ana"),
+            line("ring", eva, "Eva")
+          )
+
+          expect((await pay(cart.id)).data.type).toEqual("order")
+          expect(await getPlaces()).toEqual([first, other])
+        }
+      )
+
+      it("refuses the checkout, with nothing charged, of a line that fits whole in neither", async () => {
+        await setStocks(3, 3)
+        // Six in all, so the cart takes them, but one is left in each.
+        const cart = await createCart(
+          line("ring", 2, "Ana"),
+          line("ring", 2, "Eva"),
+          line("ring", 2, "Ema")
+        )
+
+        const { status, data } = await pay(cart.id)
+
+        expect([status, data.message]).toEqual([
+          400,
+          expect.stringContaining("Not enough stock available for item"),
+        ])
+        expect(await getPlaces()).toEqual([0, 0])
+        const { payments } = (await api.get(`/admin/payments`, adminHeaders))
+          .data
+        expect(payments).toEqual([])
+        const { orders } = (await api.get(`/admin/orders`, adminHeaders)).data
+        expect(orders).toEqual([])
+      })
+    })
+
     describe("Admin: a draft with lines that share stock", () => {
       it("is converted only when they fit together", async () => {
         const { draft_order } = await admin("draft-orders", {

@@ -108,4 +108,13 @@ describe("confirmVariantInventoryWorkflow: lines that share stock", () => {
       refused
     )
   })
+
+  it("doesn't count a line that is itself sold without stock", async () => {
+    const [line] = rings(5)
+    const without = { ...line, allow_backorder: true }
+
+    expect(await run({ a: 3 }, [without, ...rings(1, 2)])).toEqual([])
+    expect(await run({ a: 3 }, [...rings(1, 2), without])).toEqual([])
+    expect(await run({ a: 3 }, [without, ...rings(2, 2)])).toEqual(refused)
+  })
 })

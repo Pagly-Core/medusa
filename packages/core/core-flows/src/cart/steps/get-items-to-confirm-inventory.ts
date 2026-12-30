@@ -18,7 +18,7 @@ type CartLine = {
 /**
  * The lines of a cart whose stock is to be confirmed.
  */
-export interface GetItemsToConfirmInventoryStepInput {
+export type GetItemsToConfirmInventoryStepInput = {
   /**
    * The lines that ask for more: new, or with a higher quantity. Each with the
    * quantity it will have.
@@ -28,15 +28,22 @@ export interface GetItemsToConfirmInventoryStepInput {
    * The variants of those lines, with the stock of their inventory items.
    */
   variants?: Variant[]
-  /**
-   * The cart's other lines, as they will be. Leave out the removed ones.
-   */
-  other_items?: CartLine[]
-  /**
-   * The cart to retrieve the other lines of, if they aren't given.
-   */
-  cart_id?: string
-}
+} & (
+  | {
+      /**
+       * The cart's other lines, as they will be. Leave out the removed ones.
+       */
+      other_items: CartLine[]
+      cart_id?: undefined
+    }
+  | {
+      /**
+       * The cart to retrieve the other lines of, when they stay as they are.
+       */
+      cart_id: string
+      other_items?: undefined
+    }
+)
 
 export const getItemsToConfirmInventoryStepId =
   "get-items-to-confirm-inventory-step"
