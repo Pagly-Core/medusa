@@ -259,14 +259,14 @@ medusaIntegrationTestRunner({
         const row = await rowOf({
           currency_code: "crc",
           items: [{ title: "Taza", quantity: 1, unit_price: 1506.09 }],
-          credit_lines: [credit("payment_collection", 0.5)],
+          credit_lines: [credit("payment_collection", 100.25)],
         })
 
         expect(row).toEqual(
           expect.objectContaining({
             Subtotal: 1506.09,
-            "Adjustments Total": -0.5,
-            Total: 1505.59,
+            "Adjustments Total": -100.25,
+            Total: 1405.84,
           })
         )
         expectToAddUp(row)

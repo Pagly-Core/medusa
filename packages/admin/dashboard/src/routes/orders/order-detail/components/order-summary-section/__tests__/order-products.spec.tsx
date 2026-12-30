@@ -177,6 +177,7 @@ describe("OrderSummarySection as Productos", () => {
           pagly_bundle_size: 2,
         },
         is_tax_inclusive: true,
+        tax_lines: [{ code: "iva", rate: 22 }] as any,
         unit_price: 122,
         subtotal: 100,
         original_total: 122,

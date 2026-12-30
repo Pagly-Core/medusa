@@ -555,7 +555,7 @@ const CostBreakdown = ({
   // Pagly: credit lines change the total and not its taxes, so these are no
   // longer the ones in it: they could be bigger than the total. Whether
   // they should go down with it is an accounting rule still to be decided.
-  const taxOfPurchase = !isAmountLessThenRoundingError(
+  const taxOfOrder = !isAmountLessThenRoundingError(
     getTotalCreditLines(order.credit_lines ?? []),
     order.currency_code
   )
@@ -673,8 +673,8 @@ const CostBreakdown = ({
             {t(
               !taxIncluded
                 ? "orders.summary.tax"
-                : taxOfPurchase
-                ? "orders.summary.taxOfPurchase"
+                : taxOfOrder
+                ? "orders.summary.taxOfOrder"
                 : "orders.summary.taxIncluded"
             )}
           </span>

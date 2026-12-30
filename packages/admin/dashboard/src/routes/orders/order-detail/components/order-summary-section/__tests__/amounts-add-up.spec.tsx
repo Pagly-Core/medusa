@@ -187,7 +187,7 @@ const amountIfAny = (label: string) =>
   rowsOf(label).length ? amountOf(label) : 0
 
 const INCLUDED = "Impuestos incluidos"
-const OF_THE_PURCHASE = "IVA de la compra"
+const OF_THE_ORDER = "IVA del pedido"
 
 /** The rows over the total, added up as they are written. */
 const addedUp = () =>
@@ -311,19 +311,19 @@ describe("the taxes under an order's total", () => {
     renderOrder(order)
 
     expect(amountOf(INCLUDED)).toBe(Math.round(order.tax_total * 100))
-    expect(screen.queryByText(OF_THE_PURCHASE)).toBeNull()
+    expect(screen.queryByText(OF_THE_ORDER)).toBeNull()
   })
 
   it.each([
     ["a gift card paid a part", [giftCard]],
     ["store credit paid it whole", [credit("store-credit", 3873)]],
     ["a part was refunded without a return", [refunded]],
-  ])("are the purchase's when %s", (_, credits) => {
+  ])("are the order's when %s", (_, credits) => {
     const order = orderOf({ credits })
     renderOrder(order)
 
-    expect(amountOf(OF_THE_PURCHASE)).toBe(69841)
-    expect(amountOf(OF_THE_PURCHASE)).toBe(Math.round(order.tax_total * 100))
+    expect(amountOf(OF_THE_ORDER)).toBe(69841)
+    expect(amountOf(OF_THE_ORDER)).toBe(Math.round(order.tax_total * 100))
     expect(screen.queryByText(INCLUDED)).toBeNull()
   })
 
@@ -344,14 +344,14 @@ describe("the taxes under an order's total", () => {
     renderOrder(orderOf({ taxesIn: false, credits: [giftCard] }))
 
     expect(amountOf("Impuestos")).toBe(93720)
-    expect(screen.queryByText(OF_THE_PURCHASE)).toBeNull()
+    expect(screen.queryByText(OF_THE_ORDER)).toBeNull()
   })
 
   it("say it in English too", async () => {
     await i18n.changeLanguage("en")
     renderOrder(orderOf({ credits: [giftCard] }))
 
-    expect(screen.getByText("Tax on the purchase")).toBeTruthy()
+    expect(screen.getByText("Order tax")).toBeTruthy()
     expect(screen.queryByText("Taxes included")).toBeNull()
   })
 })

@@ -1782,7 +1782,7 @@
       "total": "Total",
       "tax": "Impuestos",
       "taxIncluded": "Impuestos incluidos",
-      "taxOfPurchase": "IVA de la compra",
+      "taxOfOrder": "IVA del pedido",
       "paid": "Pagado",
       "pending": "Pendiente",
       "toCapture": "Por cobrar",

@@ -1700,7 +1700,7 @@
       "total": "Total",
       "tax": "Taxes",
       "taxIncluded": "Taxes included",
-      "taxOfPurchase": "Tax on the purchase",
+      "taxOfOrder": "Order tax",
       "paid": "Paid",
       "pending": "Pending",
       "toCapture": "To capture",
