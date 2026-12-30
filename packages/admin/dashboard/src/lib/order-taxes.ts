@@ -1,4 +1,8 @@
-type Line = { is_tax_inclusive?: boolean }
+type Line = {
+  is_tax_inclusive?: boolean
+  unit_price?: number
+  amount?: number
+}
 
 /**
  * Pagly: whether an order's amounts are shown with their taxes: only when
@@ -12,11 +16,21 @@ export const isTaxIncluded = ({
 }: {
   items?: Line[] | null
   shipping_methods?: Line[] | null
-}) =>
-  !!items?.length &&
-  [...items, ...(shipping_methods ?? [])].every(
-    ({ is_tax_inclusive }) => is_tax_inclusive
+}) => {
+  const lines = [...(items ?? []), ...(shipping_methods ?? [])]
+  // What costs nothing has no taxes to be in it or apart, whatever it says: a
+  // return sent for nothing is written as if they were apart.
+  const priced = lines.filter(
+    ({ unit_price, amount }) => Number(unit_price ?? amount) !== 0
   )
+
+  return (
+    !!items?.length &&
+    (priced.length ? priced : lines).every(
+      ({ is_tax_inclusive }) => is_tax_inclusive
+    )
+  )
+}
 
 /**
  * Pagly: what a line's unit and the whole line cost before discounts, with
@@ -25,16 +39,21 @@ export const isTaxIncluded = ({
 export const lineAmounts = (
   item: {
     is_tax_inclusive?: boolean
-    quantity: number
     unit_price: number
+    tax_lines?: { rate: number }[] | null
     subtotal?: number
     original_total?: number
   },
   taxIncluded: boolean
 ) => {
-  const total = Number((taxIncluded ? item.original_total : item.subtotal) || 0)
-  // Only a price that has its taxes in differs from what is shown without them.
-  const isUnitShown = taxIncluded || !item.is_tax_inclusive || !item.quantity
+  // From its price: the line's total is only of the units that didn't come back.
+  const rate =
+    taxIncluded || !item.is_tax_inclusive
+      ? 0
+      : (item.tax_lines ?? []).reduce((sum, { rate }) => sum + Number(rate), 0)
 
-  return { unit: isUnitShown ? item.unit_price : total / item.quantity, total }
+  return {
+    unit: item.unit_price / (1 + rate / 100),
+    total: Number((taxIncluded ? item.original_total : item.subtotal) || 0),
+  }
 }

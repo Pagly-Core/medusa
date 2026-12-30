@@ -8,7 +8,6 @@ import {
   MathBN,
   Modules,
   deduplicate,
-  defaultCurrencies,
 } from "@medusajs/framework/utils"
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
 import { json2csv } from "json-2-csv"
@@ -91,6 +90,18 @@ const AMOUNT_FIELDS = [
 ]
 
 /**
+ * Pagly: the decimals the order's page writes a currency with. Not the ones of
+ * `defaultCurrencies`, which gives none to some that have cents (CRC).
+ */
+const getDecimals = (currencyCode?: string) =>
+  /^[a-z]{3}$/i.test(currencyCode ?? "")
+    ? new Intl.NumberFormat("en", {
+        style: "currency",
+        currency: currencyCode,
+      }).resolvedOptions().maximumFractionDigits!
+    : 2
+
+/**
  * Pagly: a row's amounts, in its currency's decimals, that add up to its total:
  * subtotal + shipping − discount − gift cards − store credit + adjustments, and
  * the taxes when they aren't included. With prices that include them every
@@ -98,13 +109,19 @@ const AMOUNT_FIELDS = [
  * before its discount, which is in the discount.
  */
 const getAmounts = (order: any) => {
-  const digits =
-    defaultCurrencies[order.currency_code?.toUpperCase()]?.decimal_digits ?? 2
+  const digits = getDecimals(order.currency_code)
   const settled = getSettledTotals(order)
   const lines = [...(order.items ?? []), ...(order.shipping_methods ?? [])]
+  // What costs nothing has no taxes to be in it or apart, whatever it says: a
+  // return sent for nothing is written as if they were apart.
+  const priced = lines.filter(
+    ({ unit_price, amount }) => !MathBN.eq(unit_price ?? amount ?? 0, 0)
+  )
   const isTaxIncluded =
     !!order.items?.length &&
-    lines.every(({ is_tax_inclusive }) => is_tax_inclusive)
+    (priced.length ? priced : lines).every(
+      ({ is_tax_inclusive }) => is_tax_inclusive
+    )
 
   const amounts = {
     subtotal: isTaxIncluded ? order.original_item_total : order.item_subtotal,
