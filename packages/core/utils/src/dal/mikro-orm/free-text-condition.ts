@@ -4,9 +4,8 @@
  * "Núñez" finds "Nunez".
  *
  * A word becomes a pattern of letters ("l[aáàâ…]mp…") and not a function on
- * the column. The proxy in front of the shared database lets only listed
- * functions through (neither `unaccent` nor `translate`) but any operator, it
- * needs no extension, index or migration, and over 50,000 products it takes
+ * the column (`unaccent`, `translate`): it needs no extension, permission,
+ * index or migration in the shared database. Over 50,000 products it takes
  * about half the time `ilike` did, where `translate(lower(…))` took ten
  * times as long.
  */
