@@ -20,7 +20,7 @@ export default async ({ app, container, plugins }: Options) => {
     parsedUrl.shift()
     const queryParamsStr = parsedUrl.join("?")
     if (queryParamsStr) {
-      req.query = qs.parse(queryParamsStr, { arrayLimit: Infinity })
+      req.query = qs.parse(queryParamsStr, { arrayLimit: 1000 })
     }
     next()
   })

@@ -339,6 +339,14 @@ These were resolved by hand. Keep these resolutions in a merge:
 
 Identities with no stored credentials update time skip #17779's check, so nobody is signed out when it ships.
 
+2026-12-29 (a crafted query string could block the server; upstream fixed it in 2.25.4), upstream PR: #18531.
+
+This was resolved by hand. Keep this resolution in a merge:
+
+| File | Resolution |
+| --- | --- |
+| `packages/medusa/src/loaders/api.ts` | #18531 changes only `arrayLimit`. The `Object.defineProperty` around it upstream belongs to Express 5 (#17614), which isn't picked. Its line in `packages/medusa/AGENTS.md` is left out, because the fork doesn't have that file. |
+
 ## Bringing in an upstream release
 
 ```bash
