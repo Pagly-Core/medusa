@@ -5,6 +5,7 @@ import {
   deduplicate,
   Modules,
 } from "@medusajs/framework/utils"
+import type { Link } from "@medusajs/framework/modules-sdk"
 import type { RemoteQueryFunction } from "@medusajs/framework/types"
 import {
   IInventoryService,
@@ -43,39 +44,63 @@ async function getVariantIdsWithoutInventory(
 }
 
 /**
- * Pagly: the inventory items these SKUs have and no variant sells from, by
- * SKU. Turning `manage_inventory` off only unlinks a variant's item: it keeps
- * the SKU and its stock, and a second item of the same SKU is refused.
+ * Pagly: by variant, the inventory item it had before it stopped counting its
+ * stock. Turning `manage_inventory` off only unlinks the item: it keeps its
+ * SKU, and a second one is refused, and its stock. Told by the variant's own
+ * unlinked rows and not by the SKU alone, which another product may have left
+ * behind; and never one that another variant sells from by now.
  */
-async function getUnlinkedItemIds(
-  skus: string[],
+async function getPreviousItemIds(
+  variants: { id: string; sku?: string | null }[],
   inventoryService: IInventoryService,
-  query: Omit<RemoteQueryFunction, symbol>
+  remoteLink: Link
 ): Promise<Map<string, string>> {
-  if (!skus.length) {
+  const links = remoteLink.getLinkModule(
+    Modules.PRODUCT,
+    "variant_id",
+    Modules.INVENTORY,
+    "inventory_item_id"
+  )!
+  type Row = { variant_id: string; inventory_item_id: string }
+  // None of these variants is linked now, so all its rows are unlinked ones.
+  const unlinked = (await links.list(
+    { variant_id: variants.map(({ id }) => id) },
+    { withDeleted: true, order: { deleted_at: "DESC" } }
+  )) as Row[]
+
+  if (!unlinked.length) {
     return new Map()
   }
 
-  const items = await inventoryService.listInventoryItems(
-    { sku: skus },
-    { select: ["id", "sku"], take: skus.length }
+  const itemIds = deduplicate(
+    unlinked.map(({ inventory_item_id }) => inventory_item_id)
+  )
+  const items = new Map(
+    (
+      await inventoryService.listInventoryItems(
+        { id: itemIds },
+        { select: ["id", "sku"], take: itemIds.length }
+      )
+    ).map((item) => [item.id, item])
+  )
+  const sold = new Set(
+    ((await links.list({ inventory_item_id: itemIds })) as Row[]).map(
+      ({ inventory_item_id }) => inventory_item_id
+    )
   )
 
-  if (!items.length) {
-    return new Map()
-  }
-
-  const { data: links } = await query.graph({
-    entity: "product_variant_inventory_item",
-    fields: ["inventory_item_id"],
-    filters: {
-      inventory_item_id: items.map(({ id }) => id),
-    },
-  })
-  const linked = new Set(links.map((link) => link.inventory_item_id))
-
   return new Map(
-    items.filter(({ id }) => !linked.has(id)).map(({ id, sku }) => [sku!, id])
+    variants.flatMap(({ id, sku }) => {
+      const previous = unlinked.find(
+        ({ variant_id, inventory_item_id: itemId }) =>
+          variant_id === id &&
+          !sold.has(itemId) &&
+          items.has(itemId) &&
+          (items.get(itemId)!.sku || null) === (sku || null)
+      )
+
+      return previous ? [[id, previous.inventory_item_id]] : []
+    })
   )
 }
 
@@ -121,18 +146,8 @@ export const createProductVariantsDefaultInventoryStep = createStep(
       Modules.INVENTORY
     )
 
-    // Pagly: a variant counted again takes up the stock its SKU had
-    const unlinkedItemIds = await getUnlinkedItemIds(
-      variants.flatMap(({ sku }) => sku || []),
-      inventoryService,
-      query
-    )
-    const itemIds = new Map(
-      variants.flatMap(({ id, sku }) => {
-        const itemId = sku && unlinkedItemIds.get(sku)
-        return itemId ? [[id, itemId]] : []
-      })
-    )
+    // Pagly: a variant counted again takes up the stock it had
+    const itemIds = await getPreviousItemIds(variants, inventoryService, link)
     const variantsWithoutItem = variants.filter(({ id }) => !itemIds.has(id))
 
     const createdItems = variantsWithoutItem.length
