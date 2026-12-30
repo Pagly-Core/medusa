@@ -1,4 +1,5 @@
 import { createProductVariantsWorkflow } from "@medusajs/core-flows"
+import { Modules } from "@medusajs/framework/utils"
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
 import {
   adminHeaders,
@@ -475,6 +476,43 @@ medusaIntegrationTestRunner({
 
         expect(await skuOf(created.id, "S")).toEqual("REM-X")
         expect(await skuOf(created.id, "M")).toEqual("REM-S")
+      })
+
+      // What the dashboard's edit form sends: the options go with every save.
+      it("is still the variant's after a save with its options fails at the prices", async () => {
+        const created = await sized()
+        const id = variantId(created, "S")
+
+        const pricing = jest
+          .spyOn(getContainer().resolve(Modules.PRICING), "updatePriceSets")
+          .mockRejectedValueOnce(new Error("prices are down"))
+
+        const error = await api
+          .post(
+            `/admin/products/${created.id}/variants/${id}`,
+            {
+              title: "Chico",
+              sku: "REM-X",
+              options: { Talle: "S" },
+              prices: [{ currency_code: "usd", amount: 100 }],
+            },
+            adminHeaders
+          )
+          .catch((e) => e)
+
+        expect(pricing).toHaveBeenCalled()
+        pricing.mockRestore()
+        expect(error.response.status).toEqual(500)
+
+        const variant = (await getProduct(created.id)).variants.find(
+          (variant) => variant.id === id
+        )
+        const item = variant.inventory_items[0].inventory
+
+        expect([item.title, item.sku]).toEqual([
+          `Remera · ${variant.title}`,
+          variant.sku,
+        ])
       })
 
       it("stays with an item the save takes off its variant, which can be counted again", async () => {
