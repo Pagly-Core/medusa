@@ -209,7 +209,7 @@ describe("Action: Return Item", function () {
 
   it("keeps a claim from asking back more than is left", function () {
     expect(() =>
-      apply({ return_received_quantity: 1 }, [writeOff(3), returnItem(3)])
+      apply({ return_received_quantity: 1 }, [writeOff(2), returnItem(3)])
     ).toThrow(
       "Cannot request to return more items than what was sent and hasn't come back for item item_1."
     )

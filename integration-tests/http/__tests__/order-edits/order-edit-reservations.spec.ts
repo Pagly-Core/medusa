@@ -355,6 +355,79 @@ medusaIntegrationTestRunner({
       expect(await getReserved((await getAdded()).id)).toEqual({ plain: 2 })
     })
 
+    describe("with less stock than was reserved, corrected by hand", () => {
+      const REFUSED = [400, expect.stringContaining("Not enough stock")]
+
+      it.each([
+        // of three, prepared, then edited to, and still to prepare
+        ["plain", 0, 2, 2],
+        ["plain", 0, 1, 1],
+        ["plain", 1, 2, 1],
+        ["plain", 1, 1, 0],
+        ["double", 0, 2, 2],
+        ["kit", 0, 2, 2],
+        ["kit", 1, 2, 1],
+      ] as const)(
+        "%s, %s prepared, lowered to %s: %s stay reserved",
+        async (kind, prepared, quantity, left) => {
+          const { id } = lines[kind]
+          if (prepared) {
+            await prepare(id, prepared)
+          }
+          for (const sku of Object.keys(PIECES[kind])) {
+            await setStock(sku, 0)
+          }
+
+          expect(await edit(id, { quantity })).toEqual(DONE)
+
+          const units = Object.fromEntries(
+            Object.entries(PIECES[kind]).map(([sku, n]) => [sku, n * left])
+          )
+          expect(await getReserved(id)).toEqual(left ? units : {})
+          for (const [sku, reserved] of Object.entries(units)) {
+            expect(await getLevels(sku)).toEqual([
+              expect.objectContaining({ stocked: 0, reserved }),
+            ])
+          }
+        }
+      )
+
+      it("raised is still refused", async () => {
+        await setStock("plain", 1)
+
+        expect(await edit(lines.plain.id, { quantity: 4 })).toEqual(REFUSED)
+
+        expect(await getReserved(lines.plain.id)).toEqual({ plain: 3 })
+      })
+
+      it("lowered and then raised again is still refused", async () => {
+        const { id } = lines.plain
+        await setStock("plain", 1)
+        expect(await edit(id, { quantity: 2 })).toEqual(DONE)
+
+        expect(await edit(id, { quantity: 3 })).toEqual(REFUSED)
+
+        expect(await getReserved(id)).toEqual({ plain: 2 })
+      })
+
+      it("lowered, it still counts against a line added of the same stock", async () => {
+        const { id, variant_id } = lines.plain
+        await beginEdit()
+        await set(id, { quantity: 2 })
+        await add({ variant_id, quantity: 4 })
+
+        // Two are the line's own, so three are free.
+        await setStock("plain", 5)
+        expect(await confirm()).toEqual(REFUSED)
+        expect(await getReserved(id)).toEqual({ plain: 3 })
+
+        await setStock("plain", 6)
+        const { status } = await attempt(`order-edits/${order.id}/confirm`)
+        expect(status).toEqual(200)
+        expect(await getReserved(id)).toEqual({ plain: 2 })
+      })
+    })
+
     describe("added with allow_backorder, with no stock for them", () => {
       let id: string
 
@@ -452,6 +525,15 @@ medusaIntegrationTestRunner({
         expect(await edit(id, { quantity: 2 })).toEqual(DONE)
 
         expect(await getPlaces(id)).toEqual([["second", 1]])
+      })
+
+      it("lowered with less stock there than was reserved, they stay where they were", async () => {
+        const id = await addFromSecond()
+        await setStock("plain", 0, second)
+
+        expect(await edit(id, { quantity: 2 })).toEqual(DONE)
+
+        expect(await getPlaces(id)).toEqual([["second", 2]])
       })
 
       it("raised with one prepared, with room there for one more", async () => {

@@ -1,3 +1,5 @@
+import { updateCartPromotionsWorkflow } from "@medusajs/core-flows"
+import { StepResponse } from "@medusajs/framework/workflows-sdk"
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
 import { Modules } from "@medusajs/utils"
 import {
@@ -1244,6 +1246,183 @@ medusaIntegrationTestRunner({
 
         expect(await now(id)).toEqual(bought)
       })
+    })
+
+    describe("an offer's or a pack's discount", () => {
+      /** As the plugin does: the offer each variant is on, only in a cart. */
+      let offers: Record<string, { tag: string; percentage?: number }> = {}
+
+      beforeAll(() => {
+        updateCartPromotionsWorkflow.hooks.setPromotionContext(
+          async ({ cart }) =>
+            new StepResponse(
+              Object.keys(offers).length
+                ? {
+                    items: (cart as any).items.map((item) => ({
+                      ...item,
+                      pagly_offer: offers[item.variant_id]?.tag,
+                      pagly_offer_percentage:
+                        offers[item.variant_id]?.percentage,
+                    })),
+                  }
+                : {}
+            )
+        )
+      })
+      afterEach(() => {
+        offers = {}
+      })
+
+      const COMBINES_WITH_OFFERS = {
+        metadata: { combines_with: ["code", "volume", "shipping"] },
+      }
+
+      const createOffer = (tag: string, value: number, rest: object = {}) =>
+        createPromotion(
+          tag,
+          {
+            type: "percentage",
+            target_type: "items",
+            allocation: "each",
+            max_quantity: 10000,
+            value,
+            target_rules: [
+              {
+                attribute: "items.pagly_offer",
+                operator: "eq",
+                values: [tag],
+              },
+            ],
+          },
+          {
+            type: "offer",
+            is_automatic: true,
+            is_tax_inclusive: false,
+            ...rest,
+          }
+        )
+
+      /** Two shirts at 20% off, bought with these codes. */
+      const buyOffer = async (codes: string[] = []) => {
+        await createOffer("TWO", 20, COMBINES)
+        offers = { [shirt]: { tag: "TWO" } }
+        const id = await buy(codes)
+        return { id, bought: await now(id) }
+      }
+
+      it("stays on what an edit leaves as it was, and what is added pays the normal price", async () => {
+        const { id, bought } = await buyOffer()
+        expect(bought).toEqual(
+          expect.objectContaining({ total: 1600 + 150, owed: 0 })
+        )
+
+        await startEdit(id)
+        expect(await preview(id)).toEqual(bought)
+        await add(id, mug)
+        await confirmEdit(id)
+
+        expect(await now(id)).toEqual({
+          ...bought,
+          total: bought.total + 500,
+          owed: 500,
+          items: ["1 Mug: ", ...bought.items],
+        })
+      })
+
+      it("follows the units an edit leaves", async () => {
+        const { id, bought } = await buyOffer()
+        await startEdit(id)
+
+        for (const [quantity, difference] of [
+          [1, -800],
+          [3, 1000],
+          [2, 0],
+        ]) {
+          await setQuantity(id, quantity)
+          expect(await preview(id)).toEqual(
+            expect.objectContaining({
+              total: bought.total + difference,
+              owed: difference,
+            })
+          )
+        }
+      })
+
+      it("keeps each product's own part of a pack at a fixed price", async () => {
+        await createOffer("PACK", 10)
+        offers = {
+          [shirt]: { tag: "PACK", percentage: 30 },
+          [mug]: { tag: "PACK", percentage: 50 },
+        }
+        const id = await buy([], shirtAndTwoMugs())
+        const bought = await now(id)
+        expect(bought.total).toEqual(700 + 500 + 150)
+
+        await startEdit(id)
+        expect(await preview(id)).toEqual(bought)
+      })
+
+      it("stays beside a code that is still on, which goes on working on what is added", async () => {
+        await createPromotion(
+          "ON",
+          KINDS["a percentage"].method,
+          COMBINES_WITH_OFFERS
+        )
+        const { id, bought } = await buyOffer(["ON"])
+        expect(bought.items[0]).toMatch(/ON \d+, TWO \d+/)
+
+        await startEdit(id)
+        expect(await preview(id)).toEqual(bought)
+        await add(id, mug)
+        expect(await preview(id)).toEqual(
+          expect.objectContaining({
+            total: bought.total + 450,
+            owed: 450,
+            items: ["1 Mug: ON 50", ...bought.items],
+          })
+        )
+      })
+
+      it.each(["exchange", "claim"] as const)(
+        "%s: stays when something is sent free instead, and comes off once for what comes back",
+        async (flow) => {
+          const { id, bought } = await buyOffer()
+          await send(id)
+          const { id: lineId } = await lineOf(id)
+          const items = [{ id: lineId, quantity: 1 }]
+          const created = (
+            await post(`${flow}s`, {
+              order_id: id,
+              ...(flow === "claim" && { type: "replace" }),
+            })
+          )[flow]
+          const path = `${flow}s/${created.id}`
+          await carryOver(id)
+          expect(await preview(id)).toEqual(bought)
+
+          if (flow === "claim") {
+            await post(`${path}/claim-items`, {
+              items: [{ ...items[0], reason: "production_failure" }],
+            })
+          }
+          const { order_preview } = await post(`${path}/inbound/items`, {
+            items,
+          })
+          // What replaces it is free.
+          await post(`${path}/outbound/items`, {
+            items: [{ variant_id: shirt, quantity: 1, unit_price: 0 }],
+          })
+          expect(await preview(id)).toEqual(
+            expect.objectContaining({ total: bought.total, owed: 0 })
+          )
+
+          await post(`${path}/request`)
+          await receive(order_preview.order_change.return_id, items)
+          expect(await now(id)).toEqual(
+            expect.objectContaining({ total: bought.total - 800, owed: -800 })
+          )
+        }
+      )
     })
 
     it("gives back what was paid for a unit returned after an edit", async () => {
