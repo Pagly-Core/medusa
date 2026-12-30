@@ -26,7 +26,6 @@ import {
 } from "../../cart/utils/filter-items-by-shipping-profile"
 import { SHIPPING_OPTION_FIELDS_FOR_PRICE_CALCULATION } from "../utils/enrich-preview-line-items-for-shipping-price-calculation"
 import { calculatedShippingPricingContextResult } from "../../cart/utils/schemas"
-import { refreshDraftOrderShippingAdjustmentsWorkflow } from "./refresh-draft-order-shipping-adjustments"
 
 export const refreshConfirmedDraftOrderShippingMethodsWorkflowId =
   "refresh-confirmed-draft-order-shipping-methods"
@@ -192,11 +191,6 @@ export const refreshConfirmedDraftOrderShippingMethodsWorkflow = createWorkflow(
           order_id: input.order_id,
           shipping_method_ids: transform(plan, (plan) => plan.methodIds),
         },
-      })
-
-      // Pagly: the discounts were worked out on the prices before.
-      refreshDraftOrderShippingAdjustmentsWorkflow.runAsStep({
-        input: { order_id: input.order_id },
       })
     })
 
