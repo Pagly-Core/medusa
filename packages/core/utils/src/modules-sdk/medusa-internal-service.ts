@@ -335,6 +335,12 @@ export function MedusaInternalService<
       }
       const keySelectorDataMap = new Map<string, any>()
 
+      // Pagly: metadata is merged into what the row holds and the column is
+      // written whole, so the rows are held from before they are read: of two
+      // that merge at once, the second reads what the first wrote instead of
+      // erasing it.
+      await this.lockForMetadata_(inputArray, primaryKeys, sharedContext)
+
       for (const input_ of inputArray) {
         if (input_.selector) {
           const entitiesToUpdate = await this.list(
@@ -444,6 +450,38 @@ export function MedusaInternalService<
       )
 
       return shouldReturnArray ? entities : entities[0]
+    }
+
+    // Pagly: holds the rows whose metadata `input` writes, until the transaction ends.
+    protected async lockForMetadata_(
+      input: (Record<string, any> | SelectorAndData)[],
+      primaryKeys: string[],
+      sharedContext: Context
+    ) {
+      const rows: Record<string, unknown>[] = []
+
+      for (const input_ of input) {
+        const data = input_.selector ? input_.data : input_
+
+        if (!isPresent((data as { metadata?: unknown })?.metadata)) {
+          continue
+        }
+
+        const found = input_.selector
+          ? await this.list(input_.selector, {}, sharedContext)
+          : [input_]
+        rows.push(...(found as Record<string, unknown>[]))
+      }
+
+      const keys = rows
+        .map((row) =>
+          Object.fromEntries(primaryKeys.map((key) => [key, row[key]]))
+        )
+        .filter((row) => primaryKeys.every((key) => isDefined(row[key])))
+
+      if (keys.length) {
+        await this[propertyRepositoryName].lock?.(keys, sharedContext)
+      }
     }
 
     delete(
