@@ -12,7 +12,11 @@ vi.mock("@medusajs/dashboard/components", async () =>
   (await import("../../../__tests__/fixtures/dashboard")).dashboardMock()
 )
 
-const list = vi.hoisted(() => ({ empty: false, asked: undefined as Record<string, unknown> | undefined }))
+const list = vi.hoisted(() => ({
+  empty: false,
+  over: {} as Record<string, unknown>,
+  asked: undefined as Record<string, unknown> | undefined,
+}))
 
 vi.mock("../../../hooks/api/draft-orders", () => ({
   useDraftOrders: (query: Record<string, unknown>) => ({
@@ -26,6 +30,7 @@ vi.mock("../../../hooks/api/draft-orders", () => ({
         customer: { email: "ana@ejemplo.com" },
         sales_channel: { name: "Tienda online" },
         region: { name: "Uruguay" },
+        ...list.over,
       },
     ],
     count: list.empty ? 0 : 1,
@@ -54,6 +59,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup()
   list.empty = false
+  list.over = {}
 })
 
 const renderList = (url = "/") =>
@@ -125,6 +131,20 @@ describe("Draft orders list in Spanish", () => {
 
     expect(screen.getByText("#1042")).toBeTruthy()
     expect(screen.queryByText("#4")).toBeNull()
+  })
+
+  it.each([
+    ["the customer's name", { customer: { first_name: "Ana", last_name: "Pérez", email: "ana@ejemplo.com" } }, "Ana Pérez"],
+    ["their email, with no name", {}, "ana@ejemplo.com"],
+    ["who it is for, with no customer", { customer: null, shipping_address: { first_name: "Lucía", last_name: " " } }, "Lucía"],
+    ["the draft's own email", { customer: null, email: "sola@ejemplo.com" }, "sola@ejemplo.com"],
+    ["a phone, with nothing else", { customer: null, shipping_address: { phone: "+59899123456" } }, "+59899123456"],
+    ["nobody", { customer: null }, "-"],
+  ])("says whose it is: %s", (_, over, shown) => {
+    list.over = over
+    renderList()
+
+    expect(screen.getByText(shown)).toBeTruthy()
   })
 
   it("names the table's columns", () => {

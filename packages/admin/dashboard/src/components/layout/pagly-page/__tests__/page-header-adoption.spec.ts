@@ -263,7 +263,6 @@ describe("one page header", () => {
       expect(without).toEqual([
         // Stock comes with its product: no one creates an inventory item.
         "inventory",
-        "orders",
         "policies",
         "search-indexes",
         "shipping-option-types",
