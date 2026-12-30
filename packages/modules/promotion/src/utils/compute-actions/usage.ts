@@ -92,3 +92,18 @@ export function getBudgetUsageContextFromComputeActionContext(
       (computeActionContext.email as string | undefined | null) ?? null,
   }
 }
+
+/**
+ * Pagly: who a budget by attribute counts a use for. An email is one person's however its letters are written.
+ */
+export function getBudgetAttributeValue(
+  context: CampaignBudgetUsageContext,
+  attribute: string
+): string | null {
+  const value: string | null | undefined = context[attribute]
+
+  return (
+    (attribute === "customer_email" ? value?.trim().toLowerCase() : value) ||
+    null
+  )
+}
