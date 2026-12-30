@@ -70,6 +70,18 @@ export interface RepositoryService<T = any> extends BaseRepositoryService {
     context?: Context
   ): Promise<InferRepositoryReturnType<T>[]>
 
+  /**
+   * Hold rows for the rest of the context's transaction, so that what is read of them next is what an update of
+   * them writes over. Does nothing outside of a transaction.
+   *
+   * @param primaryKeys The rows, by all of their primary keys
+   * @param context
+   */
+  lock?(
+    primaryKeys: Record<string, unknown>[],
+    context?: Context
+  ): Promise<void>
+
   delete(
     idsOrPKs: FindOptions<T>["where"],
     context?: Context

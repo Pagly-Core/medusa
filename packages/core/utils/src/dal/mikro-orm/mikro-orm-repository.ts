@@ -328,6 +328,35 @@ export function mikroOrmBaseRepositoryFactory<const T extends object>(
       })
     }
 
+    // Pagly: see `update` in modules-sdk/medusa-internal-service.
+    async lock(
+      primaryKeys: Record<string, unknown>[],
+      context?: Context
+    ): Promise<void> {
+      const manager = this.getActiveManager<SqlEntityManager>(context)
+      const transaction = manager.getTransactionContext()
+
+      if (!transaction || !primaryKeys.length) {
+        return
+      }
+
+      const keys = MikroOrmAbstractBaseRepository_.retrievePrimaryKeys(
+        this.entity
+      )
+
+      // The lock the update itself takes: a stronger one would wait for, and
+      // deadlock with, whoever inserts a row that points at these. Always in
+      // the same order, so two that lock the same rows wait for each other.
+      await manager
+        .createQueryBuilder(this.entity.name)
+        .select(keys as any)
+        .where({ $or: primaryKeys } as any)
+        .orderBy(keys.map((key) => ({ [key]: "ASC" })) as any)
+        .getKnexQuery()
+        .transacting(transaction)
+        .forNoKeyUpdate()
+    }
+
     async create(
       data: any[],
       context?: Context

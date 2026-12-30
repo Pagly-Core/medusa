@@ -25,7 +25,10 @@ const fakeOrderModule = (metadata: Record<string, unknown> | null) => {
     return { ...order }
   }
   const service = {
-    listOrders: jest.fn(async () => [{ ...order }]),
+    // Like the real module: a column that wasn't selected isn't there, and "metadata.key" selects nothing.
+    listOrders: jest.fn(async (_: unknown, { select }: { select: string[] }) => [
+      Object.fromEntries(Object.entries(order).filter(([key]) => key === "id" || select.includes(key))),
+    ]),
     updateOrders: jest.fn(async (target: any, data?: any) =>
       Array.isArray(target) ? target.map(write) : [write({ ...data })]
     ),
@@ -60,7 +63,6 @@ const runAndFail = async (container: MedusaContainer, update: any) => {
   })
   expect(errors).toHaveLength(1)
 }
-
 
 describe("updateOrdersStep's undo and metadata (Pagly)", () => {
   it("puts back only the keys the update wrote", async () => {

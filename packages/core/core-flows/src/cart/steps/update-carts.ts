@@ -12,6 +12,7 @@ import {
   getSelectsAndRelationsFromObjectArray,
 } from "@medusajs/framework/utils"
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
+import { metadataToRestore } from "../../common/utils/metadata-to-restore"
 
 /**
  * The details of the carts to update.
@@ -237,7 +238,7 @@ export const updateCartsStep = createStep(
     if (!data.length) {
       return new StepResponse([], {
         cartsBeforeUpdate: [],
-        metadataWritten: [] as string[],
+        metadataWritten: {} as Record<string, string[]>,
         addressesBeforeUpdate: [],
         addressesCreated: [],
         addressesDeleted: [],
@@ -327,11 +328,11 @@ export const updateCartsStep = createStep(
 
     return new StepResponse(updatedCart, {
       cartsBeforeUpdate,
-      // Pagly: the undo puts back metadata only on the carts whose update
-      // wrote it (see the undo).
-      metadataWritten: data
-        .filter((update) => update.metadata !== undefined)
-        .map((update) => update.id),
+      // Pagly: the undo puts back only the metadata keys each cart's update
+      // wrote (see the undo).
+      metadataWritten: Object.fromEntries<string[]>(
+        data.map((update) => [update.id, Object.keys(update.metadata ?? {})])
+      ),
       addressesBeforeUpdate: plan.addressesBeforeUpdate,
       addressesCreated: plan.addressesCreated,
       addressesDeleted: plan.addressesToDelete,
@@ -345,7 +346,7 @@ export const updateCartsStep = createStep(
 
     const {
       cartsBeforeUpdate,
-      metadataWritten = [],
+      metadataWritten = {},
       addressesBeforeUpdate,
       addressesCreated = [],
       addressesDeleted = [],
@@ -402,12 +403,17 @@ export const updateCartsStep = createStep(
         sales_channel_id: cart.sales_channel_id,
         email: cart.email,
         currency_code: cart.currency_code,
-        // Pagly: only when this update wrote it. Another step's key written
+        // Pagly: only the keys this update wrote. Another step's key written
         // after it (the storefront plugin's charge mark, from
         // completeCartWorkflow's beforeCharge hook) outlives a later failure;
         // restoring the snapshot would wipe it.
-        ...(metadataWritten.includes(cart.id)
-          ? { metadata: cart.metadata }
+        ...(metadataWritten[cart.id]?.length
+          ? {
+              metadata: metadataToRestore(
+                cart.metadata,
+                metadataWritten[cart.id]
+              ),
+            }
           : {}),
         completed_at: cart.completed_at,
         ...pointers.get(cart.id),
