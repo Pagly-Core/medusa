@@ -201,6 +201,116 @@ moduleIntegrationTestRunner<IInventoryService>({
           ])
         })
 
+        // Pagly: what is reserved together is added up before it is compared.
+        describe("several of one inventory item", () => {
+          const reserve = (...items: Record<string, unknown>[]) =>
+            service.createReservationItems(
+              items.map((item) => ({
+                inventory_item_id: inventoryItem.id,
+                location_id: "location-1",
+                ...item,
+              })) as any
+            )
+
+          const getReserved = async (location = "location-1") =>
+            (
+              await service.retrieveInventoryLevelByItemAndLocation(
+                inventoryItem.id,
+                location
+              )
+            ).reserved_quantity
+
+          it("should refuse them all when together they are over the stock", async () => {
+            await expect(
+              reserve({ quantity: 1 }, { quantity: 2 })
+            ).rejects.toMatchObject({
+              type: "not_allowed",
+              message: `Not enough stock available for item ${inventoryItem.id} at location location-1`,
+            })
+
+            expect(await getReserved()).toEqual(0)
+            expect(await service.listReservationItems()).toEqual([])
+          })
+
+          it("should take them when they are exactly the stock", async () => {
+            await reserve({ quantity: 1 }, { quantity: 1 })
+
+            expect(await getReserved()).toEqual(2)
+          })
+
+          it("should count what was reserved before", async () => {
+            await reserve({ quantity: 1 })
+
+            await expect(
+              reserve({ quantity: 1 }, { quantity: 1 })
+            ).rejects.toThrow("Not enough stock available")
+
+            expect(await getReserved()).toEqual(1)
+          })
+
+          it("should compare each location with its own", async () => {
+            await reserve(
+              { quantity: 2 },
+              { quantity: 2, location_id: "location-2" }
+            )
+
+            expect(await getReserved()).toEqual(2)
+            expect(await getReserved("location-2")).toEqual(2)
+          })
+
+          it("should add up fractional quantities exactly", async () => {
+            await expect(
+              reserve(
+                { quantity: 1.9 },
+                { quantity: { value: "0.10000000001" } }
+              )
+            ).rejects.toThrow("Not enough stock available")
+
+            // 0.1 + 0.2 + 1.7 is over 2 in floating point.
+            await reserve(
+              { quantity: 0.1 },
+              { quantity: { value: "0.2" } },
+              { quantity: new BigNumber(1.7) }
+            )
+
+            expect(await getReserved()).toEqual(2)
+          })
+
+          it.each([
+            ["before", (lines: any[]) => lines],
+            ["after", (lines: any[]) => [...lines].reverse()],
+          ])(
+            "should not count one that allows a backorder, %s the other",
+            async (_, order) => {
+              await reserve(
+                ...order([
+                  { quantity: 5, allow_backorder: true },
+                  { quantity: 2 },
+                ])
+              )
+
+              expect(await getReserved()).toEqual(7)
+            }
+          )
+
+          it("should still refuse the one that doesn't allow a backorder", async () => {
+            await expect(
+              reserve({ quantity: 1, allow_backorder: true }, { quantity: 3 })
+            ).rejects.toThrow("Not enough stock available")
+
+            expect(await getReserved()).toEqual(0)
+          })
+
+          it("should take any quantity when all allow a backorder", async () => {
+            await reserve(
+              { quantity: 3, allow_backorder: true },
+              { quantity: 3, allow_backorder: true }
+            )
+
+            expect(await getReserved()).toEqual(6)
+          })
+        })
+
         it("should fail to create a reservationItem for a non-existing location", async () => {
           const data = [
             {
@@ -640,6 +750,53 @@ moduleIntegrationTestRunner<IInventoryService>({
           )
         })
 
+        // Pagly: what is asked together is added up before it is compared.
+        describe("several of one inventory item", () => {
+          let other
+
+          beforeEach(async () => {
+            other = await service.createReservationItems({
+              inventory_item_id: inventoryItem.id,
+              location_id: "location-1",
+              quantity: 3,
+            })
+          })
+
+          const update = async (first: number, second: number) => {
+            await service.updateReservationItems([
+              { id: reservationItem.id, quantity: first },
+              { id: other.id, quantity: second },
+            ])
+
+            return (
+              await service.retrieveInventoryLevelByItemAndLocation(
+                inventoryItem.id,
+                "location-1"
+              )
+            ).reserved_quantity
+          }
+
+          it("should refuse what together is over the stock", async () => {
+            await expect(update(6, 6)).rejects.toThrow(
+              `Not enough stock available for item ${inventoryItem.id} at location location-1`
+            )
+          })
+
+          it("should take what is exactly the stock", async () => {
+            expect(await update(5, 5)).toEqual(10)
+          })
+
+          it("should count what one of them gives back", async () => {
+            expect(await update(9, 1)).toEqual(10)
+          })
+
+          it("should refuse more than what one of them gives back", async () => {
+            await expect(update(9, 2)).rejects.toThrow(
+              "Not enough stock available"
+            )
+          })
+        })
+
         // Pagly: only what asks for more is checked against the stock.
         describe("with less stock than what is reserved", () => {
           const getLevel = async () => {
@@ -845,7 +1002,7 @@ moduleIntegrationTestRunner<IInventoryService>({
             {
               inventory_item_id: inventoryItem.id,
               location_id: "location-1",
-              stocked_quantity: 2,
+              stocked_quantity: 6,
             },
             {
               inventory_item_id: inventoryItem.id,
@@ -972,7 +1129,7 @@ moduleIntegrationTestRunner<IInventoryService>({
             {
               inventory_item_id: inventoryItem.id,
               location_id: "location-1",
-              stocked_quantity: 2,
+              stocked_quantity: 4,
             },
             {
               inventory_item_id: inventoryItem.id,

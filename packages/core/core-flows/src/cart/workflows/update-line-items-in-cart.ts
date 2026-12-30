@@ -32,7 +32,12 @@ import { useQueryGraphStep } from "../../common"
 import { emitEventStep } from "../../common/steps/emit-event"
 import { deleteLineItemsStep } from "../../line-item/steps/delete-line-items"
 import { acquireLockStep, releaseLockStep } from "../../locking"
-import { getVariantPriceSetsStep, updateLineItemsStep } from "../steps"
+import {
+  getItemsToConfirmInventoryStep,
+  GetItemsToConfirmInventoryStepInput,
+  getVariantPriceSetsStep,
+  updateLineItemsStep,
+} from "../steps"
 import { validateCartStep } from "../steps/validate-cart"
 import {
   cartFieldsForPricingContext,
@@ -459,60 +464,47 @@ export const updateLineItemsInCartWorkflow = createWorkflow(
       ({ itemsToUpdate, variantIds }) =>
         !!itemsToUpdate.length && !!variantIds.length
     ).then(() => {
-      // Aggregate quantities per variant_id across both updated lines AND any
-      // untouched cart lines sharing the same variant (excluding lines being
-      // removed in this batch) so combined stock is enforced accurately.
-      const itemsForInventory = transform(
-        { cart, itemsToUpdate, itemsToRemove },
-        ({ cart, itemsToUpdate, itemsToRemove }) => {
-          const byVariant = new Map<
-            string,
-            { variant_id: string; quantity: any; allow_backorder?: boolean }
-          >()
-          const touchedItemIds = new Set<string>()
+      // Pagly: only a higher quantity asks for stock, with the cart's other
+      // lines that share it: the untouched ones and those lowered with it, but
+      // not the removed ones. Fewer than before is always taken.
+      const cartLines = transform(
+        { cart, itemsToUpdate, itemsToRemove, variants },
+        ({ cart, itemsToUpdate, itemsToRemove, variants }) => {
+          const quantities = new Map(
+            itemsToUpdate.map(({ item_id, update }) => [
+              item_id,
+              update.quantity,
+            ])
+          )
+          const removed = new Set(itemsToRemove.map(({ item_id }) => item_id))
+          const items: GetItemsToConfirmInventoryStepInput["items"] = []
+          const other_items: typeof items = []
 
-          for (const { item_id } of itemsToRemove) {
-            touchedItemIds.add(item_id)
-          }
-
-          for (const { item_id, item, update } of itemsToUpdate) {
-            touchedItemIds.add(item_id)
-            if (!item.variant_id) {
+          for (const { id, variant_id, quantity } of cart.items) {
+            if (removed.has(id)) {
               continue
             }
-            const qty = update.quantity ?? item.quantity
-            const existing = byVariant.get(item.variant_id)
-            if (existing) {
-              existing.quantity = MathBN.add(existing.quantity, qty)
-            } else {
-              byVariant.set(item.variant_id, {
-                variant_id: item.variant_id,
-                quantity: qty,
-              })
+
+            const line = {
+              id,
+              variant_id,
+              quantity: quantities.get(id) ?? quantity,
             }
+            const asksForMore = MathBN.gt(line.quantity, quantity)
+            ;(asksForMore ? items : other_items).push(line)
           }
 
-          for (const cartItem of cart.items ?? []) {
-            if (
-              touchedItemIds.has(cartItem.id) ||
-              !cartItem.variant_id ||
-              !byVariant.has(cartItem.variant_id)
-            ) {
-              continue
-            }
-            const existing = byVariant.get(cartItem.variant_id)!
-            existing.quantity = MathBN.add(existing.quantity, cartItem.quantity)
-          }
-
-          return Array.from(byVariant.values())
+          return { items, variants, other_items }
         }
       )
+
+      const itemsToConfirmInventory = getItemsToConfirmInventoryStep(cartLines)
 
       confirmVariantInventoryWorkflow.runAsStep({
         input: {
           sales_channel_id: cart.sales_channel_id,
-          variants,
-          items: itemsForInventory,
+          variants: itemsToConfirmInventory.variants,
+          items: itemsToConfirmInventory.items,
         },
       })
     })

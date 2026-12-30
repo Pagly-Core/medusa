@@ -33,6 +33,7 @@ import { emitEventStep } from "../../common/steps/emit-event"
 import { deleteLineItemsWorkflow } from "../../line-item"
 import { updateLineItemsStepWithSelector } from "../../line-item/steps"
 import { acquireLockStep, releaseLockStep } from "../../locking"
+import { getItemsToConfirmInventoryStep } from "../steps/get-items-to-confirm-inventory"
 import { validateCartStep } from "../steps/validate-cart"
 import { validateVariantPricesStep } from "../steps/validate-variant-prices"
 import {
@@ -481,17 +482,31 @@ export const updateLineItemInCartWorkflow = createWorkflow(
       { shouldRemoveItem },
       ({ shouldRemoveItem }) => !shouldRemoveItem
     ).then(() => {
-      const items = transform({ input, item }, (data) => {
-        return [
-          Object.assign(data.item, { quantity: data.input.update.quantity }),
-        ]
-      })
+      // Pagly: only a higher quantity asks for stock, with the cart's other
+      // lines that share it. Fewer than before is always taken.
+      const cartLines = transform(
+        { cart, input, item, pricedVariants },
+        ({ cart, input, item, pricedVariants }) => {
+          const { quantity } = input.update
+
+          return {
+            items:
+              isDefined(quantity) && MathBN.gt(quantity, item.quantity)
+                ? [{ id: item.id, variant_id: item.variant_id, quantity }]
+                : [],
+            variants: pricedVariants,
+            other_items: cart.items.filter(({ id }) => id !== item.id),
+          }
+        }
+      )
+
+      const itemsToConfirmInventory = getItemsToConfirmInventoryStep(cartLines)
 
       confirmVariantInventoryWorkflow.runAsStep({
         input: {
           sales_channel_id: pricingContext.sales_channel_id,
-          variants: pricedVariants,
-          items,
+          variants: itemsToConfirmInventory.variants,
+          items: itemsToConfirmInventory.items,
         },
       })
 

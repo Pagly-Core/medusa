@@ -809,4 +809,111 @@ describe("updateLineItemsInCartWorkflow", () => {
     expect(hNeg.captured.lockAcquires).toEqual(["cart_1"])
     expect(hNeg.captured.lockReleases).toEqual(["cart_1"])
   })
+
+  // Pagly: a kit takes from the same stock as its own part.
+  describe("lines that share stock", () => {
+    const line = (id: string, variant_id: string, quantity: number) => ({
+      id,
+      title: id,
+      variant_id,
+      quantity,
+      unit_price: 1000,
+      is_custom_price: false,
+      is_tax_inclusive: false,
+    })
+    const ringStock = {
+      manageInventory: true,
+      inventoryItemId: "iitem_ring",
+      stockedQuantity: 4,
+    }
+
+    const update = async (
+      quantities: Record<string, number>,
+      kitSettings: Partial<VariantSpec> = {}
+    ) => {
+      const harness = buildBatchUpdateHarness({
+        items: [
+          line("li_ring", "var_ring", 2),
+          line("li_engraved", "var_ring", 1),
+          line("li_kit", "var_kit", 1),
+          line("li_other", "var_other", 5),
+        ],
+        variants: [
+          { id: "var_ring", priceSetId: "ps", ...ringStock },
+          {
+            id: "var_kit",
+            priceSetId: "ps",
+            ...ringStock,
+            requiredQuantity: 2,
+            ...kitSettings,
+          },
+          // Over its own stock, which is none of the others' business.
+          {
+            id: "var_other",
+            priceSetId: "ps",
+            manageInventory: true,
+            inventoryItemId: "iitem_other",
+            stockedQuantity: 1,
+          },
+        ],
+        priceResolver: () => ({ calculated_amount: 1000 }),
+      })
+
+      const { errors } = await updateLineItemsInCartWorkflow(
+        harness.container
+      ).run({
+        input: {
+          cart_id: "cart_1",
+          items: Object.entries(quantities).map(([item_id, quantity]) => ({
+            item_id,
+            update: { quantity },
+          })),
+        },
+        throwOnError: false,
+      })
+
+      return errors.length
+        ? (errors[0].error as MedusaError).code
+        : harness.cartItems.map(({ quantity }) => quantity)
+    }
+
+    const REFUSED = MedusaError.Codes.INSUFFICIENT_INVENTORY
+
+    it("counts an untouched kit when its part goes up", async () => {
+      // 3 + 1 + 1 x 2 = 6 of 4.
+      expect(await update({ li_ring: 3 })).toEqual(REFUSED)
+    })
+
+    it("counts an untouched part when its kit goes up", async () => {
+      // 2 + 1 + 2 x 2 = 7 of 4.
+      expect(await update({ li_kit: 2 })).toEqual(REFUSED)
+    })
+
+    it("doesn't count what is removed or lowered with it", async () => {
+      // 4 of 4, with neither the kit nor the engraved one.
+      expect(await update({ li_ring: 4, li_engraved: 0, li_kit: 0 })).toEqual([
+        4, 5,
+      ])
+      // 1 + 3 = 4 of 4.
+      expect(await update({ li_ring: 1, li_engraved: 3, li_kit: 0 })).toEqual([
+        1, 3, 5,
+      ])
+    })
+
+    it("takes fewer of a cart that is already over", async () => {
+      // 1 + 1 + 1 x 2 = 4 would fit; 2 + 1 + 2 = 5 is over, and so is 5 of 1.
+      expect(await update({ li_other: 4 })).toEqual([2, 1, 1, 4])
+      expect(await update({ li_ring: 1 })).toEqual([1, 1, 1, 5])
+      expect(await update({ li_ring: 2, li_engraved: 1 })).toEqual([2, 1, 1, 5])
+    })
+
+    it("doesn't count a kit that allows a backorder", async () => {
+      expect(await update({ li_ring: 3 }, { allowBackorder: true })).toEqual([
+        3, 1, 1, 5,
+      ])
+      expect(await update({ li_kit: 9 }, { allowBackorder: true })).toEqual([
+        2, 1, 9, 5,
+      ])
+    })
+  })
 })

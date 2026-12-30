@@ -3,6 +3,7 @@ import {
   AddToCartWorkflowInputDTO,
   ConfirmVariantInventoryWorkflowInputDTO,
   CreateLineItemForCartDTO,
+  UpdateLineItemWithoutSelectorDTO,
 } from "@medusajs/framework/types"
 import {
   CartWorkflowEvents,
@@ -22,6 +23,7 @@ import { emitEventStep } from "../../common/steps/emit-event"
 import { acquireLockStep, releaseLockStep } from "../../locking"
 import {
   createLineItemsStep,
+  getItemsToConfirmInventoryStep,
   getLineItemActionsStep,
   getLineItemPricingQuantitiesStep,
   updateLineItemsStep,
@@ -296,33 +298,38 @@ export const addToCartWorkflow = createWorkflow(
       items: lineItems,
     })
 
-    const itemsToConfirmInventory = transform(
-      { itemsToUpdate, itemsToCreate },
-      (data) => {
-        return (data.itemsToUpdate as [])
-          .concat(data.itemsToCreate as [])
-          .filter(
-            (
-              item:
-                | {
-                    data: { variant_id: string }
-                  }
-                | { variant_id?: string }
-            ) =>
-              isDefined(
-                "data" in item ? item.data?.variant_id : item.variant_id
-              )
-          ) as unknown as ConfirmVariantInventoryWorkflowInputDTO["itemsToUpdate"]
+    // Pagly: the lines as they will be, with the cart's others that share their
+    // stock. An added item may be merged into a line that is already there.
+    const cartLines = transform(
+      { cart, variants, itemsToUpdate, itemsToCreate },
+      ({ cart, variants, itemsToUpdate, itemsToCreate }) => {
+        const items = [
+          ...(itemsToUpdate as UpdateLineItemWithoutSelectorDTO[]),
+          ...(itemsToCreate as (CreateLineItemForCartDTO & { id?: string })[]),
+        ]
+          .filter(({ variant_id }) => isDefined(variant_id))
+          .map(({ id, variant_id, quantity }) => ({
+            id,
+            variant_id,
+            quantity: quantity!,
+          }))
+
+        return {
+          cart_id: cart.id,
+          items,
+          variants:
+            variants as unknown as ConfirmVariantInventoryWorkflowInputDTO["variants"],
+        }
       }
     )
+
+    const itemsToConfirmInventory = getItemsToConfirmInventoryStep(cartLines)
 
     confirmVariantInventoryWorkflow.runAsStep({
       input: {
         sales_channel_id: cart.sales_channel_id,
-        variants:
-          variants as unknown as ConfirmVariantInventoryWorkflowInputDTO["variants"],
-        items: input.items,
-        itemsToUpdate: itemsToConfirmInventory,
+        variants: itemsToConfirmInventory.variants,
+        items: itemsToConfirmInventory.items,
       },
     })
 

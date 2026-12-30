@@ -3,6 +3,7 @@ import type {
   IInventoryService,
 } from "@medusajs/framework/types"
 import {
+  deduplicate,
   MathBN,
   MedusaError,
   Modules,
@@ -45,6 +46,7 @@ export interface ConfirmVariantInventoryStepInput {
 export const confirmInventoryStepId = "confirm-inventory-step"
 /**
  * This step validates that items in the cart have sufficient inventory quantity.
+ * Items that share an inventory item must fit in its stock together.
  * If an item doesn't have sufficient inventory, an error is thrown.
  *
  * @example
@@ -71,22 +73,40 @@ export const confirmInventoryStep = createStep(
       Modules.INVENTORY
     )
 
-    // TODO: Should be bulk
-    const promises = data.items.map(async (item) => {
+    // Pagly: the lines that share an inventory item are added up, and asked of
+    // all their locations. One that allows a backorder doesn't count.
+    const asked = new Map<
+      string,
+      { quantity: BigNumberInput; location_ids: string[] }
+    >()
+    for (const item of data.items) {
       if (item.allow_backorder) {
-        return true
+        continue
       }
 
-      const itemQuantity = MathBN.mult(item.quantity, item.required_quantity)
+      const others = asked.get(item.inventory_item_id)
+      asked.set(item.inventory_item_id, {
+        quantity: MathBN.add(
+          others?.quantity ?? 0,
+          MathBN.mult(item.quantity, item.required_quantity)
+        ),
+        location_ids: deduplicate([
+          ...(others?.location_ids ?? []),
+          ...item.location_ids,
+        ]),
+      })
+    }
 
-      return await inventoryService.confirmInventory(
-        item.inventory_item_id,
-        item.location_ids,
-        itemQuantity
+    // TODO: Should be bulk
+    const inventoryCoverage = await promiseAll(
+      Array.from(asked, ([inventoryItemId, { quantity, location_ids }]) =>
+        inventoryService.confirmInventory(
+          inventoryItemId,
+          location_ids,
+          quantity
+        )
       )
-    })
-
-    const inventoryCoverage = await promiseAll(promises)
+    )
 
     if (inventoryCoverage.some((hasCoverage) => !hasCoverage)) {
       throw new MedusaError(

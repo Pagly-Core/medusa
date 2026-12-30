@@ -171,18 +171,30 @@ export default class InventoryModuleService
     }
 
     if (validateQuantityAtLocation) {
+      const levelOf = (item: InventoryItemCheckLevel) =>
+        inventoryLevelItemLocationMap
+          .get(item.inventory_item_id)!
+          .get(item.location_id)!
+
+      // Pagly: items that share a level are added up before they are compared
+      // with it. One that allows a backorder doesn't take the stock from the
+      // others, and what is given back (a negative quantity) is theirs to take.
+      const asked = new Map<string, BigNumberInput>()
+      for (const item of data) {
+        if (!item.allow_backorder || MathBN.lt(item.quantity!, 0)) {
+          const { id } = levelOf(item)
+          asked.set(id, MathBN.add(asked.get(id) ?? 0, item.quantity!))
+        }
+      }
+
       for (const item of data) {
         if (!!item.allow_backorder) {
           continue
         }
 
-        const locations = inventoryLevelItemLocationMap.get(
-          item.inventory_item_id
-        )!
+        const level = levelOf(item)
 
-        const level = locations?.get(item.location_id)!
-
-        if (MathBN.lt(level.available_quantity, item.quantity!)) {
+        if (MathBN.lt(level.available_quantity, asked.get(level.id)!)) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
             `Not enough stock available for item ${item.inventory_item_id} at location ${item.location_id}`
@@ -666,15 +678,16 @@ export default class InventoryModuleService
         ? MathBN.sub(data.quantity, reservation.quantity)
         : 0
 
-      if (MathBN.lt(adjustment, 0)) {
+      const location_id = data.location_id ?? reservation.location_id
+      const staysAtLocation = location_id === reservation.location_id
+
+      if (MathBN.lt(adjustment, 0) && !staysAtLocation) {
         adjustment = 0
       }
 
-      const location_id = data.location_id ?? reservation.location_id
       // Pagly: it asks its location for nothing more, so how much is left there
       // doesn't matter, also when it is less than what is reserved.
-      const asksForNoMore =
-        location_id === reservation.location_id && MathBN.eq(adjustment, 0)
+      const asksForNoMore = staysAtLocation && MathBN.lte(adjustment, 0)
 
       return {
         inventory_item_id: reservation.inventory_item_id,

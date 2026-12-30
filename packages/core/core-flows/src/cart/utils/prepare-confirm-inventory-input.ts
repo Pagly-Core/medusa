@@ -126,16 +126,7 @@ export const prepareConfirmInventoryInput = (data: {
       .map((item) => item.variant_id as string)
   )
 
-  for (const updateItem of data.input.itemsToUpdate ?? []) {
-    const updateItem_ = "data" in updateItem ? updateItem.data : updateItem
-
-    const item = data.input.items.find(
-      (item) => item.variant_id === updateItem_.variant_id
-    )
-    if (item && updateItem_.quantity) {
-      item.quantity = updateItem_.quantity!
-    }
-  }
+  const items = withUpdatedQuantities(data.input)
 
   deepFlatMap(
     data.input,
@@ -238,18 +229,93 @@ export const prepareConfirmInventoryInput = (data: {
     }
   }
 
-  const items = formatInventoryInput({
+  const input: ConfirmInventoryPreparationInput = {
     product_variant_inventory_items: Array.from(
       productVariantInventoryItems.values()
     ),
     location_ids: Array.from(stockLocationIds),
     stockAvailability: mapLocationAvailability,
-    items: data.input.items,
+    items,
     variants: Array.from(allVariants.values()),
     fulfillment_location_ids: data.fulfillment_location_ids,
-  })
+  }
 
-  return { items }
+  const asTheyCome = formatInventoryInput(input)
+  if (asTheyCome.fits || items.length < 2) {
+    return { items: asTheyCome.items }
+  }
+
+  // Pagly: a location is asked for all its lines together, so which one goes
+  // first can decide whether the rest fit. As they come when none does better.
+  const inAnotherOrder = inOtherOrders(input)
+    .map((items) => formatInventoryInput({ ...input, items }))
+    .find(({ fits }) => fits)
+
+  return { items: (inAnotherOrder ?? asTheyCome).items }
+}
+
+/**
+ * Pagly: the items with the quantities of `itemsToUpdate`. Each update is of one
+ * item: the one with its ID, or else the variant's next that has none yet.
+ */
+const withUpdatedQuantities = ({
+  items,
+  itemsToUpdate,
+}: ConfirmVariantInventoryWorkflowInputDTO) => {
+  const updated = [...(items ?? [])]
+  const pending = new Set(updated.keys())
+
+  for (const updateItem of itemsToUpdate ?? []) {
+    const update: { id?: string; variant_id?: string; quantity?: any } =
+      "data" in updateItem ? updateItem.data : updateItem
+    const indexes = Array.from(pending)
+    const index =
+      indexes.find((i) => !!update.id && updated[i].id === update.id) ??
+      indexes.find((i) => updated[i].variant_id === update.variant_id)
+
+    if (index !== undefined && update.quantity) {
+      updated[index] = { ...updated[index], quantity: update.quantity }
+      pending.delete(index)
+    }
+  }
+
+  return updated
+}
+
+/**
+ * Pagly: the lines that need the stock, from the largest and from the smallest,
+ * and then those that can be sold without it.
+ */
+const inOtherOrders = ({
+  items,
+  variants,
+  product_variant_inventory_items,
+}: ConfirmInventoryPreparationInput) => {
+  const lines = items.map((item) => ({
+    item,
+    isBackordered:
+      !!item.allow_backorder ||
+      variants.some((v) => v.id === item.variant_id && v.allow_backorder),
+    needed: MathBN.mult(
+      item.quantity,
+      MathBN.max(
+        0,
+        ...product_variant_inventory_items
+          .filter((i) => i.variant_id === item.variant_id)
+          .map((i) => i.required_quantity)
+      )
+    ),
+  }))
+
+  return [-1, 1].map((bySize) =>
+    [...lines]
+      .sort(
+        (a, b) =>
+          Number(a.isBackordered) - Number(b.isBackordered) ||
+          bySize * MathBN.sub(a.needed, b.needed).toNumber()
+      )
+      .map(({ item }) => item)
+  )
 }
 
 const formatInventoryInput = ({
@@ -259,9 +325,13 @@ const formatInventoryInput = ({
   stockAvailability,
   variants,
   fulfillment_location_ids,
-}: ConfirmInventoryPreparationInput) => {
+}: ConfirmInventoryPreparationInput): {
+  items: ConfirmInventoryItem[]
+  /** Pagly: whether every line that needs the stock has a location with it. */
+  fits: boolean
+} => {
   if (!product_variant_inventory_items.length) {
-    return []
+    return { items: [], fits: true }
   }
 
   const variantsMap = new Map<
@@ -270,10 +340,11 @@ const formatInventoryInput = ({
   >(variants.map((v) => [v.id, v]))
 
   const itemsToConfirm: ConfirmInventoryItem[] = []
+  let fits = true
   // Pagly: what the earlier lines of this batch reserve, by
-  // `${location_id}:${inventory_item_id}`. The inventory module checks each
-  // reservation on its own, so a location's availability for a line is what
-  // it has left after them.
+  // `${location_id}:${inventory_item_id}`. The inventory module adds up what a
+  // location is asked for, so its availability for a line is what it has left
+  // after them.
   const taken = new Map<string, BigNumberInput>()
   const remainingAt = (locationId: string, inventoryItemId: string) =>
     MathBN.sub(
@@ -359,16 +430,19 @@ const formatInventoryInput = ({
         taken.set(key, MathBN.add(taken.get(key) ?? 0, requiredQuantity))
       }
 
+      const allowBackorder = !!variant.allow_backorder || !!item.allow_backorder
+      fits &&= allowBackorder || !!locationsWithAvailability.length
+
       itemsToConfirm.push({
         id: item.id,
         inventory_item_id: variantInventoryItem.inventory_item_id,
         required_quantity: variantInventoryItem.required_quantity,
-        allow_backorder: !!variant.allow_backorder || !!item.allow_backorder,
+        allow_backorder: allowBackorder,
         quantity: item.quantity,
         location_ids: itemLocationIds,
       })
     })
   })
 
-  return itemsToConfirm
+  return { items: itemsToConfirm, fits }
 }

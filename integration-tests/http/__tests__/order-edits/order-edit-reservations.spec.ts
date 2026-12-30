@@ -328,6 +328,33 @@ medusaIntegrationTestRunner({
       expect(await getReserved(added.id)).toEqual({ plain: 2 })
     })
 
+    it("a line that is raised and one that is added of the same stock, only when they fit together", async () => {
+      const { id, variant_id } = lines.plain
+      const getAdded = async () =>
+        (await get(`orders/${order.id}`)).order.items.find(
+          (i) => !order.items.some(({ id }) => id === i.id)
+        )
+      const before = await readReservations(id)
+      // Three are the line's own already: enough for each, one short for both.
+      await setStock("plain", 5)
+      await beginEdit()
+      await set(id, { quantity: 4 })
+      await add({ variant_id, quantity: 2 })
+
+      const [status, message] = await confirm()
+      expect(status).toEqual(400)
+      expect(message).toContain("Not enough stock")
+      expect(await getReserved(id)).toEqual({ plain: 3 })
+      expect(await readReservations(id)).toHaveLength(before.length)
+      expect(await getAdded()).toBeUndefined()
+
+      await setStock("plain", 6)
+      const again = await attempt(`order-edits/${order.id}/confirm`)
+      expect([again.status, again.data.message]).toEqual(DONE)
+      expect(await getReserved(id)).toEqual({ plain: 4 })
+      expect(await getReserved((await getAdded()).id)).toEqual({ plain: 2 })
+    })
+
     describe("added with allow_backorder, with no stock for them", () => {
       let id: string
 

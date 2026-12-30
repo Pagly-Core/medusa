@@ -492,6 +492,25 @@ medusaIntegrationTestRunner({
           expect(await getReservations()).toEqual([])
         })
 
+        it("adds up its lines when it is confirmed, once it has a shipping method", async () => {
+          await post(`${kind}/${id}/outbound/shipping-method`, SHIPPING())
+          await send(id, 2)
+          await send(id, 2)
+
+          // Enough for each line on its own, not for both.
+          await setStock((await getEarlierReservations()) + 3)
+          const refused = await attempt(`${kind}/${id}/request`)
+          expect([refused.status, refused.data.message]).toEqual([
+            400,
+            expect.stringContaining("Not enough stock available for item"),
+          ])
+          expect(await getReservations()).toEqual([])
+
+          await setStock((await getEarlierReservations()) + 4)
+          expect((await attempt(`${kind}/${id}/request`)).status).toEqual(200)
+          expect(await getReservations()).toEqual([2, 2])
+        })
+
         it("lets the quantity go down when the stock is gone", async () => {
           await setStock((await getEarlierReservations()) + 3)
           const { actions } = await send(id, 3)
