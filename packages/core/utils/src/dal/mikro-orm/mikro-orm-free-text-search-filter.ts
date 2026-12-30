@@ -7,6 +7,7 @@ import type {
 } from "@medusajs/deps/mikro-orm/core"
 import { raw, ReferenceKind } from "@medusajs/deps/mikro-orm/postgresql"
 import { SqlEntityManager } from "@medusajs/deps/mikro-orm/postgresql"
+import { MAX_FORGIVING_WORDS, writtenLike } from "./free-text-condition"
 
 export const FreeTextSearchFilterKeyPrefix = "freeTextSearch_"
 
@@ -30,7 +31,8 @@ function retrieveRelationsConstraints(
     name: string
   },
   metadata: EntityMetadata<any>,
-  searchValue: string,
+  // Pagly: the condition of a word, which forgives accents, instead of the word for an `$ilike`.
+  condition: ReturnType<typeof writtenLike>,
   visited: Set<string> = new Set(),
   shouldStop: boolean = false
 ) {
@@ -61,9 +63,7 @@ function retrieveRelationsConstraints(
       : raw((alias) => `cast(${alias}.${propertyConfiguration.name} as text)`)
 
     relationFreeTextSearchWhere.push({
-      [columnName]: {
-        $ilike: `%${searchValue}%`,
-      },
+      [columnName]: { ...condition },
     })
   }
 
@@ -105,7 +105,7 @@ function retrieveRelationsConstraints(
         type: innerRelation.type,
       },
       innerRelation.targetMeta!,
-      searchValue,
+      condition,
       branchVisited,
       isSelfCircularDependency
     )
@@ -171,7 +171,9 @@ export const mikroOrmFreeTextSearchFilterOptionsFactory = (model: string) => {
               name: entityMetadata.name!,
             },
             entityMetadata,
-            token
+            writtenLike(token, {
+              forgiving: tokens.length <= MAX_FORGIVING_WORDS,
+            })
           )
 
           if (!freeTextSearchWhere.length) {
