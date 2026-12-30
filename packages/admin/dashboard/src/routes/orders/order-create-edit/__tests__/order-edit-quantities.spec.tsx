@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -221,6 +222,23 @@ describe("a quantity an order's edit refuses", () => {
     await settle()
     expect(mocks.prompt).not.toHaveBeenCalled()
     expect(mocks.confirm).not.toHaveBeenCalled()
+  })
+
+  it("is saved first when Ctrl+Enter is pressed in its field", async () => {
+    let done = (_: object) => {}
+    mocks.original.mockReturnValue(new Promise((resolve) => (done = resolve)))
+    show()
+    const quantity = quantities()[1]
+    act(() => quantity.focus())
+    fireEvent.change(quantity, { target: { value: "7" } })
+    fireEvent.keyDown(quantity, { key: "Enter", ctrlKey: true })
+    await settle()
+
+    expect(mocks.original).toHaveBeenCalledWith({ quantity: 7, itemId: "mug" })
+    expect(mocks.prompt).not.toHaveBeenCalled()
+
+    done({})
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1))
   })
 
   it("is applied once it is put right", async () => {

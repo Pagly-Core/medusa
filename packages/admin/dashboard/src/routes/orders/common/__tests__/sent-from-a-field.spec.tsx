@@ -8,11 +8,19 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { ReactNode } from "react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from "vitest"
 
 const mocks = vi.hoisted(() => ({
   /** Every request a form makes, by its hook's name. */
-  calls: {} as Record<string, ReturnType<typeof vi.fn>>,
+  calls: {} as Record<string, Mock<(payload: unknown) => unknown>>,
   prompt: vi.fn(),
   left: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },

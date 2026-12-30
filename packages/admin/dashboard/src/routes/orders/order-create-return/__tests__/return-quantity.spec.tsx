@@ -9,7 +9,7 @@ import {
 import { ReactNode } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 
-const updateItem = vi.hoisted(() => vi.fn())
+const updateItem = vi.hoisted(() => vi.fn(async () => ({})))
 const confirm = vi.hoisted(() => vi.fn())
 const prompt = vi.hoisted(() => vi.fn(async () => true))
 

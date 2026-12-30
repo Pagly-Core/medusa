@@ -53,18 +53,20 @@ medusaIntegrationTestRunner({
           [number, order.id]
         )
 
-      const credit = (reference: string, amount: number) =>
-        getContainer()
-          .resolve(Modules.ORDER)
-          .createOrderCreditLines([
-            {
-              order_id: order.id,
-              reference,
-              reference_id: `${reference}_1`,
-              amount,
-              version: order.version,
-            },
-          ])
+      const credit = async (reference: string, amount: number) => {
+        const orders = getContainer().resolve(Modules.ORDER)
+        // A refund is a new version of the order.
+        const { version } = await orders.retrieveOrder(order.id)
+        await orders.createOrderCreditLines([
+          {
+            order_id: order.id,
+            reference,
+            reference_id: `${reference}_1`,
+            amount,
+            version,
+          },
+        ])
+      }
 
       it("has the number the order has everywhere else", async () => {
         await numberIt("1024")
@@ -108,6 +110,7 @@ medusaIntegrationTestRunner({
         const [row] = await exported()
 
         expect(data.order.payment_collections[0].refunded_amount).toBe(30.5)
+        expect(data.order.credit_lines).toHaveLength(6)
         expect(row).toEqual(
           expect.objectContaining({
             "Gift Card Total": 20,
