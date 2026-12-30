@@ -56,11 +56,16 @@ medusaIntegrationTestRunner({
         input: { id },
         throwOnError: false,
       })
+      // Only this session's lines: the search module logs on its own too.
+      const linesOf = (spy: jest.SpyInstance) =>
+        spy.mock.calls
+          .map(([line]) => String(line))
+          .filter((line) => line.includes(id!))
       const logged = {
         id,
         message: errors[0]?.error?.message,
-        errors: error.mock.calls.map(([line]) => String(line)),
-        warnings: warn.mock.calls.map(([line]) => String(line)),
+        errors: linesOf(error),
+        warnings: linesOf(warn),
       }
       error.mockRestore()
       warn.mockRestore()
@@ -79,9 +84,9 @@ medusaIntegrationTestRunner({
       const { id, message, errors, warnings } = await charge()
 
       expect(errors).toEqual([])
-      expect(warnings).toContain(
-        `Payment session ${id} was declined by the card's bank`
-      )
+      expect(warnings).toEqual([
+        `Payment session ${id} was declined by the card's bank`,
+      ])
       expect(message).toBe(
         `Session: ${id} was not authorized with the provider.`
       )
