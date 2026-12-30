@@ -1,6 +1,7 @@
 import { MikroORM } from "@medusajs/deps/mikro-orm/core"
 import { defineConfig } from "@medusajs/deps/mikro-orm/postgresql"
 import { SearchableEntity1, SearchableEntity2 } from "../__fixtures__/utils"
+import { MAX_FORGIVING_WORDS, writtenLike } from "../free-text-condition"
 import { mikroOrmFreeTextSearchFilterOptionsFactory } from "../mikro-orm-free-text-search-filter"
 
 describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
@@ -36,17 +37,13 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
     expect(filterConstraints).toEqual({
       $or: [
         {
-          searchableField: {
-            $ilike: `%${freeTextSearchValue}%`,
-          },
+          searchableField: writtenLike(freeTextSearchValue),
         },
         {
           entity2: {
             $or: [
               {
-                searchableField: {
-                  $ilike: `%${freeTextSearchValue}%`,
-                },
+                searchableField: writtenLike(freeTextSearchValue),
               },
             ],
           },
@@ -68,9 +65,7 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
     expect(filterConstraints).toEqual({
       $or: [
         {
-          searchableField: {
-            $ilike: `%${freeTextSearchValue}%`,
-          },
+          searchableField: writtenLike(freeTextSearchValue),
         },
       ],
     })
@@ -96,17 +91,13 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
         {
           $or: [
             {
-              searchableField: {
-                $ilike: "%John%",
-              },
+              searchableField: writtenLike("John"),
             },
             {
               entity2: {
                 $or: [
                   {
-                    searchableField: {
-                      $ilike: "%John%",
-                    },
+                    searchableField: writtenLike("John"),
                   },
                 ],
               },
@@ -116,17 +107,13 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
         {
           $or: [
             {
-              searchableField: {
-                $ilike: "%Doe%",
-              },
+              searchableField: writtenLike("Doe"),
             },
             {
               entity2: {
                 $or: [
                   {
-                    searchableField: {
-                      $ilike: "%Doe%",
-                    },
+                    searchableField: writtenLike("Doe"),
                   },
                 ],
               },
@@ -153,5 +140,26 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
     )
 
     expect(filterConstraints).toEqual({})
+  })
+
+  it("should match as typed a search with more words than Postgres keeps patterns for", async () => {
+    const words = Array.from(
+      { length: MAX_FORGIVING_WORDS + 1 },
+      (_, index) => `árbol${index}`
+    )
+
+    const { $and } = mikroOrmFreeTextSearchFilterOptionsFactory(
+      SearchableEntity2.name
+    ).cond(
+      { value: words.join(" "), fromEntity: SearchableEntity2.name },
+      "read",
+      orm.em.fork()
+    ) as any
+
+    expect($and).toEqual(
+      words.map((word) => ({
+        $or: [{ searchableField: { $ilike: `%${word}%` } }],
+      }))
+    )
   })
 })
