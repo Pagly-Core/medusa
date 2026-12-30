@@ -129,6 +129,15 @@ describe("OrderGeneralSection as the header", () => {
     expect(screen.queryByText("#4562")).toBeNull()
   })
 
+  it("says nothing of preparing one whose money all went back before it was", () => {
+    const collections = (refunded_amount: number) => [{ captured_amount: 1000, refunded_amount }] as never
+    renderHeader(makeOrder({ status: "pending", fulfillment_status: "not_fulfilled", payment_collections: collections(400) }))
+    expect(screen.getByText("orders.fulfillment.status.notFulfilled")).toBeTruthy()
+    cleanup()
+    renderHeader(makeOrder({ status: "pending", fulfillment_status: "not_fulfilled", payment_collections: collections(1000) }))
+    expect(screen.queryByText("orders.fulfillment.status.notFulfilled")).toBeNull()
+  })
+
   it("lets the badges wrap below the number on a narrow screen", () => {
     renderHeader()
     const title = screen.getByRole("heading", { level: 1 })

@@ -2200,8 +2200,7 @@
     "nextStep": {
       "refunded": {
         "title": "You gave back all of this order's money",
-        "detail": "If you won't send it, cancel it",
-        "prepare": "Prepare anyway"
+        "detail": "There's nothing to prepare. Cancel it to free its stock"
       },
       "prepare": {
         "title": "Ready to prepare",

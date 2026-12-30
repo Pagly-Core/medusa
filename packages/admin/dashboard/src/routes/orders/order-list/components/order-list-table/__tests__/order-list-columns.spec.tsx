@@ -51,6 +51,20 @@ describe("the order list's columns", () => {
     expect(container.textContent).toBe("orders.status.canceled")
   })
 
+  it("say nothing of preparing one whose money all went back before it was, and do once some of it was", () => {
+    const { result } = renderHook(() => useOrderListColumns(null))
+    const cell = result.current.find((column) => column.id === "fulfillment_status")!.cell as (context: unknown) => JSX.Element
+    const said = (over: Record<string, unknown>) => {
+      const refunded = { status: "pending", currency_code: "uyu", fulfillment_status: "not_fulfilled", payment_collections: [{ captured_amount: 1000, refunded_amount: 1000 }], ...over }
+      return render(cell({ row: { original: refunded } })).container.textContent
+    }
+    expect(said({})).toBe("-")
+    expect(said({ payment_collections: [{ captured_amount: 1000, refunded_amount: 400 }] })).toBe("orders.fulfillment.status.notFulfilled")
+    // The gift card that paid the rest was not given back.
+    expect(said({ credit_lines: [{ amount: 500, reference: "gift-card" }] })).toBe("orders.fulfillment.status.notFulfilled")
+    expect(said({ fulfillment_status: "partially_fulfilled" })).toBe("orders.fulfillment.status.partiallyFulfilled")
+  })
+
   it("take a plugin's before the total, headed by its own words", () => {
     const { result } = renderHook(() =>
       useOrderListColumns(null, [{ id: "delivery", header: "Entrega", Cell: Delivery }])

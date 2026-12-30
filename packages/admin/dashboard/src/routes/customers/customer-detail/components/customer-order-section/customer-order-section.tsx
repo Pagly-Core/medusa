@@ -12,6 +12,7 @@ import { useOrderTableColumns } from "../../../../../hooks/table/columns/use-ord
 import { useOrderTableFilters } from "../../../../../hooks/table/filters/use-order-table-filters"
 import { useOrderTableQuery } from "../../../../../hooks/table/query/use-order-table-query"
 import { useDataTable } from "../../../../../hooks/use-data-table"
+import { REFUNDED_FIELDS } from "../../../../../lib/order-refunded"
 
 type CustomerGeneralSectionProps = {
   customer: HttpTypes.AdminCustomer
@@ -36,7 +37,7 @@ export const CustomerOrderSection = ({
   const { orders, count, isLoading, isError, error } = useOrders(
     {
       customer_id: customer.id,
-      fields: DEFAULT_FIELDS + "," + DEFAULT_RELATIONS,
+      fields: [DEFAULT_FIELDS, DEFAULT_RELATIONS, REFUNDED_FIELDS].join(","),
       ...searchParams,
     },
     {

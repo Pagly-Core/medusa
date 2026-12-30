@@ -17,6 +17,7 @@ import {
 } from "../../../../../lib/order-helpers"
 import { ExtendedOrder } from "../../constants"
 import { orderNumber } from "../../../../../lib/order-number"
+import { isRefundedUnprepared } from "../../../../../lib/order-refunded"
 import { OrderHeaderActions } from "./order-header-actions"
 
 type OrderGeneralSectionProps = {
@@ -49,8 +50,10 @@ export const OrderGeneralSection = ({ order }: OrderGeneralSectionProps) => {
           />
           <OrderBadge order={order} />
           <PaymentBadge order={order} />
-          {/* Pagly: nothing is prepared of a canceled order, which already says so. */}
-          {order.status !== "canceled" && <FulfillmentBadge order={order} />}
+          {/* Pagly: nothing is prepared of a canceled order nor of one whose money all went back, which already say so. */}
+          {order.status !== "canceled" && !isRefundedUnprepared(order) && (
+            <FulfillmentBadge order={order} />
+          )}
         </>
       }
       facts={[

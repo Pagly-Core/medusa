@@ -8824,12 +8824,9 @@
                 },
                 "detail": {
                   "type": "string"
-                },
-                "prepare": {
-                  "type": "string"
                 }
               },
-              "required": ["title", "detail", "prepare"],
+              "required": ["title", "detail"],
               "additionalProperties": false
             },
             "prepare": {

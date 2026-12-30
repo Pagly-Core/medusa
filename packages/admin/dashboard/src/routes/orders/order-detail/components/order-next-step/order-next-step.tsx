@@ -187,7 +187,7 @@ const OwnStep = ({
   const toShip = unprepared(true)
   const toHand = toShip.length ? [] : unprepared(false)
   if ((toShip.length || toHand.length) && isRefundedUnprepared(order)) {
-    return <RefundedStep order={order} requiresShipping={!!toShip.length} />
+    return <RefundedStep order={order} />
   }
   if (toShip.length || toHand.length) {
     return (
@@ -269,14 +269,8 @@ const Step = ({
   </Container>
   )
 
-/** Pagly: all its money went back and nothing left: the order is canceled, or somebody prepares it knowing that. */
-const RefundedStep = ({
-  order,
-  requiresShipping,
-}: {
-  order: HttpTypes.AdminOrder
-  requiresShipping: boolean
-}) => {
+/** Pagly: all its money went back and nothing left: there is only the order to cancel. The store refuses to prepare it. */
+const RefundedStep = ({ order }: { order: HttpTypes.AdminOrder }) => {
   const { t } = useTranslation()
   const { cancel } = useOrderActions(order)
 
@@ -285,20 +279,11 @@ const RefundedStep = ({
       title={t("orders.nextStep.refunded.title")}
       detail={t("orders.nextStep.refunded.detail")}
       action={
-        <>
-          <Button size="small" variant="secondary" asChild>
-            <Link
-              to={`/orders/${order.id}/fulfillment?requires_shipping=${requiresShipping}`}
-            >
-              {t("orders.nextStep.refunded.prepare")}
-            </Link>
+        cancel && !cancel.off ? (
+          <Button size="small" onClick={cancel.onClick}>
+            {cancel.label}
           </Button>
-          {cancel && !cancel.off && (
-            <Button size="small" onClick={cancel.onClick}>
-              {cancel.label}
-            </Button>
-          )}
-        </>
+        ) : null
       }
     />
   )

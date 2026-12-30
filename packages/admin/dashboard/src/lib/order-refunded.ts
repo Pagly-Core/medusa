@@ -13,21 +13,30 @@ export type RefundedOrder = {
   payment_collections?:
     | { captured_amount?: Amount; refunded_amount?: Amount }[]
     | null
-  credit_lines?: { amount?: unknown; reference?: string | null }[] | null
+  credit_lines?:
+    | { amount?: unknown; reference?: string | null; reference_id?: string | null }[]
+    | null
 }
 
 export const REFUNDED_FIELDS =
-  "payment_collections.captured_amount,payment_collections.refunded_amount,credit_lines.amount,credit_lines.reference"
+  "payment_collections.captured_amount,payment_collections.refunded_amount,credit_lines.amount,credit_lines.reference,credit_lines.reference_id"
 
 /** Gift cards and store credit that paid for the order. */
 const TOOK = new Set(["gift-card", "store-credit"])
-/** Money that went back as store credit or by hand. */
-const GAVE = new Set(["refund", "pagly_return_by_hand"])
+/** Money that went back as store credit or by hand, or what undoes it. A line under the refund's name that adds and undoes nothing gave nothing. */
+const gave = ({
+  amount,
+  reference,
+  reference_id,
+}: NonNullable<RefundedOrder["credit_lines"]>[number]) =>
+  reference === "pagly_return_by_hand" ||
+  (reference === "refund" &&
+    (Number(amount ?? 0) < 0 || !!reference_id?.endsWith(":undone")))
 
 /**
  * Whether all that was paid for an order went back, whichever way, and
- * nothing of it was prepared. The order still stands, so nobody should
- * prepare it without being told.
+ * nothing of it was prepared. The order still stands, but there is nothing
+ * to prepare: no list, step or badge says that there is.
  */
 export const isRefundedUnprepared = (
   order: AdminOrder | RefundedOrder
@@ -50,13 +59,14 @@ export const isRefundedUnprepared = (
 
   const inCollections = (key: "captured_amount" | "refunded_amount") =>
     (payment_collections ?? []).reduce((sum, one) => sum + Number(one[key] ?? 0), 0)
-  const inCredits = (references: Set<string>) =>
-    (credit_lines ?? [])
-      .filter(({ reference }) => !!reference && references.has(reference))
-      .reduce((sum, { amount }) => sum + Number(amount ?? 0), 0)
+  const lines = credit_lines ?? []
+  const inCredits = (of: typeof lines) =>
+    of.reduce((sum, { amount }) => sum + Number(amount ?? 0), 0)
 
-  const paid = inCollections("captured_amount") + inCredits(TOOK)
-  const given = inCollections("refunded_amount") - inCredits(GAVE)
+  const paid =
+    inCollections("captured_amount") +
+    inCredits(lines.filter(({ reference }) => TOOK.has(reference ?? "")))
+  const given = inCollections("refunded_amount") - inCredits(lines.filter(gave))
 
   return (
     given > 0 &&
