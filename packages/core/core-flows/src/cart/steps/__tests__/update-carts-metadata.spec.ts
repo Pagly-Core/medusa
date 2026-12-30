@@ -1,6 +1,6 @@
 import { MedusaContainer } from "@medusajs/framework"
 import { asValue, createContainer } from "@medusajs/framework/awilix"
-import { Modules } from "@medusajs/framework/utils"
+import { mergeMetadata, Modules } from "@medusajs/framework/utils"
 import {
   createStep,
   createWorkflow,
@@ -38,12 +38,14 @@ const fakeCartModule = (metadata: Record<string, unknown> | null) => {
     listAddresses: jest.fn(async () => []),
     updateAddresses: jest.fn(async () => []),
     deleteAddresses: jest.fn(async () => undefined),
-    // Like the real module, a value given replaces the column (metadata too).
+    // Like the real module: a value given replaces the column, but metadata
+    // merges by key, "" removes one and null clears it.
     updateCarts: jest.fn(async (data: Record<string, any>[] | Record<string, any>) =>
       [data].flat().map((d) => {
         for (const [key, value] of Object.entries(d)) {
           if (key !== "id" && value !== undefined) {
-            cart[key] = value
+            cart[key] =
+              key === "metadata" && value ? mergeMetadata(cart.metadata ?? {}, value) : value
           }
         }
         return { ...cart }
@@ -106,6 +108,14 @@ describe("updateCartsStep's undo and metadata (Pagly)", () => {
     expect(cart.metadata).toEqual({ pagly_copy_of: "cart_0", pagly_charge_submitted: { at: "now" } })
   })
 
+  it("puts back the keys an update wrote, and keeps one another step wrote since", async () => {
+    const { cart, container } = fakeCartModule({ pagly_copy_of: "cart_0", slots: "old", pagly_charge_submitted: "before" })
+
+    await runAndFail(container, { metadata: { slots: "new", other: true } }, true)
+
+    expect(cart.metadata).toEqual({ pagly_copy_of: "cart_0", slots: "old", pagly_charge_submitted: { at: "now" } })
+  })
+
   it("still puts back the metadata an update wrote, whole", async () => {
     const { cart, container } = fakeCartModule({ pagly_copy_of: "cart_0" })
 
@@ -115,11 +125,19 @@ describe("updateCartsStep's undo and metadata (Pagly)", () => {
     expect(cart.metadata).toEqual({ pagly_copy_of: "cart_0" })
   })
 
-  it("still puts back null metadata an update overwrote", async () => {
+  it("leaves no key of an update on a cart that had no metadata", async () => {
     const { cart, container } = fakeCartModule(null)
 
     await runAndFail(container, { metadata: { other: true } }, false)
 
-    expect(cart.metadata).toBeNull()
+    expect(cart.metadata).toEqual({})
+  })
+
+  it("puts back all the metadata an update cleared", async () => {
+    const { cart, container } = fakeCartModule({ pagly_copy_of: "cart_0", slots: "old" })
+
+    await runAndFail(container, { metadata: null }, false)
+
+    expect(cart.metadata).toEqual({ pagly_copy_of: "cart_0", slots: "old" })
   })
 })

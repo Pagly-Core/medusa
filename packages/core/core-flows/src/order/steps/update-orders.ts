@@ -8,6 +8,7 @@ import {
   getSelectsAndRelationsFromObjectArray,
 } from "@medusajs/framework/utils"
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
+import { metadataToRestore } from "../../common/utils/metadata-to-restore"
 
 /**
  * The details of updating the orders.
@@ -45,23 +46,35 @@ export const updateOrdersStep = createStep(
     const { selects, relations } = getSelectsAndRelationsFromObjectArray([
       data.update,
     ])
+    const { metadata } = data.update
 
     const prevData = await service.listOrders(data.selector, {
-      select: selects,
+      // Pagly: a key of the metadata can't be selected alone ("metadata.key" answers none of it).
+      select: metadata !== undefined ? [...selects, "metadata"] : selects,
       relations,
     })
 
     const orders = await service.updateOrders(data.selector, data.update)
 
-    return new StepResponse(orders, prevData)
+    return new StepResponse(orders, {
+      prevData,
+      // Pagly: the undo puts back the keys of the metadata this wrote and no other.
+      metadata,
+    })
   },
-  async (prevData, { container }) => {
-    if (!prevData?.length) {
+  async (dataToCompensate, { container }) => {
+    if (!dataToCompensate?.prevData.length) {
       return
     }
 
+    const { prevData, metadata: written } = dataToCompensate
     const service = container.resolve<IOrderModuleService>(Modules.ORDER)
 
-    await service.updateOrders(prevData as UpdateOrderDTO[])
+    await service.updateOrders(
+      prevData.map(({ metadata, ...order }) => {
+        const restored = metadataToRestore(metadata, written)
+        return { ...order, ...(restored ? { metadata: restored } : {}) }
+      }) as UpdateOrderDTO[]
+    )
   }
 )
