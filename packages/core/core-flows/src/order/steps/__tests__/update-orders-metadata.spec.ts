@@ -17,11 +17,11 @@ import { updateOrdersStep } from "../update-orders"
  */
 const fakeOrderModule = (metadata: Record<string, unknown> | null) => {
   const order: Record<string, any> = { id: "order_1", email: "a@b.com", metadata }
-  // Like the real module: metadata merges, and "" removes a key.
+  // Like the real module: metadata merges, "" removes a key and null clears it.
   const write = ({ metadata: patch, ...rest }: Record<string, any>) => {
     Object.assign(order, rest)
-    if (patch && Object.keys(patch).length) {
-      order.metadata = mergeMetadata(order.metadata ?? {}, patch)
+    if (patch !== undefined) {
+      order.metadata = patch && mergeMetadata(order.metadata ?? {}, patch)
     }
     return { ...order }
   }
@@ -85,6 +85,14 @@ describe("updateOrdersStep's undo and metadata (Pagly)", () => {
 
     expect(order.email).toBe("a@b.com")
     expect(order.metadata).toEqual({ bank: "new", labels: "new" })
+  })
+
+  it("puts back all the metadata an update cleared", async () => {
+    const { order, container } = fakeOrderModule({ note: "old", bank: "old" })
+
+    await runAndFail(container, { metadata: null })
+
+    expect(order.metadata).toEqual({ note: "old", bank: "old", labels: "new" })
   })
 
   it("and so does a draft's update", async () => {

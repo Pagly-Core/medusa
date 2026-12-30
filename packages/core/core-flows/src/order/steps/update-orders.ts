@@ -46,11 +46,11 @@ export const updateOrdersStep = createStep(
     const { selects, relations } = getSelectsAndRelationsFromObjectArray([
       data.update,
     ])
-    const metadataKeys = Object.keys(data.update.metadata ?? {})
+    const { metadata } = data.update
 
     const prevData = await service.listOrders(data.selector, {
       // Pagly: a key of the metadata can't be selected alone ("metadata.key" answers none of it).
-      select: metadataKeys.length ? [...selects, "metadata"] : selects,
+      select: metadata !== undefined ? [...selects, "metadata"] : selects,
       relations,
     })
 
@@ -58,8 +58,8 @@ export const updateOrdersStep = createStep(
 
     return new StepResponse(orders, {
       prevData,
-      // Pagly: the undo puts back these keys of the metadata and no other.
-      metadataKeys,
+      // Pagly: the undo puts back the keys of the metadata this wrote and no other.
+      metadata,
     })
   },
   async (dataToCompensate, { container }) => {
@@ -67,16 +67,14 @@ export const updateOrdersStep = createStep(
       return
     }
 
-    const { prevData, metadataKeys } = dataToCompensate
+    const { prevData, metadata: written } = dataToCompensate
     const service = container.resolve<IOrderModuleService>(Modules.ORDER)
 
     await service.updateOrders(
-      prevData.map(({ metadata, ...order }) => ({
-        ...order,
-        ...(metadataKeys.length
-          ? { metadata: metadataToRestore(metadata, metadataKeys) }
-          : {}),
-      })) as UpdateOrderDTO[]
+      prevData.map(({ metadata, ...order }) => {
+        const restored = metadataToRestore(metadata, written)
+        return { ...order, ...(restored ? { metadata: restored } : {}) }
+      }) as UpdateOrderDTO[]
     )
   }
 )

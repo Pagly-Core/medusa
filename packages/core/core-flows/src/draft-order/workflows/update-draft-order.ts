@@ -128,11 +128,11 @@ export const updateDraftOrderStep = createStep(
     // Pagly: the undo puts back the metadata keys this update wrote and no
     // other: one written since stays.
     const { metadata, ...prevData } = order
-    const keys = Object.keys(input.metadata ?? {})
+    const restored = metadataToRestore(metadata, input.metadata)
 
     return new StepResponse(updatedOrder, {
       ...prevData,
-      ...(keys.length ? { metadata: metadataToRestore(metadata, keys) } : {}),
+      ...(restored ? { metadata: restored } : {}),
     })
   },
   async function (prevData, { container }) {

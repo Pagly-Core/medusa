@@ -39,13 +39,13 @@ const fakeCartModule = (metadata: Record<string, unknown> | null) => {
     updateAddresses: jest.fn(async () => []),
     deleteAddresses: jest.fn(async () => undefined),
     // Like the real module: a value given replaces the column, but metadata
-    // merges by key, and "" removes one.
+    // merges by key, "" removes one and null clears it.
     updateCarts: jest.fn(async (data: Record<string, any>[] | Record<string, any>) =>
       [data].flat().map((d) => {
         for (const [key, value] of Object.entries(d)) {
           if (key !== "id" && value !== undefined) {
             cart[key] =
-              key === "metadata" ? mergeMetadata(cart.metadata ?? {}, value) : value
+              key === "metadata" && value ? mergeMetadata(cart.metadata ?? {}, value) : value
           }
         }
         return { ...cart }
@@ -131,5 +131,13 @@ describe("updateCartsStep's undo and metadata (Pagly)", () => {
     await runAndFail(container, { metadata: { other: true } }, false)
 
     expect(cart.metadata).toEqual({})
+  })
+
+  it("puts back all the metadata an update cleared", async () => {
+    const { cart, container } = fakeCartModule({ pagly_copy_of: "cart_0", slots: "old" })
+
+    await runAndFail(container, { metadata: null }, false)
+
+    expect(cart.metadata).toEqual({ pagly_copy_of: "cart_0", slots: "old" })
   })
 })
