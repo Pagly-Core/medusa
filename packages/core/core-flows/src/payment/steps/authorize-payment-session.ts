@@ -2,6 +2,7 @@ import {
   IPaymentModuleService,
   Logger,
   PaymentDTO,
+  PaymentSessionDTO,
 } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
@@ -25,6 +26,28 @@ export type AuthorizePaymentSessionStepInput = {
    */
   context?: Record<string, unknown>
 }
+
+// Pagly: what the bank answers a card it refuses is a code of two characters
+// ("51"). Pagly also says DECLINED when the charge never got to the bank (the
+// store isn't set up at the acquirer, an answer that can't be read), with a
+// word for a code. "03" is the bank not knowing the store.
+const BANK_ANSWER = /^(?!03$)[0-9A-Z]{2}$/
+
+/**
+ * Pagly: whether the charge that threw `error` ended in the bank declining the
+ * card. The payment module keeps the provider's answer on the session right
+ * before it throws this one error: with any other, the session may hold the
+ * answer of an earlier try.
+ */
+const declinedByTheBank = (
+  error: unknown,
+  session: PaymentSessionDTO | null
+): boolean =>
+  !!session &&
+  (error as Error)?.message ===
+    `Session: ${session.id} was not authorized with the provider.` &&
+  session.data?.pagly_status === "DECLINED" &&
+  BANK_ANSWER.test(String(session.data.decline_code))
 
 export const authorizePaymentSessionStepId = "authorize-payment-session-step"
 /**
@@ -55,9 +78,17 @@ export const authorizePaymentSessionStep = createStep(
         input.context || {}
       )
     } catch (e) {
-      logger.error(
-        `Error was thrown trying to authorize payment session - ${input.id} - ${e}`
-      )
+      // Pagly: a declined card is a normal outcome, not an error to look at.
+      const session = await paymentModule
+        .retrievePaymentSession(input.id)
+        .catch(() => null)
+      if (declinedByTheBank(e, session)) {
+        logger.warn(`Payment session ${input.id} was declined by the card's bank`)
+      } else {
+        logger.error(
+          `Error was thrown trying to authorize payment session - ${input.id} - ${e}`
+        )
+      }
       // this implies the error is already a MedusaError, so we can throw it safely,
       if (MedusaError.isMedusaError(e)) {
         throw e
