@@ -35,8 +35,8 @@ describe("getShippingToRestore", () => {
       change(3, ["so_2", 9], ["so_3", 9], {
         old_name: "Express",
         new_name: "Courier",
-        old_data: {},
-        new_data: {},
+        old_data: null,
+        new_data: null,
       }),
       // Only another price: it says nothing of names.
       change(1, ["so_1", 5], ["so_1", 7]),
@@ -44,7 +44,7 @@ describe("getShippingToRestore", () => {
         old_name: "Standard",
         new_name: "Express",
         old_data: north,
-        new_data: {},
+        new_data: null,
       }),
     ]
 
@@ -65,7 +65,7 @@ describe("getShippingToRestore", () => {
           is_custom_amount: true,
           is_tax_inclusive: true,
           name: "Courier",
-          data: {},
+          data: null,
         },
       },
     ])
@@ -78,7 +78,7 @@ describe("getShippingToRestore", () => {
           old_name: "Standard",
           new_name: "Express",
           old_data: null,
-          new_data: {},
+          new_data: null,
         }),
       ],
       ["ordsm_1"]

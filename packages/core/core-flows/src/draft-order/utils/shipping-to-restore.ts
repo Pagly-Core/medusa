@@ -1,5 +1,5 @@
 import type { OrderChangeActionDTO } from "@medusajs/framework/types"
-import { ChangeActionType } from "@medusajs/framework/utils"
+import { ChangeActionType, isDefined } from "@medusajs/framework/utils"
 import type { RestoreDraftOrderShippingMethodsStepInput } from "../steps/restore-draft-order-shipping-methods"
 import { getNetChanges } from "./net-changes"
 
@@ -12,6 +12,7 @@ const PRICE = [
   "is_custom_amount",
   "is_tax_inclusive",
 ]
+const NAME = ["name", "data"]
 
 /** What an action keeps of these fields, as they were before it or as it left them. */
 const kept = (
@@ -32,11 +33,25 @@ export function getShippingToRestore(
   actions: OrderChangeActionDTO[] | undefined,
   methodIds: string[]
 ): ShippingToRestore[] {
+  // Only a change to another option keeps a name: the first of those has the one the draft had.
+  const renamed = new Map(
+    getNetChanges(
+      actions?.filter(({ details }) => isDefined(details?.old_name)),
+      [ChangeActionType.SHIPPING_UPDATE]
+    ).map((change) => [change.id, change])
+  )
+
   return getNetChanges(actions, [ChangeActionType.SHIPPING_UPDATE])
     .filter(({ id }) => methodIds.includes(id))
     .map(({ id, first, last }) => ({
       id,
-      before: kept(first, "old", PRICE) as ShippingToRestore["before"],
-      after: kept(last, "new", PRICE) as ShippingToRestore["after"],
+      before: {
+        ...kept(first, "old", PRICE),
+        ...kept(renamed.get(id)?.first, "old", NAME),
+      } as ShippingToRestore["before"],
+      after: {
+        ...kept(last, "new", PRICE),
+        ...kept(renamed.get(id)?.last, "new", NAME),
+      } as ShippingToRestore["after"],
     }))
 }

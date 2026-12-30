@@ -42,6 +42,16 @@ export interface RestoreDraftOrderShippingMethodsStepInput {
        * isn't given.
        */
       is_tax_inclusive?: boolean
+      /**
+       * Pagly: the name of the shipping method. Left as it is when it isn't
+       * given.
+       */
+      name?: string
+      /**
+       * Pagly: the data of the shipping method. Left as it is when it isn't
+       * given.
+       */
+      data?: Record<string, unknown> | null
     }
     /**
      * The shipping method's details after the edit.
@@ -65,11 +75,22 @@ export interface RestoreDraftOrderShippingMethodsStepInput {
        * isn't given.
        */
       is_tax_inclusive?: boolean
+      /**
+       * Pagly: the name of the shipping method. Left as it is when it isn't
+       * given.
+       */
+      name?: string
+      /**
+       * Pagly: the data of the shipping method. Left as it is when it isn't
+       * given.
+       */
+      data?: Record<string, unknown> | null
     }
   }[]
 }
 
-// Pagly: an edit begun before the last two were kept has none, and the order module refuses an undefined value.
+// Pagly: an edit that renamed nothing has no name nor data, one begun before the others were kept has none of them,
+// and the order module refuses an undefined value.
 const toUpdate = (
   id: string,
   {
@@ -77,6 +98,8 @@ const toUpdate = (
     amount,
     is_custom_amount,
     is_tax_inclusive,
+    name,
+    data,
   }: RestoreDraftOrderShippingMethodsStepInput["shippingMethods"][0]["before"]
 ) => ({
   id,
@@ -84,6 +107,8 @@ const toUpdate = (
   amount,
   ...(isDefined(is_custom_amount) ? { is_custom_amount } : {}),
   ...(isDefined(is_tax_inclusive) ? { is_tax_inclusive } : {}),
+  ...(isDefined(name) ? { name } : {}),
+  ...(isDefined(data) ? { data: data as Record<string, unknown> } : {}),
 })
 
 /**

@@ -126,7 +126,10 @@ medusaIntegrationTestRunner({
             amount,
           })
           // As one that was added, with nothing of the way to ship before it.
-          expect(after).toEqual(await added(expressId, custom_amount))
+          expect(after).toEqual({
+            ...(await added(expressId, custom_amount)),
+            data: null,
+          })
 
           await post(`draft-orders/${id}/convert-to-order`)
           expect(await read(id, "orders")).toEqual(after)
@@ -220,7 +223,26 @@ medusaIntegrationTestRunner({
         await change(id, { custom_amount: 99 })
         await change(id, { shipping_option_id: standardId })
         await confirm(id)
-        expect(await read(id)).toEqual(await added(standardId))
+        expect(await read(id)).toEqual({
+          ...(await added(standardId)),
+          data: null,
+        })
+      })
+
+      it("has its own name again when the edit goes back to the way to ship it had", async () => {
+        const id = await createDraft()
+        await begin(id)
+        await change(id, { custom_amount: 42 })
+        await change(id, { shipping_option_id: expressId })
+        // Its option isn't needed for that.
+        await remove(`shipping-options/${standardId}`)
+        await change(id, { shipping_option_id: standardId, custom_amount: 99 })
+        await confirm(id)
+        expect(await read(id)).toEqual({
+          option: standardId,
+          amount: 99,
+          ...OWN,
+        })
       })
 
       it("has the name it had when a change fails halfway", async () => {
