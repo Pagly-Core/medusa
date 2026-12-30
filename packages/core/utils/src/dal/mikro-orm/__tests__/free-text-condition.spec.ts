@@ -33,6 +33,14 @@ describe("writtenLike", () => {
     expect(finds("la\u0301mpara", "lámpara")).toBe(true)
   })
 
+  it("finds a word typed as it is stored, whatever its letters", () => {
+    for (const word of ["Kovač", "Wałęsa", "Győr", "Nguyễn", "Иван", "東京"]) {
+      expect([word, finds(word, word)]).toEqual([word, true])
+    }
+    expect(finds("kovac", "Kovač")).toBe(true)
+    expect(finds("NGUYỄN", "Nguyễn")).toBe(true)
+  })
+
   it("has both capitals of an accented letter, whatever the database's locale", () => {
     const [{ $re }] = writtenLike(["n"]) as { $re: string }[]
 

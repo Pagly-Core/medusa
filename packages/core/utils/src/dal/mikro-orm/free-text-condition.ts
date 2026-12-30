@@ -37,13 +37,13 @@ const plain = (letter: string) =>
     .toLowerCase()
 
 /**
- * The accented forms of each letter in Latin-1: those of Spanish,
- * Portuguese, French, Italian and German. Both capitals are in it, so the
- * match does not depend on the locale of the database.
+ * The accented forms of each letter in the languages of Europe (Latin-1 and
+ * Latin Extended-A). Both capitals are in it, so the match does not depend
+ * on the locale of the database.
  */
 const ACCENTED = new Map<string, string>()
 
-for (let code = 0xc0; code <= 0xff; code++) {
+for (let code = 0xc0; code <= 0x17f; code++) {
   const letter = String.fromCharCode(code)
   const base = plain(letter)
 
@@ -56,9 +56,16 @@ const patternOf = (letter: string) => {
   const base = plain(letter)
   const accented = ACCENTED.get(base)
 
-  return accented
-    ? `[${base}${accented}][${MARKS}]*`
-    : letter.replace(/[\\^$.|?*+()[\]{}]/, "\\$&")
+  if (!accented) {
+    return letter.replace(/[\\^$.|?*+()[\]{}]/, "\\$&")
+  }
+
+  // The letter as typed too: one from further away ("ễ") finds itself.
+  const forms = new Set(
+    base + accented + letter.toLowerCase() + letter.toUpperCase()
+  )
+
+  return `[${[...forms].join("")}][${MARKS}]*`
 }
 
 /** The condition each word of a search becomes, for one column. */
