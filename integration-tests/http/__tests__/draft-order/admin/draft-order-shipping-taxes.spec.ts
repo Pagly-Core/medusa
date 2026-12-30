@@ -300,6 +300,20 @@ medusaIntegrationTestRunner({
         })
       })
 
+      it("asks for a price when the way to ship has none in the draft's currency", async () => {
+        await post(`shipping-options/${expressId}`, {
+          prices: [{ currency_code: "eur", amount: 5 }],
+        })
+        const id = await withTaxesApart()
+        await begin(id)
+        const { response } = await changeShipping(id, {
+          shipping_option_id: expressId,
+        }).catch((error) => error)
+        expect(response.status).toEqual(400)
+        expect(response.data.message).toContain("custom_amount")
+        await expectTaxes(id, { shipping: STANDARD, taxesIn: false })
+      })
+
       it("says which way to ship doesn't exist", async () => {
         const id = await withTaxesApart()
         await begin(id)
