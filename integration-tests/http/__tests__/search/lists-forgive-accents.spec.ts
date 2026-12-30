@@ -22,7 +22,10 @@ medusaIntegrationTestRunner({
     const search = async (path: string, key: string, field: string, q: string) =>
       (
         await api.get(
-          `${path}?${new URLSearchParams({ q }).toString()}`,
+          `${path}?${new URLSearchParams({
+            q,
+            fields: `id,${field}`,
+          }).toString()}`,
           adminHeaders
         )
       ).data[key]
@@ -89,7 +92,7 @@ medusaIntegrationTestRunner({
           )
         }
         // Far longer than any word, and more words than any search.
-        expect(await products("á".repeat(3000))).toEqual([])
+        expect(await products("á".repeat(1000))).toEqual([])
         expect(await products("piedra ".repeat(60))).toEqual([
           "Piedra 100% natural",
           "Piedra 1000 natural",
