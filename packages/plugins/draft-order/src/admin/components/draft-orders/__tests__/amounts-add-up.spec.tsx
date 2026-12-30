@@ -26,6 +26,7 @@ type Sale = {
   currency?: string
   price?: number
   shirt?: number
+  shirtTaxesIn?: boolean
   off?: number
   shippingOff?: number
 }
@@ -37,6 +38,7 @@ const draftOf = ({
   currency = "uyu",
   price = 1290,
   shirt = 0,
+  shirtTaxesIn = taxesIn,
   off = 387,
   shippingOff = 0,
 }: Sale = {}) => {
@@ -56,7 +58,12 @@ const draftOf = ({
         currency_code: currency,
         items: [
           line(mugItem.id, price, 3, off),
-          ...(shirt ? [line(shirtItem.id, shirt, 1)] : []),
+          ...(shirt ? [
+                {
+                  ...line(shirtItem.id, shirt, 1),
+                  is_tax_inclusive: shirtTaxesIn,
+                },
+              ] : []),
         ],
         shipping_methods: [
           {
@@ -161,13 +168,18 @@ describe("a draft's amounts", () => {
     ["in", { shirt: 890.5 }],
     ["apart", { shirt: 890.5, taxesIn: false }],
     ["in, but not the shipping's", { shirt: 890.5, shippingTaxesIn: false }],
+    ["in for one product only", { shirt: 890.5, shirtTaxesIn: false }],
   ])("of its lines add up to its subtotal, taxes %s", (_, sale) => {
     renderDraft(draftOf(sale))
 
-    const lines = [mugItem.title, shirtItem.title].map((title) =>
-      cents(lineOf(title).lastElementChild!.textContent!)
-    )
-    expect(lines[0] + lines[1]).toBe(amountOf("Subtotal"))
+    const [mug, tee] = [mugItem.title, shirtItem.title].map((title) => ({
+      unit: cents(lineOf(title).firstElementChild!.textContent!),
+      total: cents(lineOf(title).lastElementChild!.textContent!),
+    }))
+    expect(mug.total + tee.total).toBe(amountOf("Subtotal"))
+    // The price beside each makes it, but for the cent of each unit's rounding.
+    expect(Math.abs(mug.unit * 3 - mug.total)).toBeLessThanOrEqual(1.5)
+    expect(tee.unit).toBe(tee.total)
   })
 
   // The dashboard's table gives it no decimals, and its amounts are written with two.

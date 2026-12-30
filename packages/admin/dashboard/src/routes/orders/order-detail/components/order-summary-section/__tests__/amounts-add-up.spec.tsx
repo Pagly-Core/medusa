@@ -60,6 +60,10 @@ const credit = (reference: string, amount: number) => ({
 
 type Sale = {
   taxesIn?: boolean
+  /** Its shipping is priced with the taxes apart. */
+  shippingTaxesIn?: boolean
+  /** A mug beside the kits: whether its price has its taxes. */
+  mugTaxesIn?: boolean
   currency?: string
   price?: number
   off?: number
@@ -70,6 +74,8 @@ type Sale = {
 /** An order as the store works its totals out: three kits, less a discount, sent for 390. */
 const orderOf = ({
   taxesIn = true,
+  shippingTaxesIn = taxesIn,
+  mugTaxesIn,
   currency = "uyu",
   price = 1290,
   off = 387,
@@ -90,12 +96,24 @@ const orderOf = ({
         tax_lines: tax_lines(),
         adjustments: adjustments(off),
       },
+      ...(mugTaxesIn === undefined
+        ? []
+        : [
+            {
+              id: "item_mug",
+              unit_price: 890.5,
+              quantity: 2,
+              is_tax_inclusive: mugTaxesIn,
+              tax_lines: tax_lines(),
+              adjustments: [],
+            },
+          ]),
     ],
     shipping_methods: [
       {
         id: "sm_1",
         amount: 390,
-        is_tax_inclusive: taxesIn,
+        is_tax_inclusive: shippingTaxesIn,
         tax_lines: tax_lines(),
         adjustments: adjustments(shippingOff),
       },
@@ -215,12 +233,38 @@ describe("an order's amounts", () => {
       { taxesIn: false, credits: [giftCard, saldo, refunded] },
     ],
     ["another currency", { currency: "usd", price: 12.99, off: 12.86 }],
+    ["the taxes of the shipping apart", { shippingTaxesIn: false }],
+    ["the taxes of one product apart", { mugTaxesIn: false }],
   ])("add up to its total with %s", (_, sale) => {
     const order = orderOf(sale)
     renderOrder(order)
 
     expect(addedUp()).toBe(amountOf("Total"))
     expect(amountOf("Total")).toBe(Math.round(order.total * 100))
+  })
+
+  it.each<[string, Sale]>([
+    ["in", { mugTaxesIn: true }],
+    ["apart", { taxesIn: false, mugTaxesIn: false }],
+    ["in, but not the shipping's", { shippingTaxesIn: false, mugTaxesIn: true }],
+    ["in for one product only", { mugTaxesIn: false }],
+  ])("of its lines add up to its subtotal, taxes %s", (_, sale) => {
+    const { container } = renderOrder(orderOf(sale))
+
+    const lines = Array.from(
+      container.querySelectorAll("[data-line-amounts]"),
+      (line) => ({
+        unit: cents(line.firstElementChild!.textContent!),
+        quantity: Number.parseInt(line.children[1].textContent!),
+        total: cents(line.lastElementChild!.textContent!),
+      })
+    )
+    expect(lines).toHaveLength(2)
+    expect(lines[0].total + lines[1].total).toBe(amountOf("Subtotal"))
+    // The price beside each makes it, but for the cent of each unit's rounding.
+    for (const { unit, quantity, total } of lines) {
+      expect(Math.abs(unit * quantity - total)).toBeLessThanOrEqual(quantity / 2)
+    }
   })
 })
 

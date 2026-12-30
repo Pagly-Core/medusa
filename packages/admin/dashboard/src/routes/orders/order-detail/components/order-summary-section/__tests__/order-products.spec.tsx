@@ -164,6 +164,39 @@ describe("OrderSummarySection as Productos", () => {
     expect(pack.textContent).toContain(getLocaleAmount(180, "uyu"))
   })
 
+  it("adds up a pack without tax when the shipping's price leaves it out", () => {
+    const piece = (id: string, position: number) =>
+      orderItem(id, {
+        quantity: 1,
+        metadata: {
+          pagly_pack_id: "prod_luna",
+          pagly_bundle_key: "a",
+          pagly_bundle_title: "Conjunto Luna",
+          pagly_bundle_unit_quantity: 1,
+          pagly_bundle_position: position,
+          pagly_bundle_size: 2,
+        },
+        is_tax_inclusive: true,
+        unit_price: 122,
+        subtotal: 100,
+        original_total: 122,
+        discount_total: 12.2,
+        discount_tax_total: 2.2,
+        total: 109.8,
+      })
+    const { container } = renderProducts(
+      makeOrder({
+        items: [piece("ring", 1), piece("chain", 2)],
+        shipping_methods: [{ id: "sm_1", is_tax_inclusive: false } as any],
+      })
+    )
+
+    const pack = container.querySelector("[data-line-set]")!
+    expect(pack.querySelector("s")!.textContent).toBe(getLocaleAmount(200, "uyu"))
+    expect(pack.textContent).toContain(getLocaleAmount(180, "uyu"))
+    expect(pack.textContent).not.toContain(getLocaleAmount(122, "uyu"))
+  })
+
   it("puts each plugin line part under its line, with the order and the line", () => {
     const seen: [string, string][] = []
     const Part = ({ data, item }: any) => {
