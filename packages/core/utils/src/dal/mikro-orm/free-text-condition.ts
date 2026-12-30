@@ -1,10 +1,10 @@
 /**
- * How a typed word is looked for in a column: anywhere in it, without
- * minding capitals or accents, so "lampara" finds "Lámpara" and "Núñez"
- * finds "Nunez".
+ * How the words of a search are looked for in a column: each anywhere in it,
+ * without minding capitals or accents, so "lampara" finds "Lámpara" and
+ * "Núñez" finds "Nunez".
  *
- * It is a pattern of letters ("l[aáàâ…]mp…") and not a function on the
- * column. The proxy in front of the shared database lets only listed
+ * A word becomes a pattern of letters ("l[aáàâ…]mp…") and not a function on
+ * the column. The proxy in front of the shared database lets only listed
  * functions through (neither `unaccent` nor `translate`) but any operator, it
  * needs no extension, index or migration, and over 50,000 products it takes
  * about half the time `ilike` did, where `translate(lower(…))` took ten
@@ -19,11 +19,12 @@
 export const MAX_FORGIVING_WORDS = 24
 
 /**
- * The longest word that forgives accents: a pattern costs more than `ilike`
- * from some 150 letters on, and grows fast. A longer one (a web address)
- * matches as it is typed.
+ * The most letters of one search that forgive accents. A pattern costs more
+ * than `ilike` from some 150 letters on, grows fast, and is written in the
+ * query once per column. A longer search (a web address, a whole
+ * description) matches as it is typed.
  */
-const MAX_FORGIVING_LETTERS = 100
+export const MAX_FORGIVING_LETTERS = 100
 
 /** Every accent that may be stored apart from its letter. */
 const MARKS = "\u0300-\u036f"
@@ -36,13 +37,13 @@ const plain = (letter: string) =>
     .toLowerCase()
 
 /**
- * The accented forms of each letter from a to z, from Latin-1 and Latin
- * Extended-A. Both capitals are in it, so the match does not depend on the
- * locale of the database.
+ * The accented forms of each letter in Latin-1: those of Spanish,
+ * Portuguese, French, Italian and German. Both capitals are in it, so the
+ * match does not depend on the locale of the database.
  */
 const ACCENTED = new Map<string, string>()
 
-for (let code = 0xc0; code <= 0x17f; code++) {
+for (let code = 0xc0; code <= 0xff; code++) {
   const letter = String.fromCharCode(code)
   const base = plain(letter)
 
@@ -60,14 +61,18 @@ const patternOf = (letter: string) => {
     : letter.replace(/[\\^$.|?*+()[\]{}]/, "\\$&")
 }
 
-/** The condition a word becomes, for one column. */
+/** The condition each word of a search becomes, for one column. */
 export const writtenLike = (
-  word: string,
-  { forgiving = true }: { forgiving?: boolean } = {}
-): { $re: string } | { $ilike: string } => {
-  const letters = [...word.normalize("NFC")]
+  words: string[]
+): ({ $re: string } | { $ilike: string })[] => {
+  const spelled = words.map((word) => [...word.normalize("NFC")])
+  const forgiving =
+    words.length <= MAX_FORGIVING_WORDS &&
+    spelled.flat().length <= MAX_FORGIVING_LETTERS
 
-  return forgiving && letters.length <= MAX_FORGIVING_LETTERS
-    ? { $re: `(?i)${letters.map(patternOf).join("")}` }
-    : { $ilike: `%${word}%` }
+  return spelled.map((letters, index) =>
+    forgiving
+      ? { $re: `(?i)${letters.map(patternOf).join("")}` }
+      : { $ilike: `%${words[index]}%` }
+  )
 }

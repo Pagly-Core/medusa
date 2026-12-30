@@ -1,8 +1,12 @@
-import { writtenLike } from "../free-text-condition"
+import {
+  MAX_FORGIVING_LETTERS,
+  MAX_FORGIVING_WORDS,
+  writtenLike,
+} from "../free-text-condition"
 
 /** Reads a condition as Postgres does: "(?i)" is its flag for no capitals. */
 const finds = (typed: string, stored: string) => {
-  const { $re } = writtenLike(typed) as { $re: string }
+  const [{ $re }] = writtenLike([typed]) as { $re: string }[]
   expect($re.startsWith("(?i)")).toBe(true)
   return new RegExp($re.slice("(?i)".length), "i").test(stored)
 }
@@ -30,7 +34,7 @@ describe("writtenLike", () => {
   })
 
   it("has both capitals of an accented letter, whatever the database's locale", () => {
-    const { $re } = writtenLike("n") as { $re: string }
+    const [{ $re }] = writtenLike(["n"]) as { $re: string }[]
 
     expect($re).toContain("ñ")
     expect($re).toContain("Ñ")
@@ -52,10 +56,31 @@ describe("writtenLike", () => {
     expect(finds("100%", "1000")).toBe(false)
   })
 
-  it("matches as typed a word far longer than any", () => {
-    const typed = "á".repeat(101)
+  it("gives each word its own condition", () => {
+    expect(writtenLike(["mil", "(x3)"])).toEqual([
+      { $re: expect.stringMatching(/^\(\?i\)m\[i/) },
+      { $re: "(?i)\\(x3\\)" },
+    ])
+  })
 
-    expect(writtenLike(typed)).toEqual({ $ilike: `%${typed}%` })
-    expect(writtenLike("á".repeat(100))).toHaveProperty("$re")
+  it("matches as typed a search longer than any", () => {
+    const letters = "á".repeat(MAX_FORGIVING_LETTERS)
+
+    expect(writtenLike([letters])).toEqual([{ $re: expect.any(String) }])
+    expect(writtenLike([letters, "é"])).toEqual([
+      { $ilike: `%${letters}%` },
+      { $ilike: "%é%" },
+    ])
+  })
+
+  it("matches as typed more words than Postgres keeps patterns for", () => {
+    const words = Array(MAX_FORGIVING_WORDS).fill("té")
+
+    expect(writtenLike(words)).toEqual(
+      words.map(() => ({ $re: expect.any(String) }))
+    )
+    expect(writtenLike([...words, "té"])).toEqual(
+      [...words, "té"].map(() => ({ $ilike: "%té%" }))
+    )
   })
 })

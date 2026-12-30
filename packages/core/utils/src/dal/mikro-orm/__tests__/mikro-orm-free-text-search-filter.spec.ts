@@ -1,8 +1,11 @@
 import { MikroORM } from "@medusajs/deps/mikro-orm/core"
 import { defineConfig } from "@medusajs/deps/mikro-orm/postgresql"
 import { SearchableEntity1, SearchableEntity2 } from "../__fixtures__/utils"
-import { MAX_FORGIVING_WORDS, writtenLike } from "../free-text-condition"
+import { writtenLike } from "../free-text-condition"
 import { mikroOrmFreeTextSearchFilterOptionsFactory } from "../mikro-orm-free-text-search-filter"
+
+/** The condition a word becomes: its own rules are in free-text-condition.spec.ts. */
+const written = (word: string) => writtenLike([word])[0]
 
 describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
   let orm
@@ -37,13 +40,13 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
     expect(filterConstraints).toEqual({
       $or: [
         {
-          searchableField: writtenLike(freeTextSearchValue),
+          searchableField: written(freeTextSearchValue),
         },
         {
           entity2: {
             $or: [
               {
-                searchableField: writtenLike(freeTextSearchValue),
+                searchableField: written(freeTextSearchValue),
               },
             ],
           },
@@ -65,7 +68,7 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
     expect(filterConstraints).toEqual({
       $or: [
         {
-          searchableField: writtenLike(freeTextSearchValue),
+          searchableField: written(freeTextSearchValue),
         },
       ],
     })
@@ -91,13 +94,13 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
         {
           $or: [
             {
-              searchableField: writtenLike("John"),
+              searchableField: written("John"),
             },
             {
               entity2: {
                 $or: [
                   {
-                    searchableField: writtenLike("John"),
+                    searchableField: written("John"),
                   },
                 ],
               },
@@ -107,13 +110,13 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
         {
           $or: [
             {
-              searchableField: writtenLike("Doe"),
+              searchableField: written("Doe"),
             },
             {
               entity2: {
                 $or: [
                   {
-                    searchableField: writtenLike("Doe"),
+                    searchableField: written("Doe"),
                   },
                 ],
               },
@@ -140,26 +143,5 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
     )
 
     expect(filterConstraints).toEqual({})
-  })
-
-  it("should match as typed a search with more words than Postgres keeps patterns for", async () => {
-    const words = Array.from(
-      { length: MAX_FORGIVING_WORDS + 1 },
-      (_, index) => `árbol${index}`
-    )
-
-    const { $and } = mikroOrmFreeTextSearchFilterOptionsFactory(
-      SearchableEntity2.name
-    ).cond(
-      { value: words.join(" "), fromEntity: SearchableEntity2.name },
-      "read",
-      orm.em.fork()
-    ) as any
-
-    expect($and).toEqual(
-      words.map((word) => ({
-        $or: [{ searchableField: { $ilike: `%${word}%` } }],
-      }))
-    )
   })
 })
