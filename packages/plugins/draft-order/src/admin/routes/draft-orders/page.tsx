@@ -46,7 +46,7 @@ const List = () => {
       ...queryParams,
       order: queryParams.order ?? "-created_at",
       fields:
-        "+customer.*,+sales_channel.*,+email,+display_id,+custom_display_id,+total,+currency_code,+shipping_total,+tax_total,+discount_total,+items.*,+items.variant.*,+items.variant.product.*,+items.variant.product.shipping_profile.*,+items.variant.options.*,+region.*",
+        "+customer.*,+sales_channel.*,+email,+display_id,+custom_display_id,+total,+currency_code,+shipping_total,+tax_total,+discount_total,+items.*,+items.variant.*,+items.variant.product.*,+items.variant.product.shipping_profile.*,+items.variant.options.*,+region.*,+shipping_address.first_name,+shipping_address.last_name,+shipping_address.phone",
     },
     {
       placeholderData: keepPreviousData,
@@ -118,6 +118,31 @@ export const config = defineRouteConfig({
   nested: "/orders",
 })
 
+// Pagly: a draft can have a customer with no email, or only the name of whoever it is for.
+const buyerOf = ({
+  customer,
+  email,
+  shipping_address: address,
+}: HttpTypes.AdminOrder) => {
+  const nameOf = (who?: {
+    first_name?: string | null
+    last_name?: string | null
+  } | null) =>
+    [who?.first_name, who?.last_name]
+      .map((name) => name?.trim())
+      .filter(Boolean)
+      .join(" ")
+  return (
+    nameOf(customer) ||
+    nameOf(address) ||
+    customer?.email ||
+    email ||
+    customer?.phone ||
+    address?.phone ||
+    "-"
+  )
+}
+
 const columnHelper = createDataTableColumnHelper<HttpTypes.AdminOrder>()
 
 const useColumns = () => {
@@ -148,7 +173,7 @@ const useColumns = () => {
       columnHelper.accessor("customer_id", {
         header: t("fields.customer"),
         cell: ({ row }) => {
-          return row.original.customer?.email || "-"
+          return buyerOf(row.original)
         },
         enableSorting: true,
       }),

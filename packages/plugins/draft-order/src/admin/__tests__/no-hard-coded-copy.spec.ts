@@ -74,21 +74,10 @@ describe("the hard-coded copy scan", () => {
   })
 })
 
-/**
- * Not copy: the JSON drawer's code tokens (the Escape key, `null`,
- * `undefined`), which the dashboard's own JSON drawer shows as they are.
- */
-const NOT_COPY = new Set([
-  "components/draft-orders/json-view-section.tsx:esc",
-  "components/draft-orders/json-view-section.tsx:null",
-  "components/draft-orders/json-view-section.tsx:undefined",
-])
-
 describe("draft order screens", () => {
   it("send every string a merchant reads through t()", () => {
     const found = adminSourceFiles()
       .flatMap((file) => findHardCodedCopy(file))
-      .filter(({ file, text }) => !NOT_COPY.has(`${file}:${text}`))
       .map(({ file, line, text }) => `${file}:${line} ${text}`)
 
     expect(found).toEqual([])

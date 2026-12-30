@@ -39,7 +39,7 @@ const uses = adminSourceFiles().flatMap((file) => findTranslationKeys(file))
  * Spanish words that read the same as the English ones. Anything else equal
  * in both catalogs is copy someone forgot to translate.
  */
-const SAME_IN_SPANISH = new Set(["Stock", "Total"])
+const SAME_IN_SPANISH = new Set<string>()
 
 /** Second person singular "tú" forms; the admin speaks to the merchant as "vos". */
 const TU_FORMS =

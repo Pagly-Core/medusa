@@ -1711,6 +1711,7 @@
       }
     },
     "domain": "Pedidos",
+    "createOrder": "Crear pedido",
     "refundClosed": {
       "order": "Pedido {{order}}",
       "notRefunded": "Esta vez no se reembolsó nada del pedido {{order}}",

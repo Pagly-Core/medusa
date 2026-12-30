@@ -6519,6 +6519,9 @@
         "domain": {
           "type": "string"
         },
+        "createOrder": {
+          "type": "string"
+        },
         "refundClosed": {
           "type": "object",
           "properties": {
@@ -9194,6 +9197,7 @@
         "creditLines",
         "balanceSettlement",
         "domain",
+        "createOrder",
         "refundClosed",
         "claim",
         "exchange",

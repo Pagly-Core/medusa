@@ -1619,6 +1619,7 @@
       }
     },
     "domain": "Orders",
+    "createOrder": "Create order",
     "refundClosed": {
       "order": "Order {{order}}",
       "notRefunded": "Nothing was refunded this time for order {{order}}",
