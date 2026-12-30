@@ -124,6 +124,52 @@ medusaIntegrationTestRunner({
         )
       })
 
+      it("isn't misled by a refund's reason that is named as a gift card or a refund", async () => {
+        const payment = order.payment_collections[0].payments[0]
+        await api.post(
+          `/admin/payments/${payment.id}/capture`,
+          {},
+          adminHeaders
+        )
+        // Over what is owed, each writes a credit line under its reason's name.
+        for (const [label, amount] of [
+          ["refund", 30],
+          ["gift-card", 15],
+        ]) {
+          const { refund_reason } = (
+            await api.post(
+              "/admin/refund-reasons",
+              { label, code: `${label}-reason` },
+              adminHeaders
+            )
+          ).data
+          await api.post(
+            `/admin/payments/${payment.id}/refund`,
+            { amount, refund_reason_id: refund_reason.id },
+            adminHeaders
+          )
+        }
+
+        const { credit_lines } = (
+          await api.get(
+            `/admin/orders/${order.id}?fields=credit_lines.reference`,
+            adminHeaders
+          )
+        ).data.order
+        const [row] = await exported()
+
+        expect(credit_lines.map(({ reference }) => reference).sort()).toEqual([
+          "gift-card",
+          "refund",
+        ])
+        expect(row).toEqual(
+          expect.objectContaining({
+            "Gift Card Total": 0,
+            "Refunded Total": 45,
+          })
+        )
+      })
+
       it("says none of either for an order with none, not nothing", async () => {
         const [row] = await exported()
 

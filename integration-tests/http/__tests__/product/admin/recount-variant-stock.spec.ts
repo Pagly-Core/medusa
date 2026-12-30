@@ -18,6 +18,7 @@ medusaIntegrationTestRunner({
     let variant
     let item
     let location
+    let profile
 
     const post = async (path: string, body: object) =>
       (await api.post(`/admin/${path}`, body, adminHeaders)).data
@@ -41,16 +42,15 @@ medusaIntegrationTestRunner({
     beforeEach(async () => {
       await createAdminUser(dbConnection, adminHeaders, getContainer())
 
-      const { shipping_profile } = await post("shipping-profiles", {
-        name: "default",
-        type: "default",
-      })
+      profile = (
+        await post("shipping-profiles", { name: "default", type: "default" })
+      ).shipping_profile
       location = (await post("stock-locations", { name: "Depósito" }))
         .stock_location
       product = (
         await post("products", {
           title: "Taza",
-          shipping_profile_id: shipping_profile.id,
+          shipping_profile_id: profile.id,
           options: [{ title: "Color", values: ["Azul", "Roja"] }],
           variants: ["Azul", "Roja"].map((color) => ({
             title: color,
@@ -152,6 +152,50 @@ medusaIntegrationTestRunner({
             inventory_items: [],
           })
         )
+      })
+
+      it("never takes what another product's variant left with that SKU", async () => {
+        await count(false)
+        await api.delete(`/admin/products/${product.id}`, adminHeaders)
+        const { product: later } = await post("products", {
+          title: "Otra taza",
+          shipping_profile_id: profile.id,
+          options: [{ title: "Color", values: ["Azul"] }],
+          variants: [
+            {
+              title: "Azul",
+              sku: "TAZA-Azul",
+              manage_inventory: false,
+              prices: [{ currency_code: "usd", amount: 100 }],
+              options: { Color: "Azul" },
+            },
+          ],
+        })
+        product = later
+
+        const again = await count(true, later.variants[0].id).catch(
+          (error) => error.response
+        )
+
+        expect(again.status).toBe(400)
+        expect(again.data.message).toContain("TAZA-Azul")
+        expect((await stockOf(later.variants[0].id)).inventory_items).toEqual(
+          []
+        )
+      })
+
+      it("takes up its stock without a SKU too", async () => {
+        const clear = { sku: null }
+        await post(`products/${product.id}/variants/${variant.id}`, clear)
+        await post(`inventory-items/${item.id}`, clear)
+        await count(false)
+        await count(true)
+
+        const { inventory_items } = await stockOf(variant.id)
+
+        expect(inventory_items.map(({ inventory }) => inventory.id)).toEqual([
+          item.id,
+        ])
       })
 
       it("leaves the stock as it was when what follows fails", async () => {

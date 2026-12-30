@@ -21,6 +21,7 @@ import {
 const mocks = vi.hoisted(() => ({
   /** Every request a form makes, by its hook's name. */
   calls: {} as Record<string, Mock<(payload: unknown) => unknown>>,
+  last: {} as Record<string, Promise<unknown>>,
   prompt: vi.fn(),
   left: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
@@ -36,12 +37,19 @@ const requests = vi.hoisted(
           ? value
           : () => ({
               isPending: false,
+              // As the library does: only the last call's options are told.
               mutateAsync: (payload: unknown, options?: any) => {
                 const answer = (mocks.calls[name] ??= vi.fn(async () => ({})))
                 const request = Promise.resolve(answer(payload))
-                request.catch((error) => options?.onError?.(error))
+                const isLast = () => mocks.last[name] === request
+                mocks.last[name] = request
+                request.catch(
+                  (error) => isLast() && options?.onError?.(error)
+                )
                 return request.then((data) => {
-                  options?.onSuccess?.(data)
+                  if (isLast()) {
+                    options?.onSuccess?.(data)
+                  }
                   return data
                 })
               },
@@ -123,7 +131,7 @@ const order = {
   id: "order_1",
   currency_code: "uyu",
   total: 100,
-  items: [mug],
+  items: [mug, { ...mug, id: "bowl", title: "Bol" }],
 } as any
 
 const action = (name: string, over = {}) => ({
@@ -178,12 +186,26 @@ const preview = (over = {}) =>
     ...over,
   }) as any
 
-const showClaim = () =>
+const twoLines = () => {
+  const { items } = preview()
+  return preview({
+    items: [
+      items[0],
+      {
+        ...items[0],
+        id: "bowl",
+        actions: [action("RETURN_ITEM", { id: "act_bowl" })],
+      },
+    ],
+  })
+}
+
+const showClaim = (shown = preview()) =>
   render(
     <ClaimCreateForm
       order={order}
       claim={{ id: "claim_1" } as any}
-      preview={preview()}
+      preview={shown}
       orderReturn={{ id: "return_1" } as any}
     />
   )
@@ -443,6 +465,30 @@ describe("more than a return waits for", () => {
     )
     expect(confirmed()).toEqual([])
   })
+})
+
+it("says why the first of two quantities was refused, and puts it back", async () => {
+  // Both lines are saved by one mutation, which calls back for its last save alone.
+  const save = vi.fn(async (payload: any) => {
+    await new Promise((done) => setTimeout(done, 5))
+    if (payload.quantity === 4) {
+      throw new Error("Sin stock")
+    }
+    return {}
+  })
+  mocks.calls.useUpdateClaimInboundItem = save
+  showClaim(twoLines())
+  const first = await input(QUANTITY)
+  const second = await input("inbound_items.1.quantity")
+  typeIn(first, "4")
+  typeIn(second, "2")
+  pressKeys(second)
+  await settle()
+
+  expect(save).toHaveBeenCalledTimes(2)
+  expect(mocks.toast.error).toHaveBeenCalledWith("Sin stock")
+  expect(first.value).toBe("1")
+  expect(mocks.prompt).not.toHaveBeenCalled()
 })
 
 it("asks once for two presses in a row", async () => {

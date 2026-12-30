@@ -173,6 +173,17 @@ describe("Ctrl+Enter while a field is being typed in", () => {
     expect(await sent()).toEqual({ name: "Plato", tags: ["a"] })
   })
 
+  it("sends it again with the same keys, when it came to nothing", async () => {
+    render(<Fields />)
+    const name = screen.getByLabelText("name")
+    typeIn(name, "Plato")
+    press(name)
+    await sent()
+    press(document.activeElement as HTMLElement)
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2))
+  })
+
   it("stays in the field with Enter alone", () => {
     render(<Fields />)
     const name = screen.getByLabelText("name")
