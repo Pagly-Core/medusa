@@ -105,7 +105,9 @@ medusaIntegrationTestRunner({
           shipping_methods: [
             {
               shipping_option_id: standardId,
-              name: "standard",
+              // Its own, and not the option's.
+              name: "To the north branch",
+              data: { branch: "north" },
               amount: SHIPPING,
             },
           ],
@@ -144,6 +146,8 @@ medusaIntegrationTestRunner({
           shipping: draft_order.shipping_methods.map((method) => ({
             id: method.id,
             option: method.shipping_option_id,
+            name: method.name,
+            data: method.data,
             amount: method.amount,
             taxes: method.tax_lines.map(({ code, rate }) => `${code} ${rate}`),
             discounts: discounts(method),
