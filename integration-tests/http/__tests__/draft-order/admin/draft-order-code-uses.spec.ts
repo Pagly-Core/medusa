@@ -100,6 +100,35 @@ medusaIntegrationTestRunner({
         stocked_quantity,
       })
 
+    const createShippingOption = async () => {
+      const { shipping_profile } = await post("shipping-profiles", {
+        name: "Default",
+        type: "default",
+      })
+      const { stock_location } = await post(
+        `stock-locations/${locationId}/fulfillment-sets?fields=*fulfillment_sets`,
+        { name: "Deliveries", type: "shipping" }
+      )
+      const { fulfillment_set } = await post(
+        `fulfillment-sets/${stock_location.fulfillment_sets[0].id}/service-zones`,
+        { name: "US", geo_zones: [{ type: "country", country_code: "us" }] }
+      )
+      await post(`stock-locations/${locationId}/fulfillment-providers`, {
+        add: ["manual_test-provider"],
+      })
+      const { shipping_option } = await post("shipping-options", {
+        name: "Standard",
+        service_zone_id: fulfillment_set.service_zones[0].id,
+        shipping_profile_id: shipping_profile.id,
+        provider_id: "manual_test-provider",
+        price_type: "flat",
+        type: { label: "Standard", description: "Standard", code: "standard" },
+        prices: [{ currency_code: "usd", amount: 50 }],
+        rules: [],
+      })
+      return shipping_option.id as string
+    }
+
     type Limits = { limit?: number; budget?: Record<string, unknown> }
 
     const createCode = async (
@@ -248,7 +277,7 @@ medusaIntegrationTestRunner({
     }
     /** Each lets one purchase through. The words the merchant is told. */
     const oneLeft: [string, Limits, string][] = [
-      ["once per person", { budget: PERSON }, "was already used by this customer"],
+      ["once per person", { budget: PERSON }, "has no uses left for this customer"],
       ["with a total limit", { limit: 1 }, "has no uses left"],
       [
         "of a campaign with so many uses",
@@ -270,7 +299,7 @@ medusaIntegrationTestRunner({
             limit: OFF * 1.5,
           },
         },
-        "has no budget left for this customer",
+        "has no uses left for this customer",
       ],
     ]
 
@@ -495,6 +524,42 @@ medusaIntegrationTestRunner({
         expect((await convert(id)).status).toEqual(200)
         expect((await read(id)).total).toEqual(PRICE - OFF)
         expect(await usesOf(code)).toEqual(before)
+      })
+
+      it("a used shipping code taken off the draft lets it through too", async () => {
+        await createCode(
+          "SHIP",
+          { limit: 1 },
+          {
+            application_method: {
+              target_type: "shipping_methods",
+              type: "percentage",
+              allocation: "across",
+              value: 100,
+            },
+          }
+        )
+        const shipping_option_id = await createShippingOption()
+        const withShipping = () =>
+          making["made with it"](["SHIP"], BUYER, {
+            shipping_methods: [
+              { name: "Standard", shipping_option_id, amount: 50 },
+            ],
+          })
+        const [first, second] = [await withShipping(), await withShipping()]
+        expect((await read(second)).total).toEqual(PRICE)
+        expect((await convert(first)).status).toEqual(200)
+        expect((await convert(second)).status).toEqual(400)
+
+        await begin(second)
+        await api.delete(`/admin/draft-orders/${second}/edit/promotions`, {
+          ...adminHeaders,
+          data: { promo_codes: ["SHIP"] },
+        })
+        await confirm(second)
+
+        expect((await convert(second)).status).toEqual(200)
+        expect((await read(second)).total).toEqual(PRICE + 50)
       })
 
       it("a draft already paid becomes an order, over the limit", async () => {

@@ -213,7 +213,8 @@ export default class PromotionModuleService
     budget: { id: string; limit?: BigNumberInput | null },
     attributeValue: string,
     amount: BigNumberInput,
-    refusal: string,
+    // Pagly: the promotion's code, for an order whose price was agreed before.
+    agreedCode: string | undefined,
     @MedusaContext() sharedContext: Context = {}
   ): Promise<void> {
     // Re-read the per-attribute usage row under the budget row lock held by the
@@ -237,7 +238,12 @@ export default class PromotionModuleService
     )
 
     if (budget.limit && MathBN.gt(newUsedValue, budget.limit)) {
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refusal)
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        agreedCode
+          ? `Promotion ${agreedCode} has no uses left for this customer.`
+          : "Promotion usage exceeds the budget limit."
+      )
     }
 
     if (!campaignBudgetUsagePerAttributeValue) {
@@ -435,8 +441,7 @@ export default class PromotionModuleService
             config,
             sharedContext
           )
-    const refusal = (code: string, agreed: string, open: string) =>
-      sale === "agreed" ? `Promotion ${code} ${agreed}.` : open
+    const isAgreed = sale === "agreed"
     const isOver = (
       used: BigNumberInput,
       limit: BigNumberInput | null | undefined
@@ -513,11 +518,9 @@ export default class PromotionModuleService
         if (!isPaid && newUsedValue > promotion.limit) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
-            refusal(
-              promotion.code!,
-              "has no uses left",
-              "Promotion usage exceeds the limit."
-            )
+            isAgreed
+              ? `Promotion ${promotion.code} has no uses left.`
+              : "Promotion usage exceeds the limit."
           )
         }
 
@@ -549,11 +552,9 @@ export default class PromotionModuleService
         if (isOver(newUsedValue, campaignBudget.limit)) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
-            refusal(
-              promotion.code!,
-              "has no budget left for this discount",
-              "Promotion usage exceeds the budget limit."
-            )
+            isAgreed
+              ? `Promotion ${promotion.code} has no budget left for this discount.`
+              : "Promotion usage exceeds the budget limit."
           )
         }
 
@@ -575,11 +576,9 @@ export default class PromotionModuleService
         if (isOver(newUsedValue, campaignBudget.limit)) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
-            refusal(
-              promotion.code!,
-              "has no uses left",
-              "Promotion usage exceeds the budget limit."
-            )
+            isAgreed
+              ? `Promotion ${promotion.code} has no uses left.`
+              : "Promotion usage exceeds the budget limit."
           )
         }
 
@@ -615,11 +614,7 @@ export default class PromotionModuleService
           },
           attributeValue,
           1,
-          refusal(
-            promotion.code!,
-            "was already used by this customer",
-            "Promotion usage exceeds the budget limit."
-          ),
+          isAgreed ? promotion.code : undefined,
           sharedContext
         )
 
@@ -653,11 +648,7 @@ export default class PromotionModuleService
           },
           attributeValue,
           computedAction.amount,
-          refusal(
-            promotion.code!,
-            "has no budget left for this customer",
-            "Promotion usage exceeds the budget limit."
-          ),
+          isAgreed ? promotion.code : undefined,
           sharedContext
         )
 

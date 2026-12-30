@@ -130,7 +130,8 @@ export const convertDraftOrderWorkflow = createWorkflow(
     acquireLockStep({
       key: input.id,
       timeout: 2,
-      ttl: 10,
+      // Pagly: as long as a cart's, or a second one could count its promotions again.
+      ttl: 120,
     })
 
     const order = useRemoteQueryStep({
