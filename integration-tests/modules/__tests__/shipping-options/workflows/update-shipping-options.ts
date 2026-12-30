@@ -512,6 +512,160 @@ medusaIntegrationTestRunner({
           })
         )
       })
+
+      /**
+       * Pagly: the undo puts back every price the save changed, dropped or
+       * added, with all its conditions.
+       */
+      describe("prices with conditions", () => {
+        const itemTotal = (operator, value: number) => ({
+          attribute: "item_total",
+          operator,
+          value,
+        })
+
+        const storedPrices = async (...ids: string[]) => {
+          const { data } = await container
+            .resolve(ContainerRegistrationKeys.QUERY)
+            .graph({
+              entity: "shipping_option",
+              fields: ["id", "prices.*", "prices.price_rules.*"],
+              filters: { id: ids },
+            })
+
+          return data
+            .flatMap((option) => option.prices)
+            .map((price) => ({
+              id: price.id,
+              currency_code: price.currency_code,
+              amount: price.amount,
+              rules_count: price.rules_count,
+              rules: price.price_rules
+                .map(
+                  (rule) => `${rule.attribute} ${rule.operator} ${rule.value}`
+                )
+                .sort(),
+            }))
+            .sort((a, b) => a.id.localeCompare(b.id))
+        }
+
+        /** Two options: 250 up to 4000 and free from 4001 in a region, and 300 for the rest. */
+        const setOptions = async () => {
+          const [region] = await container
+            .resolve(Modules.REGION)
+            .createRegions([
+              { name: "Uruguay", currency_code: "uyu", countries: ["uy"] },
+            ])
+          const { result } = await createShippingOptionsWorkflow(container).run(
+            {
+              input: ["Home", "Agency"].map((name) => ({
+                name,
+                price_type: "flat",
+                service_zone_id: serviceZone.id,
+                shipping_profile_id: shippingProfile.id,
+                provider_id,
+                type: { code: name, label: name, description: name },
+                prices: [
+                  { currency_code: "uyu", amount: 300 },
+                  {
+                    region_id: region.id,
+                    amount: 250,
+                    rules: [itemTotal("lte", 4000)],
+                  },
+                  {
+                    region_id: region.id,
+                    amount: 0,
+                    rules: [itemTotal("gte", 4001)],
+                  },
+                ],
+              })) as FulfillmentWorkflow.CreateShippingOptionsWorkflowInput[],
+            }
+          )
+          const [home, agency] = result.map(({ id }) => id)
+
+          return { region, home, agency }
+        }
+
+        const priceOf = (prices, amount: number) =>
+          prices.find((price) => price.amount === amount)!
+
+        const saveAndFail = async (input) => {
+          const workflow = updateShippingOptionsWorkflow(container)
+          workflow.addAction(
+            "throw",
+            {
+              invoke: async function failStep() {
+                throw new Error(`a later step failed`)
+              },
+            },
+            { noCompensation: true }
+          )
+          const { errors } = await workflow.run({ input, throwOnError: false })
+
+          // Only the later step: the save itself worked, and so did its undo
+          expect(errors.map((e) => e.error.message)).toEqual([
+            "a later step failed",
+          ])
+        }
+
+        it("go back as they were when a later step fails", async () => {
+          const { region, home, agency } = await setOptions()
+          const before = await storedPrices(home, agency)
+          const homes = await storedPrices(home)
+
+          expect(before.map(({ rules_count }) => rules_count).sort()).toEqual([
+            0, 0, 2, 2, 2, 2,
+          ])
+
+          await saveAndFail([
+            {
+              id: home,
+              prices: [
+                // The 300 is dropped, the 250 has other conditions, the free
+                // one only another amount, and one is new
+                {
+                  id: priceOf(homes, 250).id,
+                  region_id: region.id,
+                  amount: 1,
+                  rules: [itemTotal("gte", 1)],
+                },
+                { id: priceOf(homes, 0).id, amount: 2 },
+                { currency_code: "usd", amount: 3 },
+              ],
+            },
+            { id: agency, prices: [{ currency_code: "uyu", amount: 4 }] },
+          ])
+
+          expect(await storedPrices(home, agency)).toEqual(before)
+        })
+
+        it("stay as they were in every option when one of them can't be saved", async () => {
+          const { home, agency } = await setOptions()
+          const before = await storedPrices(home, agency)
+
+          const { errors } = await updateShippingOptionsWorkflow(container).run(
+            {
+              input: [
+                { id: home, prices: [{ currency_code: "uyu", amount: 4 }] },
+                {
+                  id: agency,
+                  prices: [
+                    {
+                      currency_code: "uyu",
+                      amount: 5,
+                      rules: [itemTotal("not an operator", 1)],
+                    },
+                  ],
+                },
+              ] as UpdateShippingOptionsWorkflowInput[],
+              throwOnError: false,
+            }
+          )
+
+          expect(errors[0].error.message).toContain("operator should be one of")
+          expect(await storedPrices(home, agency)).toEqual(before)
+        })
+      })
     })
   },
 })
