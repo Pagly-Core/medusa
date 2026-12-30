@@ -16,6 +16,7 @@ import { useConvertDraftOrder } from "../../hooks/api/draft-orders"
 import { PluginParts } from "@medusajs/dashboard/components"
 import { getLocaleAmount, getStylizedAmount } from "@medusajs/dashboard/lib"
 import { isDefaultVariantTitle } from "../../lib/utils/default-names"
+import { isTaxIncluded, lineAmounts } from "../../lib/utils/tax-utils"
 import { ActionMenu } from "../common/action-menu"
 import { Thumbnail } from "../common/thumbnail"
 
@@ -32,6 +33,8 @@ export const SummarySection = ({ order }: SummarySectionProps) => {
   const promotions = (order.promotions || []).filter(
     (promotion): promotion is HttpTypes.AdminPromotion => !!promotion
   )
+
+  const taxIncluded = isTaxIncluded(order)
 
   return (
     <Container className="p-0 overflow-hidden">
@@ -73,7 +76,11 @@ export const SummarySection = ({ order }: SummarySectionProps) => {
           })
           .map((item, idx) => (
             <div key={item.id}>
-              <Item item={item} currencyCode={order.currency_code} />
+              <Item
+                item={item}
+                currencyCode={order.currency_code}
+                taxIncluded={taxIncluded}
+              />
               {idx !== order.items.length - 1 && <Divider variant="dashed" />}
             </div>
           ))}
@@ -82,11 +89,16 @@ export const SummarySection = ({ order }: SummarySectionProps) => {
       <Total
         currencyCode={order.currency_code}
         total={order.total}
-        shippingSubtotal={order.shipping_subtotal}
+        shippingTotal={
+          taxIncluded ? order.original_shipping_total : order.shipping_subtotal
+        }
         discountTotal={order.discount_total}
         promotions={promotions}
-        taxTotal={order.tax_total}
-        itemSubTotal={order.item_subtotal}
+        taxIncluded={taxIncluded}
+        taxTotal={taxIncluded ? order.tax_total : order.original_tax_total}
+        itemsTotal={
+          taxIncluded ? order.original_item_total : order.item_subtotal
+        }
         itemCount={
           order.items?.reduce((acc, item) => acc + item.quantity, 0) || 0
         }
@@ -100,9 +112,13 @@ export const SummarySection = ({ order }: SummarySectionProps) => {
 interface ItemProps {
   item: HttpTypes.AdminOrderLineItem
   currencyCode: string
+  taxIncluded: boolean
 }
 
-const Item = ({ item, currencyCode }: ItemProps) => {
+const Item = ({ item, currencyCode, taxIncluded }: ItemProps) => {
+  // Pagly: with their taxes when the subtotal under them has them.
+  const { unit, total } = lineAmounts(item, taxIncluded)
+
   return (
     <div className="px-6 py-4 grid grid-cols-2 gap-3">
       <div className="flex items-center gap-x-3">
@@ -134,38 +150,72 @@ const Item = ({ item, currencyCode }: ItemProps) => {
       </div>
       <div className="grid grid-cols-3 items-center gap-3 [&>div]:text-right text-ui-fg-subtle">
         <div>
-          <Text>{getLocaleAmount(item.unit_price, currencyCode)}</Text>
+          <Text>{getLocaleAmount(unit, currencyCode)}</Text>
         </div>
         <div>
           <Text>{item.quantity}x</Text>
         </div>
         <div>
-          <Text>{getLocaleAmount(item.subtotal, currencyCode)}</Text>
+          <Text>{getLocaleAmount(total, currencyCode)}</Text>
         </div>
       </div>
     </div>
   )
 }
 
+/**
+ * Pagly: the discount as its row writes it, so that the rows add up to the
+ * total to the cent. Each is rounded by itself, and half a cent in two of them
+ * ($ 12,95 at 10% off) leaves the sum one off. A bigger difference isn't
+ * rounding, and is left to be seen.
+ */
+const discountShown = (
+  discount: number,
+  total: number,
+  others: number[],
+  currencyCode: string
+) => {
+  // As `getLocaleAmount` writes them: with the decimals `Intl` gives the
+  // currency, and its rounding (`toFixed` rounds 424.965 the other way).
+  const digits = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency: currencyCode,
+  }).resolvedOptions().maximumFractionDigits!
+  const format = new Intl.NumberFormat("en", {
+    useGrouping: false,
+    maximumFractionDigits: digits,
+  })
+  const written = (amount: number) => Number(format.format(amount))
+  const left =
+    others.reduce((sum, amount) => sum + written(amount), 0) - written(total)
+
+  return Math.abs(left - discount) < (others.length + 1) / 10 ** digits
+    ? left
+    : discount
+}
+
 interface TotalProps {
   total: number
-  shippingSubtotal: number | null
+  shippingTotal: number | null
   discountTotal: number | null
   promotions: HttpTypes.AdminPromotion[]
+  /** With `taxIncluded` what is in the total; otherwise the taxes before discounts, as the discount has its own. */
   taxTotal: number | null
+  taxIncluded: boolean
   currencyCode: string
-  itemSubTotal: number
+  itemsTotal: number
   itemCount: number
 }
 
 const Total = ({
   total,
   discountTotal,
-  shippingSubtotal,
+  shippingTotal,
   taxTotal,
+  taxIncluded,
   currencyCode,
   promotions,
-  itemSubTotal,
+  itemsTotal,
   itemCount,
 }: TotalProps) => {
   const { t } = useTranslation()
@@ -184,18 +234,18 @@ const Total = ({
           </div>
           <div className="flex items-center justify-end">
             <Text size="small" leading="compact">
-              {getLocaleAmount(itemSubTotal, currencyCode)}
+              {getLocaleAmount(itemsTotal, currencyCode)}
             </Text>
           </div>
         </div>
       )}
-      {shippingSubtotal !== null && (
+      {shippingTotal !== null && (
         <div className="flex items-center justify-between gap-x-4 text-ui-fg-subtle">
           <Text size="small" leading="compact">
             {t("fields.shipping")}
           </Text>
           <Text size="small" leading="compact">
-            {getLocaleAmount(shippingSubtotal, currencyCode)}
+            {getLocaleAmount(shippingTotal, currencyCode)}
           </Text>
         </div>
       )}
@@ -222,12 +272,27 @@ const Total = ({
           </div>
           <div className="flex items-center justify-end">
             <Text size="small" leading="compact">
-              {getLocaleAmount(discountTotal, currencyCode)}
+              {/* Pagly: it takes off, as on the order's page. */}
+              {discountTotal > 0 && "−"}
+              {getLocaleAmount(
+                discountTotal &&
+                  discountShown(
+                    discountTotal,
+                    total,
+                    [
+                      itemsTotal,
+                      shippingTotal ?? 0,
+                      taxIncluded ? 0 : taxTotal ?? 0,
+                    ],
+                    currencyCode
+                  ),
+                currencyCode
+              )}
             </Text>
           </div>
         </div>
       )}
-      {taxTotal !== null && (
+      {!taxIncluded && taxTotal !== null && (
         <div className="flex items-center justify-between gap-x-4 text-ui-fg-subtle">
           <Text size="small" leading="compact">
             {t("fields.tax")}
@@ -250,6 +315,17 @@ const Total = ({
           {getStylizedAmount(total, currencyCode)}
         </Text>
       </div>
+      {/* Pagly: they are in the total already, so they go under it. */}
+      {taxIncluded && !!taxTotal && (
+        <div className="flex items-center justify-between gap-x-4 text-ui-fg-muted">
+          <Text size="small" leading="compact">
+            {t("orders.summary.taxIncluded")}
+          </Text>
+          <Text size="small" leading="compact">
+            {getLocaleAmount(taxTotal, currencyCode)}
+          </Text>
+        </div>
+      )}
     </div>
   )
 }

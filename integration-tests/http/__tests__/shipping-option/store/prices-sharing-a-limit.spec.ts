@@ -308,6 +308,146 @@ medusaIntegrationTestRunner({
         expect(await listedAt(4000, option.id)).toEqual(250)
         expect(await listedAt(4500, option.id)).toEqual(150)
       })
+
+      /**
+       * Uruguay pays 250 up to 4.000 and nothing from 4.001; everybody else
+       * 300. Each save below sends the stored prices by their ids.
+       */
+      describe("saved again by their ids", () => {
+        const setOption = async () => {
+          const option = await createOption([
+            { currency_code: "uyu", amount: 300 },
+            {
+              region_id: region.id,
+              amount: 250,
+              rules: [itemTotal("lte", 4000)],
+            },
+            {
+              region_id: region.id,
+              amount: 0,
+              rules: [itemTotal("gte", 4001)],
+            },
+          ])
+          const [flat, upTo4000, free] = await pricesOf(option.id)
+
+          return { id: option.id, flat, upTo4000, free }
+        }
+
+        /** The option's prices, each with all its conditions. */
+        const conditionsOf = async (optionId: string) =>
+          (await pricesOf(optionId)).map(({ id, amount, price_rules }) => [
+            id,
+            amount,
+            ...price_rules
+              .map(
+                ({ attribute, operator, value }) =>
+                  `${attribute} ${operator} ${value}`
+              )
+              .sort(),
+          ])
+
+        it("keeps every condition when two saves in a row send only ids and amounts", async () => {
+          const { id, flat, upTo4000, free } = await setOption()
+
+          for (const amount of [260, 270]) {
+            await savePrices(id, [
+              { id: flat.id, amount: amount + 50 },
+              { id: upTo4000.id, amount },
+              { id: free.id, amount: 0 },
+            ])
+          }
+
+          expect(await conditionsOf(id)).toEqual([
+            [flat.id, 320],
+            [
+              upTo4000.id,
+              270,
+              "item_total lte 4000",
+              `region_id eq ${region.id}`,
+            ],
+            [free.id, 0, "item_total gte 4001", `region_id eq ${region.id}`],
+          ])
+          expect(await listedAt(3500, id)).toEqual(270)
+          expect(await chargedAt(3500, id)).toEqual(270)
+          expect(await listedAt(4500, id)).toEqual(0)
+          expect(await chargedAt(4500, id)).toEqual(0)
+        })
+
+        it("keeps a region's conditions when its prices are sent with the region or the currency alone", async () => {
+          const { id, flat, upTo4000, free } = await setOption()
+
+          await savePrices(id, [
+            { id: flat.id, currency_code: "uyu", amount: 310 },
+            { id: upTo4000.id, region_id: region.id, amount: 260 },
+            { id: free.id, region_id: region.id, amount: 0 },
+          ])
+          await savePrices(id, [
+            { id: flat.id, currency_code: "uyu", amount: 320 },
+            { id: upTo4000.id, currency_code: "uyu", amount: 270 },
+            { id: free.id, currency_code: "uyu", amount: 0 },
+          ])
+
+          expect((await conditionsOf(id)).map((one) => one.slice(1))).toEqual([
+            [320],
+            [270, "item_total lte 4000", `region_id eq ${region.id}`],
+            [0, "item_total gte 4001", `region_id eq ${region.id}`],
+          ])
+          expect(await listedAt(3500, id)).toEqual(270)
+          expect(await listedAt(4500, id)).toEqual(0)
+        })
+
+        it("takes a condition off when the price is sent with none", async () => {
+          const { id, flat, upTo4000 } = await setOption()
+
+          await savePrices(id, [
+            { id: flat.id, currency_code: "uyu", amount: 300, rules: [] },
+            {
+              id: upTo4000.id,
+              region_id: region.id,
+              amount: 250,
+              rules: [],
+            },
+          ])
+
+          expect(await conditionsOf(id)).toEqual([
+            [flat.id, 300],
+            [upTo4000.id, 250, `region_id eq ${region.id}`],
+          ])
+          expect(await listedAt(4500, id)).toEqual(250)
+        })
+
+        // The admin's prices screen: a region's plain price goes without its
+        // id, and one with conditions with it and all of them
+        it("keeps them when the admin's screen saves twice", async () => {
+          const { id, flat, upTo4000, free } = await setOption()
+          const inUruguay = (price, amount) => ({
+            id: price.id,
+            region_id: region.id,
+            amount,
+            rules: price.price_rules
+              .filter(({ attribute }) => attribute === "item_total")
+              .map(({ operator, value }) => itemTotal(operator, Number(value))),
+          })
+
+          for (const amount of [260, 270]) {
+            await savePrices(id, [
+              { id: flat.id, currency_code: "uyu", amount: 300 },
+              inUruguay(upTo4000, amount),
+              inUruguay(free, 0),
+              { region_id: region.id, amount: 290 },
+            ])
+          }
+
+          expect((await conditionsOf(id)).map((one) => one.slice(1))).toEqual([
+            [300],
+            [290, `region_id eq ${region.id}`],
+            [270, "item_total lte 4000", `region_id eq ${region.id}`],
+            [0, "item_total gte 4001", `region_id eq ${region.id}`],
+          ])
+          expect(await listedAt(3500, id)).toEqual(270)
+          expect(await listedAt(4500, id)).toEqual(0)
+        })
+      })
     })
   },
 })

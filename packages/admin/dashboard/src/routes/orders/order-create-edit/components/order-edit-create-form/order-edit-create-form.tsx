@@ -103,12 +103,8 @@ export const OrderEditCreateForm = ({
     }
     isAsking.current = true
 
-    // Pagly: a quantity is saved when its field is left, and Ctrl+Enter
-    // doesn't leave it. One that was refused, and says why, stops the edit.
-    const field = document.activeElement
-    if (field instanceof HTMLInputElement) {
-      field.blur()
-    }
+    // Pagly: a quantity is saved when its field is left. One that was
+    // refused, and says why, stops the edit.
     const problem = await quantities.settle(preview.items.map(({ id }) => id))
     if (problem) {
       isAsking.current = false

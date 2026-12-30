@@ -9,7 +9,12 @@ vi.hoisted(() => {
   globals.__BASE__ = "/"
 })
 
-import { orderBuckets, orderStats } from "../order-stats"
+const read = vi.hoisted(() => ({ orders: [] as unknown[], count: 0 }))
+vi.mock("../../../../../../hooks/api/orders", () => ({
+  useOrders: () => ({ orders: read.orders, count: read.count || read.orders.length, isPending: false }),
+}))
+
+import { orderBuckets, orderStats, useOrderStats } from "../order-stats"
 import { orderWhen } from "../order-list-columns"
 
 const NOW = new Date(2026, 11, 1, 18, 0)
@@ -24,6 +29,64 @@ const order = (over: Record<string, unknown>) => ({
   customer_id: "cus_1",
   email: "rocio@pagly.com",
   ...over,
+})
+
+describe("the orders the store says are left to do", () => {
+  const left = (prepare: string[], waiting_for_payment: string[]) => ({
+    prepare,
+    waiting_for_payment,
+  })
+  const link = order({ id: "order_link", payment_status: "not_paid", total: 3873 })
+
+  it("are the ones to prepare, and one held until it is paid is no sale yet", () => {
+    const stats = orderStats(
+      [order({ id: "order_paid" }), link],
+      NOW,
+      left(["order_paid"], ["order_link"])
+    )
+
+    expect(stats.ids.prepare).toEqual(["order_paid"])
+    expect(stats.counts).toMatchObject({ all: 2, prepare: 1, unpaid: 1 })
+    expect(stats.today).toBe(1)
+    expect(JSON.stringify(stats.todaySales)).toContain("1005")
+    expect(JSON.stringify(stats.todaySales)).not.toContain("4878")
+    // It is still owed.
+    expect(JSON.stringify(stats.toCollect)).toContain("3873")
+  })
+
+  it("aren't asked for where no figures are shown: the configurable table, and a store with too many orders", () => {
+    const hooks = globalThis as Record<string, unknown>
+    const asked = vi.fn((_enabled: boolean) => left([], []))
+    hooks.__paglyUseOpenOrders = asked
+    read.orders = [link]
+    try {
+      useOrderStats()
+      useOrderStats({ enabled: false })
+      read.count = 301
+      expect(useOrderStats()).toBeNull()
+      expect(asked.mock.calls).toEqual([[true], [false], [false]])
+    } finally {
+      read.count = 0
+      delete hooks.__paglyUseOpenOrders
+    }
+  })
+
+  it("are waited for while they load, and counted here with no plugin to say them", () => {
+    const hooks = globalThis as Record<string, unknown>
+    read.orders = [{ ...link, created_at: new Date() }]
+    try {
+      hooks.__paglyUseOpenOrders = () => null
+      expect(useOrderStats()).toBeNull()
+      hooks.__paglyUseOpenOrders = () => left([], ["order_link"])
+      expect(useOrderStats()).toMatchObject({ today: 0, counts: { prepare: 0 } })
+      hooks.__paglyUseOpenOrders = () => undefined
+      expect(useOrderStats()).toMatchObject({ today: 1, counts: { prepare: 1 } })
+      delete hooks.__paglyUseOpenOrders
+      expect(useOrderStats()).toMatchObject({ today: 1, counts: { prepare: 1 } })
+    } finally {
+      delete hooks.__paglyUseOpenOrders
+    }
+  })
 })
 
 describe("order tabs and figures", () => {
@@ -91,13 +154,32 @@ describe("order tabs and figures", () => {
       NOW
     )
     expect(stats.today).toBe(2)
-    expect(stats.todaySales).toBe(3910)
-    expect(stats.toCollect).toBe(2905)
+    expect(stats.todaySales).toEqual({ uyu: 3910 })
+    expect(stats.toCollect).toEqual({ uyu: 2905 })
     expect(stats.shippedToday).toBe(1)
     expect(stats.trackedToday).toBe(0)
     expect(stats.counts).toEqual({ all: 3, prepare: 2, unpaid: 1, shipped: 1 })
     expect(stats.perCustomer.get("cus_1")).toBe(2)
     expect(stats.currency).toBe("uyu")
+  })
+
+  it("never adds an amount in one currency to one in another", () => {
+    const stats = orderStats(
+      [
+        order({ id: "usd", currency_code: "usd", total: 50 }),
+        order({ id: "uyu", payment_status: "not_paid", total: 2905 }),
+        order({
+          id: "usd_2",
+          currency_code: "usd",
+          payment_status: "not_paid",
+          total: 20.75,
+        }),
+      ],
+      NOW
+    )
+
+    expect(stats.todaySales).toEqual({ uyu: 2905, usd: 70.75 })
+    expect(stats.toCollect).toEqual({ uyu: 2905, usd: 20.75 })
   })
 
   it("counts today's shipments that carry a tracking number", () => {
@@ -119,7 +201,7 @@ describe("order tabs and figures", () => {
   it("leaves canceled orders out of the figures", () => {
     const stats = orderStats([order({ status: "canceled", payment_status: "not_paid" })], NOW)
     expect(stats.today).toBe(0)
-    expect(stats.toCollect).toBe(0)
+    expect(stats.toCollect).toEqual({})
   })
 })
 
@@ -131,5 +213,24 @@ describe("orderWhen", () => {
     expect(orderWhen(new Date(2026, 10, 20), t, "es-UY", NOW)).not.toMatch(/orders\.list/)
     expect(orderWhen(new Date(2026, 10, 20), t, "es-UY", NOW)).not.toMatch(/2026/)
     expect(orderWhen(new Date(2025, 10, 20), t, "es-UY", NOW)).toMatch(/2025/)
+  })
+})
+
+describe("one whose money all went back", () => {
+  // Core writes a line under the refund's name when the store named a refund's reason so: it gave nothing.
+  it("is told whatever the store called the reason of its refund, and not once a refund was undone", () => {
+    const refunded = (over: Partial<Parameters<typeof orderStats>[0][number]>) =>
+      orderStats([order({ payment_collections: [{ captured_amount: 1000, refunded_amount: 1000 }], ...over })], NOW).counts.prepare
+
+    expect(refunded({ credit_lines: [{ amount: 1000, reference: "refund", reference_id: "refund_1" }] })).toBe(0)
+    expect(
+      refunded({
+        payment_collections: [{ captured_amount: 1000, refunded_amount: 0 }],
+        credit_lines: [
+          { amount: -1000, reference: "refund", reference_id: "return_1" },
+          { amount: 1000, reference: "refund", reference_id: "return_1:undone" },
+        ],
+      })
+    ).toBe(1)
   })
 })

@@ -36,6 +36,8 @@ vi.mock("../../../../../../hooks/table/filters", () => ({
   useOrderTableFilters: () => [],
 }))
 
+vi.mock("../../../../../../hooks/api/store", () => ({ useStore: () => ({}) }))
+
 // Two pages of orders. The figures' own call (300 orders) has no answer.
 vi.mock("../../../../../../hooks/api/orders", () => ({
   useOrders: ({ limit, offset }: { limit: number; offset?: number }) =>

@@ -352,7 +352,7 @@ medusaIntegrationTestRunner({
           await isUndone(updateThenFail, {
             data: [{ id: sale.id, prices: [dollars] }],
           })
-          // With a price without an id, the module reads the 290 and updates it
+          // With a price without an id, the module reads the 290 too
           await isUndone(updateThenFail, {
             data: [
               {

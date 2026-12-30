@@ -5,6 +5,7 @@ import {
   deduplicate,
   Modules,
 } from "@medusajs/framework/utils"
+import type { Link } from "@medusajs/framework/modules-sdk"
 import type { RemoteQueryFunction } from "@medusajs/framework/types"
 import {
   IInventoryService,
@@ -39,6 +40,67 @@ async function getVariantIdsWithoutInventory(
   return arrayDifference(
     variantIds,
     variantInventoryItems.map((item) => item.variant_id)
+  )
+}
+
+/**
+ * Pagly: by variant, the inventory item it had before it stopped counting its
+ * stock. Turning `manage_inventory` off only unlinks the item: it keeps its
+ * SKU, and a second one is refused, and its stock. Told by the variant's own
+ * unlinked rows and not by the SKU alone, which another product may have left
+ * behind; and never one that another variant sells from by now.
+ */
+async function getPreviousItemIds(
+  variants: { id: string; sku?: string | null }[],
+  inventoryService: IInventoryService,
+  remoteLink: Link
+): Promise<Map<string, string>> {
+  const links = remoteLink.getLinkModule(
+    Modules.PRODUCT,
+    "variant_id",
+    Modules.INVENTORY,
+    "inventory_item_id"
+  )!
+  type Row = { variant_id: string; inventory_item_id: string }
+  // None of these variants is linked now, so all its rows are unlinked ones.
+  const unlinked = (await links.list(
+    { variant_id: variants.map(({ id }) => id) },
+    { withDeleted: true, order: { deleted_at: "DESC" } }
+  )) as Row[]
+
+  if (!unlinked.length) {
+    return new Map()
+  }
+
+  const itemIds = deduplicate(
+    unlinked.map(({ inventory_item_id }) => inventory_item_id)
+  )
+  const items = new Map(
+    (
+      await inventoryService.listInventoryItems(
+        { id: itemIds },
+        { select: ["id", "sku"], take: itemIds.length }
+      )
+    ).map((item) => [item.id, item])
+  )
+  const sold = new Set(
+    ((await links.list({ inventory_item_id: itemIds })) as Row[]).map(
+      ({ inventory_item_id }) => inventory_item_id
+    )
+  )
+
+  return new Map(
+    variants.flatMap(({ id, sku }) => {
+      const previous = unlinked.find(
+        ({ variant_id, inventory_item_id: itemId }) =>
+          variant_id === id &&
+          !sold.has(itemId) &&
+          items.has(itemId) &&
+          (items.get(itemId)!.sku || null) === (sku || null)
+      )
+
+      return previous ? [[id, previous.inventory_item_id]] : []
+    })
   )
 }
 
@@ -84,15 +146,25 @@ export const createProductVariantsDefaultInventoryStep = createStep(
       Modules.INVENTORY
     )
 
-    const createdItems = await inventoryService.createInventoryItems(
-      variants.map((variant) =>
-        createDefaultInventoryItem(variant, variant.product?.title)
-      )
+    // Pagly: a variant counted again takes up the stock it had
+    const itemIds = await getPreviousItemIds(variants, inventoryService, link)
+    const variantsWithoutItem = variants.filter(({ id }) => !itemIds.has(id))
+
+    const createdItems = variantsWithoutItem.length
+      ? await inventoryService.createInventoryItems(
+          variantsWithoutItem.map((variant) =>
+            createDefaultInventoryItem(variant, variant.product?.title)
+          )
+        )
+      : []
+
+    variantsWithoutItem.forEach(({ id }, index) =>
+      itemIds.set(id, createdItems[index].id)
     )
 
-    const links: LinkDefinition[] = variants.map((variant, index) => ({
-      [Modules.PRODUCT]: { variant_id: variant.id },
-      [Modules.INVENTORY]: { inventory_item_id: createdItems[index].id },
+    const links: LinkDefinition[] = variants.map(({ id }) => ({
+      [Modules.PRODUCT]: { variant_id: id },
+      [Modules.INVENTORY]: { inventory_item_id: itemIds.get(id)! },
       data: { required_quantity: 1 },
     }))
 
@@ -104,7 +176,7 @@ export const createProductVariantsDefaultInventoryStep = createStep(
     })
   },
   async (createdInventory, { container }) => {
-    if (!createdInventory?.inventoryItemIds.length) {
+    if (!createdInventory) {
       return
     }
 
@@ -112,8 +184,11 @@ export const createProductVariantsDefaultInventoryStep = createStep(
     const inventoryService = container.resolve(Modules.INVENTORY)
 
     await link.dismiss(createdInventory.links)
-    await inventoryService.deleteInventoryItems(
-      createdInventory.inventoryItemIds
-    )
+    // Pagly: only the items made here; one taken up again keeps its stock
+    if (createdInventory.inventoryItemIds.length) {
+      await inventoryService.deleteInventoryItems(
+        createdInventory.inventoryItemIds
+      )
+    }
   }
 )

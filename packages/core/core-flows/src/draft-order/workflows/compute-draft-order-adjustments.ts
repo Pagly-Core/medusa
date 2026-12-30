@@ -113,8 +113,9 @@ export const computeDraftOrderAdjustmentsWorkflow = createWorkflow(
     const toDeleteActions = transform(orderChange, (orderChange) => {
       return orderChange.actions
         .filter(
-          (action) =>
-            action.action === ChangeActionType.ITEM_ADJUSTMENTS_REPLACE
+          ({ action }) =>
+            action === ChangeActionType.ITEM_ADJUSTMENTS_REPLACE ||
+            action === ChangeActionType.SHIPPING_ADJUSTMENTS_REPLACE
         )
         .map((action) => {
           return action.id
@@ -130,91 +131,85 @@ export const computeDraftOrderAdjustmentsWorkflow = createWorkflow(
 
     const previewedOrder = previewOrderChangeStep(input.order_id)
 
-    when(
-      { order },
-      ({ order }) => Array.isArray(order.promotions) && !order.promotions.length
-    ).then(() => {
-      const orderChangeActionAdjustmentsInput = transform(
-        { order, previewedOrder, orderChange },
-        ({ order, previewedOrder, orderChange }) => {
-          return previewedOrder.items.map((item) => {
-            return {
-              order_id: order.id,
-              order_change_id: orderChange.id,
-              version: orderChange.version,
-              action: ChangeActionType.ITEM_ADJUSTMENTS_REPLACE,
-              details: {
-                reference_id: item.id,
-                adjustments: [],
-              },
-            }
-          })
-        }
-      )
-
-      createOrderChangeActionsWorkflow
-        .runAsStep({ input: orderChangeActionAdjustmentsInput })
-        .config({ name: "order-change-action-adjustments-input-remove" })
+    // Pagly: also with no code left, for the shipping discounts of the automatic promotions.
+    const orderPromotions = transform({ order }, ({ order }) => {
+      // Pagly: a deleted promotion stays on the order as an empty entry; it gives nothing, as one switched off.
+      return (order.promotions ?? [])
+        .map((p) => p?.code)
+        .filter((p) => p !== undefined)
     })
 
-    when({ order }, ({ order }) => !!order.promotions?.length).then(() => {
-      const orderPromotions = transform({ order }, ({ order }) => {
-        // Pagly: a deleted promotion stays on the order as an empty entry; it gives nothing, as one switched off.
-        return order.promotions
-          .map((p) => p?.code)
-          .filter((p) => p !== undefined)
-      })
+    const actionsToComputeItemsInput = prepareOrderComputeActionContextStep({
+      order,
+      previewedOrder,
+    })
 
-      const actionsToComputeItemsInput = prepareOrderComputeActionContextStep({
+    const actions = getActionsToComputeFromPromotionsStep({
+      computeActionContext: actionsToComputeItemsInput,
+      promotionCodesToApply: orderPromotions,
+      additional_promotion_context: setPromotionContextResult,
+    })
+
+    const { lineItemAdjustmentsToCreate, shippingMethodAdjustmentsToCreate } =
+      prepareAdjustmentsFromPromotionActionsStep({ actions })
+
+    const orderChangeActionAdjustmentsInput = transform(
+      {
         order,
         previewedOrder,
-      })
+        orderChange,
+        lineItemAdjustmentsToCreate,
+        shippingMethodAdjustmentsToCreate,
+      },
+      ({
+        order,
+        previewedOrder,
+        orderChange,
+        lineItemAdjustmentsToCreate,
+        shippingMethodAdjustmentsToCreate,
+      }) => {
+        const replace = (
+          action: ChangeActionType,
+          reference_id: string,
+          adjustments: object[]
+        ) => ({
+          order_change_id: orderChange.id,
+          order_id: order.id,
+          version: orderChange.version,
+          action,
+          details: { reference_id, adjustments },
+        })
 
-      const actions = getActionsToComputeFromPromotionsStep({
-        computeActionContext: actionsToComputeItemsInput,
-        promotionCodesToApply: orderPromotions,
-        additional_promotion_context: setPromotionContextResult,
-      })
-
-      const { lineItemAdjustmentsToCreate } =
-        prepareAdjustmentsFromPromotionActionsStep({ actions })
-
-      const orderChangeActionAdjustmentsInput = transform(
-        {
-          order,
-          previewedOrder,
-          orderChange,
-          lineItemAdjustmentsToCreate,
-        },
-        ({
-          order,
-          previewedOrder,
-          orderChange,
-          lineItemAdjustmentsToCreate,
-        }) => {
-          return previewedOrder.items.map((item) => {
-            const itemAdjustments = lineItemAdjustmentsToCreate.filter(
-              (adjustment) => adjustment.item_id === item.id
+        // Pagly: the shipping's discounts too, as on a cart.
+        return [
+          ...previewedOrder.items.map(({ id }) =>
+            replace(
+              ChangeActionType.ITEM_ADJUSTMENTS_REPLACE,
+              id,
+              // With no code left the products have no discount, not even an automatic one.
+              order.promotions?.length
+                ? lineItemAdjustmentsToCreate.filter(
+                    (adjustment) => adjustment.item_id === id
+                  )
+                : []
             )
+          ),
+          ...previewedOrder.shipping_methods.map(({ id }) =>
+            replace(
+              ChangeActionType.SHIPPING_ADJUSTMENTS_REPLACE,
+              id,
+              shippingMethodAdjustmentsToCreate.filter(
+                (adjustment) => adjustment.shipping_method_id === id
+              )
+            )
+          ),
+        ]
+      }
+    )
 
-            return {
-              order_change_id: orderChange.id,
-              order_id: order.id,
-              version: orderChange.version,
-              action: ChangeActionType.ITEM_ADJUSTMENTS_REPLACE,
-              details: {
-                reference_id: item.id,
-                adjustments: itemAdjustments,
-              },
-            }
-          })
-        }
-      )
-
-      createOrderChangeActionsWorkflow
-        .runAsStep({ input: orderChangeActionAdjustmentsInput })
-        .config({ name: "order-change-action-adjustments-input" })
-    })
+    createOrderChangeActionsWorkflow
+      .runAsStep({ input: orderChangeActionAdjustmentsInput })
+      .config({ name: "order-change-action-adjustments-input" })
 
     releaseLockStep({
       key: input.order_id,

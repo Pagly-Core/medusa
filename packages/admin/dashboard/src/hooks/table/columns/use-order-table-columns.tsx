@@ -9,7 +9,9 @@ import {
   DateCell,
   DateHeader,
 } from "../../../components/table/table-cells/common/date-cell"
+import { PlaceholderCell } from "../../../components/table/table-cells/common/placeholder-cell"
 import { countries } from "../../../lib/data/countries"
+import { isRefundedUnprepared } from "../../../lib/order-refunded"
 import { CountryCell } from "../../../components/table/table-cells/order/country-cell"
 import {
   CustomerCell,
@@ -92,6 +94,11 @@ export const useOrderTableColumns = (props: UseOrderTableColumnsProps) => {
         header: () => <FulfillmentStatusHeader />,
         cell: ({ getValue, row }) => {
           const status = getValue()
+
+          // Pagly: nothing is left to prepare once all its money went back, which its payment says.
+          if (isRefundedUnprepared(row.original)) {
+            return <PlaceholderCell />
+          }
 
           return (
             <FulfillmentStatusCell

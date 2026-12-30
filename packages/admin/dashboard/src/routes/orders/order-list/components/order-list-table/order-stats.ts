@@ -1,9 +1,11 @@
 import { useOrders } from "../../../../../hooks/api/orders"
+import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
 import {
   isRefundedUnprepared,
   REFUNDED_FIELDS,
   RefundedOrder,
 } from "../../../../../lib/order-refunded"
+import { OpenOrders, useOpenOrders } from "../../../../../lib/open-orders"
 
 /**
  * The cards and tabs read the store's latest orders in one call. A store
@@ -61,8 +63,46 @@ export const orderBuckets = (order: StatOrder): OrderBucket[] => {
   return buckets
 }
 
+/** Pagly: money by currency code: one currency is never added to another. */
+export type CurrencyAmounts = Record<string, number>
+
+const addOrder = (
+  amounts: CurrencyAmounts,
+  { currency_code, total }: StatOrder
+) => {
+  if (currency_code && total) {
+    amounts[currency_code] = (amounts[currency_code] ?? 0) + total
+  }
+}
+
+/**
+ * Pagly: each currency's amount apart, `own` (the store's) first: "$ 1.098,50
+ * · USD 70,75". The others go by their code: a bare "$" reads as the store's.
+ */
+export const readAmounts = (amounts: CurrencyAmounts, own: string) => {
+  const { [own]: ownAmount = 0, ...others } = amounts
+  const codes = Object.keys(others).sort((a, b) => others[b] - others[a])
+
+  return [
+    ...(ownAmount || !codes.length ? [{ code: own, amount: ownAmount }] : []),
+    ...codes.map((code) => ({ code, amount: others[code] })),
+  ]
+    .map(({ code, amount }) =>
+      getLocaleAmount(amount, code, {
+        wholeWithoutCents: true,
+        currencyDisplay: code === own ? "narrowSymbol" : "code",
+      })
+    )
+    .join(" · ")
+}
+
 /** What the cards over the orders say, and the orders each tab holds. */
-export const orderStats = (orders: StatOrder[], now = new Date()) => {
+export const orderStats = (
+  orders: StatOrder[],
+  now = new Date(),
+  // Pagly: what the store says is left to do, which every other count reads too.
+  open?: OpenOrders
+) => {
   const ids: Record<OrderBucket, string[]> = {
     all: [],
     prepare: [],
@@ -71,11 +111,12 @@ export const orderStats = (orders: StatOrder[], now = new Date()) => {
   }
   const perCustomer = new Map<string, number>()
   let today = 0
-  let todaySales = 0
-  let toCollect = 0
+  const todaySales: CurrencyAmounts = {}
+  const toCollect: CurrencyAmounts = {}
   let shippedToday = 0
   let trackedToday = 0
   let currency = ""
+  const held = new Set(open?.waiting_for_payment)
 
   for (const order of orders) {
     for (const bucket of orderBuckets(order)) ids[bucket].push(order.id)
@@ -83,11 +124,11 @@ export const orderStats = (orders: StatOrder[], now = new Date()) => {
     if (who) perCustomer.set(who, (perCustomer.get(who) ?? 0) + 1)
     if (order.status === "canceled") continue
     currency ||= order.currency_code ?? ""
-    if (sameDay(new Date(order.created_at), now)) {
+    if (sameDay(new Date(order.created_at), now) && !held.has(order.id)) {
       today++
-      todaySales += order.total ?? 0
+      addOrder(todaySales, order)
     }
-    if (UNPAID.has(order.payment_status ?? "")) toCollect += order.total ?? 0
+    if (UNPAID.has(order.payment_status ?? "")) addOrder(toCollect, order)
     const shippedNow = (order.fulfillments ?? []).filter(
       (f) => f.shipped_at && sameDay(new Date(f.shipped_at), now)
     )
@@ -97,6 +138,10 @@ export const orderStats = (orders: StatOrder[], now = new Date()) => {
         trackedToday++
       }
     }
+  }
+
+  if (open) {
+    ids.prepare = open.prepare
   }
 
   return {
@@ -131,8 +176,11 @@ export const useOrderStats = ({
     },
     { enabled }
   )
-  if (isPending || !orders || (count ?? 0) > ORDER_STATS_LIMIT) {
+  // Known only once they are read: a store with more of them asks this once, not again with each change.
+  const tooMany = (count ?? 0) > ORDER_STATS_LIMIT
+  const open = useOpenOrders(enabled && !tooMany)
+  if (open === null || isPending || !orders || tooMany) {
     return null
   }
-  return orderStats(orders as unknown as StatOrder[])
+  return orderStats(orders as unknown as StatOrder[], new Date(), open)
 }

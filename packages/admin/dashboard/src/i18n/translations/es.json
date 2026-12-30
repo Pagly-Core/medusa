@@ -1782,6 +1782,7 @@
       "total": "Total",
       "tax": "Impuestos",
       "taxIncluded": "Impuestos incluidos",
+      "taxOfOrder": "IVA del pedido",
       "paid": "Pagado",
       "pending": "Pendiente",
       "toCapture": "Por cobrar",
@@ -2263,8 +2264,7 @@
     "nextStep": {
       "refunded": {
         "title": "Devolviste todo el dinero de este pedido",
-        "detail": "Si no lo vas a enviar, cancelalo",
-        "prepare": "Preparar igual"
+        "detail": "Ya no hay que prepararlo. Cancelalo para liberar su stock"
       },
       "prepare": {
         "title": "Listo para preparar",

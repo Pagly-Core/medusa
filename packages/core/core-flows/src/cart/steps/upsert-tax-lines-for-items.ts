@@ -63,7 +63,7 @@ export const upsertTaxLinesForItemsStepId = "set-tax-lines-for-items"
 export const upsertTaxLinesForItemsStep = createStep(
   upsertTaxLinesForItemsStepId,
   async (data: SetTaxLinesForItemsStepInput, { container }) => {
-    const { cart, item_tax_lines, shipping_tax_lines } = data
+    const { item_tax_lines, shipping_tax_lines } = data
     const cartService = container.resolve<ICartModuleService>(Modules.CART)
 
     const [existingShippingMethodTaxLines, existingLineItemTaxLines] =
@@ -92,7 +92,7 @@ export const upsertTaxLinesForItemsStep = createStep(
       existingShippingMethodTaxLines
     )
 
-    await promiseAll([
+    const [itemTaxLines, shippingMethodTaxLines] = await promiseAll([
       itemsTaxLinesData.length
         ? cartService.upsertLineItemTaxLines(itemsTaxLinesData)
         : [],
@@ -102,9 +102,16 @@ export const upsertTaxLinesForItemsStep = createStep(
     ])
 
     return new StepResponse(null, {
-      cart,
       existingLineItemTaxLines,
       existingShippingMethodTaxLines,
+      createdLineItemTaxLineIds: idsNotIn(
+        itemTaxLines,
+        existingLineItemTaxLines
+      ),
+      createdShippingMethodTaxLineIds: idsNotIn(
+        shippingMethodTaxLines,
+        existingShippingMethodTaxLines
+      ),
     })
   },
   async (revertData, { container }) => {
@@ -112,14 +119,32 @@ export const upsertTaxLinesForItemsStep = createStep(
       return
     }
 
-    const { existingLineItemTaxLines, existingShippingMethodTaxLines } =
-      revertData
+    const {
+      existingLineItemTaxLines,
+      existingShippingMethodTaxLines,
+      createdLineItemTaxLineIds,
+      createdShippingMethodTaxLineIds,
+    } = revertData
 
     const cartService = container.resolve<ICartModuleService>(Modules.CART)
 
-    if (existingLineItemTaxLines) {
+    // Pagly: a line that was there goes back by its id and one that was added
+    // goes away. Without the id each came back as a second line, and the
+    // shopper was charged the tax twice.
+    if (createdLineItemTaxLineIds.length) {
+      await cartService.deleteLineItemTaxLines(createdLineItemTaxLineIds)
+    }
+
+    if (createdShippingMethodTaxLineIds.length) {
+      await cartService.deleteShippingMethodTaxLines(
+        createdShippingMethodTaxLineIds
+      )
+    }
+
+    if (existingLineItemTaxLines.length) {
       await cartService.upsertLineItemTaxLines(
         existingLineItemTaxLines.map((taxLine) => ({
+          id: taxLine.id,
           description: taxLine.description,
           tax_rate_id: taxLine.tax_rate_id,
           code: taxLine.code,
@@ -132,20 +157,32 @@ export const upsertTaxLinesForItemsStep = createStep(
       )
     }
 
-    await cartService.upsertShippingMethodTaxLines(
-      existingShippingMethodTaxLines.map((taxLine) => ({
-        description: taxLine.description,
-        tax_rate_id: taxLine.tax_rate_id,
-        code: taxLine.code,
-        rate: taxLine.rate,
-        provider_id: taxLine.provider_id,
-        shipping_method_id: taxLine.shipping_method_id,
-        metadata: taxLine.metadata,
-        data: taxLine.data,
-      }))
-    )
+    if (existingShippingMethodTaxLines.length) {
+      await cartService.upsertShippingMethodTaxLines(
+        existingShippingMethodTaxLines.map((taxLine) => ({
+          id: taxLine.id,
+          description: taxLine.description,
+          tax_rate_id: taxLine.tax_rate_id,
+          code: taxLine.code,
+          rate: taxLine.rate,
+          provider_id: taxLine.provider_id,
+          shipping_method_id: taxLine.shipping_method_id,
+          metadata: taxLine.metadata,
+          data: taxLine.data,
+        }))
+      )
+    }
   }
 )
+
+function idsNotIn(
+  taxLines: { id: string }[],
+  existingTaxLines: { id: string }[]
+): string[] {
+  const existingIds = new Set(existingTaxLines.map(({ id }) => id))
+
+  return taxLines.map(({ id }) => id).filter((id) => !existingIds.has(id))
+}
 
 function normalizeItemTaxLinesForCart(
   taxLines: ItemTaxLineDTO[],

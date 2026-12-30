@@ -2,6 +2,7 @@ import {
   IPaymentModuleService,
   Logger,
   PaymentDTO,
+  PaymentSessionDTO,
 } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
@@ -25,6 +26,32 @@ export type AuthorizePaymentSessionStepInput = {
    */
   context?: Record<string, unknown>
 }
+
+// Pagly: the bank's codes that are about the card or its owner, of the ones
+// Pagly's acquiring service names (its DeclineCode table), with "05" (declined,
+// no reason) and "83" (fraud). Pagly also says DECLINED for what somebody has
+// to look at, which stays an error: the store isn't set up
+// ("resource_not_found", "03", "58"), nobody answers ("91", "96"), or Pagly
+// undid an approval ("00").
+const CARD_REFUSED = new Set(
+  "05 14 15 41 43 51 54 57 59 61 62 63 65 82 83 N7".split(" ")
+)
+
+/**
+ * Pagly: whether the charge that threw `error` ended in the bank declining the
+ * card. The payment module keeps the provider's answer on the session right
+ * before it throws this one error: with any other, the session may hold the
+ * answer of an earlier try.
+ */
+const declinedByTheBank = (
+  error: unknown,
+  session: PaymentSessionDTO | null
+): boolean =>
+  !!session &&
+  (error as Error)?.message ===
+    `Session: ${session.id} was not authorized with the provider.` &&
+  session.data?.pagly_status === "DECLINED" &&
+  CARD_REFUSED.has(String(session.data.decline_code))
 
 export const authorizePaymentSessionStepId = "authorize-payment-session-step"
 /**
@@ -55,9 +82,19 @@ export const authorizePaymentSessionStep = createStep(
         input.context || {}
       )
     } catch (e) {
-      logger.error(
-        `Error was thrown trying to authorize payment session - ${input.id} - ${e}`
-      )
+      // Pagly: a declined card is a normal outcome, not an error to look at.
+      const session = await paymentModule
+        .retrievePaymentSession(input.id)
+        .catch(() => null)
+      if (declinedByTheBank(e, session)) {
+        logger.warn(
+          `Payment session ${input.id} was declined by the card's bank`
+        )
+      } else {
+        logger.error(
+          `Error was thrown trying to authorize payment session - ${input.id} - ${e}`
+        )
+      }
       // this implies the error is already a MedusaError, so we can throw it safely,
       if (MedusaError.isMedusaError(e)) {
         throw e

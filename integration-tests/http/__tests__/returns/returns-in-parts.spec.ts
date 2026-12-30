@@ -458,6 +458,105 @@ medusaIntegrationTestRunner({
         })
       })
 
+      describe("and units a return got back, or waits for", () => {
+        /** The most large ones another claim still takes. */
+        const getClaimable = async () => {
+          for (let quantity = 3; quantity > 0; quantity--) {
+            const { id } = (
+              await attempt("claims", {
+                order_id: order.id,
+                type: ClaimType.REFUND,
+              })
+            ).data.claim
+            const { status } = await attempt(`claims/${id}/claim-items`, {
+              items: [
+                {
+                  id: large.id,
+                  quantity,
+                  reason: ClaimReason.PRODUCTION_FAILURE,
+                },
+              ],
+            })
+            await api.delete(`/admin/claims/${id}/request`, adminHeaders)
+            if (status === 200) {
+              return quantity
+            }
+          }
+          return 0
+        }
+
+        it("a claim can't take one that already came back, and its money is given once", async () => {
+          expect(await getClaimable()).toEqual(3)
+          const id = await requestReturn([{ id: large.id, quantity: 3 }])
+          await receive(id, { items: [{ id: large.id, quantity: 3 }] })
+          const before = await getMoney()
+
+          const { id: claimId } = (
+            await attempt("claims", {
+              order_id: order.id,
+              type: ClaimType.REFUND,
+            })
+          ).data.claim
+          const { status, data } = await attempt(
+            `claims/${claimId}/claim-items`,
+            {
+              items: [
+                {
+                  id: large.id,
+                  quantity: 1,
+                  reason: ClaimReason.PRODUCTION_FAILURE,
+                },
+              ],
+            }
+          )
+
+          expect([status, data.message]).toEqual([
+            400,
+            "Cannot claim more items than what was ordered.",
+          ])
+          expect((await attempt(`claims/${claimId}/request`)).status).toEqual(
+            400
+          )
+          expect(await getMoney()).toEqual(before)
+          expect((await getItem(large.id)).detail).toMatchObject({
+            return_received_quantity: 3,
+            written_off_quantity: 0,
+          })
+        })
+
+        it("counts those on their way, back and damaged, and lets go of the ones that never come", async () => {
+          const id = await requestReturn([{ id: large.id, quantity: 2 }])
+          expect(await getClaimable()).toEqual(1)
+
+          await receive(id, { damaged: [{ id: large.id, quantity: 1 }] })
+          expect(await getClaimable()).toEqual(1)
+
+          await attempt(`returns/${id}/close`)
+          expect(await getClaimable()).toEqual(2)
+        })
+
+        it("is free again when the return is canceled", async () => {
+          const id = await requestReturn([{ id: large.id, quantity: 3 }])
+          expect(await getClaimable()).toEqual(0)
+
+          await attempt(`returns/${id}/cancel`)
+          expect(await getClaimable()).toEqual(3)
+        })
+
+        it("a claim still asks back what it takes, beside a unit that came back", async () => {
+          const id = await requestReturn([{ id: large.id, quantity: 1 }])
+          await receive(id, { items: [{ id: large.id, quantity: 1 }] })
+
+          const { returnId } = await claim(1, 1)
+          expect(await getClaimable()).toEqual(1)
+          await receive(returnId!, { items: [{ id: large.id, quantity: 1 }] })
+          expect(await getClaimable()).toEqual(1)
+
+          await claim(1)
+          expect(await getClaimable()).toEqual(0)
+        })
+      })
+
       it("can't be asked back by another claim", async () => {
         await claim(2)
         const { id } = (

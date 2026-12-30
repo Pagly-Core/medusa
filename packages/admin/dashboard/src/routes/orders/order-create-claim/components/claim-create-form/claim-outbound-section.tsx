@@ -24,6 +24,7 @@ import {
   useRemoveClaimOutboundItem,
   useUpdateClaimOutboundItems,
 } from "../../../../../hooks/api/claims"
+import { FieldSaves } from "../../../../../hooks/use-field-saves"
 import { sdk } from "../../../../../lib/client"
 import { OutboundShippingPlaceholder } from "../../../common/placeholders"
 import { AddClaimOutboundItemsTable } from "../add-claim-outbound-items-table"
@@ -39,6 +40,7 @@ type ClaimOutboundSectionProps = {
   claim: AdminClaim
   preview: AdminOrderPreview
   form: UseFormReturn<CreateClaimSchemaType>
+  saves: FieldSaves
 }
 
 let itemsToAdd: string[] = []
@@ -49,6 +51,7 @@ export const ClaimOutboundSection = ({
   preview,
   claim,
   form,
+  saves,
 }: ClaimOutboundSectionProps) => {
   const { t } = useTranslation()
 
@@ -386,12 +389,18 @@ export const ClaimOutboundSection = ({
                   ?.actions?.find((a) => a.action === "ITEM_ADD")?.id
 
                 if (actionId) {
-                  updateOutboundItem(
-                    { ...payload, actionId },
-                    {
-                      onError: (error) => {
-                        toast.error(error.message)
-                      },
+                  saves.track(
+                    updateOutboundItem({ ...payload, actionId }),
+                    () => {
+                      const quantity = previewOutboundItems.find(
+                        (i) => i.id === item.item_id
+                      )?.detail.quantity
+                      if (payload.quantity && quantity) {
+                        form.setValue(
+                          `outbound_items.${index}.quantity`,
+                          quantity
+                        )
+                      }
                     }
                   )
                 }

@@ -6,6 +6,7 @@ import {
 import {
   createWorkflow,
   transform,
+  when,
   WorkflowData,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
@@ -72,7 +73,9 @@ export const removeDraftOrderPromotionsWorkflow = createWorkflow(
       ttl: 10,
     })
 
-    const order: OrderDTO = useRemoteQueryStep({
+    const order: OrderDTO & {
+      promotions?: ({ id: string } | null)[]
+    } = useRemoteQueryStep({
       entry_point: "orders",
       fields: draftOrderFieldsForRefreshSteps,
       variables: {
@@ -121,7 +124,11 @@ export const removeDraftOrderPromotionsWorkflow = createWorkflow(
     const orderChangeActionInput = transform(
       { order, orderChange, promotions },
       ({ order, orderChange, promotions }) => {
-        return promotions.map((promotion) => ({
+        // Pagly: a code the draft doesn't have changes nothing, so canceling the edit has nothing to undo.
+        const linked = order.promotions?.map((one) => one?.id) ?? []
+        const changed = promotions.filter(({ id }) => linked.includes(id))
+
+        return changed.map((promotion) => ({
           action: ChangeActionType.PROMOTION_REMOVE,
           reference: "order_promotion",
           order_change_id: orderChange.id,
@@ -134,8 +141,10 @@ export const removeDraftOrderPromotionsWorkflow = createWorkflow(
       }
     )
 
-    createOrderChangeActionsWorkflow.runAsStep({
-      input: orderChangeActionInput,
+    when(orderChangeActionInput, (actions) => actions.length > 0).then(() => {
+      createOrderChangeActionsWorkflow.runAsStep({
+        input: orderChangeActionInput,
+      })
     })
 
     computeDraftOrderAdjustmentsWorkflow.runAsStep({

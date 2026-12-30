@@ -298,6 +298,16 @@ export const updateOrderTaxLinesWorkflow = createWorkflow(
       item_tax_lines: translatedTaxLines.itemTaxLines as ItemTaxLineDTO[],
       shipping_tax_lines:
         translatedTaxLines.shippingTaxLines as ShippingTaxLineDTO[],
+      // Pagly: one that has no tax any more gives no line, and still loses the ones it had.
+      taxed_shipping_method_ids: transform({ input, order }, (data) => {
+        const { input, order } = data
+        const address = input.shipping_address ?? order.shipping_address
+        const isTaxed =
+          (input.force_tax_calculation || order.region?.automatic_taxes) &&
+          !!address?.country_code
+
+        return isTaxed ? input.shipping_method_ids ?? [] : []
+      }),
       is_full_replacement: isFullOrder,
     })
 

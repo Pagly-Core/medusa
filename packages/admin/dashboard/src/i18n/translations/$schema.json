@@ -6818,6 +6818,9 @@
             "taxIncluded": {
               "type": "string"
             },
+            "taxOfOrder": {
+              "type": "string"
+            },
             "paid": {
               "type": "string"
             },
@@ -6886,6 +6889,7 @@
             "total",
             "tax",
             "taxIncluded",
+            "taxOfOrder",
             "paid",
             "pending",
             "toCapture"
@@ -8824,12 +8828,9 @@
                 },
                 "detail": {
                   "type": "string"
-                },
-                "prepare": {
-                  "type": "string"
                 }
               },
-              "required": ["title", "detail", "prepare"],
+              "required": ["title", "detail"],
               "additionalProperties": false
             },
             "prepare": {

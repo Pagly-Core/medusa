@@ -14,19 +14,26 @@ import {
 } from "../../../../../components/layout/pagly-page"
 import { _DataTable } from "../../../../../components/table/data-table/data-table"
 import { useOrders } from "../../../../../hooks/api/orders"
+import { useStore } from "../../../../../hooks/api/store"
 import { useOrderTableQuery } from "../../../../../hooks/table/query/use-order-table-query"
 import { useDataTable } from "../../../../../hooks/use-data-table"
-import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
 import {
   narrowedIds,
   orderListError,
   useOrderListExtension,
 } from "../../../../../lib/order-list-extension"
+import { REFUNDED_FIELDS } from "../../../../../lib/order-refunded"
 
 import { useOrderTableFilters } from "../../../../../hooks/table/filters"
 import { DEFAULT_FIELDS } from "../../const"
 import { useOrderListColumns, useOrderListSorts } from "./order-list-columns"
-import { OrderBucket, OrderStats, useOrderStats } from "./order-stats"
+import {
+  CurrencyAmounts,
+  OrderBucket,
+  OrderStats,
+  readAmounts,
+  useOrderStats,
+} from "./order-stats"
 
 const PAGE_SIZE = 20
 
@@ -43,6 +50,7 @@ export const OrderListTable = () => {
     pageSize: PAGE_SIZE,
   })
   const stats = useOrderStats()
+  const { store } = useStore()
   const asked = params.get("tab")
   const bucket: OrderBucket =
     asked === "prepare" || asked === "unpaid" || asked === "shipped"
@@ -60,7 +68,12 @@ export const OrderListTable = () => {
 
   const { orders, count, isError, error, isLoading, isPlaceholderData } = useOrders(
     {
-      fields: [DEFAULT_FIELDS, "customer_id", extension.fields]
+      fields: [
+        DEFAULT_FIELDS,
+        "customer_id",
+        REFUNDED_FIELDS,
+        extension.fields,
+      ]
         .filter(Boolean)
         .join(","),
       ...searchParams,
@@ -127,10 +140,12 @@ export const OrderListTable = () => {
     throw failed
   }
 
-  const money = (amount: number) =>
+  // Pagly: the store's currency, or the last order's until the store is read.
+  const own =
+    store?.supported_currencies?.find((c) => c.is_default)?.currency_code ||
     stats?.currency
-      ? getLocaleAmount(amount, stats.currency, { wholeWithoutCents: true })
-      : String(amount)
+  const money = (amounts: CurrencyAmounts) =>
+    own ? readAmounts(amounts, own) : "0"
 
   return (
     <div className="flex flex-col gap-y-5">

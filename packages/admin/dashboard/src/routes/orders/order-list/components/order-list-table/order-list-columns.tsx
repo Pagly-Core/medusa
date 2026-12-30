@@ -17,6 +17,7 @@ import {
   getOrderFulfillmentStatus,
   getOrderPaymentStatus,
 } from "../../../../../lib/order-helpers"
+import { isRefundedUnprepared } from "../../../../../lib/order-refunded"
 import type { OrderListColumn } from "../../../../../lib/order-list-extension"
 import { orderNumber } from "../../../../../lib/order-number"
 import { seededName } from "../../../../../lib/seeded-names"
@@ -200,7 +201,13 @@ export const useOrderListColumns = (
         id: "fulfillment_status",
         header: () => t("fields.fulfillment"),
         cell: ({ row }) => {
-          if (!row.original.fulfillment_status) return <PlaceholderCell />
+          // Pagly: nothing is left to prepare once all its money went back, which its payment says.
+          if (
+            !row.original.fulfillment_status ||
+            isRefundedUnprepared(row.original)
+          ) {
+            return <PlaceholderCell />
+          }
           const { label, color } = getOrderFulfillmentStatus(
             t,
             row.original.fulfillment_status,

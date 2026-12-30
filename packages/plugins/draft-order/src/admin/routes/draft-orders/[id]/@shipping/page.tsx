@@ -59,7 +59,7 @@ import {
   getOptionValues,
   isDefaultVariantTitle,
 } from "../../../../lib/utils/default-names"
-import { convertNumber } from "../../../../lib/utils/number-utils"
+import { customAmountOf } from "../../../../lib/utils/number-utils"
 import {
   getItemsWithShippingProfile,
   getUniqueShippingProfiles,
@@ -675,9 +675,7 @@ const ShippingProfileForm = ({
         {
           method_id: data.shippingMethod.id,
           shipping_option_id: values.shipping_option_id,
-          custom_amount: values.custom_amount
-            ? convertNumber(values.custom_amount)
-            : undefined,
+          custom_amount: customAmountOf(values.custom_amount),
         },
         {
           onError: (e) => {
@@ -695,9 +693,7 @@ const ShippingProfileForm = ({
     await addShippingMethod(
       {
         shipping_option_id: values.shipping_option_id,
-        custom_amount: values.custom_amount
-          ? convertNumber(values.custom_amount)
-          : undefined,
+        custom_amount: customAmountOf(values.custom_amount),
       },
       {
         onError: (e) => {
@@ -709,6 +705,24 @@ const ShippingProfileForm = ({
       }
     )
   })
+
+  // Pagly: the price goes with the option. Empty, another one's own is charged; back on the draft's, it is the draft's.
+  const onOptionChange = (optionId?: string) => {
+    const { shipping_option_id: current, custom_amount } = form.getValues()
+    const isTypedFirst = !current && customAmountOf(custom_amount) !== undefined
+
+    if (optionId === current || isTypedFirst) {
+      return
+    }
+
+    const isDraftsOwn = !!optionId && optionId === data.shippingOption?.id
+
+    form.setValue(
+      "custom_amount",
+      (isDraftsOwn ? data.shippingMethod?.amount : undefined) ?? "",
+      { shouldDirty: true, shouldTouch: true, shouldValidate: true }
+    )
+  }
 
   return (
     <StackedFocusModal.Content>
@@ -735,12 +749,14 @@ const ShippingProfileForm = ({
                 <LocationField
                   control={form.control}
                   setValue={form.setValue}
+                  onOptionChange={onOptionChange}
                 />
                 <Divider variant="dashed" />
                 <ShippingOptionField
                   shippingProfileId={data.shippingProfileId}
                   preview={preview}
                   control={form.control}
+                  onOptionChange={onOptionChange}
                 />
                 <Divider variant="dashed" />
                 <CustomAmountField
@@ -888,9 +904,14 @@ const ItemsPreview = ({ order, shippingProfileId }: ItemsPreviewProps) => {
 type LocationFieldProps = {
   control: Control<z.infer<typeof shippingMethodSchema>>
   setValue: UseFormSetValue<z.infer<typeof shippingMethodSchema>>
+  onOptionChange: (optionId?: string) => void
 }
 
-const LocationField = ({ control, setValue }: LocationFieldProps) => {
+const LocationField = ({
+  control,
+  setValue,
+  onOptionChange,
+}: LocationFieldProps) => {
   const { t } = useTranslation()
   const locations = useComboboxData({
     queryKey: ["locations"],
@@ -926,6 +947,7 @@ const LocationField = ({ control, setValue }: LocationFieldProps) => {
                   onSearchValueChange={locations.onSearchValueChange}
                   placeholder={t("draftOrders.shipping.selectLocation")}
                   onChange={(value) => {
+                    onOptionChange("")
                     setValue("shipping_option_id", "", {
                       shouldDirty: true,
                       shouldTouch: true,
@@ -947,12 +969,14 @@ type ShippingOptionFieldProps = {
   shippingProfileId: string
   preview: HttpTypes.AdminOrderPreview
   control: Control<z.infer<typeof shippingMethodSchema>>
+  onOptionChange: (optionId?: string) => void
 }
 
 const ShippingOptionField = ({
   shippingProfileId,
   preview,
   control,
+  onOptionChange,
 }: ShippingOptionFieldProps) => {
   const { t } = useTranslation()
   const locationId = useWatch({ control, name: "location_id" })
@@ -1001,7 +1025,7 @@ const ShippingOptionField = ({
     <Form.Field
       control={control}
       name="shipping_option_id"
-      render={({ field }) => {
+      render={({ field: { onChange, ...field } }) => {
         return (
           <Form.Item>
             <div className="grid grid-cols-2 gap-x-3">
@@ -1024,6 +1048,10 @@ const ShippingOptionField = ({
                       searchValue={shippingOptions.searchValue}
                       onSearchValueChange={shippingOptions.onSearchValueChange}
                       placeholder={t("draftOrders.shipping.selectOption")}
+                      onChange={(value) => {
+                        onOptionChange(value)
+                        onChange(value)
+                      }}
                       {...field}
                       disabled={!locationId || !shippingProfileId}
                     />

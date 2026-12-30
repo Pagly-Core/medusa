@@ -78,7 +78,8 @@ export const updateShippingOptionsWorkflow = createWorkflow(
     )
 
     const data = transform(input, (data) => {
-      const shippingOptionsIndexToPrices = data.map((option, index) => {
+      // Pagly: by id, the module answers the options in an order of its own
+      const shippingOptionsPrices = data.map((option) => {
         const prices = (
           option as FulfillmentWorkflow.UpdateFlatRateShippingOptionInput
         ).prices
@@ -93,14 +94,14 @@ export const updateShippingOptionsWorkflow = createWorkflow(
           option.price_type === ShippingOptionPriceType.CALCULATED
 
         return {
-          shipping_option_index: index,
+          id: option.id,
           prices: isCalculatedOption ? [] : prices,
         }
       })
 
       return {
         shippingOptions: data,
-        shippingOptionsIndexToPrices,
+        shippingOptionsPrices,
       }
     })
 
@@ -112,33 +113,8 @@ export const updateShippingOptionsWorkflow = createWorkflow(
       return data.map((option) => option.id)
     })
 
-    const normalizedShippingOptionsPrices = transform(
-      {
-        shippingOptions: updatedShippingOptions,
-        shippingOptionsIndexToPrices: data.shippingOptionsIndexToPrices,
-      },
-      (data) => {
-        const shippingOptionsPrices = data.shippingOptionsIndexToPrices.map(
-          ({ shipping_option_index, prices }) => {
-            const option = data.shippingOptions[shipping_option_index]
-
-            return {
-              id: option.id,
-              prices,
-            }
-          }
-        )
-
-        return {
-          shippingOptionsPrices,
-        }
-      }
-    )
-
     parallelize(
-      setShippingOptionsPricesStep(
-        normalizedShippingOptionsPrices.shippingOptionsPrices
-      ),
+      setShippingOptionsPricesStep(data.shippingOptionsPrices),
       emitEventStep({
         eventName: ShippingOptionWorkflowEvents.UPDATED,
         data: eventData,

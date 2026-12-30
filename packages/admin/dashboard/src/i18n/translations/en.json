@@ -1567,9 +1567,9 @@
     }
   },
   "orders": {
-    "giftCardsStoreCreditLines": "Gift cards & credit lines",
+    "giftCardsStoreCreditLines": "Gift cards and store credit",
     "creditLines": {
-      "title": "Credit lines",
+      "title": "Gift cards and store credit",
       "total": "Sum of all credit lines",
       "creditOrDebit": "Credit / Debit",
       "createCreditLine": "Create credit line",
@@ -1700,6 +1700,7 @@
       "total": "Total",
       "tax": "Taxes",
       "taxIncluded": "Taxes included",
+      "taxOfOrder": "Order tax",
       "paid": "Paid",
       "pending": "Pending",
       "toCapture": "To capture",
@@ -2200,8 +2201,7 @@
     "nextStep": {
       "refunded": {
         "title": "You gave back all of this order's money",
-        "detail": "If you won't send it, cancel it",
-        "prepare": "Prepare anyway"
+        "detail": "There's nothing to prepare. Cancel it to free its stock"
       },
       "prepare": {
         "title": "Ready to prepare",
@@ -4411,7 +4411,7 @@
     "account": "Account",
     "total": "Order Total",
     "paidTotal": "Paid Total",
-    "creditTotal": "Credit Lines Total",
+    "creditTotal": "Total in gift cards and store credit",
     "totalExclTax": "Total excl. tax",
     "subtotal": "Subtotal",
     "shipping": "Shipping",

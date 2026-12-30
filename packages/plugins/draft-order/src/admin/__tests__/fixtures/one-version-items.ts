@@ -92,6 +92,7 @@ export const draftOrder = (overrides: Record<string, unknown> = {}) =>
     shipping_subtotal: 0,
     discount_total: 0,
     tax_total: 0,
+    original_tax_total: 0,
     ...overrides,
   } as any)
 

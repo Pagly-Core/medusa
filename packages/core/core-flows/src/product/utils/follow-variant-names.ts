@@ -65,11 +65,15 @@ export const followVariantNames = (
       .map(({ id }) => ({ id, sku: null }))
   )
 
+  // Never undone: the undo of the variants can be refused or leave them as the
+  // save set them, and an item that went back alone would no longer be theirs.
   updateInventoryItemsStep(letGo).config({
     name: "let-go-of-inventory-item-skus",
+    noCompensation: true,
   })
 
   updateInventoryItemsStep(changes).config({
     name: "rename-default-inventory-items",
+    noCompensation: true,
   })
 }

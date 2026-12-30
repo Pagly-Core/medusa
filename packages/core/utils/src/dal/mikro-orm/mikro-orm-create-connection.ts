@@ -4,6 +4,10 @@ import { ModuleServiceInitializeOptions } from "@medusajs/types"
 import { isString, retryExecution, stringifyCircular } from "../../common"
 import { normalizeMigrationSQL } from "../utils"
 import { CustomDBMigrator } from "./custom-db-migrator"
+import { settleQueuedFlushes } from "./settle-queued-flushes"
+
+// Pagly: before any of them writes.
+settleQueuedFlushes()
 
 type FilterDef = Parameters<typeof MikroORMFilter>[0]
 

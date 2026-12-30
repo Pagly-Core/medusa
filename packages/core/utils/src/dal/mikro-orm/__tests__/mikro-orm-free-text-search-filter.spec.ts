@@ -1,7 +1,11 @@
 import { MikroORM } from "@medusajs/deps/mikro-orm/core"
 import { defineConfig } from "@medusajs/deps/mikro-orm/postgresql"
 import { SearchableEntity1, SearchableEntity2 } from "../__fixtures__/utils"
+import { writtenLike } from "../free-text-condition"
 import { mikroOrmFreeTextSearchFilterOptionsFactory } from "../mikro-orm-free-text-search-filter"
+
+/** The condition a word becomes: its own rules are in free-text-condition.spec.ts. */
+const written = (word: string) => writtenLike([word])[0]
 
 describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
   let orm
@@ -36,17 +40,13 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
     expect(filterConstraints).toEqual({
       $or: [
         {
-          searchableField: {
-            $ilike: `%${freeTextSearchValue}%`,
-          },
+          searchableField: written(freeTextSearchValue),
         },
         {
           entity2: {
             $or: [
               {
-                searchableField: {
-                  $ilike: `%${freeTextSearchValue}%`,
-                },
+                searchableField: written(freeTextSearchValue),
               },
             ],
           },
@@ -68,9 +68,7 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
     expect(filterConstraints).toEqual({
       $or: [
         {
-          searchableField: {
-            $ilike: `%${freeTextSearchValue}%`,
-          },
+          searchableField: written(freeTextSearchValue),
         },
       ],
     })
@@ -96,17 +94,13 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
         {
           $or: [
             {
-              searchableField: {
-                $ilike: "%John%",
-              },
+              searchableField: written("John"),
             },
             {
               entity2: {
                 $or: [
                   {
-                    searchableField: {
-                      $ilike: "%John%",
-                    },
+                    searchableField: written("John"),
                   },
                 ],
               },
@@ -116,17 +110,13 @@ describe("mikroOrmFreeTextSearchFilterOptionsFactory", () => {
         {
           $or: [
             {
-              searchableField: {
-                $ilike: "%Doe%",
-              },
+              searchableField: written("Doe"),
             },
             {
               entity2: {
                 $or: [
                   {
-                    searchableField: {
-                      $ilike: "%Doe%",
-                    },
+                    searchableField: written("Doe"),
                   },
                 ],
               },

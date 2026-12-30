@@ -221,6 +221,31 @@ medusaIntegrationTestRunner({
         }
       })
 
+      it("discounts a delivery added in an edit that keeps the discounts", async () => {
+        const { order, large } = await createDiscountedOrder()
+
+        const { order_change } = await post("order-edits", {
+          order_id: order.id,
+        })
+        await post(`order-changes/${order_change.id}`, {
+          carry_over_promotions: true,
+        })
+        await post(`order-edits/${order.id}/shipping-method`, {
+          shipping_option_id: order.shipping_methods[0].shipping_option_id,
+          custom_amount: 500,
+        })
+        await post(`order-edits/${order.id}/items`, {
+          items: [{ variant_id: large.variant_id, quantity: 1 }],
+        })
+        await post(`order-edits/${order.id}/confirm`)
+
+        const { shipping_methods, shipping_total } = await getOrder(order.id)
+        const discount = codes.reduce((sum, code) => sum + PROMOTIONS[code], 0)
+        const added = shipping_methods.find((m) => m.amount === 500)
+        expect(added.adjustments.map((a) => a.code)).toEqual(codes)
+        expect(shipping_total).toEqual(1100 + 500 - 2 * discount)
+      })
+
       it("keeps each once when a return is received", async () => {
         const { order, large, location } = await createDiscountedOrder()
 
