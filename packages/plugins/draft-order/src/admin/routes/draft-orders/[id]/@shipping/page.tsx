@@ -706,15 +706,22 @@ const ShippingProfileForm = ({
     )
   })
 
-  // Pagly: a price is the chosen option's. When another is chosen, empty charges that one's own.
-  const onLeaveOption = () => {
-    if (form.getValues("shipping_option_id")) {
-      form.setValue("custom_amount", "", {
-        shouldDirty: true,
-        shouldTouch: true,
-        shouldValidate: true,
-      })
+  // Pagly: the price goes with the option. Empty, another one's own is charged; back on the draft's, it is the draft's.
+  const onOptionChange = (optionId?: string) => {
+    const { shipping_option_id: current, custom_amount } = form.getValues()
+    const isTypedFirst = !current && customAmountOf(custom_amount) !== undefined
+
+    if (optionId === current || isTypedFirst) {
+      return
     }
+
+    const isDraftsOwn = !!optionId && optionId === data.shippingOption?.id
+
+    form.setValue(
+      "custom_amount",
+      (isDraftsOwn ? data.shippingMethod?.amount : undefined) ?? "",
+      { shouldDirty: true, shouldTouch: true, shouldValidate: true }
+    )
   }
 
   return (
@@ -742,14 +749,14 @@ const ShippingProfileForm = ({
                 <LocationField
                   control={form.control}
                   setValue={form.setValue}
-                  onLeaveOption={onLeaveOption}
+                  onOptionChange={onOptionChange}
                 />
                 <Divider variant="dashed" />
                 <ShippingOptionField
                   shippingProfileId={data.shippingProfileId}
                   preview={preview}
                   control={form.control}
-                  onLeaveOption={onLeaveOption}
+                  onOptionChange={onOptionChange}
                 />
                 <Divider variant="dashed" />
                 <CustomAmountField
@@ -897,13 +904,13 @@ const ItemsPreview = ({ order, shippingProfileId }: ItemsPreviewProps) => {
 type LocationFieldProps = {
   control: Control<z.infer<typeof shippingMethodSchema>>
   setValue: UseFormSetValue<z.infer<typeof shippingMethodSchema>>
-  onLeaveOption: () => void
+  onOptionChange: (optionId?: string) => void
 }
 
 const LocationField = ({
   control,
   setValue,
-  onLeaveOption,
+  onOptionChange,
 }: LocationFieldProps) => {
   const { t } = useTranslation()
   const locations = useComboboxData({
@@ -940,7 +947,7 @@ const LocationField = ({
                   onSearchValueChange={locations.onSearchValueChange}
                   placeholder={t("draftOrders.shipping.selectLocation")}
                   onChange={(value) => {
-                    onLeaveOption()
+                    onOptionChange("")
                     setValue("shipping_option_id", "", {
                       shouldDirty: true,
                       shouldTouch: true,
@@ -962,14 +969,14 @@ type ShippingOptionFieldProps = {
   shippingProfileId: string
   preview: HttpTypes.AdminOrderPreview
   control: Control<z.infer<typeof shippingMethodSchema>>
-  onLeaveOption: () => void
+  onOptionChange: (optionId?: string) => void
 }
 
 const ShippingOptionField = ({
   shippingProfileId,
   preview,
   control,
-  onLeaveOption,
+  onOptionChange,
 }: ShippingOptionFieldProps) => {
   const { t } = useTranslation()
   const locationId = useWatch({ control, name: "location_id" })
@@ -1042,9 +1049,7 @@ const ShippingOptionField = ({
                       onSearchValueChange={shippingOptions.onSearchValueChange}
                       placeholder={t("draftOrders.shipping.selectOption")}
                       onChange={(value) => {
-                        if (value !== field.value) {
-                          onLeaveOption()
-                        }
+                        onOptionChange(value)
                         onChange(value)
                       }}
                       {...field}
