@@ -75,7 +75,7 @@ const said = (pagly_status: string, decline_code?: string) => ({
 })
 
 describe("authorizePaymentSessionStep's log (Pagly)", () => {
-  it.each(["51", "05", "N7", "91"])(
+  it.each(["51", "05", "54", "N7", "61"])(
     "warns about a card the bank declined (%s), and refuses the charge as before",
     async (code) => {
       const { logger, message, type } = await run(said("DECLINED", code))
@@ -92,14 +92,24 @@ describe("authorizePaymentSessionStep's log (Pagly)", () => {
   )
 
   it.each([
-    ["the store isn't set up at the acquirer", said("DECLINED", "resource_not_found")],
+    [
+      "the store isn't set up at the acquirer",
+      said("DECLINED", "resource_not_found"),
+    ],
     ["the bank doesn't know the store", said("DECLINED", "03")],
+    ["the store's terminal can't take it", said("DECLINED", "58")],
+    ["the bank doesn't answer", said("DECLINED", "91")],
+    ["the acquirer is down", said("DECLINED", "96")],
+    ["Pagly undid an approval", said("DECLINED", "00")],
     ["the acquirer's answer can't be read", said("DECLINED", "HTTP_400")],
     ["the reason isn't said", said("DECLINED")],
     ["the charge failed", said("FAILED", "acquirer_route_not_found")],
     [
       "it was refused before the charge",
-      { status: "error", data: { status: "failed", error_code: "invalid_state" } },
+      {
+        status: "error",
+        data: { status: "failed", error_code: "invalid_state" },
+      },
     ],
     ["another provider doesn't say why", { status: "error", data: {} }],
   ])("keeps the error when %s", async (_name, answer) => {

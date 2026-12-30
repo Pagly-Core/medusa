@@ -27,11 +27,14 @@ export type AuthorizePaymentSessionStepInput = {
   context?: Record<string, unknown>
 }
 
-// Pagly: what the bank answers a card it refuses is a code of two characters
-// ("51"). Pagly also says DECLINED when the charge never got to the bank (the
-// store isn't set up at the acquirer, an answer that can't be read), with a
-// word for a code. "03" is the bank not knowing the store.
-const BANK_ANSWER = /^(?!03$)[0-9A-Z]{2}$/
+// Pagly: the bank's codes that are about the card or its owner: no funds, a
+// limit, expired, blocked, wrong number or security code. Pagly also says
+// DECLINED for what somebody has to look at, which stays an error: the store
+// isn't set up ("resource_not_found", "03", "58"), nobody answers ("91",
+// "96"), or Pagly undid an approval ("00").
+const CARD_REFUSED = new Set(
+  "04 05 07 14 15 1A 41 43 46 51 54 57 59 61 62 63 65 82 N7".split(" ")
+)
 
 /**
  * Pagly: whether the charge that threw `error` ended in the bank declining the
@@ -47,7 +50,7 @@ const declinedByTheBank = (
   (error as Error)?.message ===
     `Session: ${session.id} was not authorized with the provider.` &&
   session.data?.pagly_status === "DECLINED" &&
-  BANK_ANSWER.test(String(session.data.decline_code))
+  CARD_REFUSED.has(String(session.data.decline_code))
 
 export const authorizePaymentSessionStepId = "authorize-payment-session-step"
 /**
@@ -83,7 +86,9 @@ export const authorizePaymentSessionStep = createStep(
         .retrievePaymentSession(input.id)
         .catch(() => null)
       if (declinedByTheBank(e, session)) {
-        logger.warn(`Payment session ${input.id} was declined by the card's bank`)
+        logger.warn(
+          `Payment session ${input.id} was declined by the card's bank`
+        )
       } else {
         logger.error(
           `Error was thrown trying to authorize payment session - ${input.id} - ${e}`
@@ -93,7 +98,6 @@ export const authorizePaymentSessionStep = createStep(
       if (MedusaError.isMedusaError(e)) {
         throw e
       }
-      
     }
 
     const paymentSession = await paymentModule.retrievePaymentSession(
@@ -105,9 +109,7 @@ export const authorizePaymentSessionStep = createStep(
 
     // If the payment authorization is deferred (e.g., bank transfer, payment link),
     // allow the workflow to proceed without a payment record.
-    if (
-      paymentSession.status === PaymentSessionStatus.PENDING_AUTHORIZATION
-    ) {
+    if (paymentSession.status === PaymentSessionStatus.PENDING_AUTHORIZATION) {
       return new StepResponse(null)
     }
 
