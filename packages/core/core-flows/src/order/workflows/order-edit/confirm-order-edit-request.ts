@@ -30,7 +30,10 @@ import {
   useRemoteQueryStep,
 } from "../../../common"
 import { acquireLockStep, releaseLockStep } from "../../../locking"
-import { deleteReservationsByLineItemsStep } from "../../../reservation"
+import {
+  deleteReservationsByLineItemsStep,
+  updateReservationsStep,
+} from "../../../reservation"
 import { previewOrderChangeStep } from "../../steps"
 import { confirmOrderChanges } from "../../steps/confirm-order-changes"
 import { buildReservationsMap } from "../../utils/build-reservations-map"
@@ -40,7 +43,11 @@ import {
 } from "../../utils/order-validation"
 import { createOrUpdateOrderPaymentCollectionWorkflow } from "../create-or-update-order-payment-collection"
 import { fieldsToRefreshOrderEdit } from "./utils/fields"
-import { freeReservedStock, holdsReservations } from "./utils/reservations"
+import {
+  freeReservedStock,
+  holdsReservations,
+  lowerReservations,
+} from "./utils/reservations"
 
 /**
  * The data to validate that a requested order edit can be confirmed.
@@ -226,6 +233,7 @@ export const confirmOrderEditRequestWorkflow = createWorkflow(
       variants,
       items,
       toRemoveReservationLineItemIds,
+      toLowerReservations,
       reservedLocationIds,
     } = transform(
       {
@@ -265,6 +273,9 @@ export const confirmOrderEditRequestWorkflow = createWorkflow(
         )
 
         const updatedItemIds: string[] = []
+        const toLowerReservations: { id: string; quantity: BigNumberInput }[] =
+          []
+        const freedReservations: Parameters<typeof freeReservedStock>[1] = []
 
         refreshedOrder.items.forEach((ordItem) => {
           const itemAction = orderPreview.items?.find(
@@ -305,6 +316,21 @@ export const confirmOrderEditRequestWorkflow = createWorkflow(
             return
           }
 
+          // Pagly: with fewer to prepare, what it has reserved is lowered where
+          // it is. Made again, it asked the stock for units that are its own,
+          // and was refused when a count had left less than that.
+          const lowered =
+            holds === "enough" && MathBN.gt(reservationQuantity, 0)
+              ? lowerReservations(held, ordItem.variant, reservationQuantity)
+              : undefined
+          if (lowered) {
+            lowered.forEach(({ id, quantity, freed }) => {
+              toLowerReservations.push({ id, quantity })
+              freedReservations.push(freed)
+            })
+            return
+          }
+
           if (updateAction) {
             updatedItemIds.push(ordItem.id)
           }
@@ -336,15 +362,16 @@ export const confirmOrderEditRequestWorkflow = createWorkflow(
         ]
 
         return {
-          // Pagly: those are deleted first, so their stock is free again.
-          variants: freeReservedStock(
-            allVariants,
-            toRemoveReservationLineItemIds.flatMap(
+          // Pagly: those are deleted, or lowered, first, so that stock is free.
+          variants: freeReservedStock(allVariants, [
+            ...freedReservations,
+            ...toRemoveReservationLineItemIds.flatMap(
               (id) => reservationMap.get(id) ?? []
-            )
-          ),
+            ),
+          ]),
           items: allItems,
           toRemoveReservationLineItemIds,
+          toLowerReservations,
           reservedLocationIds,
         }
       }
@@ -366,12 +393,31 @@ export const confirmOrderEditRequestWorkflow = createWorkflow(
     const deletedReservationIds = deleteReservationsByLineItemsStep(
       toRemoveReservationLineItemIds
     )
+    const loweredReservations = updateReservationsStep(toLowerReservations)
     const createdReservations = reserveInventoryStep(formatedInventoryItems)
 
-    const { reservationDeletedEvents, reservationCreatedEvents } = transform(
-      { deletedReservationIds, createdReservations, order },
-      ({ deletedReservationIds, createdReservations, order }) => {
+    const {
+      reservationDeletedEvents,
+      reservationUpdatedEvents,
+      reservationCreatedEvents,
+    } = transform(
+      {
+        deletedReservationIds,
+        loweredReservations,
+        createdReservations,
+        order,
+      },
+      ({
+        deletedReservationIds,
+        loweredReservations,
+        createdReservations,
+        order,
+      }) => {
         return {
+          reservationUpdatedEvents: loweredReservations.map(({ id }) => ({
+            id,
+            order_id: order.id,
+          })),
           reservationDeletedEvents: (deletedReservationIds ?? []).map((id) => ({
             id,
             order_id: order.id,
@@ -391,6 +437,10 @@ export const confirmOrderEditRequestWorkflow = createWorkflow(
         eventName: ReservationItemWorkflowEvents.DELETED,
         data: reservationDeletedEvents,
       }).config({ name: "emit-reservation-item-deleted" }),
+      emitEventStep({
+        eventName: ReservationItemWorkflowEvents.UPDATED,
+        data: reservationUpdatedEvents,
+      }).config({ name: "emit-reservation-item-updated" }),
       emitEventStep({
         eventName: ReservationItemWorkflowEvents.CREATED,
         data: reservationCreatedEvents,
