@@ -150,10 +150,14 @@ export const cancelDraftOrderEditWorkflow = createWorkflow(
             before: {
               shipping_option_id: first.details?.old_shipping_option_id,
               amount: first.details?.old_amount,
+              is_custom_amount: first.details?.old_is_custom_amount,
+              is_tax_inclusive: first.details?.old_is_tax_inclusive,
             },
             after: {
               shipping_option_id: last.details?.new_shipping_option_id,
               amount: last.details?.new_amount,
+              is_custom_amount: last.details?.new_is_custom_amount,
+              is_tax_inclusive: last.details?.new_is_tax_inclusive,
             },
           }))
       }

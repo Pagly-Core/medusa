@@ -29,6 +29,15 @@ export interface UpdateDraftOrderShippingMethodStepInput {
    */
   amount?: BigNumberInput
   /**
+   * Pagly: whether the amount is one of the merchant's own, and not its
+   * shipping option's.
+   */
+  is_custom_amount?: boolean
+  /**
+   * Pagly: whether the amount has the taxes in it.
+   */
+  is_tax_inclusive?: boolean
+  /**
    * The metadata of the shipping method.
    */
   metadata?: Record<string, unknown> | null
@@ -58,7 +67,13 @@ export const updateDraftOrderShippingMethodStep = createStep(
       },
       {
         take: 1,
-        select: ["id", "shipping_option_id", "amount"],
+        select: [
+          "id",
+          "shipping_option_id",
+          "amount",
+          "is_custom_amount",
+          "is_tax_inclusive",
+        ],
       }
     )
 
@@ -69,12 +84,17 @@ export const updateDraftOrderShippingMethodStep = createStep(
       )
     }
 
+    // Pagly: what isn't given stays as it is. Passed as undefined, the amount was refused.
+    const after = {
+      shipping_option_id:
+        input.shipping_option_id ?? beforeUpdate.shipping_option_id,
+      amount: input.amount ?? beforeUpdate.amount,
+      is_custom_amount: input.is_custom_amount ?? beforeUpdate.is_custom_amount,
+      is_tax_inclusive: input.is_tax_inclusive ?? beforeUpdate.is_tax_inclusive,
+    }
+
     const [updatedMethod] = await service.updateOrderShippingMethods([
-      {
-        id: input.shipping_method_id,
-        shipping_option_id: input.shipping_option_id,
-        amount: input.amount,
-      },
+      { id: input.shipping_method_id, ...after },
     ])
 
     return new StepResponse(
