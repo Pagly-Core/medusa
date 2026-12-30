@@ -64,6 +64,8 @@ type Sale = {
   shippingTaxesIn?: boolean
   /** A mug beside the kits: whether its price has its taxes. */
   mugTaxesIn?: boolean
+  /** Kits that came back. */
+  returned?: number
   currency?: string
   price?: number
   off?: number
@@ -76,6 +78,7 @@ const orderOf = ({
   taxesIn = true,
   shippingTaxesIn = taxesIn,
   mugTaxesIn,
+  returned = 0,
   currency = "uyu",
   price = 1290,
   off = 387,
@@ -95,6 +98,7 @@ const orderOf = ({
         is_tax_inclusive: taxesIn,
         tax_lines: tax_lines(),
         adjustments: adjustments(off),
+        detail: { return_received_quantity: returned },
       },
       ...(mugTaxesIn === undefined
         ? []
@@ -265,6 +269,38 @@ describe("an order's amounts", () => {
     for (const { unit, quantity, total } of lines) {
       expect(Math.abs(unit * quantity - total)).toBeLessThanOrEqual(quantity / 2)
     }
+  })
+})
+
+describe("a line's price", () => {
+  const unitOf = (container: HTMLElement) =>
+    cents(
+      container.querySelector("[data-line-amounts]")!.firstElementChild!
+        .textContent!
+    )
+
+  // What the line comes to is then of the units that are left.
+  it.each([1, 3])("is each unit's when %s of 3 came back", (returned) => {
+    const { container } = renderOrder(
+      orderOf({ shippingTaxesIn: false, off: 0, returned })
+    )
+
+    expect(unitOf(container)).toBe(105738)
+  })
+
+  it("keeps its taxes with a return sent for nothing, which says it has none", () => {
+    const order = orderOf()
+    const { container } = renderOrder({
+      ...order,
+      shipping_methods: [
+        ...order.shipping_methods,
+        { id: "sm_return", name: "Devolución", amount: 0, is_tax_inclusive: false },
+      ],
+    })
+
+    expect(unitOf(container)).toBe(129000)
+    expect(amountOf("Subtotal")).toBe(387000)
+    expect(addedUp()).toBe(amountOf("Total"))
   })
 })
 

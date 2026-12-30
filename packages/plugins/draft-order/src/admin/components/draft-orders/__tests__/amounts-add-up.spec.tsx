@@ -182,6 +182,20 @@ describe("a draft's amounts", () => {
     expect(tee.unit).toBe(tee.total)
   })
 
+  it("keep their taxes with a way to ship that costs nothing", () => {
+    const draft = draftOf()
+    renderDraft({
+      ...draft,
+      shipping_methods: [
+        ...draft.shipping_methods,
+        { id: "sm_2", amount: 0, is_tax_inclusive: false },
+      ],
+    })
+
+    expect(amountOf("Subtotal")).toBe(387000)
+    expect(addedUp()).toBe(amountOf("Total"))
+  })
+
   // The dashboard's table gives it no decimals, and its amounts are written with two.
   it("keep the discount as it is in a currency written with more decimals than its own", () => {
     renderDraft(

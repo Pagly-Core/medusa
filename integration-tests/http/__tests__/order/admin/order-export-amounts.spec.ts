@@ -40,7 +40,7 @@ const credit = (reference: string, amount: number) => ({
   amount,
 })
 
-const DIGITS = { uyu: 2, usd: 2, clp: 0 }
+const DIGITS = { uyu: 2, usd: 2, crc: 2, clp: 0 }
 
 /** What the file's own columns come to, in the currency's smallest unit. */
 const added = (row: Row) => {
@@ -253,6 +253,43 @@ medusaIntegrationTestRunner({
         expectToAddUp(row)
         // Not by leaving everything out.
         expect(row.Subtotal).toBeGreaterThan(0)
+      })
+
+      it("keeps the cents of a currency the order's page writes with them", async () => {
+        const row = await rowOf({
+          currency_code: "crc",
+          items: [{ title: "Taza", quantity: 1, unit_price: 1506.09 }],
+          credit_lines: [credit("payment_collection", 0.5)],
+        })
+
+        expect(row).toEqual(
+          expect.objectContaining({
+            Subtotal: 1506.09,
+            "Adjustments Total": -0.5,
+            Total: 1505.59,
+          })
+        )
+        expectToAddUp(row)
+      })
+
+      it("keeps the taxes in with a way to ship that costs nothing, as a return's can be", async () => {
+        const order = kits(true)
+        const row = await rowOf({
+          ...order,
+          shipping_methods: [
+            ...order.shipping_methods,
+            { name: "Devolución", amount: 0, is_tax_inclusive: false },
+          ],
+        })
+
+        expect(row).toEqual(
+          expect.objectContaining({
+            Subtotal: 3870,
+            "Tax Included": true,
+            Total: 3873,
+          })
+        )
+        expectToAddUp(row)
       })
 
       it("says what store credit paid and what else changed the total, each apart", async () => {
