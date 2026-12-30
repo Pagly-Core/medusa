@@ -344,6 +344,28 @@ medusaIntegrationTestRunner({
           expect(await usesOf(code)).toEqual(before)
         })
 
+        it("used up since, gives nothing once the draft is edited, and the draft says its new total", async () => {
+          const code = await createCode("ONCE", limits)
+          const id = await draft(["ONCE"])
+          await buy(["ONCE"])
+          const before = await usesOf(code)
+
+          await begin(id)
+          await post(`draft-orders/${id}/edit/items`, {
+            items: [{ variant_id: variantId, quantity: 1 }],
+          })
+          await confirm(id)
+          expect(await read(id)).toMatchObject({
+            status: "draft",
+            total: PRICE * 2,
+            discount_total: 0,
+          })
+
+          expect((await convert(id)).status).toEqual(200)
+          expect((await read(id)).total).toEqual(PRICE * 2)
+          expect(await usesOf(code)).toEqual(before)
+        })
+
         it("on two drafts, counts for the first one only", async () => {
           const code = await createCode("ONCE", limits)
           const [first, second] = [await draft(["ONCE"]), await draft(["ONCE"])]
