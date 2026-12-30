@@ -100,13 +100,14 @@ medusaIntegrationTestRunner({
         const now = { code: "now", name: "Now", rate: 22, provider_id: "p" }
         const getTaxLines = jest
           .spyOn(taxes, "getTaxLines")
-          .mockResolvedValue([
-            ...cart.items!.map(({ id }) => ({ ...now, line_item_id: id })),
-            ...cart.shipping_methods!.map(({ id }) => ({
+          // Asked once for the items and once for the shipping methods.
+          .mockImplementation((async (lines: any[]) =>
+            lines.map((line) => ({
               ...now,
-              shipping_line_id: id,
-            })),
-          ] as any)
+              ...("shipping_option_id" in line
+                ? { shipping_line_id: line.id }
+                : { line_item_id: line.id }),
+            }))) as any)
 
         const { errors } = await upsertThenFail(container).run({
           input: {
