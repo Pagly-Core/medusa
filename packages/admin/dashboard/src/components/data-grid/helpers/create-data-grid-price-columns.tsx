@@ -36,6 +36,13 @@ type CreateDataGridPriceColumnsProps<
   t: TFunction
 }
 
+/**
+ * Pagly: a price column's width. On a phone, where fields are 16px,
+ * "124.900,00" is cut in the 150px of the other columns: beside it go its
+ * symbol, its mark and its button.
+ */
+export const PRICE_COLUMN_WIDTH = 200
+
 export const createDataGridPriceColumns = <
   TData,
   TFieldValues extends FieldValues
@@ -77,6 +84,7 @@ export const createDataGridPriceColumns = <
           return getFieldName(context, currency)
         },
         type: "number",
+        size: PRICE_COLUMN_WIDTH,
         number: amountIn(currency),
         header: () => (
           <div className="flex w-full items-center justify-between gap-3">
@@ -122,6 +130,7 @@ export const createDataGridPriceColumns = <
           return getFieldName(context, region.id)
         },
         type: "number",
+        size: PRICE_COLUMN_WIDTH,
         number: amountIn(region.currency_code),
         header: () => (
           <div className="flex w-full items-center justify-between gap-3">

@@ -27,6 +27,7 @@ import {
   useUpdateExchangeInboundItem,
 } from "../../../../../hooks/api/exchanges"
 import { useUpdateReturn } from "../../../../../hooks/api/returns"
+import { FieldSaves } from "../../../../../hooks/use-field-saves"
 import { sdk } from "../../../../../lib/client"
 import { ReturnShippingPlaceholder } from "../../../common/placeholders"
 import { ItemPlaceholder } from "../../../order-create-claim/components/claim-create-form/item-placeholder"
@@ -41,6 +42,7 @@ type ExchangeInboundSectionProps = {
   exchange: AdminExchange
   preview: AdminOrderPreview
   form: UseFormReturn<CreateExchangeSchemaType>
+  saves: FieldSaves
 }
 
 let itemsToAdd: string[] = []
@@ -51,6 +53,7 @@ export const ExchangeInboundSection = ({
   preview,
   exchange,
   form,
+  saves,
   orderReturn,
 }: ExchangeInboundSectionProps) => {
   const { t } = useTranslation()
@@ -428,19 +431,15 @@ export const ExchangeInboundSection = ({
                   ?.actions?.find((a) => a.action === "RETURN_ITEM")
 
                 if (action) {
-                  updateInboundItem(
-                    { ...payload, actionId: action.id },
-                    {
-                      onError: (error) => {
-                        if (action.details?.quantity && payload.quantity) {
-                          form.setValue(
-                            `inbound_items.${index}.quantity`,
-                            action.details?.quantity as number
-                          )
-                        }
-
-                        toast.error(error.message)
-                      },
+                  saves.track(
+                    updateInboundItem({ ...payload, actionId: action.id }),
+                    () => {
+                      if (action.details?.quantity && payload.quantity) {
+                        form.setValue(
+                          `inbound_items.${index}.quantity`,
+                          action.details?.quantity as number
+                        )
+                      }
                     }
                   )
                 }

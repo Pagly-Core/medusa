@@ -5,6 +5,7 @@ import {
 } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
+  MathBN,
   Modules,
   deduplicate,
 } from "@medusajs/framework/utils"
@@ -31,7 +32,51 @@ export type ExportOrdersStepOutput = {
 
 export const exportOrdersStepId = "export-orders"
 
-const normalizeOrderForExport = (order: OrderDTO): object => {
+// Pagly: the credit lines that say money went back outside the payments, as
+// store credit or by hand; their amounts are negative. The dashboard's
+// `credit-kinds.ts` names every kind.
+const GIVEN_BACK = ["refund", "pagly_return_by_hand"]
+
+/**
+ * Pagly: what gift cards paid of an order and what was given back for it, as
+ * its page says them. Nothing works these two out: the columns were empty.
+ */
+const getSettledTotals = (order: any) => {
+  // A refund over what was owed writes a credit line under its reason's words,
+  // which can be the same as one of these references.
+  const reasons = (order.payment_collections ?? [])
+    .flatMap(({ payments }) => payments ?? [])
+    .flatMap(({ refunds }) => refunds ?? [])
+    .flatMap(({ refund_reason }) => refund_reason ?? [])
+  const creditLines = (order.credit_lines ?? []).filter(
+    ({ amount, reference, reference_id }) =>
+      MathBN.lte(amount, 0) ||
+      !reasons.some(
+        ({ label, code }) => label === reference && code === reference_id
+      )
+  )
+  const inCreditLines = (references: string[]) =>
+    MathBN.sum(
+      ...creditLines
+        .filter(({ reference }) => references.includes(reference))
+        .map(({ amount }) => amount)
+    )
+  const refunded = MathBN.sum(
+    ...(order.payment_collections ?? []).map(
+      ({ refunded_amount }) => refunded_amount ?? 0
+    )
+  )
+
+  return {
+    gift_card_total: inCreditLines(["gift-card"]).toNumber(),
+    refunded_total: MathBN.sub(refunded, inCreditLines(GIVEN_BACK)).toNumber(),
+  }
+}
+
+const normalizeOrderForExport = (
+  order: OrderDTO,
+  settled: ReturnType<typeof getSettledTotals>
+): object => {
   const order_ = order as any
   const customer = order_.customer || {}
   const shippingAddress = order_.shipping_address || {}
@@ -39,7 +84,8 @@ const normalizeOrderForExport = (order: OrderDTO): object => {
   return JSON.parse(
     JSON.stringify({
       Order_ID: order.id,
-      Display_ID: order.display_id,
+      // Pagly: the store's own number when it has one, as every screen says it
+      Display_ID: order_.custom_display_id || order.display_id,
       "Order status": order.status,
       Date: order.created_at,
       "Customer First name": customer.first_name || "",
@@ -57,8 +103,8 @@ const normalizeOrderForExport = (order: OrderDTO): object => {
       Subtotal: order.subtotal,
       "Shipping Total": order.shipping_total,
       "Discount Total": order.discount_total,
-      "Gift Card Total": order.gift_card_total,
-      "Refunded Total": order_.refunded_total,
+      "Gift Card Total": settled.gift_card_total,
+      "Refunded Total": settled.refunded_total,
       "Tax Total": order.tax_total,
       Total: order.total,
       "Currency Code": order.currency_code,
@@ -88,6 +134,8 @@ export const exportOrdersStep = createStep(
     const fields = deduplicate([
       ...withStatusFields([...input.select, "items.*"]),
       "id",
+      "display_id",
+      "custom_display_id",
       "status",
       "customer.*",
       "shipping_address.*",
@@ -95,6 +143,11 @@ export const exportOrdersStep = createStep(
       "payment_collections.amount",
       "payment_collections.captured_amount",
       "payment_collections.refunded_amount",
+      "credit_lines.amount",
+      "credit_lines.reference",
+      "credit_lines.reference_id",
+      "payment_collections.payments.refunds.refund_reason.label",
+      "payment_collections.payments.refunds.refund_reason.code",
       "fulfillments.packed_at",
       "fulfillments.shipped_at",
       "fulfillments.delivered_at",
@@ -136,13 +189,14 @@ export const exportOrdersStep = createStep(
         const order_ = order as any
 
         setStatuses(order_, totals)
+        const settled = getSettledTotals(order_)
 
         delete order_.version
         delete order.payment_collections
         delete order.fulfillments
         withoutUnasked(order_, [...input.select, "items"])
 
-        orders[i] = normalizeOrderForExport(order)
+        orders[i] = normalizeOrderForExport(order, settled)
       }
 
       const batchCsv = json2csv(orders, {

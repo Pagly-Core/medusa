@@ -87,6 +87,30 @@ describe("OrderSummarySection as Productos", () => {
     expect(screen.getAllByText("orders.lineState.toPrepare")).toHaveLength(2)
   })
 
+  it("on a phone, gives the amounts a line under the name, and the stock's state one of its own", () => {
+    const { container } = renderProducts(
+      makeOrder({
+        items: [
+          orderItem("ring", {
+            quantity: 1,
+            unit_price: 14500,
+            variant: { manage_inventory: true } as any,
+          }),
+        ],
+      })
+    )
+
+    const state = screen.getByText("orders.reservations.notAllocatedLabel")
+    const amounts = container.querySelector("[data-line-amounts]")
+
+    // One column until there is room for two, and its own row in the amounts.
+    expect(amounts?.parentElement?.className ?? "").toMatch(
+      /(^| )grid-cols-1 .*sm:grid-cols-2/
+    )
+    expect(amounts?.contains(state)).toBe(true)
+    expect(state.closest(".col-span-full.row-start-2")).toBeTruthy()
+  })
+
   it("puts a pack's pieces under its name, with how many and what they come to", () => {
     const of = (position: number, unit: number) => ({
       pagly_pack_id: "prod_luna",

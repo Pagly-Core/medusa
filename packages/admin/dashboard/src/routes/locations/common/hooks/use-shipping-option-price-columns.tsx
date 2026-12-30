@@ -9,6 +9,7 @@ import {
   createDataGridHelper,
   DataGrid,
 } from "../../../../components/data-grid"
+import { PRICE_COLUMN_WIDTH } from "../../../../components/data-grid/helpers/create-data-grid-price-columns"
 import { useHiddenRegionIds } from "../../../../components/data-grid/helpers/get-price-column-regions"
 // Pagly: numbers here go through the ui package's one reader (`readNumber`).
 import { amountIn } from "../../../../components/data-grid/numbers"
@@ -127,6 +128,7 @@ export const createDataGridPriceColumns = <
           return getFieldName(context, currency)
         },
         type: "number",
+        size: PRICE_COLUMN_WIDTH,
         number: amountIn(currency),
         header: () => (
           <div className="flex w-full items-center justify-between gap-3">
@@ -165,6 +167,7 @@ export const createDataGridPriceColumns = <
           return getFieldName(context, region.id)
         },
         type: "number",
+        size: PRICE_COLUMN_WIDTH,
         number: amountIn(region.currency_code),
         header: () => (
           <div className="flex w-full items-center justify-between gap-3">
