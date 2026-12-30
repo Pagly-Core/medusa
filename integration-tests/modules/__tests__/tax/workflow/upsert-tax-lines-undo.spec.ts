@@ -79,10 +79,10 @@ medusaIntegrationTestRunner({
           relations: ["items", "shipping_methods"],
         })
         const old = { code: "old", description: "Old", rate: 10 }
-        await carts.addLineItemTaxLines([
+        await carts.addLineItemTaxLines(id, [
           { ...old, item_id: cart.items!.find((i) => i.title === "Taxed")!.id },
         ] as any)
-        await carts.addShippingMethodTaxLines([
+        await carts.addShippingMethodTaxLines(id, [
           {
             ...old,
             shipping_method_id: cart.shipping_methods!.find(
