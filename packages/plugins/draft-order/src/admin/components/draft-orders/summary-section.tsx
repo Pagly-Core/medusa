@@ -16,7 +16,7 @@ import { useConvertDraftOrder } from "../../hooks/api/draft-orders"
 import { PluginParts } from "@medusajs/dashboard/components"
 import { getLocaleAmount, getStylizedAmount } from "@medusajs/dashboard/lib"
 import { isDefaultVariantTitle } from "../../lib/utils/default-names"
-import { isTaxIncluded } from "../../lib/utils/tax-utils"
+import { isTaxIncluded, lineAmounts } from "../../lib/utils/tax-utils"
 import { ActionMenu } from "../common/action-menu"
 import { Thumbnail } from "../common/thumbnail"
 
@@ -116,6 +116,9 @@ interface ItemProps {
 }
 
 const Item = ({ item, currencyCode, taxIncluded }: ItemProps) => {
+  // Pagly: with their taxes when the subtotal under them has them.
+  const { unit, total } = lineAmounts(item, taxIncluded)
+
   return (
     <div className="px-6 py-4 grid grid-cols-2 gap-3">
       <div className="flex items-center gap-x-3">
@@ -147,19 +150,13 @@ const Item = ({ item, currencyCode, taxIncluded }: ItemProps) => {
       </div>
       <div className="grid grid-cols-3 items-center gap-3 [&>div]:text-right text-ui-fg-subtle">
         <div>
-          <Text>{getLocaleAmount(item.unit_price, currencyCode)}</Text>
+          <Text>{getLocaleAmount(unit, currencyCode)}</Text>
         </div>
         <div>
           <Text>{item.quantity}x</Text>
         </div>
         <div>
-          {/* Pagly: with its taxes when the subtotal under it has them. */}
-          <Text>
-            {getLocaleAmount(
-              taxIncluded ? item.original_total : item.subtotal,
-              currencyCode
-            )}
-          </Text>
+          <Text>{getLocaleAmount(total, currencyCode)}</Text>
         </div>
       </div>
     </div>

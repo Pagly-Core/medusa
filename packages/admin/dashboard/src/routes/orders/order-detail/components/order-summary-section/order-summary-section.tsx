@@ -41,6 +41,7 @@ import { useDate } from "../../../../../hooks/use-date"
 import { getTotalCreditLines } from "../../../../../lib/credit-line"
 import { getOptionValues } from "../../../../../lib/default-names"
 import { getFulfillableQuantity } from "../../../../../lib/order-item"
+import { isTaxIncluded, lineAmounts } from "../../../../../lib/order-taxes"
 import { getReservationsLimitCount } from "../../../../../lib/orders"
 import {
   getLocaleAmount,
@@ -219,6 +220,9 @@ const Item = ({
         (i) => (i.required_quantity ?? 1) !== 1
       ))
   const hasUnfulfilledItems = getFulfillableQuantity(item) > 0
+  // Pagly: on the same footing as the subtotal under the lines: IVA included
+  // when every price includes it (F29-75).
+  const { unit, total } = lineAmounts(item, isTaxIncluded(order))
 
   // Pagly: each discount by its name (offer, bank, campaign), once, falling back to its code.
   const appliedPromoCodes = Array.from(
@@ -294,7 +298,7 @@ const Item = ({
         >
           <div className="flex items-center justify-end gap-x-4">
             <Text size="small">
-              {getLocaleAmount(item.unit_price, currencyCode)}
+              {getLocaleAmount(unit, currencyCode)}
             </Text>
           </div>
 
@@ -321,13 +325,7 @@ const Item = ({
 
           <div className="col-start-3 row-start-1 flex items-center justify-end sm:col-start-auto sm:row-start-auto">
             <Text size="small" className="pt-[1px]">
-              {/* Pagly: on the same footing as the unit price beside it: IVA
-                  included when prices include it (F29-75). */}
-              {getLocaleAmount(
-                (item.is_tax_inclusive ? item.original_total : item.subtotal) ||
-                  0,
-                currencyCode
-              )}
+              {getLocaleAmount(total, currencyCode)}
             </Text>
           </div>
         </div>
@@ -372,24 +370,24 @@ const SetHeading = ({
   set,
   items,
   currencyCode,
+  taxIncluded,
 }: {
   set: LineSet
   items: AdminOrderLineItem[]
   currencyCode: string
+  taxIncluded: boolean
 }) => {
   const { t } = useTranslation()
   const sum = (amount: (item: AdminOrderLineItem) => unknown) =>
     items.reduce((total, item) => total + Number(amount(item) || 0), 0)
   const [total, original] = [
     sum((item) =>
-      item.is_tax_inclusive
+      taxIncluded
         ? item.total
         : item.subtotal -
           ((item.discount_total ?? 0) - (item.discount_tax_total ?? 0))
     ),
-    sum((item) =>
-      item.is_tax_inclusive ? item.original_total : item.subtotal
-    ),
+    sum((item) => lineAmounts(item, taxIncluded).total),
   ]
 
   return (
@@ -455,7 +453,12 @@ const ItemBreakdown = ({
       {linesBySet(order.items ?? []).map(({ set, items }) => (
         <div key={set?.key ?? items[0].id} data-line-set={set?.key}>
           {set && (
-            <SetHeading set={set} items={items} currencyCode={order.currency_code} />
+            <SetHeading
+              set={set}
+              items={items}
+              currencyCode={order.currency_code}
+              taxIncluded={isTaxIncluded(order)}
+            />
           )}
           {items.map((item) => (
             <Item
@@ -547,10 +550,7 @@ const CostBreakdown = ({
   ) as ComponentType<DiscountPartProps>[]
 
   // Included only when every line and every shipping method includes them.
-  const taxIncluded =
-    order.items.length > 0 &&
-    order.items.every((item) => item.is_tax_inclusive) &&
-    (order.shipping_methods ?? []).every((sm) => sm.is_tax_inclusive)
+  const taxIncluded = isTaxIncluded(order)
 
   // Pagly: credit lines change the total and not its taxes, so these are no
   // longer the ones in it: they could be bigger than the total. Whether
