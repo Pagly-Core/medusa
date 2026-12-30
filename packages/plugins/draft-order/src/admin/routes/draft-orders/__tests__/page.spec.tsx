@@ -16,6 +16,7 @@ const list = vi.hoisted(() => ({
   empty: false,
   over: {} as Record<string, unknown>,
   asked: undefined as Record<string, unknown> | undefined,
+  customers: [] as Record<string, unknown>[],
 }))
 
 vi.mock("../../../hooks/api/draft-orders", () => ({
@@ -40,7 +41,7 @@ vi.mock("../../../hooks/api/draft-orders", () => ({
 }))
 
 vi.mock("../../../hooks/api/customers", () => ({
-  useCustomers: () => ({ customers: [] }),
+  useCustomers: () => ({ customers: list.customers }),
 }))
 
 vi.mock("../../../hooks/api/sales-channels", () => ({
@@ -60,6 +61,7 @@ afterEach(() => {
   cleanup()
   list.empty = false
   list.over = {}
+  list.customers = []
 })
 
 const renderList = (url = "/") =>
@@ -116,6 +118,19 @@ describe("Draft orders list in Spanish", () => {
         region_id: ["reg_1"],
       })
     )
+  })
+
+  it.each([
+    ["email", { email: "ana@ejemplo.com", first_name: "Ana" }, "ana@ejemplo.com"],
+    ["name, with no email", { email: null, first_name: "Lucía", last_name: "Sosa" }, "Lucía Sosa"],
+    ["phone, with nothing else", { email: null, phone: "+59899123456" }, "+59899123456"],
+  ])("names a customer picked by their %s", (_, customer, shown) => {
+    list.customers = [{ id: "cus_1", ...customer }]
+    renderList(
+      `/?customer_id=${encodeURIComponent(JSON.stringify(["cus_1"]))}`
+    )
+
+    expect(screen.getByText(shown)).toBeTruthy()
   })
 
   it("takes a plain id in the address too, as a link written by hand has", () => {
