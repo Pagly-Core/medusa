@@ -9,7 +9,12 @@ vi.hoisted(() => {
   globals.__BASE__ = "/"
 })
 
-import { orderBuckets, orderStats } from "../order-stats"
+const read = vi.hoisted(() => ({ orders: [] as unknown[] }))
+vi.mock("../../../../../../hooks/api/orders", () => ({
+  useOrders: () => ({ orders: read.orders, count: read.orders.length, isPending: false }),
+}))
+
+import { orderBuckets, orderStats, useOrderStats } from "../order-stats"
 import { orderWhen } from "../order-list-columns"
 
 const NOW = new Date(2026, 11, 1, 18, 0)
@@ -24,6 +29,47 @@ const order = (over: Record<string, unknown>) => ({
   customer_id: "cus_1",
   email: "rocio@pagly.com",
   ...over,
+})
+
+describe("the orders the store says are left to do", () => {
+  const left = (prepare: string[], waiting_for_payment: string[]) => ({
+    prepare,
+    waiting_for_payment,
+  })
+  const link = order({ id: "order_link", payment_status: "not_paid", total: 3873 })
+
+  it("are the ones to prepare, and one held until it is paid is no sale yet", () => {
+    const stats = orderStats(
+      [order({ id: "order_paid" }), link],
+      NOW,
+      left(["order_paid"], ["order_link"])
+    )
+
+    expect(stats.ids.prepare).toEqual(["order_paid"])
+    expect(stats.counts).toMatchObject({ all: 2, prepare: 1, unpaid: 1 })
+    expect(stats.today).toBe(1)
+    expect(JSON.stringify(stats.todaySales)).toContain("1005")
+    expect(JSON.stringify(stats.todaySales)).not.toContain("4878")
+    // It is still owed.
+    expect(JSON.stringify(stats.toCollect)).toContain("3873")
+  })
+
+  it("are waited for while they load, and counted here with no plugin to say them", () => {
+    const hooks = globalThis as Record<string, unknown>
+    read.orders = [{ ...link, created_at: new Date() }]
+    try {
+      hooks.__paglyUseOpenOrders = () => null
+      expect(useOrderStats()).toBeNull()
+      hooks.__paglyUseOpenOrders = () => left([], ["order_link"])
+      expect(useOrderStats()).toMatchObject({ today: 0, counts: { prepare: 0 } })
+      hooks.__paglyUseOpenOrders = () => undefined
+      expect(useOrderStats()).toMatchObject({ today: 1, counts: { prepare: 1 } })
+      delete hooks.__paglyUseOpenOrders
+      expect(useOrderStats()).toMatchObject({ today: 1, counts: { prepare: 1 } })
+    } finally {
+      delete hooks.__paglyUseOpenOrders
+    }
+  })
 })
 
 describe("order tabs and figures", () => {

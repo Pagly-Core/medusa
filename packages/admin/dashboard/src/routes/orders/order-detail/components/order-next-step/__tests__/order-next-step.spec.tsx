@@ -869,7 +869,7 @@ describe("what is left to prepare", () => {
     expect(screen.getByText("2 · UES a domicilio")).toBeTruthy()
   })
 
-  it("asks to cancel an order whose money all went back, before preparing it", async () => {
+  it("asks to cancel an order whose money all went back, never to prepare it", async () => {
     const refunded = {
       payment_status: "refunded",
       payment_collections: [
@@ -885,12 +885,8 @@ describe("what is left to prepare", () => {
 
     expect(screen.queryByText("orders.nextStep.prepare.title")).toBeNull()
     expect(screen.getByText("orders.nextStep.refunded.title")).toBeTruthy()
-    // It can still be sent, by somebody who knows.
-    expect(
-      screen
-        .getByRole("link", { name: "orders.nextStep.refunded.prepare" })
-        .getAttribute("href")
-    ).toBe("/orders/order_1/fulfillment?requires_shipping=true")
+    // The store refuses to prepare it: nothing here leads there.
+    expect(screen.queryByRole("link")).toBeNull()
     fireEvent.click(
       screen.getByRole("button", { name: "orders.actions.cancelOrder" })
     )
