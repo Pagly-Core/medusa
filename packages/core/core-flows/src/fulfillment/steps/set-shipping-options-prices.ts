@@ -5,18 +5,18 @@ import {
   FulfillmentWorkflow,
   IPricingModuleService,
   IRegionModuleService,
-  PriceDTO,
-  PriceSetDTO,
   RemoteQueryFunction,
 } from "@medusajs/framework/types"
 import {
   ContainerRegistrationKeys,
   LINKS,
+  MedusaError,
   Modules,
   isDefined,
   isString,
 } from "@medusajs/framework/utils"
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
+import { getPriceSetsToRestore } from "../../pricing/utils/get-price-sets-to-restore"
 
 interface PriceRegionId {
   region_id: string
@@ -37,38 +37,23 @@ export type SetShippingOptionsPricesStepInput = {
   prices?: FulfillmentWorkflow.UpdateShippingOptionPriceRecord[]
 }[]
 
-async function getCurrentShippingOptionPrices(
+async function getShippingOptionPriceSets(
   shippingOptionIds: string[],
   { remoteQuery }: { remoteQuery: RemoteQueryFunction }
-): Promise<
-  { shipping_option_id: string; price_set_id: string; prices: PriceDTO[] }[]
-> {
-  const shippingOptionPrices = (await remoteQuery({
+): Promise<{ shipping_option_id: string; price_set_id: string }[]> {
+  return (await remoteQuery({
     service: LINKS.ShippingOptionPriceSet,
     variables: {
       filters: { shipping_option_id: shippingOptionIds },
     },
-    fields: ["shipping_option_id", "price_set_id", "price_set.prices.*"],
-  } as any)) as {
-    shipping_option_id: string
-    price_set_id: string
-    price_set: PriceSetDTO
-  }[]
-
-  return shippingOptionPrices.map((shippingOption) => {
-    const prices = shippingOption.price_set?.prices ?? []
-    const price_set_id = shippingOption.price_set_id
-    return {
-      shipping_option_id: shippingOption.shipping_option_id,
-      price_set_id,
-      prices,
-    }
-  })
+    fields: ["shipping_option_id", "price_set_id"],
+  } as any)) as { shipping_option_id: string; price_set_id: string }[]
 }
 
 function buildPrices(
   prices: SetShippingOptionsPricesStepInput[0]["prices"],
-  regionToCurrencyMap: Map<string, string>
+  regionToCurrencyMap: Map<string, string>,
+  storedPrices: Map<string, CreatePricesDTO>
 ): CreatePriceDTO[] {
   if (!prices) {
     return []
@@ -77,6 +62,29 @@ function buildPrices(
   const shippingOptionPrices = prices.map((price) => {
     const { rules = [] } = price
     const additionalRules: CreatePriceSetPriceRules = {}
+    const stored = storedPrices.get(price.id!)
+    const currencyCode =
+      "region_id" in price
+        ? regionToCurrencyMap.get(price.region_id!)
+        : "currency_code" in price
+        ? price.currency_code
+        : undefined
+    const { region_id: storedRegionId, ...storedConditions } =
+      stored?.rules ?? {}
+    // Pagly: a stored price keeps the conditions that aren't sent. The amounts
+    // in them say nothing in another currency, so there they have to be sent
+    const isMoved =
+      !!stored &&
+      !!currencyCode &&
+      currencyCode.toLowerCase() !== stored.currency_code &&
+      !("region_id" in price && price.region_id === storedRegionId)
+
+    if (isMoved && !price.rules && Object.keys(storedConditions).length) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Price ${price.id} has conditions: send its rules to move it to another currency`
+      )
+    }
 
     for (const rule of rules) {
       let existingPriceRules = additionalRules[rule.attribute]
@@ -96,18 +104,21 @@ function buildPrices(
     }
 
     if ("region_id" in price) {
-      const currency_code = regionToCurrencyMap.get(price.region_id!)!
       const regionId = price.region_id
       delete price.region_id
       return {
         ...price,
-        currency_code: currency_code,
+        currency_code: currencyCode!,
         amount: price.amount,
         rules: {
           region_id: regionId,
-          ...additionalRules,
+          ...(price.rules ? additionalRules : storedConditions),
         },
       }
+    }
+
+    if (!price.rules && !isMoved) {
+      return price
     }
 
     if ("currency_code" in price) {
@@ -120,7 +131,13 @@ function buildPrices(
       }
     }
 
-    return price
+    return {
+      ...price,
+      rules: {
+        ...(storedRegionId && { region_id: storedRegionId }),
+        ...additionalRules,
+      },
+    }
   })
 
   return shippingOptionPrices as CreatePriceDTO[]
@@ -148,6 +165,14 @@ export const setShippingOptionsPricesStep = createStep(
   async (data: SetShippingOptionsPricesStepInput, { container }) => {
     if (!data.length) {
       return
+    }
+
+    // Pagly: the prices of one of the two would be lost
+    if (new Set(data.map(({ id }) => id)).size !== data.length) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "Each shipping option can be sent only once"
+      )
     }
 
     const regionIds = data
@@ -180,17 +205,49 @@ export const setShippingOptionsPricesStep = createStep(
       ContainerRegistrationKeys.REMOTE_QUERY
     )
 
-    const currentShippingOptionPricesData =
-      await getCurrentShippingOptionPrices(
-        data.map((d) => d.id),
-        { remoteQuery }
-      )
+    const optionPriceSets = await getShippingOptionPriceSets(
+      data.map((d) => d.id),
+      { remoteQuery }
+    )
+
+    const pricingService = container.resolve<IPricingModuleService>(
+      Modules.PRICING
+    )
+
+    const priceSetsToRestore = await getPriceSetsToRestore(
+      pricingService,
+      optionPriceSets.map(({ price_set_id }) => price_set_id)
+    )
+    const storedPricesBySet = new Map(
+      priceSetsToRestore.map(({ id, prices = [] }) => [
+        id!,
+        new Map(prices.map((price) => [price.id!, price])),
+      ])
+    )
 
     const shippingOptionPricesMap = new Map(
-      currentShippingOptionPricesData.map((currentShippingOptionDataItem) => {
+      optionPriceSets.map((currentShippingOptionDataItem) => {
         const shippingOptionData = data.find(
           (d) => d.id === currentShippingOptionDataItem.shipping_option_id
         )!
+        const storedPrices = storedPricesBySet.get(
+          currentShippingOptionDataItem.price_set_id
+        )!
+
+        // Pagly: the module would take the price from the other option
+        const taken = shippingOptionData.prices?.find(
+          ({ id }) =>
+            id &&
+            !storedPrices.has(id) &&
+            [...storedPricesBySet.values()].some((prices) => prices.has(id))
+        )
+        if (taken) {
+          throw new MedusaError(
+            MedusaError.Types.INVALID_DATA,
+            `Price ${taken.id} is of another shipping option`
+          )
+        }
+
         const pricesData = shippingOptionData?.prices?.map((priceData) => {
           return {
             ...priceData,
@@ -199,7 +256,8 @@ export const setShippingOptionsPricesStep = createStep(
         })
 
         const buildPricesData =
-          pricesData && buildPrices(pricesData, regionToCurrencyMap)
+          pricesData &&
+          buildPrices(pricesData, regionToCurrencyMap, storedPrices)
 
         return [
           currentShippingOptionDataItem.shipping_option_id,
@@ -211,23 +269,22 @@ export const setShippingOptionsPricesStep = createStep(
       })
     )
 
-    const pricingService = container.resolve<IPricingModuleService>(
-      Modules.PRICING
-    )
+    // Pagly: in one call, so either every option is saved or none is
+    const priceSets = data.flatMap(({ id }) => {
+      const { price_set_id, prices } = shippingOptionPricesMap.get(id)!
+      return isDefined(prices) ? [{ id: price_set_id, prices }] : []
+    })
 
-    for (const data_ of data) {
-      const shippingOptionData = shippingOptionPricesMap.get(data_.id)!
-
-      if (!isDefined(shippingOptionData.prices)) {
-        continue
-      }
-
-      await pricingService.updatePriceSets(shippingOptionData.price_set_id, {
-        prices: shippingOptionData.prices,
-      })
+    if (priceSets.length) {
+      await pricingService.upsertPriceSets(priceSets)
     }
 
-    return new StepResponse(void 0, currentShippingOptionPricesData)
+    const savedIds = new Set(priceSets.map(({ id }) => id))
+
+    return new StepResponse(
+      void 0,
+      priceSetsToRestore.filter(({ id }) => savedIds.has(id!))
+    )
   },
   async (rollbackData, { container }) => {
     if (!rollbackData?.length) {
@@ -238,12 +295,6 @@ export const setShippingOptionsPricesStep = createStep(
       Modules.PRICING
     )
 
-    for (const data_ of rollbackData) {
-      const prices = data_.prices as CreatePricesDTO[]
-      if (!isDefined(prices)) {
-        continue
-      }
-      await pricingService.updatePriceSets(data_.price_set_id, { prices })
-    }
+    await pricingService.upsertPriceSets(rollbackData)
   }
 )
