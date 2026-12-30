@@ -1,6 +1,7 @@
 import {
   ChangeActionType,
   EventPriority,
+  MathBN,
   Modules,
   OrderChangeStatus,
   OrderChangeType,
@@ -30,6 +31,10 @@ import {
   deleteOrderChangesStep,
   updateOrderTaxLinesWorkflow,
 } from "../../order"
+import {
+  recordDraftOrderUsageStep,
+  registerDraftOrderUsageStep,
+} from "../steps/register-draft-order-usage"
 import { validateDraftOrderStep } from "../steps/validate-draft-order"
 import { acquireLockStep, releaseLockStep } from "../../locking"
 import {
@@ -126,7 +131,8 @@ export const convertDraftOrderWorkflow = createWorkflow(
     acquireLockStep({
       key: input.id,
       timeout: 2,
-      ttl: 10,
+      // Pagly: as long as a cart's, or a second one could count its promotions again.
+      ttl: 120,
     })
 
     const order = useRemoteQueryStep({
@@ -136,6 +142,13 @@ export const convertDraftOrderWorkflow = createWorkflow(
         "status",
         "is_draft_order",
         "payment_collections.status",
+        "payment_collections.captured_amount",
+        "payment_collections.refunded_amount",
+        // Pagly: for the use of its promotions.
+        "email",
+        "customer_id",
+        "items.adjustments.*",
+        "shipping_methods.adjustments.*",
       ],
       variables: {
         id: input.id,
@@ -145,6 +158,27 @@ export const convertDraftOrderWorkflow = createWorkflow(
     }).config({ name: "order-query" })
 
     validateDraftOrderStep({ order })
+
+    // Pagly: the promotions count here, as a cart's do when it becomes an order.
+    // First of all, so that one with no uses left leaves the draft as it was. The
+    // discount stays the one agreed: it isn't worked out again. Only a draft whose
+    // money the store has is never refused; one paid and refunded can be.
+    const isPaid = transform(
+      { order },
+      ({ order }) =>
+        !!order.payment_collections?.some(
+          ({ status, captured_amount, refunded_amount }) =>
+            status === PaymentCollectionStatus.AUTHORIZED ||
+            status === PaymentCollectionStatus.PARTIALLY_AUTHORIZED ||
+            MathBN.gt(captured_amount ?? 0, refunded_amount ?? 0)
+        )
+    )
+    const usage = registerDraftOrderUsageStep({ order, is_paid: isPaid })
+    recordDraftOrderUsageStep({
+      order_id: input.id,
+      uses: usage.uses,
+      context: usage.context,
+    })
 
     // Safety net: recompute the order's tax lines before placing the order so it
     // can never carry stale tax lines (e.g. from an address change that didn't

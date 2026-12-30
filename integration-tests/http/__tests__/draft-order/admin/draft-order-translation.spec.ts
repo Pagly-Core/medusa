@@ -957,6 +957,65 @@ medusaIntegrationTestRunner({
           )
         })
       })
+
+      describe("POST /admin/draft-orders/:id/edit/shipping-methods/method/:method_id (change a shipping method)", () => {
+        const post = async (path: string, body: object = {}) =>
+          (await api.post(`/admin/${path}`, body, adminHeaders)).data
+        const methodOf = async (id: string) =>
+          (await api.get(`/admin/draft-orders/${id}`, adminHeaders)).data
+            .draft_order.shipping_methods[0]
+        const change = async (id: string) => {
+          const { id: methodId } = await methodOf(id)
+          const { draft_order_preview } = await post(
+            `draft-orders/${id}/edit/shipping-methods/method/${methodId}`,
+            { shipping_option_id: shippingOption.id, custom_amount: 20 }
+          )
+          return draft_order_preview.shipping_methods[0]
+        }
+
+        const createDraft = async (shipping_option_id: string) =>
+          (
+            await post("draft-orders", {
+              email: "test@test.com",
+              region_id: region.id,
+              sales_channel_id: salesChannel.id,
+              locale: "fr-FR",
+              shipping_address: {
+                address_1: "123 Main St",
+                country_code: "us",
+              },
+              shipping_methods: [
+                { shipping_option_id, name: "Première option", amount: 10 },
+              ],
+            })
+          ).draft_order.id as string
+
+        it("should name it as the new option in the draft order's locale", async () => {
+          const id = await createDraft("so_another")
+          await post(`draft-orders/${id}/edit`)
+          expect((await change(id)).name).toEqual("Option d'expédition de test")
+          await post(`draft-orders/${id}/edit/confirm`)
+
+          expect(await methodOf(id)).toEqual(
+            expect.objectContaining({
+              shipping_option_id: shippingOption.id,
+              name: "Option d'expédition de test",
+            })
+          )
+        })
+
+        it("should keep the name in the new locale when an edit of its price is canceled", async () => {
+          const id = await createDraft(shippingOption.id)
+          await post(`draft-orders/${id}/edit`)
+          await change(id)
+          await post(`draft-orders/${id}`, { locale: "de-DE" })
+          await api.delete(`/admin/draft-orders/${id}/edit`, adminHeaders)
+
+          expect(await methodOf(id)).toEqual(
+            expect.objectContaining({ name: "Test-Versandoption", amount: 10 })
+          )
+        })
+      })
     })
   },
 })

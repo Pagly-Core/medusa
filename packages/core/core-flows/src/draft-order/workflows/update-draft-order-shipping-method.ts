@@ -15,16 +15,22 @@ import {
   BigNumberInput,
   OrderChangeDTO,
   OrderDTO,
+  ShippingOptionDTO,
 } from "@medusajs/framework/types"
-import { useRemoteQueryStep } from "../../common"
+import { useQueryGraphStep, useRemoteQueryStep } from "../../common"
+import { getTranslatedShippingOptionsStep } from "../../common/steps/get-translated-shipping-option"
 import {
   createOrderChangeActionsWorkflow,
   previewOrderChangeStep,
   updateOrderTaxLinesWorkflow,
 } from "../../order"
-import { updateDraftOrderShippingMethodStep } from "../steps/update-draft-order-shipping-metod"
+import {
+  updateDraftOrderShippingMethodStep,
+  UpdateDraftOrderShippingMethodStepInput,
+} from "../steps/update-draft-order-shipping-metod"
 import { validateDraftOrderChangeStep } from "../steps/validate-draft-order-change"
 import { draftOrderFieldsForRefreshSteps } from "../utils/fields"
+import { getShippingToRestore } from "../utils/shipping-to-restore"
 import { acquireLockStep, releaseLockStep } from "../../locking"
 import { computeDraftOrderAdjustmentsWorkflow } from "./compute-draft-order-adjustments"
 import { fetchShippingOptionForDraftOrderWorkflow } from "./fetch-draft-order-shipping-option"
@@ -47,7 +53,8 @@ export interface UpdateDraftOrderShippingMethodWorkflowInput {
     shipping_method_id: string
     /**
      * The ID of the shipping method's option. Given without a custom amount,
-     * the shipping method takes the option's price.
+     * the shipping method takes the option's price. It takes the name of
+     * another option than the one it has.
      */
     shipping_option_id?: string
     /**
@@ -95,7 +102,7 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
 
     const order: OrderDTO = useRemoteQueryStep({
       entry_point: "orders",
-      fields: ["id", "status", "is_draft_order", "currency_code"],
+      fields: ["id", "status", "is_draft_order", "currency_code", "locale"],
       variables: { id: input.order_id },
       list: false,
       throw_if_key_not_found: true,
@@ -148,16 +155,85 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
       })
     })
 
+    const shippingMethod = useRemoteQueryStep({
+      entry_point: "order_shipping_method",
+      fields: ["id", "shipping_option_id"],
+      variables: { id: input.data.shipping_method_id },
+      list: false,
+    }).config({ name: "shipping-method-query" })
+
+    // Pagly: the same way to ship keeps its name and data, also when its option was deleted.
+    const isAnother = transform(
+      { input, shippingMethod },
+      ({ input, shippingMethod }) =>
+        !!shippingMethod &&
+        !!input.data.shipping_option_id &&
+        input.data.shipping_option_id !== shippingMethod.shipping_option_id
+    )
+
+    // The one it had before the edit, chosen again, has what it had then. A change saved before names were kept
+    // renamed nothing, so it has them still.
+    const own = transform(
+      { input, orderChange, isAnother },
+      ({ input: { data }, orderChange, isAnother }) => {
+        const [method] = isAnother
+          ? getShippingToRestore(orderChange.actions, [data.shipping_method_id])
+          : []
+        const before = method?.before
+        if (before?.shipping_option_id !== data.shipping_option_id) {
+          return
+        }
+        return isDefined(before?.name)
+          ? { name: before.name, data: before.data ?? null }
+          : {}
+      }
+    )
+
+    // Any other has its option's name, as when it is added, and no data: that of the one before isn't its own.
+    const optionName = when(
+      "get-new-shipping-option-name",
+      { isAnother, own },
+      ({ isAnother, own }) => isAnother && !own
+    ).then(() => {
+      const { data: shippingOption } = useQueryGraphStep({
+        entity: "shipping_option",
+        fields: ["id", "name"],
+        filters: { id: input.data.shipping_option_id! },
+        options: { isList: false, throwIfKeyNotFound: true },
+      }).config({ name: "new-shipping-option-query" })
+
+      const translatedOptions = getTranslatedShippingOptionsStep({
+        shippingOptions: transform(shippingOption, (option) => [
+          option as ShippingOptionDTO,
+        ]),
+        locale: order.locale!,
+      })
+
+      return transform(translatedOptions, ([option]) => ({
+        name: option.name,
+        data: null,
+      }))
+    })
+    const renamed = transform(
+      { own, optionName },
+      ({
+        own,
+        optionName,
+      }): Pick<UpdateDraftOrderShippingMethodStepInput, "name" | "data"> =>
+        own ?? optionName ?? {}
+    )
+
     const { before, after } = updateDraftOrderShippingMethodStep(
       transform(
-        { input, optionPrice },
-        ({ input: { order_id, data }, optionPrice }) => ({
+        { input, optionPrice, renamed },
+        ({ input: { order_id, data }, optionPrice, renamed }) => ({
           order_id,
           shipping_method_id: data.shipping_method_id,
           shipping_option_id: data.shipping_option_id,
           ...(isDefined(data.custom_amount)
             ? { amount: data.custom_amount }
             : optionPrice),
+          ...renamed,
         })
       )
     )
@@ -170,8 +246,8 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
     })
 
     const orderChangeActionInput = transform(
-      { order, orderChange, data: input.data, before, after },
-      ({ order, orderChange, data, before, after }) => {
+      { order, orderChange, data: input.data, before, after, renamed },
+      ({ order, orderChange, data, before, after, renamed }) => {
         return {
           order_change_id: orderChange.id,
           reference: "order_shipping_method",
@@ -190,6 +266,12 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
             new_is_custom_amount: after.is_custom_amount,
             old_is_tax_inclusive: before.is_tax_inclusive,
             new_is_tax_inclusive: after.is_tax_inclusive,
+            ...(isDefined(renamed.name) && {
+              old_name: before.name,
+              new_name: renamed.name,
+              old_data: before.data ?? null,
+              new_data: renamed.data,
+            }),
           },
         }
       }

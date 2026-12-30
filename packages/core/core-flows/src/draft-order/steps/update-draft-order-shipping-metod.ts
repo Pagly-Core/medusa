@@ -44,6 +44,16 @@ export interface UpdateDraftOrderShippingMethodStepInput {
    */
   is_tax_inclusive?: boolean
   /**
+   * Pagly: the name of the shipping method, given when it changes to another
+   * option.
+   */
+  name?: string
+  /**
+   * Pagly: the data of the shipping method, given when it changes to another
+   * option. An object is merged into the data it has, and `null` empties it.
+   */
+  data?: Record<string, unknown> | null
+  /**
    * The metadata of the shipping method.
    */
   metadata?: Record<string, unknown> | null
@@ -79,6 +89,8 @@ export const updateDraftOrderShippingMethodStep = createStep(
           "amount",
           "is_custom_amount",
           "is_tax_inclusive",
+          "name",
+          "data",
         ],
       }
     )
@@ -102,6 +114,10 @@ export const updateDraftOrderShippingMethodStep = createStep(
           (isDefined(input.amount) &&
             !MathBN.eq(input.amount, beforeUpdate.amount))),
       is_tax_inclusive: input.is_tax_inclusive ?? beforeUpdate.is_tax_inclusive,
+      name: input.name ?? beforeUpdate.name,
+      data: (isDefined(input.data) ? input.data : beforeUpdate.data) as
+        | Record<string, unknown>
+        | undefined,
     }
 
     const [updatedMethod] = await service.updateOrderShippingMethods([
