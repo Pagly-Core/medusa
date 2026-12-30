@@ -584,22 +584,39 @@ medusaIntegrationTestRunner({
         expect((await read(second)).total).toEqual(PRICE + 50)
       })
 
-      it("a draft already paid becomes an order, over the limit", async () => {
-        const code = await createCode("ONCE", { limit: 1 })
-        const id = await draft(["ONCE"])
+      const markAsPaid = async (id: string) => {
         const [collection] = (
           await api.get(
             `/admin/orders/${id}?fields=id,payment_collections.id`,
             adminHeaders
           )
         ).data.order.payment_collections
-        await post(`payment-collections/${collection.id}/mark-as-paid`, {
-          order_id: id,
-        })
+        const { payment_collection } = await post(
+          `payment-collections/${collection.id}/mark-as-paid`,
+          { order_id: id }
+        )
+        return payment_collection.payments[0].id as string
+      }
+
+      it("a draft already paid becomes an order, over the limit", async () => {
+        const code = await createCode("ONCE", { limit: 1 })
+        const id = await draft(["ONCE"])
+        await markAsPaid(id)
         await buy(["ONCE"])
 
         expect((await convert(id)).status).toEqual(200)
         expect((await usesOf(code)).used).toEqual(2)
+      })
+
+      it("one whose money went back is as if it was never paid", async () => {
+        const code = await createCode("ONCE", { limit: 1 })
+        const id = await draft(["ONCE"])
+        const payment = await markAsPaid(id)
+        await post(`payments/${payment}/refund`, { amount: PRICE - OFF })
+        await buy(["ONCE"])
+
+        expect((await convert(id)).status).toEqual(400)
+        expect((await usesOf(code)).used).toEqual(1)
       })
 
       // A draft nobody changes becomes an order at the total it had.
