@@ -1,6 +1,40 @@
+import { clx } from "@medusajs/ui"
 import * as React from "react"
 
 import { useNumbersAreRead } from "../../../hooks/use-numbers-are-read"
+
+/**
+ * Pagly: leaves the field Ctrl+Enter is pressed in, as going to the button
+ * does. Many keep what was typed only then: a grid's cells, tags, and the
+ * quantities of a claim. In the same handler that sends, not on the way down:
+ * a field that goes away once it is left would take the key press with it.
+ */
+const leaveField = ({
+  key,
+  metaKey,
+  ctrlKey,
+  target,
+  currentTarget: form,
+}: React.KeyboardEvent<HTMLFormElement>) => {
+  if (
+    key !== "Enter" ||
+    !(metaKey || ctrlKey) ||
+    !(
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement
+    )
+  ) {
+    return
+  }
+
+  if (form.contains(target)) {
+    // The form hears the next press too, when this one comes to nothing.
+    form.focus({ preventScroll: true })
+  } else {
+    // In a popover of the form's.
+    target.blur()
+  }
+}
 
 /**
  * A form that can only be submitted when using the meta or control key.
@@ -8,7 +42,7 @@ import { useNumbersAreRead } from "../../../hooks/use-numbers-are-read"
 export const KeyboundForm = React.forwardRef<
   HTMLFormElement,
   React.FormHTMLAttributes<HTMLFormElement>
->(({ onSubmit, onKeyDown, ...rest }, ref) => {
+>(({ onSubmit, onKeyDown, className, ...rest }, ref) => {
   const numbersAreRead = useNumbersAreRead()
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -40,7 +74,12 @@ export const KeyboundForm = React.forwardRef<
     <form
       {...rest}
       onSubmit={handleSubmit}
-      onKeyDown={onKeyDown ?? handleKeyDown}
+      onKeyDown={(event) => {
+        leaveField(event)
+        ;(onKeyDown ?? handleKeyDown)(event)
+      }}
+      tabIndex={-1}
+      className={clx("outline-none", className)}
       ref={ref}
     />
   )

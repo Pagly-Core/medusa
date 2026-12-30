@@ -19,6 +19,7 @@ import {
   useRemoveDismissItem,
   useUpdateDismissItem,
 } from "../../../../../hooks/api/returns"
+import { FieldSaves } from "../../../../../hooks/use-field-saves"
 
 // Simpler type of `UseFormReturn` as it causes type check slowness
 export type DismissedQuantityForm = {
@@ -41,6 +42,7 @@ type DismissedQuantityProps = {
   /** Pagly: how many units of the line the return still waits for. */
   toReceive: number
   form: DismissedQuantityForm
+  saves: FieldSaves
 }
 
 function DismissedQuantity({
@@ -50,6 +52,7 @@ function DismissedQuantity({
   index,
   returnId,
   orderId,
+  saves,
 }: DismissedQuantityProps) {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
@@ -78,6 +81,7 @@ function DismissedQuantity({
     return [dismissedAction?.details?.quantity as number]
   }, [item])
 
+  /** Pagly: answers `false` when the quantity isn't taken. */
   const onDismissedQuantityChanged = async (value: number | null) => {
     // TODO: if out of bounds prevent sending and notify user
 
@@ -93,7 +97,7 @@ function DismissedQuantity({
 
       toast.error(t("orders.returns.receive.toast.errorNegativeValue"))
 
-      return
+      return false
     }
 
     const undamaged =
@@ -108,7 +112,7 @@ function DismissedQuantity({
 
       toast.error(t("orders.returns.receive.toast.errorLargeDamagedValue"))
 
-      return
+      return false
     }
 
     try {
@@ -127,9 +131,17 @@ function DismissedQuantity({
         }
       }
     } catch (e) {
+      // Pagly: what will be written off is what is on the page.
+      form.setValue(`items.${index}.dismissed_quantity`, dismissedQuantity, {
+        shouldTouch: true,
+        shouldDirty: true,
+      })
+
       toast.error(
         e instanceof Error ? e.message : t("errorBoundary.defaultTitle")
       )
+
+      return false
     }
   }
 
@@ -164,7 +176,7 @@ function DismissedQuantity({
                         field.onBlur()
                         // Pagly: one that couldn't be read stays in its field.
                         if (!isUnread(value)) {
-                          onDismissedQuantityChanged(value)
+                          saves.track(onDismissedQuantityChanged(value))
                         }
                       }}
                     />

@@ -33,6 +33,7 @@ import {
   useRemoveReceiveItems,
   useUpdateReceiveItem,
 } from "../../../../../hooks/api/returns"
+import { useFieldSaves } from "../../../../../hooks/use-field-saves"
 import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
 import { getUnitsToReceive } from "../../../../../lib/rma"
 import { tellsCustomer } from "../../../common/tells-customer"
@@ -153,7 +154,14 @@ export function OrderReceiveReturnForm({
    * HANDLERS
    */
 
+  const saves = useFieldSaves()
+
   const handleSubmit = form.handleSubmit(async (data) => {
+    // Pagly: a quantity is saved when its field is left.
+    if (!(await saves.settle())) {
+      return
+    }
+
     try {
       await confirmReturnReceive({ no_notification: !data.send_notification })
 
@@ -170,6 +178,7 @@ export function OrderReceiveReturnForm({
     }
   })
 
+  /** Pagly: answers `false` when the quantity isn't taken. */
   const handleQuantityChange = async (
     itemId: string,
     value: number | null,
@@ -194,7 +203,7 @@ export function OrderReceiveReturnForm({
 
       toast.error(t("orders.returns.receive.toast.errorNegativeValue"))
 
-      return
+      return false
     }
 
     if (typeof value === "number" && item && value > most) {
@@ -208,7 +217,7 @@ export function OrderReceiveReturnForm({
 
       toast.error(t("orders.returns.receive.toast.errorLargeValue"))
 
-      return
+      return false
     }
 
     try {
@@ -226,9 +235,18 @@ export function OrderReceiveReturnForm({
         }
       }
     } catch (e) {
+      // Pagly: what will be received is what is on the page.
+      form.setValue(
+        `items.${index}.quantity`,
+        action?.details?.quantity as number,
+        { shouldTouch: true, shouldDirty: true }
+      )
+
       toast.error(
         e instanceof Error ? e.message : t("errorBoundary.defaultTitle")
       )
+
+      return false
     }
   }
 
@@ -304,6 +322,7 @@ export function OrderReceiveReturnForm({
                       index={ind}
                       returnId={orderReturn.id}
                       orderId={order.id}
+                      saves={saves}
                     />
                     <Form.Field
                       control={form.control}
@@ -323,10 +342,12 @@ export function OrderReceiveReturnForm({
                                   field.onBlur()
                                   // Pagly: one that couldn't be read stays in its field.
                                   if (!isUnread(value)) {
-                                    handleQuantityChange(
-                                      item.id,
-                                      value ?? null,
-                                      ind
+                                    saves.track(
+                                      handleQuantityChange(
+                                        item.id,
+                                        value ?? null,
+                                        ind
+                                      )
                                     )
                                   }
                                 }}

@@ -23,6 +23,7 @@ import {
   useRemoveExchangeOutboundItem,
   useUpdateExchangeOutboundItems,
 } from "../../../../../hooks/api/exchanges"
+import { FieldSaves } from "../../../../../hooks/use-field-saves"
 import { sdk } from "../../../../../lib/client"
 import { OutboundShippingPlaceholder } from "../../../common/placeholders"
 import { ItemPlaceholder } from "../../../order-create-claim/components/claim-create-form/item-placeholder"
@@ -38,6 +39,7 @@ type ExchangeOutboundSectionProps = {
   exchange: AdminExchange
   preview: AdminOrderPreview
   form: UseFormReturn<CreateExchangeSchemaType>
+  saves: FieldSaves
 }
 
 let itemsToAdd: string[] = []
@@ -48,6 +50,7 @@ export const ExchangeOutboundSection = ({
   preview,
   exchange,
   form,
+  saves,
 }: ExchangeOutboundSectionProps) => {
   const { t } = useTranslation()
 
@@ -394,12 +397,18 @@ export const ExchangeOutboundSection = ({
                   ?.actions?.find((a) => a.action === "ITEM_ADD")?.id
 
                 if (actionId) {
-                  updateOutboundItem(
-                    { ...payload, actionId },
-                    {
-                      onError: (error) => {
-                        toast.error(error.message)
-                      },
+                  saves.track(
+                    updateOutboundItem({ ...payload, actionId }),
+                    () => {
+                      const quantity = previewOutboundItems.find(
+                        (i) => i.id === item.item_id
+                      )?.detail.quantity
+                      if (payload.quantity && quantity) {
+                        form.setValue(
+                          `outbound_items.${index}.quantity`,
+                          quantity
+                        )
+                      }
                     }
                   )
                 }

@@ -236,7 +236,7 @@ const Item = ({
         key={item.id}
         data-set-piece={inSet || undefined}
         className={clx(
-          "text-ui-fg-subtle grid grid-cols-2 items-center gap-x-4 px-6 py-4",
+          "text-ui-fg-subtle grid grid-cols-1 items-center gap-x-4 gap-y-2 px-6 py-4 sm:grid-cols-2",
           inSet && "pl-10"
         )}
       >
@@ -286,22 +286,27 @@ const Item = ({
           )}
         </div>
 
-        <div className="grid grid-cols-3 items-center gap-x-4">
+        {/* Pagly: on a phone the amounts go under the name, with the stock's
+            state below them: beside it, one was printed over the other. */}
+        <div
+          data-line-amounts
+          className="grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-1 pl-10 sm:grid-cols-3 sm:pl-0"
+        >
           <div className="flex items-center justify-end gap-x-4">
             <Text size="small">
               {getLocaleAmount(item.unit_price, currencyCode)}
             </Text>
           </div>
 
-          <div className="flex items-center gap-x-2">
+          <div className="contents flex-wrap items-center gap-x-2 gap-y-1 sm:flex">
             <div className="w-fit min-w-[27px]">
               <Text size="small">
                 <span className="tabular-nums">{item.quantity}</span>x
               </Text>
             </div>
 
-            <div className="overflow-visible">
-              {isInventoryManaged && hasUnfulfilledItems && (
+            {isInventoryManaged && hasUnfulfilledItems && (
+              <div className="col-span-full row-start-2 flex">
                 <StatusBadge
                   color={reservation ? "green" : "orange"}
                   className="text-nowrap"
@@ -310,11 +315,11 @@ const Item = ({
                     ? t("orders.reservations.allocatedLabel")
                     : t("orders.reservations.notAllocatedLabel")}
                 </StatusBadge>
-              )}
-            </div>
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center justify-end">
+          <div className="col-start-3 row-start-1 flex items-center justify-end sm:col-start-auto sm:row-start-auto">
             <Text size="small" className="pt-[1px]">
               {/* Pagly: on the same footing as the unit price beside it: IVA
                   included when prices include it (F29-75). */}
