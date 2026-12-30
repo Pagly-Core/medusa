@@ -91,13 +91,32 @@ describe("order tabs and figures", () => {
       NOW
     )
     expect(stats.today).toBe(2)
-    expect(stats.todaySales).toBe(3910)
-    expect(stats.toCollect).toBe(2905)
+    expect(stats.todaySales).toEqual({ uyu: 3910 })
+    expect(stats.toCollect).toEqual({ uyu: 2905 })
     expect(stats.shippedToday).toBe(1)
     expect(stats.trackedToday).toBe(0)
     expect(stats.counts).toEqual({ all: 3, prepare: 2, unpaid: 1, shipped: 1 })
     expect(stats.perCustomer.get("cus_1")).toBe(2)
     expect(stats.currency).toBe("uyu")
+  })
+
+  it("never adds an amount in one currency to one in another", () => {
+    const stats = orderStats(
+      [
+        order({ id: "usd", currency_code: "usd", total: 50 }),
+        order({ id: "uyu", payment_status: "not_paid", total: 2905 }),
+        order({
+          id: "usd_2",
+          currency_code: "usd",
+          payment_status: "not_paid",
+          total: 20.75,
+        }),
+      ],
+      NOW
+    )
+
+    expect(stats.todaySales).toEqual({ uyu: 2905, usd: 70.75 })
+    expect(stats.toCollect).toEqual({ uyu: 2905, usd: 20.75 })
   })
 
   it("counts today's shipments that carry a tracking number", () => {
@@ -119,7 +138,7 @@ describe("order tabs and figures", () => {
   it("leaves canceled orders out of the figures", () => {
     const stats = orderStats([order({ status: "canceled", payment_status: "not_paid" })], NOW)
     expect(stats.today).toBe(0)
-    expect(stats.toCollect).toBe(0)
+    expect(stats.toCollect).toEqual({})
   })
 })
 

@@ -1,0 +1,152 @@
+import { exportOrdersStep } from "@medusajs/core-flows"
+import {
+  createWorkflow,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk"
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
+import { Modules } from "@medusajs/utils"
+import { csv2json } from "json-2-csv"
+import {
+  adminHeaders,
+  createAdminUser,
+} from "../../../../helpers/create-admin-user"
+import { createOrderSeeder } from "../../fixtures/order"
+
+jest.setTimeout(300000)
+
+medusaIntegrationTestRunner({
+  testSuite: ({ dbConnection, getContainer, api }) => {
+    describe("the orders' export", () => {
+      let order
+      let files
+
+      beforeEach(async () => {
+        const container = getContainer()
+        await createAdminUser(dbConnection, adminHeaders, container)
+        order = (await createOrderSeeder({ api, container })).order
+        files = jest.spyOn(container.resolve(Modules.FILE), "getUploadStream")
+      })
+      afterEach(() => files.mockRestore())
+
+      /** Pressed as the admin's button does it: its file, row by row. */
+      const exported = async () => {
+        const { status } = await api.post(
+          "/admin/orders/export",
+          {},
+          adminHeaders
+        )
+        expect(status).toBe(202)
+
+        const { fileKey, promise } = await files.mock.results.at(-1).value
+        await promise
+
+        const csv = await getContainer()
+          .resolve(Modules.FILE)
+          .getAsBuffer(fileKey)
+
+        return csv2json(csv.toString("utf-8")) as Record<string, unknown>[]
+      }
+
+      const numberIt = (number: string) =>
+        dbConnection.raw(
+          `UPDATE "order" SET custom_display_id = ? WHERE id = ?`,
+          [number, order.id]
+        )
+
+      const credit = (reference: string, amount: number) =>
+        getContainer()
+          .resolve(Modules.ORDER)
+          .createOrderCreditLines([
+            {
+              order_id: order.id,
+              reference,
+              reference_id: `${reference}_1`,
+              amount,
+              version: order.version,
+            },
+          ])
+
+      it("has the number the order has everywhere else", async () => {
+        await numberIt("1024")
+
+        expect(await exported()).toEqual([
+          expect.objectContaining({ Order_ID: order.id, Display_ID: 1024 }),
+        ])
+      })
+
+      it("has the shared counter's for an order without one of its own", async () => {
+        const [row] = await exported()
+
+        expect(row.Display_ID).toBe(order.display_id)
+      })
+
+      it("says what gift cards paid and what was given back, as the order does", async () => {
+        const payment = order.payment_collections[0].payments[0]
+
+        await api.post(
+          `/admin/payments/${payment.id}/capture`,
+          {},
+          adminHeaders
+        )
+        await api.post(
+          `/admin/payments/${payment.id}/refund`,
+          { amount: 30.5 },
+          adminHeaders
+        )
+        await credit("gift-card", 20)
+        await credit("store-credit", 5)
+        // Given back as store credit, and by hand.
+        await credit("refund", -10)
+        await credit("pagly_return_by_hand", -2.25)
+        // Puts the total right: nobody paid it, nor got it.
+        await credit("pagly_return_covered", 7)
+
+        const { data } = await api.get(
+          `/admin/orders/${order.id}?fields=total,subtotal,tax_total,shipping_total,discount_total,credit_lines.*,payment_collections.refunded_amount`,
+          adminHeaders
+        )
+        const [row] = await exported()
+
+        expect(data.order.payment_collections[0].refunded_amount).toBe(30.5)
+        expect(row).toEqual(
+          expect.objectContaining({
+            "Gift Card Total": 20,
+            "Refunded Total": 42.75,
+            Subtotal: data.order.subtotal,
+            "Shipping Total": data.order.shipping_total,
+            "Discount Total": data.order.discount_total,
+            "Tax Total": data.order.tax_total,
+            Total: data.order.total,
+          })
+        )
+      })
+
+      it("says none of either for an order with none, not nothing", async () => {
+        const [row] = await exported()
+
+        expect(row).toEqual(
+          expect.objectContaining({ "Gift Card Total": 0, "Refunded Total": 0 })
+        )
+      })
+
+      it("has them whatever fields its caller asks for", async () => {
+        await numberIt("1024")
+        await credit("gift-card", 20)
+
+        const test = createWorkflow("test-export-few-fields", () =>
+          new WorkflowResponse(
+            exportOrdersStep({ select: ["id"], filter: { id: [order.id] } })
+          )
+        )
+        const { result } = await test(getContainer()).run()
+        const csv = await getContainer()
+          .resolve(Modules.FILE)
+          .getAsBuffer(result.id)
+
+        expect(csv2json(csv.toString("utf-8"))).toEqual([
+          expect.objectContaining({ Display_ID: 1024, "Gift Card Total": 20 }),
+        ])
+      })
+    })
+  },
+})
