@@ -118,20 +118,20 @@ export const config = defineRouteConfig({
   nested: "/orders",
 })
 
+const nameOf = (
+  who?: { first_name?: string | null; last_name?: string | null } | null
+) =>
+  [who?.first_name, who?.last_name]
+    .map((name) => name?.trim())
+    .filter(Boolean)
+    .join(" ")
+
 // Pagly: a draft can have a customer with no email, or only the name of whoever it is for.
 const buyerOf = ({
   customer,
   email,
   shipping_address: address,
 }: HttpTypes.AdminOrder) => {
-  const nameOf = (who?: {
-    first_name?: string | null
-    last_name?: string | null
-  } | null) =>
-    [who?.first_name, who?.last_name]
-      .map((name) => name?.trim())
-      .filter(Boolean)
-      .join(" ")
   return (
     nameOf(customer) ||
     nameOf(address) ||
@@ -203,7 +203,7 @@ const useFilters = (): DataTableFilter[] => {
   const { customers } = useCustomers(
     {
       limit: 1000,
-      fields: "id,email",
+      fields: "id,email,first_name,last_name,phone",
     },
     {
       throwOnError: true,
@@ -240,7 +240,11 @@ const useFilters = (): DataTableFilter[] => {
                 customer !== null
             )
             .map((customer) => ({
-              label: customer.email,
+              label:
+                customer.email ||
+                nameOf(customer) ||
+                customer.phone ||
+                customer.id,
               value: customer.id,
             })) ?? [],
         type: "select",
