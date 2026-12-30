@@ -123,6 +123,10 @@ export const processPaymentWorkflow = createWorkflow(
       })
     })
 
+    // Pagly: the event says what already happened at the provider, so no
+    // payment step below is undone (`noCompensation`). Undoing would let go of
+    // money the shopper gave, or leave a paid order with no record of it; the
+    // provider sends the event again and the rest is done then.
     when({ input, paymentData }, ({ input, paymentData }) => {
       return (
         !!input.data?.session_id &&
@@ -139,6 +143,7 @@ export const processPaymentWorkflow = createWorkflow(
         })
         .config({
           name: "capture-payment",
+          noCompensation: true,
         })
     })
 
@@ -159,6 +164,7 @@ export const processPaymentWorkflow = createWorkflow(
         context: {},
       }).config({
         name: "authorize-payment-session-autocapture",
+        noCompensation: true,
       })
     })
 
@@ -182,6 +188,7 @@ export const processPaymentWorkflow = createWorkflow(
         })
         .config({
           name: "capture-payment-autocapture",
+          noCompensation: true,
         })
     })
 
@@ -202,6 +209,7 @@ export const processPaymentWorkflow = createWorkflow(
         context: {},
       }).config({
         name: "authorize-payment-session",
+        noCompensation: true,
       })
     })
 
@@ -226,6 +234,7 @@ export const processPaymentWorkflow = createWorkflow(
         context: {},
       }).config({
         name: "authorize-payment-session-deferred",
+        noCompensation: true,
       })
     })
 
