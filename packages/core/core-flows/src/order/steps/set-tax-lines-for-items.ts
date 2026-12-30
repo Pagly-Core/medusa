@@ -32,6 +32,12 @@ export interface SetOrderTaxLinesForItemsStepInput {
    * so that changing the tax jurisdiction doesn't leave stale tax lines behind.
    */
   is_full_replacement?: boolean
+  /**
+   * Pagly: the IDs of the shipping methods whose taxes were worked out, when
+   * they aren't the whole order's. One with none of the tax lines provided is
+   * no longer taxed, so the ones it had are deleted.
+   */
+  taxed_shipping_method_ids?: string[]
 }
 
 type TaxLinesOp = "replace" | "upsert" | "none"
@@ -67,8 +73,13 @@ export const setOrderTaxLinesForItemsStepId = "set-order-tax-lines-for-items"
 export const setOrderTaxLinesForItemsStep = createStep(
   setOrderTaxLinesForItemsStepId,
   async (data: SetOrderTaxLinesForItemsStepInput, { container }) => {
-    const { order, item_tax_lines, shipping_tax_lines, is_full_replacement } =
-      data
+    const {
+      order,
+      item_tax_lines,
+      shipping_tax_lines,
+      is_full_replacement,
+      taxed_shipping_method_ids = [],
+    } = data
     const orderService = container.resolve<IOrderModuleService>(Modules.ORDER)
 
     const itemsTaxLinesData = normalizeItemTaxLinesForOrder(item_tax_lines)
@@ -91,7 +102,7 @@ export const setOrderTaxLinesForItemsStep = createStep(
     const shippingOp: TaxLinesOp =
       is_full_replacement && shippingTaxLinesData.length
         ? "replace"
-        : shippingTaxLinesData.length
+        : shippingTaxLinesData.length || taxed_shipping_method_ids.length
         ? "upsert"
         : "none"
 
@@ -106,7 +117,10 @@ export const setOrderTaxLinesForItemsStep = createStep(
     const affectedShippingIds =
       shippingOp === "replace" && order.shipping_methods?.length
         ? order.shipping_methods.map((s) => s.id)
-        : shipping_tax_lines.map((t) => t.shipping_line_id)
+        : [
+            ...taxed_shipping_method_ids,
+            ...shipping_tax_lines.map((t) => t.shipping_line_id),
+          ]
 
     const [existingShippingMethodTaxLines, existingLineItemTaxLines] =
       await promiseAll([
@@ -133,7 +147,11 @@ export const setOrderTaxLinesForItemsStep = createStep(
       }
     }
     const upsertShippingTaxLines = async () => {
-      await orderService.upsertOrderShippingMethodTaxLines(shippingTaxLinesData)
+      if (shippingTaxLinesData.length) {
+        await orderService.upsertOrderShippingMethodTaxLines(
+          shippingTaxLinesData
+        )
+      }
       if (existingShippingMethodTaxLines.length) {
         await orderService.deleteOrderShippingMethodTaxLines(
           existingShippingMethodTaxLines.map(({ id }) => id)

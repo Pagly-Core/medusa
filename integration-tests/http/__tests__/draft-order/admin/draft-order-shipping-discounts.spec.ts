@@ -274,7 +274,7 @@ medusaIntegrationTestRunner({
         expect((await read(id)).total).toEqual(ITEMS * 0.8 + SHIPPING)
       })
 
-      it("an automatic one stays when the draft's last code is taken off", async () => {
+      it("the automatic ones go with the draft's last code, as its products' do", async () => {
         await createPromotion("AUTOSHIP", shippingOff(100), true)
         await createPromotion("TWENTY", itemsOff(20))
         const id = await createDraft(["TWENTY"])
@@ -282,11 +282,13 @@ medusaIntegrationTestRunner({
 
         await begin(id)
         await takeOff(id, "TWENTY")
+        // Nothing is worked out again with no code: a discount kept here would be the old price's.
+        await changeShipping(id, 2)
         await confirm(id)
 
         expect(await read(id)).toEqual({
-          total: ITEMS,
-          shipping: [[SHIPPING, `AUTOSHIP ${SHIPPING}`]],
+          total: ITEMS + 2,
+          shipping: [[2]],
         })
       })
     })

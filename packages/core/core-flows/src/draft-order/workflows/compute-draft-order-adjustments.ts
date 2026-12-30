@@ -131,7 +131,6 @@ export const computeDraftOrderAdjustmentsWorkflow = createWorkflow(
 
     const previewedOrder = previewOrderChangeStep(input.order_id)
 
-    // Pagly: also with no code left, for what the automatic promotions give.
     const orderPromotions = transform({ order }, ({ order }) => {
       // Pagly: a deleted promotion stays on the order as an empty entry; it gives nothing, as one switched off.
       return (order.promotions ?? [])
@@ -139,35 +138,38 @@ export const computeDraftOrderAdjustmentsWorkflow = createWorkflow(
         .filter((p) => p !== undefined)
     })
 
-    const actionsToComputeItemsInput = prepareOrderComputeActionContextStep({
-      order,
-      previewedOrder,
-    })
+    // With no promotion left, nothing has a discount: an edit works them out again only while the draft has one.
+    const adjustments = when(
+      "compute-adjustments",
+      { order },
+      ({ order }) => !!order.promotions?.length
+    ).then(() => {
+      const actionsToComputeItemsInput = prepareOrderComputeActionContextStep({
+        order,
+        previewedOrder,
+      })
 
-    const actions = getActionsToComputeFromPromotionsStep({
-      computeActionContext: actionsToComputeItemsInput,
-      promotionCodesToApply: orderPromotions,
-      additional_promotion_context: setPromotionContextResult,
-    })
+      const actions = getActionsToComputeFromPromotionsStep({
+        computeActionContext: actionsToComputeItemsInput,
+        promotionCodesToApply: orderPromotions,
+        additional_promotion_context: setPromotionContextResult,
+      })
 
-    const { lineItemAdjustmentsToCreate, shippingMethodAdjustmentsToCreate } =
-      prepareAdjustmentsFromPromotionActionsStep({ actions })
+      return prepareAdjustmentsFromPromotionActionsStep({ actions })
+    })
 
     const orderChangeActionAdjustmentsInput = transform(
       {
         order,
         previewedOrder,
         orderChange,
-        lineItemAdjustmentsToCreate,
-        shippingMethodAdjustmentsToCreate,
+        adjustments,
       },
-      ({
-        order,
-        previewedOrder,
-        orderChange,
-        lineItemAdjustmentsToCreate,
-        shippingMethodAdjustmentsToCreate,
-      }) => {
+      ({ order, previewedOrder, orderChange, adjustments }) => {
+        const {
+          lineItemAdjustmentsToCreate = [],
+          shippingMethodAdjustmentsToCreate = [],
+        } = adjustments ?? {}
         const replace = (
           action: ChangeActionType,
           reference_id: string,

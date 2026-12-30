@@ -388,6 +388,32 @@ medusaIntegrationTestRunner({
           }
         )
 
+        it("to a way to ship with no tax, from one that has", async () => {
+          const { tax_regions } = (
+            await api.get(
+              "/admin/tax-regions?fields=id,*tax_rates",
+              adminHeaders
+            )
+          ).data
+          const sales = tax_regions[0].tax_rates.find((one) => one.is_default)
+          await remove(`tax-rates/${sales.id}`)
+          const id = await createDraft()
+          const before = await read(id)
+          expect(before.total).toEqual(ITEMS + SHIPPING)
+
+          await begin(id)
+          await changeShipping(id, 99, expressId)
+          await cancel(id)
+          expect(await read(id)).toEqual(before)
+
+          // And back to it in an edit that is saved.
+          await begin(id)
+          await changeShipping(id, 99, expressId)
+          await changeShipping(id, 42)
+          await confirm(id)
+          expect((await read(id)).total).toEqual(ITEMS + 42)
+        })
+
         it("twice: the second goes back to the same draft", async () => {
           const id = await createDraft(["TWENTY"])
           const before = await read(id)

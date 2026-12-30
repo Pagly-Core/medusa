@@ -377,6 +377,63 @@ medusaIntegrationTestRunner({
         )
       })
 
+      it.each([
+        ["more", 3, 5],
+        ["fewer", undefined, 1],
+      ])(
+        "discounts the price it has once an edit with %s units is saved",
+        async (_, added, units) => {
+          await api.post(
+            "/admin/promotions",
+            {
+              code: "FREE",
+              type: "standard",
+              status: "active",
+              application_method: {
+                type: "percentage",
+                target_type: "shipping_methods",
+                allocation: "across",
+                value: 100,
+              },
+            },
+            adminHeaders
+          )
+          await beginEdit()
+          await addItem(2)
+          await addShippingMethod(calculatedShippingOption.id)
+          await api.post(
+            `/admin/draft-orders/${testDraftOrder.id}/edit/promotions`,
+            { promo_codes: ["FREE"] },
+            adminHeaders
+          )
+          await confirmEdit()
+
+          await beginEdit()
+          if (added) {
+            await addItem(added)
+          } else {
+            const { items } = await getDraftOrder()
+            await api.post(
+              `/admin/draft-orders/${testDraftOrder.id}/edit/items/item/${items[0].id}`,
+              { quantity: units },
+              adminHeaders
+            )
+          }
+          await confirmEdit()
+
+          const order = (
+            await api.get(
+              `/admin/draft-orders/${testDraftOrder.id}?fields=shipping_total,*shipping_methods,*shipping_methods.adjustments`,
+              adminHeaders
+            )
+          ).data.draft_order
+          const [{ amount, adjustments }] = order.shipping_methods
+          expect(amount).toBe(units * PRICE_PER_ITEM)
+          expect(adjustments.map((one) => one.amount)).toEqual([amount])
+          expect(order.shipping_total).toBe(0)
+        }
+      )
+
       it("refreshes the pending shipping method amount in the preview before confirm", async () => {
         await beginEdit()
         await addItem(2)
