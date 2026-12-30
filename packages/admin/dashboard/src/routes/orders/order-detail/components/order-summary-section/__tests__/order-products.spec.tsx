@@ -104,7 +104,7 @@ describe("OrderSummarySection as Productos", () => {
     const amounts = container.querySelector("[data-line-amounts]")
 
     // One column until there is room for two, and its own row in the amounts.
-    expect(amounts?.parentElement?.className).toMatch(
+    expect(amounts?.parentElement?.className ?? "").toMatch(
       /(^| )grid-cols-1 .*sm:grid-cols-2/
     )
     expect(amounts?.contains(state)).toBe(true)
