@@ -9,9 +9,9 @@ vi.hoisted(() => {
   globals.__BASE__ = "/"
 })
 
-const read = vi.hoisted(() => ({ orders: [] as unknown[] }))
+const read = vi.hoisted(() => ({ orders: [] as unknown[], count: 0 }))
 vi.mock("../../../../../../hooks/api/orders", () => ({
-  useOrders: () => ({ orders: read.orders, count: read.orders.length, isPending: false }),
+  useOrders: () => ({ orders: read.orders, count: read.count || read.orders.length, isPending: false }),
 }))
 
 import { orderBuckets, orderStats, useOrderStats } from "../order-stats"
@@ -52,6 +52,23 @@ describe("the orders the store says are left to do", () => {
     expect(JSON.stringify(stats.todaySales)).not.toContain("4878")
     // It is still owed.
     expect(JSON.stringify(stats.toCollect)).toContain("3873")
+  })
+
+  it("aren't asked for where no figures are shown: the configurable table, and a store with too many orders", () => {
+    const hooks = globalThis as Record<string, unknown>
+    const asked = vi.fn((_enabled: boolean) => left([], []))
+    hooks.__paglyUseOpenOrders = asked
+    read.orders = [link]
+    try {
+      useOrderStats()
+      useOrderStats({ enabled: false })
+      read.count = 301
+      expect(useOrderStats()).toBeNull()
+      expect(asked.mock.calls).toEqual([[true], [false], [false]])
+    } finally {
+      read.count = 0
+      delete hooks.__paglyUseOpenOrders
+    }
   })
 
   it("are waited for while they load, and counted here with no plugin to say them", () => {

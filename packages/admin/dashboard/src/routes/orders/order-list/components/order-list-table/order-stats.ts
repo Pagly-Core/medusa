@@ -142,8 +142,10 @@ export const useOrderStats = ({
     },
     { enabled }
   )
-  const open = useOpenOrders()
-  if (open === null || isPending || !orders || (count ?? 0) > ORDER_STATS_LIMIT) {
+  // Known only once they are read: a store with more of them asks this once, not again with each change.
+  const tooMany = (count ?? 0) > ORDER_STATS_LIMIT
+  const open = useOpenOrders(enabled && !tooMany)
+  if (open === null || isPending || !orders || tooMany) {
     return null
   }
   return orderStats(orders as unknown as StatOrder[], new Date(), open)

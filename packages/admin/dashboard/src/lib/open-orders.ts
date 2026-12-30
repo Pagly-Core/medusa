@@ -13,17 +13,17 @@ export type OpenOrders = {
   waiting_for_payment: string[]
 }
 
-type UseOpenOrders = () => OpenOrders | null | undefined
+type UseOpenOrders = (enabled: boolean) => OpenOrders | null | undefined
 
 /**
  * Null while the plugin's answer loads. Undefined with no registered hook,
  * or when the plugin can't say: the page counts from the orders it read. The
  * plugin registers it as its admin loads, before the dashboard renders, so
- * every render calls the same hook.
+ * every render calls the same hook. `enabled: false` asks nothing.
  */
-export const useOpenOrders: UseOpenOrders = () =>
+export const useOpenOrders: UseOpenOrders = (enabled) =>
   (
     (globalThis as Record<string, unknown>)[OPEN_ORDERS_HOOK_KEY] as
       | UseOpenOrders
       | undefined
-  )?.()
+  )?.(enabled)
