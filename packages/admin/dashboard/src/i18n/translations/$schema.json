@@ -8370,6 +8370,9 @@
         "customer": {
           "type": "object",
           "properties": {
+            "none": {
+              "type": "string"
+            },
             "contactLabel": {
               "type": "string"
             },
@@ -8408,6 +8411,7 @@
             }
           },
           "required": [
+            "none",
             "contactLabel",
             "editEmail",
             "transferOwnership",

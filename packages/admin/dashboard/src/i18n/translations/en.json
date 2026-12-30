@@ -2087,6 +2087,7 @@
       }
     },
     "customer": {
+      "none": "No customer",
       "contactLabel": "Contact",
       "editEmail": "Edit email",
       "transferOwnership": "Transfer ownership",

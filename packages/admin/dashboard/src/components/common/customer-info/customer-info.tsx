@@ -87,7 +87,7 @@ const Contact = ({
           </Text>
 
           <div className="-my-1 flex items-center justify-end gap-x-1 max-md:-my-3">
-            <Copy content={email} className="text-ui-fg-muted" />
+            {email && <Copy content={email} className="text-ui-fg-muted" />}
             {emailAction}
           </div>
         </div>

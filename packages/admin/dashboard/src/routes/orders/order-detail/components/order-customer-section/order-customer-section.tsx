@@ -31,16 +31,40 @@ export const OrderCustomerSection = ({ order }: OrderCustomerSectionProps) => {
   const parts = getWidgets(
     "order.details.customer" as any
   ) as ComponentType<CustomerPartProps>[]
+  // A sale in person can say nothing of who bought.
+  const isNobody =
+    !order.customer &&
+    !order.email &&
+    !order.shipping_address?.phone &&
+    !order.shipping_address?.first_name &&
+    !order.billing_address?.phone
 
   return (
     <>
       <Container className="divide-y p-0">
         <Header />
-        <CustomerSummary order={order} />
-        <CustomerInfo.Contact
-          data={order}
-          emailAction={<Pencil to="email" label={t("email.editHeader")} />}
-        />
+        {isNobody ? (
+          <div className="flex items-center justify-between gap-x-2 px-6 py-4">
+            <Text
+              size="small"
+              leading="compact"
+              className="text-ui-fg-subtle"
+            >
+              {t("orders.customer.none")}
+            </Text>
+            <Pencil to="email" label={t("email.editHeader")} />
+          </div>
+        ) : (
+          <>
+            <CustomerSummary order={order} />
+            <CustomerInfo.Contact
+              data={order}
+              emailAction={
+                <Pencil to="email" label={t("email.editHeader")} />
+              }
+            />
+          </>
+        )}
         <CustomerInfo.Company data={order} />
       </Container>
       <ShippingAddress order={order} />
@@ -125,7 +149,16 @@ const CustomerSummary = ({ order }: { order: HttpTypes.AdminOrder }) => {
   )
 
   if (!customer) {
-    return <CustomerInfo.ID data={order} />
+    // Bought with no email: they are nobody's customer page.
+    const { first_name, last_name } = order.shipping_address ?? {}
+    const buyer = [first_name, last_name].filter(Boolean).join(" ")
+    return order.customer_id ? (
+      <CustomerInfo.ID data={order} />
+    ) : buyer ? (
+      <Text size="small" leading="compact" weight="plus" className="px-6 py-4">
+        {buyer}
+      </Text>
+    ) : null
   }
 
   const name =
