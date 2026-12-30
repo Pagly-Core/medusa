@@ -103,7 +103,11 @@ medusaIntegrationTestRunner({
           shipping_address: { country_code: "us", address_1: "Main 1" },
           items: [{ variant_id: variantId, quantity: 2 }],
           shipping_methods: [
-            { shipping_option_id: standardId, name: "standard", amount: SHIPPING },
+            {
+              shipping_option_id: standardId,
+              name: "standard",
+              amount: SHIPPING,
+            },
           ],
           promo_codes,
         })
@@ -202,7 +206,7 @@ medusaIntegrationTestRunner({
       type Case = [
         what: string,
         codes: string[],
-        change: (id: string) => Promise<unknown>,
+        change: (id: string) => Promise<unknown>
       ]
 
       const codeCases: Case[] = [
@@ -332,7 +336,9 @@ medusaIntegrationTestRunner({
             await changeShipping(id, 42)
             await remove(
               `draft-orders/${id}/edit/shipping-methods/method/${
-                (await read(id)).shipping[0].id
+                (
+                  await read(id)
+                ).shipping[0].id
               }`
             )
           },
@@ -493,20 +499,23 @@ medusaIntegrationTestRunner({
           ],
         ]
 
-        it.each(saved)("%s", async (_, codes, change, percentage, shipping, left) => {
-          const id = await createDraft(codes)
+        it.each(saved)(
+          "%s",
+          async (_, codes, change, percentage, shipping, left) => {
+            const id = await createDraft(codes)
 
-          await begin(id)
-          await change(id)
-          await confirm(id)
+            await begin(id)
+            await change(id)
+            await confirm(id)
 
-          const after = await read(id)
-          expect(after.codes).toEqual(left)
-          expect(after.total).toBeCloseTo(
-            ITEMS * (1 - percentage / 100) * (1 + TAX) + shipping,
-            5
-          )
-        })
+            const after = await read(id)
+            expect(after.codes).toEqual(left)
+            expect(after.total).toBeCloseTo(
+              ITEMS * (1 - percentage / 100) * (1 + TAX) + shipping,
+              5
+            )
+          }
+        )
       })
     })
   },

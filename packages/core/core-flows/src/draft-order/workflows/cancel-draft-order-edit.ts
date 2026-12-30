@@ -39,10 +39,7 @@ export interface CancelDraftOrderEditWorkflowInput {
   order_id: string
 }
 
-const draftOrderFields = [
-  "version",
-  ...draftOrderFieldsForRefreshSteps
-]
+const draftOrderFields = ["version", ...draftOrderFieldsForRefreshSteps]
 
 /**
  * This workflow cancels a draft order edit. It's used by the

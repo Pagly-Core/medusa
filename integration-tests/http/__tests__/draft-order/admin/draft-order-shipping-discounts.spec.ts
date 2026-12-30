@@ -126,7 +126,8 @@ medusaIntegrationTestRunner({
         ["deleted", (id) => remove(`promotions/${id}`)],
         [
           "switched off",
-          (id) => post(`promotions/${id}`, { status: PromotionStatus.INACTIVE }),
+          (id) =>
+            post(`promotions/${id}`, { status: PromotionStatus.INACTIVE }),
         ],
       ]
 

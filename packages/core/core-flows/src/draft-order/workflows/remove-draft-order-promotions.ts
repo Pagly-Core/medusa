@@ -126,9 +126,7 @@ export const removeDraftOrderPromotionsWorkflow = createWorkflow(
       ({ order, orderChange, promotions }) => {
         // Pagly: a code the draft doesn't have changes nothing, so canceling the edit has nothing to undo.
         const linked = order.promotions?.map((one) => one?.id) ?? []
-        const changed = promotions.filter(
-          ({ id }) => linked.includes(id)
-        )
+        const changed = promotions.filter(({ id }) => linked.includes(id))
 
         return changed.map((promotion) => ({
           action: ChangeActionType.PROMOTION_REMOVE,
