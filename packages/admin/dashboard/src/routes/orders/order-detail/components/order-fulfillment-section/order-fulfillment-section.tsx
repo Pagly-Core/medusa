@@ -67,7 +67,7 @@ export const OrderFulfillmentSection = ({
   // counted: one redone in full is "the" shipment again.
   const live = fulfillments.filter((f) => !f.canceled_at)
   const methods = getOutboundShippingMethods(order)
-  // Pagly: with all its money given back, preparing it is offered by the next step alone, which says so.
+  // Pagly: with all its money given back there is nothing to prepare, and the next step says so.
   const open = order.status !== "canceled"
   const offers = open && !isRefundedUnprepared(order)
   const toPrepare = (requiresShipping: boolean) =>
