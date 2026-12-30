@@ -22,6 +22,7 @@ import {
   orderListError,
   useOrderListExtension,
 } from "../../../../../lib/order-list-extension"
+import { REFUNDED_FIELDS } from "../../../../../lib/order-refunded"
 
 import { useOrderTableFilters } from "../../../../../hooks/table/filters"
 import { DEFAULT_FIELDS } from "../../const"
@@ -60,7 +61,12 @@ export const OrderListTable = () => {
 
   const { orders, count, isError, error, isLoading, isPlaceholderData } = useOrders(
     {
-      fields: [DEFAULT_FIELDS, "customer_id", extension.fields]
+      fields: [
+        DEFAULT_FIELDS,
+        "customer_id",
+        REFUNDED_FIELDS,
+        extension.fields,
+      ]
         .filter(Boolean)
         .join(","),
       ...searchParams,
