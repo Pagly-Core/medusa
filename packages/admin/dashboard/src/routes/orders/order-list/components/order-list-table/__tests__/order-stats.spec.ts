@@ -196,3 +196,22 @@ describe("orderWhen", () => {
     expect(orderWhen(new Date(2025, 10, 20), t, "es-UY", NOW)).toMatch(/2025/)
   })
 })
+
+describe("one whose money all went back", () => {
+  // Core writes a line under the refund's name when the store named a refund's reason so: it gave nothing.
+  it("is told whatever the store called the reason of its refund, and not once a refund was undone", () => {
+    const refunded = (over: Partial<Parameters<typeof orderStats>[0][number]>) =>
+      orderStats([order({ payment_collections: [{ captured_amount: 1000, refunded_amount: 1000 }], ...over })], NOW).counts.prepare
+
+    expect(refunded({ credit_lines: [{ amount: 1000, reference: "refund", reference_id: "refund_1" }] })).toBe(0)
+    expect(
+      refunded({
+        payment_collections: [{ captured_amount: 1000, refunded_amount: 0 }],
+        credit_lines: [
+          { amount: -1000, reference: "refund", reference_id: "return_1" },
+          { amount: 1000, reference: "refund", reference_id: "return_1:undone" },
+        ],
+      })
+    ).toBe(1)
+  })
+})
