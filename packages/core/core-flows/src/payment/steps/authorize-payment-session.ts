@@ -27,13 +27,14 @@ export type AuthorizePaymentSessionStepInput = {
   context?: Record<string, unknown>
 }
 
-// Pagly: the bank's codes that are about the card or its owner: no funds, a
-// limit, expired, blocked, wrong number or security code. Pagly also says
-// DECLINED for what somebody has to look at, which stays an error: the store
-// isn't set up ("resource_not_found", "03", "58"), nobody answers ("91",
-// "96"), or Pagly undid an approval ("00").
+// Pagly: the bank's codes that are about the card or its owner, of the ones
+// Pagly's acquiring service names (its DeclineCode table), with "05" (declined,
+// no reason) and "83" (fraud). Pagly also says DECLINED for what somebody has
+// to look at, which stays an error: the store isn't set up
+// ("resource_not_found", "03", "58"), nobody answers ("91", "96"), or Pagly
+// undid an approval ("00").
 const CARD_REFUSED = new Set(
-  "04 05 07 14 15 1A 41 43 46 51 54 57 59 61 62 63 65 82 N7".split(" ")
+  "05 14 15 41 43 51 54 57 59 61 62 63 65 82 83 N7".split(" ")
 )
 
 /**
@@ -98,6 +99,7 @@ export const authorizePaymentSessionStep = createStep(
       if (MedusaError.isMedusaError(e)) {
         throw e
       }
+      
     }
 
     const paymentSession = await paymentModule.retrievePaymentSession(
@@ -109,7 +111,9 @@ export const authorizePaymentSessionStep = createStep(
 
     // If the payment authorization is deferred (e.g., bank transfer, payment link),
     // allow the workflow to proceed without a payment record.
-    if (paymentSession.status === PaymentSessionStatus.PENDING_AUTHORIZATION) {
+    if (
+      paymentSession.status === PaymentSessionStatus.PENDING_AUTHORIZATION
+    ) {
       return new StepResponse(null)
     }
 
