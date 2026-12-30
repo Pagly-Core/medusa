@@ -42,6 +42,43 @@ async function getVariantIdsWithoutInventory(
   )
 }
 
+/**
+ * Pagly: the inventory items these SKUs have and no variant sells from, by
+ * SKU. Turning `manage_inventory` off only unlinks a variant's item: it keeps
+ * the SKU and its stock, and a second item of the same SKU is refused.
+ */
+async function getUnlinkedItemIds(
+  skus: string[],
+  inventoryService: IInventoryService,
+  query: Omit<RemoteQueryFunction, symbol>
+): Promise<Map<string, string>> {
+  if (!skus.length) {
+    return new Map()
+  }
+
+  const items = await inventoryService.listInventoryItems(
+    { sku: skus },
+    { select: ["id", "sku"], take: skus.length }
+  )
+
+  if (!items.length) {
+    return new Map()
+  }
+
+  const { data: links } = await query.graph({
+    entity: "product_variant_inventory_item",
+    fields: ["inventory_item_id"],
+    filters: {
+      inventory_item_id: items.map(({ id }) => id),
+    },
+  })
+  const linked = new Set(links.map((link) => link.inventory_item_id))
+
+  return new Map(
+    items.filter(({ id }) => !linked.has(id)).map(({ id, sku }) => [sku!, id])
+  )
+}
+
 export const createProductVariantsDefaultInventoryStep = createStep(
   createProductVariantsDefaultInventoryStepId,
   async (
@@ -84,15 +121,35 @@ export const createProductVariantsDefaultInventoryStep = createStep(
       Modules.INVENTORY
     )
 
-    const createdItems = await inventoryService.createInventoryItems(
-      variants.map((variant) =>
-        createDefaultInventoryItem(variant, variant.product?.title)
-      )
+    // Pagly: a variant counted again takes up the stock its SKU had
+    const unlinkedItemIds = await getUnlinkedItemIds(
+      variants.flatMap(({ sku }) => sku || []),
+      inventoryService,
+      query
+    )
+    const itemIds = new Map(
+      variants.flatMap(({ id, sku }) => {
+        const itemId = sku && unlinkedItemIds.get(sku)
+        return itemId ? [[id, itemId]] : []
+      })
+    )
+    const variantsWithoutItem = variants.filter(({ id }) => !itemIds.has(id))
+
+    const createdItems = variantsWithoutItem.length
+      ? await inventoryService.createInventoryItems(
+          variantsWithoutItem.map((variant) =>
+            createDefaultInventoryItem(variant, variant.product?.title)
+          )
+        )
+      : []
+
+    variantsWithoutItem.forEach(({ id }, index) =>
+      itemIds.set(id, createdItems[index].id)
     )
 
-    const links: LinkDefinition[] = variants.map((variant, index) => ({
-      [Modules.PRODUCT]: { variant_id: variant.id },
-      [Modules.INVENTORY]: { inventory_item_id: createdItems[index].id },
+    const links: LinkDefinition[] = variants.map(({ id }) => ({
+      [Modules.PRODUCT]: { variant_id: id },
+      [Modules.INVENTORY]: { inventory_item_id: itemIds.get(id)! },
       data: { required_quantity: 1 },
     }))
 
@@ -104,7 +161,7 @@ export const createProductVariantsDefaultInventoryStep = createStep(
     })
   },
   async (createdInventory, { container }) => {
-    if (!createdInventory?.inventoryItemIds.length) {
+    if (!createdInventory) {
       return
     }
 
@@ -112,8 +169,11 @@ export const createProductVariantsDefaultInventoryStep = createStep(
     const inventoryService = container.resolve(Modules.INVENTORY)
 
     await link.dismiss(createdInventory.links)
-    await inventoryService.deleteInventoryItems(
-      createdInventory.inventoryItemIds
-    )
+    // Pagly: only the items made here; one taken up again keeps its stock
+    if (createdInventory.inventoryItemIds.length) {
+      await inventoryService.deleteInventoryItems(
+        createdInventory.inventoryItemIds
+      )
+    }
   }
 )
