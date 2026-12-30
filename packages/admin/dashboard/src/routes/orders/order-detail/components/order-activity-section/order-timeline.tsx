@@ -133,7 +133,7 @@ const useActivityItems = (order: ExtendedOrder): Activity[] => {
     order.id,
     {
       version: 1,
-      fields: "created_at,total,currency_code",
+      fields: "created_at,total,currency_code,items.id",
     },
     { enabled: order.version !== 1 }
   )
@@ -636,10 +636,14 @@ const useActivityItems = (order: ExtendedOrder): Activity[] => {
     })
 
     if (initialOrder.created_at) {
+      // Pagly: an order made from an empty draft, which got its products in
+      // edits. Its first version came to nothing, and none says what it was
+      // when it was placed.
+      const beganEmpty = !initialOrder.items?.length
       const createdAt = {
         title: t("orders.activity.events.placed.title"),
         timestamp: initialOrder.created_at,
-        children: (
+        children: !beganEmpty && (
           <Text size="small" className="text-ui-fg-subtle">
             {getStylizedAmount(initialOrder.total, initialOrder.currency_code)}
           </Text>

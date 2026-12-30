@@ -6818,6 +6818,9 @@
             "taxIncluded": {
               "type": "string"
             },
+            "taxOfPurchase": {
+              "type": "string"
+            },
             "paid": {
               "type": "string"
             },
@@ -6886,6 +6889,7 @@
             "total",
             "tax",
             "taxIncluded",
+            "taxOfPurchase",
             "paid",
             "pending",
             "toCapture"

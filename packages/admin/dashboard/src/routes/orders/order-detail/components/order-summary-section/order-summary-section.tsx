@@ -552,6 +552,14 @@ const CostBreakdown = ({
     order.items.every((item) => item.is_tax_inclusive) &&
     (order.shipping_methods ?? []).every((sm) => sm.is_tax_inclusive)
 
+  // Pagly: credit lines change the total and not its taxes, so these are no
+  // longer the ones in it: they could be bigger than the total. Whether
+  // they should go down with it is an accounting rule still to be decided.
+  const taxOfPurchase = !isAmountLessThenRoundingError(
+    getTotalCreditLines(order.credit_lines ?? []),
+    order.currency_code
+  )
+
   // Pagly (F29-75): with prices including IVA, each tax line reads the IVA
   // inside the discounted amount (`total`, as the core totals stamp it), so the
   // codes add up to the order's tax_total. Otherwise the IVA before discounts.
@@ -663,7 +671,11 @@ const CostBreakdown = ({
         >
           <span className="txt-small select-none">
             {t(
-              taxIncluded ? "orders.summary.taxIncluded" : "orders.summary.tax"
+              !taxIncluded
+                ? "orders.summary.tax"
+                : taxOfPurchase
+                ? "orders.summary.taxOfPurchase"
+                : "orders.summary.taxIncluded"
             )}
           </span>
           {hasTaxes && (
