@@ -136,6 +136,25 @@ describe("OrderCustomerSection as Cliente", () => {
     expect(screen.getByText(/Colonia 1020/)).toBeTruthy()
   })
 
+  it("says that an order has no customer, with nothing to copy", () => {
+    renderCustomer(
+      makeOrder({ customer: null, customer_id: null, email: null, shipping_address: null, billing_address: null } as never)
+    )
+    expect(screen.getByText("orders.customer.none")).toBeTruthy()
+    expect(screen.queryByText("fields.id")).toBeNull()
+    expect(screen.queryByText("orders.customer.contactLabel")).toBeNull()
+    // One can still be told where it goes.
+    expect(screen.getByRole("link", { name: "email.editHeader" })).toBeTruthy()
+  })
+
+  it("names who bought without an email, and links to no customer", () => {
+    const order = makeOrder({ customer: null, customer_id: null, email: null } as never)
+    renderCustomer({ ...order, shipping_address: { ...order.shipping_address, first_name: "Leo", last_name: "Paz" } } as never)
+    expect(screen.getAllByText(/Leo Paz/).length).toBeGreaterThan(1)
+    expect(screen.queryByText("fields.id")).toBeNull()
+    expect(screen.getAllByRole("link").some((link) => link.getAttribute("href")?.startsWith("/customers/"))).toBe(false)
+  })
+
   it("puts plugin customer parts inside the card, with the order", () => {
     const seen: string[] = []
     const Checkout = ({ data }: any) => {
