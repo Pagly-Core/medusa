@@ -30,6 +30,7 @@ export type ChangeActionType =
   | "CREDIT_LINE_ADD"
   | "PROMOTION_ADD"
   | "PROMOTION_REMOVE"
+  | "PROMOTION_USE"
   | "ITEM_ADJUSTMENTS_REPLACE"
   /**
    * Replace shipping method adjustments.

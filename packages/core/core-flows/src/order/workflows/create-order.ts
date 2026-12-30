@@ -447,6 +447,9 @@ export const createOrderWorkflow = createWorkflow(
         "shipping_methods.adjustments.*",
         "transactions.*",
         "currency_code",
+        // Pagly: who buys, for the promotions that count once per person.
+        "email",
+        "customer_id",
         "items.tax_lines.*",
         "items.adjustments.*",
         "shipping_methods.tax_lines.*",

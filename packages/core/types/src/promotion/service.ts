@@ -75,6 +75,26 @@ export interface IPromotionModuleService extends IModuleService {
   ): Promise<void>
 
   /**
+   * This method records the usage of promotions by an order whose price was agreed before, such as a draft order that is
+   * converted. Like `registerUsage`, it fails when a promotion or a campaign's budget goes over its limit. Unlike it, a
+   * promotion that is no longer active is counted, and a deleted one is skipped.
+   *
+   * @param {UsageComputedActions[]} computedActions - The computed actions to adjust their promotion's campaign budget.
+   * @param {CampaignBudgetUsageContext} registrationContext - The context of the campaign budget usage.
+   * @returns {Promise<void>} Resolves when the usage has been recorded successfully.
+   *
+   * @example
+   * await promotionModuleService.registerAgreedUsage(
+   *   [{ amount: 50, code: "50OFF" }],
+   *   { customer_id: "cus_123", customer_email: null }
+   * )
+   */
+  registerAgreedUsage(
+    computedActions: UsageComputedActions[],
+    registrationContext: CampaignBudgetUsageContext
+  ): Promise<void>
+
+  /**
    * This method is used to revert the changes made by registerUsage action
    *
    * @param {UsageComputedActions[]} computedActions - The computed actions to adjust their promotion's campaign budget.

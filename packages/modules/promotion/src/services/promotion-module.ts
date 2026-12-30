@@ -213,6 +213,7 @@ export default class PromotionModuleService
     budget: { id: string; limit?: BigNumberInput | null },
     attributeValue: string,
     amount: BigNumberInput,
+    refusal: string,
     @MedusaContext() sharedContext: Context = {}
   ): Promise<void> {
     // Re-read the per-attribute usage row under the budget row lock held by the
@@ -236,10 +237,7 @@ export default class PromotionModuleService
     )
 
     if (budget.limit && MathBN.gt(newUsedValue, budget.limit)) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_ALLOWED,
-        "Promotion usage exceeds the budget limit."
-      )
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refusal)
     }
 
     if (!campaignBudgetUsagePerAttributeValue) {
@@ -323,7 +321,25 @@ export default class PromotionModuleService
     await this.registerUsage_(
       computedActions,
       registrationContext,
-      false,
+      "open",
+      sharedContext
+    )
+  }
+
+  // Pagly: the usage of an order whose price was agreed before, a draft's. One
+  // that was switched off or ended since still counts, and a deleted one is
+  // skipped; a limit or a budget refuses it, saying which promotion.
+  @InjectTransactionManager()
+  @EmitEvents()
+  async registerAgreedUsage(
+    computedActions: PromotionTypes.UsageComputedActions[],
+    registrationContext: PromotionTypes.CampaignBudgetUsageContext,
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<void> {
+    await this.registerUsage_(
+      computedActions,
+      registrationContext,
+      "agreed",
       sharedContext
     )
   }
@@ -341,7 +357,7 @@ export default class PromotionModuleService
     await this.registerUsage_(
       computedActions,
       registrationContext,
-      true,
+      "paid",
       sharedContext
     )
   }
@@ -403,21 +419,24 @@ export default class PromotionModuleService
   protected async registerUsage_(
     computedActions: PromotionTypes.UsageComputedActions[],
     registrationContext: PromotionTypes.CampaignBudgetUsageContext,
-    isPaid: boolean,
+    sale: "open" | "agreed" | "paid",
     @MedusaContext() sharedContext: Context = {}
   ): Promise<void> {
+    const isPaid = sale === "paid"
     const listPromotions = (config: FindConfig<PromotionDTO>) =>
-      isPaid
-        ? this.promotionService_.list(
+      sale === "open"
+        ? this.listActivePromotions_(
             { code: promotionCodes },
             config,
             sharedContext
           )
-        : this.listActivePromotions_(
+        : this.promotionService_.list(
             { code: promotionCodes },
             config,
             sharedContext
           )
+    const refusal = (code: string, agreed: string, open: string) =>
+      sale === "agreed" ? `Promotion ${code} ${agreed}.` : open
     const isOver = (
       used: BigNumberInput,
       limit: BigNumberInput | null | undefined
@@ -466,7 +485,7 @@ export default class PromotionModuleService
       (code) => !existingPromotionsMap.has(code)
     )
 
-    if (!isPaid && unresolvedCodes.length) {
+    if (sale === "open" && unresolvedCodes.length) {
       const [inactivePromotion] = await this.promotionService_.list(
         { code: unresolvedCodes },
         { select: ["code"], take: 1, withDeleted: true },
@@ -494,7 +513,11 @@ export default class PromotionModuleService
         if (!isPaid && newUsedValue > promotion.limit) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
-            "Promotion usage exceeds the limit."
+            refusal(
+              promotion.code!,
+              "has no uses left",
+              "Promotion usage exceeds the limit."
+            )
           )
         }
 
@@ -526,7 +549,11 @@ export default class PromotionModuleService
         if (isOver(newUsedValue, campaignBudget.limit)) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
-            "Promotion usage exceeds the budget limit."
+            refusal(
+              promotion.code!,
+              "has no budget left for this discount",
+              "Promotion usage exceeds the budget limit."
+            )
           )
         }
 
@@ -548,7 +575,11 @@ export default class PromotionModuleService
         if (isOver(newUsedValue, campaignBudget.limit)) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
-            "Promotion usage exceeds the budget limit."
+            refusal(
+              promotion.code!,
+              "has no uses left",
+              "Promotion usage exceeds the budget limit."
+            )
           )
         }
 
@@ -568,8 +599,10 @@ export default class PromotionModuleService
           continue
         }
 
-        const attribute = campaignBudget.attribute!
-        const attributeValue = registrationContext[attribute]
+        const attributeValue = ComputeActionUtils.getBudgetAttributeValue(
+          registrationContext,
+          campaignBudget.attribute!
+        )
 
         if (!attributeValue) {
           continue
@@ -582,6 +615,11 @@ export default class PromotionModuleService
           },
           attributeValue,
           1,
+          refusal(
+            promotion.code!,
+            "was already used by this customer",
+            "Promotion usage exceeds the budget limit."
+          ),
           sharedContext
         )
 
@@ -599,7 +637,10 @@ export default class PromotionModuleService
       // Pagly: spend_by_attribute adds each discounted amount to the attribute
       // value's spend and fails past the cap, like spend does for the budget.
       if (campaignBudget.type === CampaignBudgetType.SPEND_BY_ATTRIBUTE) {
-        const attributeValue = registrationContext[campaignBudget.attribute!]
+        const attributeValue = ComputeActionUtils.getBudgetAttributeValue(
+          registrationContext,
+          campaignBudget.attribute!
+        )
 
         if (!attributeValue) {
           continue
@@ -612,6 +653,11 @@ export default class PromotionModuleService
           },
           attributeValue,
           computedAction.amount,
+          refusal(
+            promotion.code!,
+            "has no budget left for this customer",
+            "Promotion usage exceeds the budget limit."
+          ),
           sharedContext
         )
 
@@ -769,8 +815,10 @@ export default class PromotionModuleService
           continue
         }
 
-        const attribute = campaignBudget.attribute!
-        const attributeValue = registrationContext[attribute]
+        const attributeValue = ComputeActionUtils.getBudgetAttributeValue(
+          registrationContext,
+          campaignBudget.attribute!
+        )
 
         if (!attributeValue) {
           continue
@@ -796,7 +844,10 @@ export default class PromotionModuleService
 
       // Pagly: give the discounted amount back to the attribute value's spend.
       if (campaignBudget.type === CampaignBudgetType.SPEND_BY_ATTRIBUTE) {
-        const attributeValue = registrationContext[campaignBudget.attribute!]
+        const attributeValue = ComputeActionUtils.getBudgetAttributeValue(
+          registrationContext,
+          campaignBudget.attribute!
+        )
 
         if (!attributeValue) {
           continue
@@ -1050,7 +1101,10 @@ export default class PromotionModuleService
           ComputeActionUtils.getBudgetUsageContextFromComputeActionContext(
             applicationContext
           )
-        const attributeValue = budgetUsageContext[attribute]
+        const attributeValue = ComputeActionUtils.getBudgetAttributeValue(
+          budgetUsageContext,
+          attribute
+        )
 
         // Pagly: a cart without the budget attribute (a guest cart with no email
         // yet) skips the promotion instead of failing. It applies once the cart
