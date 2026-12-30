@@ -25,6 +25,9 @@ const state = vi.hoisted(() => ({
   shippingOptions: [] as unknown[],
 }))
 
+const update = vi.hoisted(() => vi.fn((_input: unknown) => Promise.resolve()))
+const add = vi.hoisted(() => vi.fn((_input: unknown) => Promise.resolve()))
+
 const mutation = vi.hoisted(() => () => ({
   mutateAsync: () => Promise.resolve(),
   isPending: false,
@@ -35,12 +38,12 @@ vi.mock("../../../../../components/modals", async () =>
 )
 
 vi.mock("../../../../../hooks/api/draft-orders", () => ({
-  useDraftOrderAddShippingMethod: mutation,
+  useDraftOrderAddShippingMethod: () => ({ mutateAsync: add, isPending: false }),
   useDraftOrderConfirmEdit: mutation,
   useDraftOrderRemoveActionShippingMethod: mutation,
   useDraftOrderRemoveShippingMethod: mutation,
   useDraftOrderRequestEdit: mutation,
-  useDraftOrderUpdateShippingMethod: mutation,
+  useDraftOrderUpdateShippingMethod: () => ({ mutateAsync: update, isPending: false }),
 }))
 
 vi.mock("../../../../../hooks/api/orders", async () => {
@@ -67,8 +70,17 @@ vi.mock("../../../../../hooks/api/shipping-options", () => ({
 }))
 
 vi.mock("../../../../../hooks/common/use-combobox-data", () => ({
-  useComboboxData: () => ({
-    options: [],
+  useComboboxData: ({ queryKey: [key] }: { queryKey: string[] }) => ({
+    options:
+      key === "locations"
+        ? [
+            { value: "sloc_1", label: "Depósito Centro" },
+            { value: "sloc_2", label: "Depósito Norte" },
+          ]
+        : [
+            { value: "so_moto", label: "Envío Montevideo — moto" },
+            { value: "so_interior", label: "Envío al interior" },
+          ],
     searchValue: "",
     onSearchValueChange: () => {},
     fetchNextPage: () => {},
@@ -98,6 +110,8 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup()
+  update.mockClear()
+  add.mockClear()
   state.order = {}
   state.shippingMethods = []
   state.shippingOptions = []
@@ -125,6 +139,7 @@ const shipWithMoto = () => {
     {
       id: "sm_moto",
       shipping_option_id: shippingOption.id,
+      amount: 180,
       actions: [],
     },
   ]
@@ -184,6 +199,110 @@ describe("Edit shipping", () => {
     expect(screen.getByText("Taza de cerámica hecha a mano")).toBeTruthy()
     expect(screen.getByText("(M / Negro)")).toBeTruthy()
     expect(pageText()).not.toContain("Default variant")
+  })
+})
+
+describe("The price of a way to ship", () => {
+  const editMoto = () => {
+    shipWithMoto()
+    renderShipping()
+    openActionMenu()
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit shipping option" }))
+  }
+  const addOne = () => {
+    renderShipping()
+    fireEvent.click(screen.getByRole("button", { name: "Add shipping option" }))
+  }
+  const price = () => screen.getByRole<HTMLInputElement>("textbox")
+  const type = (value: string) => fireEvent.change(price(), { target: { value } })
+  /** Chooses it in the location's field, the first, or the way to ship's. */
+  const choose = async (field: 0 | 1, name: string) => {
+    fireEvent.focus(screen.getAllByRole("combobox")[field])
+    fireEvent.click(await screen.findByRole("option", { name }))
+  }
+  const save = async (button: string, sent: typeof update) => {
+    fireEvent.click(screen.getByRole("button", { name: button }))
+    await vi.waitFor(() => expect(sent).toHaveBeenCalled())
+    return sent.mock.calls[0][0]
+  }
+
+  it("is the new one's own when another is chosen, not the one before's", async () => {
+    editMoto()
+    expect(price().value).toBe("180")
+    await choose(1, "Envío al interior")
+
+    expect(price().value).toBe("")
+    expect(await save("Update", update)).toEqual({
+      method_id: "sm_moto",
+      shipping_option_id: "so_interior",
+      custom_amount: undefined,
+    })
+  })
+
+  it("is the new one's own when one is chosen at another location", async () => {
+    editMoto()
+    await choose(0, "Depósito Norte")
+    expect(price().value).toBe("")
+    await choose(1, "Envío al interior")
+
+    expect(await save("Update", update)).toMatchObject({
+      shipping_option_id: "so_interior",
+      custom_amount: undefined,
+    })
+  })
+
+  it("is the one typed after it is chosen, until another is", async () => {
+    editMoto()
+    await choose(1, "Envío al interior")
+    type("250")
+    await choose(1, "Envío al interior")
+    expect(price().value).toBe("250")
+    await choose(1, "Envío Montevideo — moto")
+    await choose(1, "Envío al interior")
+    expect(price().value).toBe("")
+    type("0")
+
+    expect(await save("Update", update)).toMatchObject({
+      shipping_option_id: "so_interior",
+      custom_amount: 0,
+    })
+  })
+
+  it("is the draft's again when its own way to ship is chosen back", async () => {
+    editMoto()
+    await choose(1, "Envío al interior")
+    await choose(1, "Envío Montevideo — moto")
+    expect(price().value).toBe("180")
+
+    await choose(0, "Depósito Norte")
+    await choose(0, "Depósito Centro")
+    await choose(1, "Envío Montevideo — moto")
+    expect(price().value).toBe("180")
+    fireEvent.click(screen.getByRole("button", { name: "Update" }))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it("is the one typed for the same way to ship", async () => {
+    editMoto()
+    type("90")
+
+    expect(await save("Update", update)).toMatchObject({
+      shipping_option_id: "so_moto",
+      custom_amount: 90,
+    })
+  })
+
+  it("is the one typed before choosing the first", async () => {
+    addOne()
+    await choose(0, "Depósito Centro")
+    type("90")
+    await choose(1, "Envío al interior")
+
+    expect(await save("Add", add)).toEqual({
+      shipping_option_id: "so_interior",
+      custom_amount: 90,
+    })
   })
 })
 

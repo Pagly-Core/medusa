@@ -156,11 +156,12 @@ export async function applyChangesToOrder(
         let associatedMethodId
         let hasShippingMethod = false
         if (isNewShippingMethod) {
+          // Pagly: its id, for its discounts to be written with, not the action.
           associatedMethodId = shippingMethod_.actions?.find((sm) => {
             return (
               sm.action === ChangeActionType.SHIPPING_ADD && sm.reference_id
             )
-          })
+          })?.reference_id
           hasShippingMethod = !!associatedMethodId
         } else {
           associatedMethodId = shippingMethod_?.detail?.shipping_method_id
