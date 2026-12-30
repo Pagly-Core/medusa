@@ -1,4 +1,9 @@
-import { ChangeActionType, OrderChangeStatus } from "@medusajs/framework/utils"
+import {
+  ChangeActionType,
+  isDefined,
+  MedusaError,
+  OrderChangeStatus,
+} from "@medusajs/framework/utils"
 import {
   createWorkflow,
   transform,
@@ -22,6 +27,7 @@ import { validateDraftOrderChangeStep } from "../steps/validate-draft-order-chan
 import { draftOrderFieldsForRefreshSteps } from "../utils/fields"
 import { acquireLockStep, releaseLockStep } from "../../locking"
 import { computeDraftOrderAdjustmentsWorkflow } from "./compute-draft-order-adjustments"
+import { fetchShippingOptionForDraftOrderWorkflow } from "./fetch-draft-order-shipping-option"
 
 export const updateDraftOrderShippingMethodWorkflowId =
   "update-draft-order-shipping-method"
@@ -40,7 +46,8 @@ export interface UpdateDraftOrderShippingMethodWorkflowInput {
      */
     shipping_method_id: string
     /**
-     * The ID of the shipping method's option.
+     * The ID of the shipping method's option. Given without a custom amount,
+     * the shipping method takes the option's price.
      */
     shipping_option_id?: string
     /**
@@ -88,7 +95,7 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
 
     const order: OrderDTO = useRemoteQueryStep({
       entry_point: "orders",
-      fields: ["id", "status", "is_draft_order"],
+      fields: ["id", "status", "is_draft_order", "currency_code"],
       variables: { id: input.order_id },
       list: false,
       throw_if_key_not_found: true,
@@ -108,12 +115,52 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
 
     validateDraftOrderChangeStep({ order, orderChange })
 
-    const { before, after } = updateDraftOrderShippingMethodStep({
-      order_id: input.order_id,
-      shipping_method_id: input.data.shipping_method_id,
-      shipping_option_id: input.data.shipping_option_id,
-      amount: input.data.custom_amount,
+    // Pagly: a way to ship given without a price takes its option's, as when it is added.
+    const optionPrice = when(
+      "get-shipping-option-price",
+      { input },
+      ({ input }) =>
+        !!input.data.shipping_option_id && !isDefined(input.data.custom_amount)
+    ).then(() => {
+      const shippingOption = fetchShippingOptionForDraftOrderWorkflow.runAsStep(
+        {
+          input: {
+            order_id: order.id,
+            shipping_option_id: input.data.shipping_option_id!,
+            currency_code: order.currency_code,
+          },
+        }
+      )
+
+      return transform(shippingOption, (option) => {
+        const price = option?.calculated_price
+        if ((price?.calculated_amount ?? null) === null) {
+          throw new MedusaError(
+            MedusaError.Types.INVALID_DATA,
+            `Shipping option ${option?.id} has no price in the draft order's currency. Pass custom_amount.`
+          )
+        }
+        return {
+          amount: price.calculated_amount,
+          is_custom_amount: false,
+          is_tax_inclusive: !!price.is_calculated_price_tax_inclusive,
+        }
+      })
     })
+
+    const { before, after } = updateDraftOrderShippingMethodStep(
+      transform(
+        { input, optionPrice },
+        ({ input: { order_id, data }, optionPrice }) => ({
+          order_id,
+          shipping_method_id: data.shipping_method_id,
+          shipping_option_id: data.shipping_option_id,
+          ...(isDefined(data.custom_amount)
+            ? { amount: data.custom_amount }
+            : optionPrice),
+        })
+      )
+    )
 
     updateOrderTaxLinesWorkflow.runAsStep({
       input: {
@@ -138,6 +185,11 @@ export const updateDraftOrderShippingMethodWorkflow = createWorkflow(
             new_shipping_option_id: after.shipping_option_id,
             old_amount: before.amount,
             new_amount: after.amount,
+            // Pagly: for canceling the edit to put them back.
+            old_is_custom_amount: before.is_custom_amount,
+            new_is_custom_amount: after.is_custom_amount,
+            old_is_tax_inclusive: before.is_tax_inclusive,
+            new_is_tax_inclusive: after.is_tax_inclusive,
           },
         }
       }

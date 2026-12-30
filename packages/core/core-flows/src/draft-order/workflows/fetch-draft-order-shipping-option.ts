@@ -91,7 +91,8 @@ export const fetchShippingOptionForDraftOrderWorkflow = createWorkflow(
       entity: "shipping_option",
       filters: { id: input.shipping_option_id },
       fields: ["id", "price_type"],
-      options: { isList: false },
+      // Pagly: one that doesn't exist is said so.
+      options: { isList: false, throwIfKeyNotFound: true },
     }).config({ name: "shipping-option-query" })
 
     const isCalculatedPriceShippingOption = transform(

@@ -1,6 +1,7 @@
 import { ChangeActionType, OrderChangeStatus } from "@medusajs/framework/utils"
 import {
   createWorkflow,
+  transform,
   when,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
@@ -9,6 +10,7 @@ import { useRemoteQueryStep } from "../../common"
 import {
   createOrUpdateOrderPaymentCollectionWorkflow,
   previewOrderChangeStep,
+  updateOrderTaxLinesWorkflow,
 } from "../../order"
 import { confirmOrderChanges } from "../../order/steps/confirm-order-changes"
 import { validateDraftOrderChangeStep } from "../steps/validate-draft-order-change"
@@ -71,6 +73,8 @@ export const confirmDraftOrderEditWorkflow = createWorkflow(
         "items.variant_sku",
         "items.variant_barcode",
         "shipping_address.*",
+        "shipping_methods.id",
+        "shipping_methods.tax_lines.id",
       ],
       variables: { id: input.order_id },
       list: false,
@@ -103,6 +107,23 @@ export const confirmDraftOrderEditWorkflow = createWorkflow(
     validateDraftOrderChangeStep({
       order,
       orderChange,
+    })
+
+    // Pagly: before, each change of a way to ship left one more tax line on it. A draft from then has them worked out
+    // again before the edit is saved, for its totals to be right.
+    const methodsWithManyTaxes = transform({ order }, ({ order }) =>
+      (order.shipping_methods ?? [])
+        .filter(({ tax_lines }) => (tax_lines ?? []).length > 1)
+        .map(({ id }) => id)
+    )
+
+    when(methodsWithManyTaxes, (ids) => ids.length > 0).then(() => {
+      updateOrderTaxLinesWorkflow.runAsStep({
+        input: {
+          order_id: order.id,
+          shipping_method_ids: methodsWithManyTaxes,
+        },
+      })
     })
 
     confirmOrderChanges({
