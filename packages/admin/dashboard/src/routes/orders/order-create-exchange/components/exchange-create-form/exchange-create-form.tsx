@@ -33,6 +33,7 @@ import {
   useUpdateExchangeOutboundShipping,
 } from "../../../../../hooks/api/exchanges"
 import { useUpdateOrderChange } from "../../../../../hooks/api/orders"
+import { useFieldSaves } from "../../../../../hooks/use-field-saves"
 import { currencies } from "../../../../../lib/data/currencies"
 import { tellsCustomer } from "../../../common/tells-customer"
 import { ExchangeInboundSection } from "./exchange-inbound-section.tsx"
@@ -221,8 +222,14 @@ export const ExchangeCreateForm = ({
   const outboundShippingOptionId = form.watch("outbound_option_id")
 
   const prompt = usePrompt()
+  const saves = useFieldSaves()
 
   const handleSubmit = form.handleSubmit(async (data) => {
+    // Pagly: a quantity, a note or an amount is saved when its field is left.
+    if (!(await saves.settle())) {
+      return
+    }
+
     try {
       const res = await prompt({
         title: t("general.areYouSure"),
@@ -324,6 +331,7 @@ export const ExchangeCreateForm = ({
               order={order}
               exchange={exchange}
               orderReturn={orderReturn}
+              saves={saves}
             />
 
             <ExchangeOutboundSection
@@ -331,6 +339,7 @@ export const ExchangeCreateForm = ({
               preview={preview}
               order={order}
               exchange={exchange}
+              saves={saves}
             />
 
             {/* TOTALS SECTION*/}
@@ -388,6 +397,7 @@ export const ExchangeCreateForm = ({
                 <span className="txt-small text-ui-fg-subtle flex items-center">
                   {!isInboundShippingPriceEdit && (
                     <IconButton
+                      type="button"
                       onClick={() => setIsInboundShippingPriceEdit(true)}
                       variant="transparent"
                       className="text-ui-fg-muted"
@@ -426,16 +436,18 @@ export const ExchangeCreateForm = ({
                         const customPrice = customInboundShippingAmount.float
 
                         if (actionId) {
-                          updateInboundShipping(
-                            {
-                              actionId,
-                              custom_amount: customPrice,
-                            },
-                            {
-                              onError: (error) => {
-                                toast.error(error.message)
+                          saves.track(
+                            updateInboundShipping(
+                              {
+                                actionId,
+                                custom_amount: customPrice,
                               },
-                            }
+                              {
+                                onError: (error) => {
+                                  toast.error(error.message)
+                                },
+                              }
+                            )
                           )
                         }
                         setIsInboundShippingPriceEdit(false)
@@ -468,6 +480,7 @@ export const ExchangeCreateForm = ({
                 <span className="txt-small text-ui-fg-subtle flex items-center">
                   {!isOutboundShippingPriceEdit && (
                     <IconButton
+                      type="button"
                       onClick={() => setIsOutboundShippingPriceEdit(true)}
                       variant="transparent"
                       className="text-ui-fg-muted"
@@ -504,16 +517,18 @@ export const ExchangeCreateForm = ({
                         const customPrice = customOutboundShippingAmount.float
 
                         if (actionId) {
-                          updateOutboundShipping(
-                            {
-                              actionId,
-                              custom_amount: customPrice,
-                            },
-                            {
-                              onError: (error) => {
-                                toast.error(error.message)
+                          saves.track(
+                            updateOutboundShipping(
+                              {
+                                actionId,
+                                custom_amount: customPrice,
                               },
-                            }
+                              {
+                                onError: (error) => {
+                                  toast.error(error.message)
+                                },
+                              }
+                            )
                           )
                         }
                         setIsOutboundShippingPriceEdit(false)

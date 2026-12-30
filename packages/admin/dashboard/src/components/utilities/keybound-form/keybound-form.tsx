@@ -3,6 +3,27 @@ import * as React from "react"
 import { useNumbersAreRead } from "../../../hooks/use-numbers-are-read"
 
 /**
+ * Pagly: leaves the field Ctrl+Enter is pressed in, as going to the button
+ * does. Many keep what was typed only then: a grid's cells, tags, and the
+ * quantities of a claim. As the key goes down, so before any handler sends.
+ */
+const leaveField = ({
+  key,
+  metaKey,
+  ctrlKey,
+  target,
+}: React.KeyboardEvent<HTMLFormElement>) => {
+  if (
+    key === "Enter" &&
+    (metaKey || ctrlKey) &&
+    (target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement)
+  ) {
+    target.blur()
+  }
+}
+
+/**
  * A form that can only be submitted when using the meta or control key.
  */
 export const KeyboundForm = React.forwardRef<
@@ -40,6 +61,7 @@ export const KeyboundForm = React.forwardRef<
     <form
       {...rest}
       onSubmit={handleSubmit}
+      onKeyDownCapture={leaveField}
       onKeyDown={onKeyDown ?? handleKeyDown}
       ref={ref}
     />

@@ -45,6 +45,7 @@ import {
 } from "../../../../../hooks/api/returns"
 import { useShippingOptions } from "../../../../../hooks/api/shipping-options"
 import { useStockLocations } from "../../../../../hooks/api/stock-locations"
+import { useFieldSaves } from "../../../../../hooks/use-field-saves"
 import { sdk } from "../../../../../lib/client"
 import { currencies } from "../../../../../lib/data/currencies"
 import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
@@ -267,8 +268,14 @@ export const ReturnCreateForm = ({
   const locationId = form.watch("location_id")
   const shippingOptionId = form.watch("option_id")
   const prompt = usePrompt()
+  const saves = useFieldSaves()
 
   const handleSubmit = form.handleSubmit(async (data) => {
+    // Pagly: a quantity, a note or an amount is saved when its field is left.
+    if (!(await saves.settle())) {
+      return
+    }
+
     try {
       const res = await prompt({
         title: t("general.areYouSure"),
@@ -522,23 +529,25 @@ export const ReturnCreateForm = ({
                         ?.actions?.find((a) => a.action === "RETURN_ITEM")
 
                       if (action) {
-                        updateReturnItem(
-                          { ...payload, actionId: action.id },
-                          {
-                            onError: (error) => {
-                              if (
-                                action.details?.quantity &&
-                                payload.quantity
-                              ) {
-                                form.setValue(
-                                  `items.${index}.quantity`,
-                                  action.details?.quantity as number
-                                )
-                              }
+                        saves.track(
+                          updateReturnItem(
+                            { ...payload, actionId: action.id },
+                            {
+                              onError: (error) => {
+                                if (
+                                  action.details?.quantity &&
+                                  payload.quantity
+                                ) {
+                                  form.setValue(
+                                    `items.${index}.quantity`,
+                                    action.details?.quantity as number
+                                  )
+                                }
 
-                              toast.error(error.message)
-                            },
-                          }
+                                toast.error(error.message)
+                              },
+                            }
+                          )
                         )
                       }
                     }}
@@ -682,6 +691,7 @@ export const ReturnCreateForm = ({
                 <span className="txt-small text-ui-fg-subtle flex items-center">
                   {!isShippingPriceEdit && (
                     <IconButton
+                      type="button"
                       onClick={() => setIsShippingPriceEdit(true)}
                       variant="transparent"
                       className="text-ui-fg-muted"
@@ -712,11 +722,20 @@ export const ReturnCreateForm = ({
                         })
 
                         if (actionId) {
-                          updateReturnShipping({
-                            actionId,
-                            custom_amount:
-                              customShippingAmount.float ?? undefined,
-                          })
+                          saves.track(
+                            updateReturnShipping(
+                              {
+                                actionId,
+                                custom_amount:
+                                  customShippingAmount.float ?? undefined,
+                              },
+                              {
+                                onError: (error) => {
+                                  toast.error(error.message)
+                                },
+                              }
+                            )
+                          )
                         }
                         setIsShippingPriceEdit(false)
                       }}

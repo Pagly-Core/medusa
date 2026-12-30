@@ -34,6 +34,7 @@ import { Form } from "../../../../../components/common/form"
 import { Combobox } from "../../../../../components/inputs/combobox"
 import { useShippingOptions } from "../../../../../hooks/api/shipping-options"
 import { useStockLocations } from "../../../../../hooks/api/stock-locations"
+import { useFieldSaves } from "../../../../../hooks/use-field-saves"
 import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
 import { AddClaimItemsTable } from "../add-claim-items-table"
 import { ClaimInboundItem } from "./claim-inbound-item.tsx"
@@ -404,8 +405,14 @@ export const ClaimCreateForm = ({
   const outboundShippingOptionId = form.watch("outbound_option_id")
 
   const prompt = usePrompt()
+  const saves = useFieldSaves()
 
   const handleSubmit = form.handleSubmit(async (data) => {
+    // Pagly: a quantity, a note or an amount is saved when its field is left.
+    if (!(await saves.settle())) {
+      return
+    }
+
     const res = await prompt({
       title: t("general.areYouSure"),
       description: t("orders.claims.confirmText"),
@@ -721,23 +728,25 @@ export const ClaimCreateForm = ({
                         ?.actions?.find((a) => a.action === "RETURN_ITEM")
 
                       if (action) {
-                        updateInboundItem(
-                          { ...payload, actionId: action.id },
-                          {
-                            onError: (error) => {
-                              if (
-                                action.details?.quantity &&
-                                payload.quantity
-                              ) {
-                                form.setValue(
-                                  `inbound_items.${index}.quantity`,
-                                  action.details?.quantity as number
-                                )
-                              }
+                        saves.track(
+                          updateInboundItem(
+                            { ...payload, actionId: action.id },
+                            {
+                              onError: (error) => {
+                                if (
+                                  action.details?.quantity &&
+                                  payload.quantity
+                                ) {
+                                  form.setValue(
+                                    `inbound_items.${index}.quantity`,
+                                    action.details?.quantity as number
+                                  )
+                                }
 
-                              toast.error(error.message)
-                            },
-                          }
+                                toast.error(error.message)
+                              },
+                            }
+                          )
                         )
                       }
                     }}
@@ -851,6 +860,7 @@ export const ClaimCreateForm = ({
               preview={preview}
               order={order}
               claim={claim}
+              saves={saves}
             />
 
             {/* TOTALS SECTION*/}
@@ -906,6 +916,7 @@ export const ClaimCreateForm = ({
                 <span className="txt-small text-ui-fg-subtle flex items-center">
                   {!isShippingInboundPriceEdit && (
                     <IconButton
+                      type="button"
                       onClick={() => setIsShippingInboundPriceEdit(true)}
                       variant="transparent"
                       className="text-ui-fg-muted"
@@ -944,16 +955,18 @@ export const ClaimCreateForm = ({
                         const customPrice = customInboundShippingAmount.float
 
                         if (actionId) {
-                          updateInboundShipping(
-                            {
-                              actionId,
-                              custom_amount: customPrice,
-                            },
-                            {
-                              onError: (error) => {
-                                toast.error(error.message)
+                          saves.track(
+                            updateInboundShipping(
+                              {
+                                actionId,
+                                custom_amount: customPrice,
                               },
-                            }
+                              {
+                                onError: (error) => {
+                                  toast.error(error.message)
+                                },
+                              }
+                            )
                           )
                         }
                         setIsShippingInboundPriceEdit(false)
@@ -986,6 +999,7 @@ export const ClaimCreateForm = ({
                 <span className="txt-small text-ui-fg-subtle flex items-center">
                   {!isShippingOutboundPriceEdit && (
                     <IconButton
+                      type="button"
                       onClick={() => setIsShippingOutboundPriceEdit(true)}
                       variant="transparent"
                       className="text-ui-fg-muted"
@@ -1022,16 +1036,18 @@ export const ClaimCreateForm = ({
                         const customPrice = customOutboundShippingAmount.float
 
                         if (actionId) {
-                          updateOutboundShipping(
-                            {
-                              actionId,
-                              custom_amount: customPrice,
-                            },
-                            {
-                              onError: (error) => {
-                                toast.error(error.message)
+                          saves.track(
+                            updateOutboundShipping(
+                              {
+                                actionId,
+                                custom_amount: customPrice,
                               },
-                            }
+                              {
+                                onError: (error) => {
+                                  toast.error(error.message)
+                                },
+                              }
+                            )
                           )
                         }
                         setIsShippingOutboundPriceEdit(false)
