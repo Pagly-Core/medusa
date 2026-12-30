@@ -6519,6 +6519,9 @@
         "domain": {
           "type": "string"
         },
+        "createOrder": {
+          "type": "string"
+        },
         "refundClosed": {
           "type": "object",
           "properties": {
@@ -8367,6 +8370,9 @@
         "customer": {
           "type": "object",
           "properties": {
+            "none": {
+              "type": "string"
+            },
             "contactLabel": {
               "type": "string"
             },
@@ -8405,6 +8411,7 @@
             }
           },
           "required": [
+            "none",
             "contactLabel",
             "editEmail",
             "transferOwnership",
@@ -9194,6 +9201,7 @@
         "creditLines",
         "balanceSettlement",
         "domain",
+        "createOrder",
         "refundClosed",
         "claim",
         "exchange",

@@ -1619,6 +1619,7 @@
       }
     },
     "domain": "Orders",
+    "createOrder": "Create order",
     "refundClosed": {
       "order": "Order {{order}}",
       "notRefunded": "Nothing was refunded this time for order {{order}}",
@@ -2086,6 +2087,7 @@
       }
     },
     "customer": {
+      "none": "No customer",
       "contactLabel": "Contact",
       "editEmail": "Edit email",
       "transferOwnership": "Transfer ownership",

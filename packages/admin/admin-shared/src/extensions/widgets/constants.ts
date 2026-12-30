@@ -50,12 +50,6 @@ const PAGLY_ORDER_REPLACING_INJECTION_ZONES = [
   "order.unpaid",
 ] as const
 
-// Pagly: plugin parts beside "Convert to order", at the foot of a draft's
-// summary. Each gets the draft as `data`. See PAGLY-CORE-DIVERGENCE.md.
-const PAGLY_DRAFT_ORDER_PART_INJECTION_ZONES = [
-  "draft_order.summary.actions",
-] as const
-
 const LEGACY_CUSTOMER_INJECTION_ZONES = [
   "customer.details.before",
   "customer.details.after",
@@ -512,7 +506,6 @@ export const INJECTION_ZONES = [
   ...ORDER_INJECTION_ZONES,
   ...PAGLY_ORDER_PART_INJECTION_ZONES,
   ...PAGLY_ORDER_REPLACING_INJECTION_ZONES,
-  ...PAGLY_DRAFT_ORDER_PART_INJECTION_ZONES,
   ...LEGACY_CUSTOMER_INJECTION_ZONES,
   ...CUSTOMER_INJECTION_ZONES,
   ...LEGACY_CUSTOMER_GROUP_INJECTION_ZONES,

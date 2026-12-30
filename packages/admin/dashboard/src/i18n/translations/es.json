@@ -1711,6 +1711,7 @@
       }
     },
     "domain": "Pedidos",
+    "createOrder": "Crear pedido",
     "refundClosed": {
       "order": "Pedido {{order}}",
       "notRefunded": "Esta vez no se reembolsó nada del pedido {{order}}",
@@ -2154,6 +2155,7 @@
       }
     },
     "customer": {
+      "none": "Sin cliente",
       "contactLabel": "Contacto",
       "editEmail": "Editar correo electrónico",
       "transferOwnership": "Transferir propiedad",

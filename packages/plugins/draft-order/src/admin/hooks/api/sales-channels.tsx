@@ -10,33 +10,6 @@ export const salesChannelsQueryKeys = {
     SALES_CHANNEL_QUERY_KEY,
     query ? query : undefined,
   ],
-  detail: (id: string, query?: Record<string, any>) => [
-    SALES_CHANNEL_QUERY_KEY,
-    id,
-    query ? query : undefined,
-  ],
-}
-
-export const useSalesChannel = (
-  id: string,
-  query?: HttpTypes.SelectParams,
-  options?: Omit<
-    UseQueryOptions<
-      HttpTypes.AdminSalesChannelResponse,
-      FetchError,
-      HttpTypes.AdminSalesChannelResponse,
-      QueryKey
-    >,
-    "queryFn" | "queryKey"
-  >
-) => {
-  const { data, ...rest } = useQuery({
-    queryKey: salesChannelsQueryKeys.detail(id, query),
-    queryFn: async () => sdk.admin.salesChannel.retrieve(id, query),
-    ...options,
-  })
-
-  return { ...data, ...rest }
 }
 
 export const useSalesChannels = (

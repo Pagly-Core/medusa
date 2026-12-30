@@ -12,7 +12,12 @@ vi.mock("@medusajs/dashboard/components", async () =>
   (await import("../../../__tests__/fixtures/dashboard")).dashboardMock()
 )
 
-const list = vi.hoisted(() => ({ empty: false, asked: undefined as Record<string, unknown> | undefined }))
+const list = vi.hoisted(() => ({
+  empty: false,
+  over: {} as Record<string, unknown>,
+  asked: undefined as Record<string, unknown> | undefined,
+  customers: [] as Record<string, unknown>[],
+}))
 
 vi.mock("../../../hooks/api/draft-orders", () => ({
   useDraftOrders: (query: Record<string, unknown>) => ({
@@ -26,6 +31,7 @@ vi.mock("../../../hooks/api/draft-orders", () => ({
         customer: { email: "ana@ejemplo.com" },
         sales_channel: { name: "Tienda online" },
         region: { name: "Uruguay" },
+        ...list.over,
       },
     ],
     count: list.empty ? 0 : 1,
@@ -35,7 +41,7 @@ vi.mock("../../../hooks/api/draft-orders", () => ({
 }))
 
 vi.mock("../../../hooks/api/customers", () => ({
-  useCustomers: () => ({ customers: [] }),
+  useCustomers: () => ({ customers: list.customers }),
 }))
 
 vi.mock("../../../hooks/api/sales-channels", () => ({
@@ -54,6 +60,8 @@ beforeAll(() => {
 afterEach(() => {
   cleanup()
   list.empty = false
+  list.over = {}
+  list.customers = []
 })
 
 const renderList = (url = "/") =>
@@ -112,6 +120,19 @@ describe("Draft orders list in Spanish", () => {
     )
   })
 
+  it.each([
+    ["email", { email: "bea@ejemplo.com", first_name: "Bea" }, "bea@ejemplo.com"],
+    ["name, with no email", { email: null, first_name: "Lucía", last_name: "Sosa" }, "Lucía Sosa"],
+    ["phone, with nothing else", { email: null, phone: "+59899123456" }, "+59899123456"],
+  ])("names a customer picked by their %s", (_, customer, shown) => {
+    list.customers = [{ id: "cus_1", ...customer }]
+    renderList(
+      `/?customer_id=${encodeURIComponent(JSON.stringify(["cus_1"]))}`
+    )
+
+    expect(screen.getByText(shown)).toBeTruthy()
+  })
+
   it("takes a plain id in the address too, as a link written by hand has", () => {
     renderList("/?customer_id=cus_1")
 
@@ -125,6 +146,20 @@ describe("Draft orders list in Spanish", () => {
 
     expect(screen.getByText("#1042")).toBeTruthy()
     expect(screen.queryByText("#4")).toBeNull()
+  })
+
+  it.each([
+    ["the customer's name", { customer: { first_name: "Ana", last_name: "Pérez", email: "ana@ejemplo.com" } }, "Ana Pérez"],
+    ["their email, with no name", {}, "ana@ejemplo.com"],
+    ["who it is for, with no customer", { customer: null, shipping_address: { first_name: "Lucía", last_name: " " } }, "Lucía"],
+    ["the draft's own email", { customer: null, email: "sola@ejemplo.com" }, "sola@ejemplo.com"],
+    ["a phone, with nothing else", { customer: null, shipping_address: { phone: "+59899123456" } }, "+59899123456"],
+    ["nobody", { customer: null }, "-"],
+  ])("says whose it is: %s", (_, over, shown) => {
+    list.over = over
+    renderList()
+
+    expect(screen.getByText(shown)).toBeTruthy()
   })
 
   it("names the table's columns", () => {

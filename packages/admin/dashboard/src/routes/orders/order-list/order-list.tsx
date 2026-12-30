@@ -28,6 +28,8 @@ export const OrderList = () => {
           <Link to={`export${location.search}`}>{t("actions.export")}</Link>
         </Button>
       }
+      // Pagly: the draft orders' screen makes an order too. See PAGLY-CORE-DIVERGENCE.md.
+      primary={{ label: t("orders.createOrder"), to: "/draft-orders/create" }}
       tabs={tabs ? { items: tabs, param: "tab" } : undefined}
     >
       <LayoutComposer
