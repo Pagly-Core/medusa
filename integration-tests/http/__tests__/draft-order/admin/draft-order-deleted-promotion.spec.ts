@@ -1,9 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
-import { ProductStatus, PromotionStatus } from "@medusajs/utils"
+import { PromotionStatus } from "@medusajs/utils"
 import {
   adminHeaders,
   createAdminUser,
 } from "../../../../helpers/create-admin-user"
+import { createDraftOrderStore } from "../../fixtures/draft-order"
 
 jest.setTimeout(300000)
 
@@ -28,71 +29,12 @@ medusaIntegrationTestRunner({
 
       beforeAll(async () => {
         await createAdminUser(dbConnection, adminHeaders, getContainer())
-        regionId = (
-          await post("regions", {
-            name: "US",
-            currency_code: "usd",
-            countries: ["us"],
-            automatic_taxes: false,
-          })
-        ).region.id
-        salesChannelId = (await post("sales-channels", { name: "Web" }))
-          .sales_channel.id
-        const location = (await post("stock-locations", { name: "Depot" }))
-          .stock_location.id
-        const profile = (
-          await post("shipping-profiles", { name: "Default", type: "default" })
-        ).shipping_profile.id
-        const [{ id: setId }] = (
-          await post(
-            `stock-locations/${location}/fulfillment-sets?fields=*fulfillment_sets`,
-            { name: "Deliveries", type: "shipping" }
-          )
-        ).stock_location.fulfillment_sets
-        const [{ id: zoneId }] = (
-          await post(`fulfillment-sets/${setId}/service-zones`, {
-            name: "US",
-            geo_zones: [{ type: "country", country_code: "us" }],
-          })
-        ).fulfillment_set.service_zones
-        await post(`stock-locations/${location}/fulfillment-providers`, {
-          add: ["manual_test-provider"],
-        })
-        await post(`stock-locations/${location}/sales-channels`, {
-          add: [salesChannelId],
-        })
-        const option = async (name: string, amount: number) =>
-          (
-            await post("shipping-options", {
-              name,
-              service_zone_id: zoneId,
-              shipping_profile_id: profile,
-              provider_id: "manual_test-provider",
-              price_type: "flat",
-              type: { label: name, description: name, code: name },
-              prices: [{ currency_code: "usd", amount }],
-              rules: [],
-            })
-          ).shipping_option.id
-        standardId = await option("standard", SHIPPING)
-        expressId = await option("express", EXPRESS)
-        variantId = (
-          await post("products", {
-            title: "Tee",
-            status: ProductStatus.PUBLISHED,
-            shipping_profile_id: profile,
-            options: [{ title: "Size", values: ["S"] }],
-            sales_channels: [{ id: salesChannelId }],
-            variants: [
-              {
-                title: "S",
-                options: { Size: "S" },
-                manage_inventory: false,
-                prices: [{ currency_code: "usd", amount: PRICE }],
-              },
-            ],
-          })
-        ).product.variants[0].id
+        ;({ regionId, salesChannelId, standardId, expressId, variantId } =
+          await createDraftOrderStore({
+            api,
+            price: PRICE,
+            shipping: { standard: SHIPPING, express: EXPRESS },
+          }))
 
         await dbUtils.snapshot()
       })

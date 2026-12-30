@@ -377,6 +377,37 @@ medusaIntegrationTestRunner({
         )
       })
 
+      it.each([
+        ["the amount it had", 5, 5 * PRICE_PER_ITEM],
+        ["another amount", 7, 7],
+        ["no amount", undefined, 5 * PRICE_PER_ITEM],
+      ])(
+        "a way to ship changed to a calculated one with %s, once products are added",
+        async (_, custom_amount, expected) => {
+          await beginEdit()
+          await addItem(2)
+          await addShippingMethod(flatShippingOption.id)
+          await confirmEdit()
+          const [method] = (await getDraftOrder()).shipping_methods
+
+          await beginEdit()
+          await api.post(
+            `/admin/draft-orders/${testDraftOrder.id}/edit/shipping-methods/method/${method.id}`,
+            { shipping_option_id: calculatedShippingOption.id, custom_amount },
+            adminHeaders
+          )
+          await addItem(3)
+          await confirmEdit()
+
+          expect((await getDraftOrder()).shipping_methods).toEqual([
+            expect.objectContaining({
+              shipping_option_id: calculatedShippingOption.id,
+              amount: expected,
+            }),
+          ])
+        }
+      )
+
       it("refreshes the pending shipping method amount in the preview before confirm", async () => {
         await beginEdit()
         await addItem(2)

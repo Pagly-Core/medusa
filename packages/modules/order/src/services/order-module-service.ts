@@ -798,7 +798,7 @@ export default class OrderModuleService
       if (ord.currency_code) {
         ord.currency_code = normalizeCurrencyCode(ord.currency_code)
       }
-      
+
       ord.custom_display_id = await this.generateCustomDisplayId_.bind(this)(
         data_,
         sharedContext
@@ -2226,8 +2226,14 @@ export default class OrderModuleService
         sharedContext
       )
     } else {
+      // Pagly: the tax lines come first here, as with a line item's. It read the second argument, which is empty, and
+      // created none.
+      const data = Array.isArray(orderIdOrData)
+        ? orderIdOrData
+        : [orderIdOrData]
+
       addedTaxLines = await this.orderShippingMethodTaxLineService_.create(
-        taxLines as CreateOrderShippingMethodTaxLineDTO[],
+        data as CreateOrderShippingMethodTaxLineDTO[],
         sharedContext
       )
     }
