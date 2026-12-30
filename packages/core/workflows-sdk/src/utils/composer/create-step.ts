@@ -171,7 +171,13 @@ export function applyStep<
       workflowId: this.workflowId!,
     })
 
-    const handler = createAndConfigureHandler(
+    // Pagly: the handler and the condition this step has now. `config` puts
+    // another handler in place, which finds what the step answered by its new
+    // name: a `when` has to wrap that one, or the undo is given nothing.
+    let ownCondition:
+      | { input: any; condition: (...args: any) => boolean | WorkflowData }
+      | undefined
+    let handler = createAndConfigureHandler(
       this,
       stepName,
       stepConfig,
@@ -223,7 +229,7 @@ export function applyStep<
 
       delete newConfig.name
 
-      const handler = createAndConfigureHandler(
+      handler = createAndConfigureHandler(
         this,
         newStepName,
         newConfig,
@@ -243,6 +249,10 @@ export function applyStep<
       const stepCondition = this.stepConditions_[stepName]
       delete this.stepConditions_[stepName]
       this.stepConditions_[newStepName] = stepCondition
+
+      if (ownCondition) {
+        wrapConditionalStep(ownCondition.input, ownCondition.condition, handler)
+      }
 
       ret.__step__ = newStepName
       WorkflowManager.update(this.workflowId, this.flow, this.handlers)
@@ -268,10 +278,8 @@ export function applyStep<
         throw new Error("Condition must be a function")
       }
 
-      this.stepConditions_[ret.__step__] = {
-        condition,
-        input,
-      }
+      ownCondition = { condition, input }
+      this.stepConditions_[ret.__step__] = ownCondition
 
       wrapConditionalStep(input, condition, handler)
       this.handlers.set(ret.__step__, handler)
